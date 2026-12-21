@@ -864,7 +864,7 @@ export class Tank {
       const dir = this.gunDirWorld();
       dir.x += (Math.random() - .5) * 0.006; dir.y += (Math.random() - .5) * 0.006; dir.z += (Math.random() - .5) * 0.006; dir.normalize();
       this.game.ballistics.spawn(this, 'MG', mz, dir.multiplyScalar(AMMO.MG.v0), this.mgAmmo % 3 === 0);
-      if (this.mgAmmo % 2 === 0) this.game.audio.mg(mz, this.isPlayer && this.game.isOwnView());
+      this.game.audio.mg(mz, this.isPlayer && this.game.isOwnView());
       if (Math.random() < 0.5) this.game.fx.muzzle(mz, this.gunDirWorld(), false);
     }
     if (this.input.fire) { this.input.fire = false; this.fireMain(); }

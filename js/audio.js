@@ -5,7 +5,7 @@ import { S } from './config.js';
 
 // engine & tracks: real recordings of a Leopard 2A4 (Freesound, JoniHeinonen, CC-BY 3.0, see README):
 // idle and running engine crossfaded by RPM, crawler rattle for the tracks
-const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/engine_run.ogg', trackRec: 'assets/audio/track_rattle.ogg', motor: 'assets/audio/turret_loop.wav', track: 'assets/audio/track_loop.mp3', cannon: 'assets/audio/cannon.mp3', mg: 'assets/audio/mg_short.mp3', mgBurst: 'assets/audio/mg_burst.mp3' };
+const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/engine_run.ogg', trackRec: 'assets/audio/track_rattle.ogg', motor: 'assets/audio/turret_loop.wav', track: 'assets/audio/track_loop.mp3', cannon: 'assets/audio/cannon.mp3', mg: 'assets/audio/mg_shot.ogg' };
 // recorded CC0 one-shots (assets/audio/sfx, see README credits): group -> variation count
 const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5, rock: 5, pebble: 6, wood: 4, splash: 3, metal_fall: 4, gear: 2,
   breech_open: 0, breech_lever: 0, shell_slide: 0, shell_seat: 0, breech_close: 0 };
@@ -114,7 +114,8 @@ export class Audio {
     this.noise(pos, { dur: 0.6, f0: 3000, f1: 60, vol: own ? 0.6 : 0.8, own, ref: 60 });
     if (own) this.noise(null, { dur: 1.4, f0: 220, f1: 30, vol: 0.9, own: true }); // recoil rumble in hull
   }
-  mg(pos, own) { this.play('mg', pos, { vol: own ? 0.55 : 0.8, rate: 0.95 + Math.random() * 0.1, ref: 25, own }); }
+  // one recorded M240 shot (0.38 s with its short echo) per round: the sound stops as soon as the gun stops firing
+  mg(pos, own) { this.play('mg', pos, { vol: (own ? 0.45 : 0.7) * (0.9 + Math.random() * 0.2), rate: 0.94 + Math.random() * 0.12, ref: 25, own }); }
   // random variation of a recorded group; returns false when nothing is loaded (synth fallback)
   sfx(group, pos, o = {}) {
     const n = SFX[group]; let name = group;

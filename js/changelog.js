@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 15, title: 'Suara senapan mesin baru', items: [
+    'Suara senapan mesin diganti rekaman asli satu tembakan M240 (senapan mesin koaksial tank Abrams), diputar sekali per peluru.',
+    'Suara langsung berhenti saat senapan mesin berhenti ditembakkan (sebelumnya sisa rentetan masih terdengar ±1,5 detik).',
+  ] },
   { id: 14, title: 'Keterangan hit lebih simpel', items: [
     'Keterangan saat mengenai musuh kini singkat dan kecil, misalnya "Tembus · Mesin, Transmisi" atau "Ricochet".',
     'Posisinya dipindah ke atas layar (di bawah judul misi), jadi tidak menghalangi pandangan dan bidikan.',
