@@ -754,7 +754,7 @@ class Game {
     const P = this.player;
     if (P && this.running) {
       const inside = A.interior;
-      A.setLoop('own-engine', P.engineOn || P.startT > 0 ? (0.25 + P.rpm * 0.45) * (inside ? 1.3 : 1) : 0, 0.72 + P.rpm * 0.55);
+      A.setEngine('own-engine', P.engineOn || P.startT > 0 ? (0.3 + P.rpm * 0.4) * (inside ? 1.3 : 1) : 0, P.rpm);
       A.setTrack('own-track', Math.abs(P.v), Math.abs(P.input.throttle || 0), HARD[P.surfIdx ?? 0], Math.min(1, Math.abs(P.yawRate) * 1.5 + P.slip), inside ? 0.75 : 0.6);
       A.setMotor('own-motor', Math.min(1, Math.abs(P.turretRate) * 2.5 + Math.abs(P.elevRate) * 3));
     }
@@ -764,7 +764,7 @@ class Game {
       const ide = 'eng' + t.id, idt = 'trk' + t.id;
       if (d < 380 && (t.engineOn || Math.abs(t.v) > 0.3)) {
         if (!A.loops.has(ide)) { A.loop(ide, 'engine', t.root.position); A.loop(idt, 'track', t.root.position); }
-        A.setLoop(ide, 0.6 + t.rpm * 0.5, 0.72 + t.rpm * 0.55, t.root.position);
+        A.setEngine(ide, 0.6 + t.rpm * 0.5, t.rpm, t.root.position);
         A.setTrack(idt, Math.abs(t.v), Math.abs(t.input.throttle || 0), HARD[t.surfIdx ?? 0], Math.min(1, Math.abs(t.yawRate) * 1.5 + t.slip), 0.9, t.root.position);
       } else if (A.loops.has(ide)) { A.stopLoop(ide); A.stopLoop(idt); }
     }

@@ -3,7 +3,9 @@
 import * as THREE from 'three';
 import { S } from './config.js';
 
-const FILES = { engine: 'assets/audio/engine_loop.wav', motor: 'assets/audio/turret_loop.wav', track: 'assets/audio/track_loop.mp3', cannon: 'assets/audio/cannon.mp3', mg: 'assets/audio/mg_short.mp3', mgBurst: 'assets/audio/mg_burst.mp3' };
+// engine & tracks: real recordings of a Leopard 2A4 (Freesound, JoniHeinonen, CC-BY 3.0, see README):
+// idle and running engine crossfaded by RPM, crawler rattle for the tracks
+const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/engine_run.ogg', trackRec: 'assets/audio/track_rattle.ogg', motor: 'assets/audio/turret_loop.wav', track: 'assets/audio/track_loop.mp3', cannon: 'assets/audio/cannon.mp3', mg: 'assets/audio/mg_short.mp3', mgBurst: 'assets/audio/mg_burst.mp3' };
 // recorded CC0 one-shots (assets/audio/sfx, see README credits): group -> variation count
 const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5, rock: 5, pebble: 6, wood: 4, splash: 3, metal_fall: 4, gear: 2,
   breech_open: 0, breech_lever: 0, shell_slide: 0, shell_seat: 0, breech_close: 0 };
@@ -168,19 +170,42 @@ export class Audio {
     if (name === 'motor' && this.buf.motor) { src = c.createBufferSource(); src.buffer = this.buf.motor; src.loop = true; src.connect(g); }
     else if (name === 'motor') { src = c.createOscillator(); src.type = 'sawtooth'; src.frequency.value = 90; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; src.connect(f); f.connect(g); }
     else if (name === 'wind' || name === 'rain') { src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true; const f = c.createBiquadFilter(); f.type = name === 'rain' ? 'highpass' : 'lowpass'; f.frequency.value = name === 'rain' ? 1800 : 380; src.connect(f); f.connect(g); }
-    else if (name === 'track' && this.synth) { src = new AudioWorkletNode(c, 'track-synth', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { seed: 1 + this.loops.size * 7 + Math.floor(Math.random() * 1000) } }); src.connect(g); }
+    else if (name === 'track' && (this.buf.trackRec || this.synth)) {
+      // recorded crawler rattle (rate follows speed) + the synth underneath for surface / skid detail
+      src = { stop: () => { for (const q of extra) try { q.stop ? q.stop() : q.disconnect(); } catch (e) { /* stopped */ } } };
+      var extra = [], rec = null, syn = null;
+      if (this.buf.trackRec) { const s = c.createBufferSource(); s.buffer = this.buf.trackRec; s.loop = true; const gg = c.createGain(); gg.gain.value = 0; s.connect(gg); gg.connect(g); s.start(0, Math.random() * 8); extra.push(s); rec = { src: s, g: gg }; }
+      if (this.synth) { const n = new AudioWorkletNode(c, 'track-synth', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { seed: 1 + this.loops.size * 7 + Math.floor(Math.random() * 1000) } }); const gg = c.createGain(); gg.gain.value = rec ? 0.4 : 1; n.connect(gg); gg.connect(g); extra.push(n); syn = n; }
+      g.gain.value = 0; src.parts = { rec, syn };
+    }
+    else if (name === 'engine' && this.buf.engine) {
+      // two real recordings: idle and running, crossfaded and pitched with RPM (see setEngine)
+      const mk = b => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; const gg = c.createGain(); gg.gain.value = 0; s.connect(gg); gg.connect(g); s.start(0, Math.random() * 6); return { src: s, g: gg }; };
+      const lo = mk(this.buf.engine), hi = this.buf.engineHi ? mk(this.buf.engineHi) : null;
+      src = { stop: () => { lo.src.stop(); hi && hi.src.stop(); }, parts: { lo, hi } };
+    }
     else { src = c.createBufferSource(); src.buffer = this.buf[name]; src.loop = true; src.connect(g); if (!this.buf[name]) return null; }
     let p = null;
     if (pos) { p = this.panner(pos, 25); g.connect(p); p.connect(this.world); }
     else g.connect(id.startsWith('own') ? this.own : this.master);
     if (src.start) src.start(0, name === 'engine' || name === 'track' ? Math.random() * 3 : 0);
-    L = { src, g, p, name, synth: src.parameters ? src : null }; this.loops.set(id, L); return L;
+    L = { src, g, p, name, synth: src.parameters ? src : src.parts && src.parts.syn ? src.parts.syn : null, parts: src.parts || null }; this.loops.set(id, L); return L;
   }
   setLoop(id, vol, rate, pos) {
     const L = this.loops.get(id); if (!L) return; const t = this.ctx.currentTime;
     L.g.gain.setTargetAtTime(vol, t, 0.05);
     if (rate != null && !L.synth) { if (L.src.playbackRate) L.src.playbackRate.setTargetAtTime(rate, t, 0.05); else L.src.frequency.setTargetAtTime(rate, t, 0.05); }
     if (pos && L.p) { if (L.p.positionX) { L.p.positionX.setTargetAtTime(pos.x, t, 0.03); L.p.positionY.setTargetAtTime(pos.y, t, 0.03); L.p.positionZ.setTargetAtTime(pos.z, t, 0.03); } else L.p.setPosition(pos.x, pos.y, pos.z); }
+  }
+  // engine: vol 0..1, rpm 0..1 (idle .. governed max). Low RPM = idle recording, high = running recording
+  setEngine(id, vol, rpm, pos) {
+    const L = this.loops.get(id); if (!L) return;
+    if (!L.parts) { this.setLoop(id, vol, 0.72 + rpm * 0.55, pos); return; }
+    const t = this.ctx.currentTime, { lo, hi } = L.parts;
+    const x = hi ? Math.min(1, Math.max(0, (rpm - 0.32) / 0.5)) : 0, a = x * Math.PI / 2;
+    lo.g.gain.setTargetAtTime(Math.cos(a), t, 0.08); lo.src.playbackRate.setTargetAtTime(1 + (rpm - 0.3) * 0.7, t, 0.06);
+    if (hi) { hi.g.gain.setTargetAtTime(Math.sin(a) * 1.05, t, 0.08); hi.src.playbackRate.setTargetAtTime(0.74 + rpm * 0.45, t, 0.06); }
+    this.setLoop(id, vol, null, pos);
   }
   // turret traverse / elevation drive: recorded loop (fallback: filtered saw). s = drive effort 0..1
   setMotor(id, s, pos) {
@@ -192,9 +217,13 @@ export class Audio {
   // track loop: synth parameters (speed m/s, load 0-1, surface hardness 0-1, skid 0-1) or mp3 fallback (rate)
   setTrack(id, v, load, hard, skid, vol, pos) {
     const L = this.loops.get(id); if (!L) return;
-    if (!L.synth) { this.setLoop(id, Math.min(1, v / 7) * vol, 0.6 + v / 18, pos); return; }
-    const t = this.ctx.currentTime, P = L.synth.parameters;
-    P.get('speed').setValueAtTime(v, t); P.get('load').setValueAtTime(load, t); P.get('hard').setValueAtTime(hard, t); P.get('skid').setValueAtTime(skid, t);
+    const t = this.ctx.currentTime, rec = L.parts && L.parts.rec;
+    if (!L.synth && !rec) { this.setLoop(id, Math.min(1, v / 7) * vol, 0.6 + v / 18, pos); return; }
+    if (rec) { // the rattle speeds up with the track; louder under load / on hard ground
+      rec.g.gain.setTargetAtTime(Math.pow(Math.min(1, v / 6), 0.7) * (0.8 + hard * 0.25 + load * 0.15), t, 0.08);
+      rec.src.playbackRate.setTargetAtTime(Math.min(1.7, 0.6 + v / 12), t, 0.08);
+    }
+    if (L.synth) { const P = L.synth.parameters; P.get('speed').setValueAtTime(v, t); P.get('load').setValueAtTime(load, t); P.get('hard').setValueAtTime(hard, t); P.get('skid').setValueAtTime(skid, t); }
     this.setLoop(id, Math.min(1, v / 0.8) * vol, null, pos);
   }
   stopAll() { for (const id of [...this.loops.keys()]) this.stopLoop(id); }
