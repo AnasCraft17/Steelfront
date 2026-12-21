@@ -153,7 +153,9 @@ Di sight penembak, tekan LASER untuk mengukur jarak. Komputer tembak akan menaik
 
 ## Update APK
 
-APK dari CI ditandatangani dengan satu kunci debug tetap (`android/debug.keystore`, sandi standar debug Android `android`) dan `versionCode` naik tiap build (100 + nomor run CI). Jadi APK baru langsung terpasang sebagai **update** di atas versi lama, data/pengaturan tetap. Pengecualian sekali saja: APK lama dari sebelum perubahan ini memakai kunci acak, jadi versi itu harus di-uninstall dulu satu kali. Kunci ini hanya untuk build debug/uji coba; rilis Play Store tetap memakai `keystore.properties` sendiri.
+- **Tidak bentrok lagi:** APK dari CI selalu ditandatangani dengan satu kunci tetap (`android/debug.keystore`, sandi standar debug Android `android`) dan `versionCode` naik tiap build (100 + nomor run CI), jadi APK baru selalu terpasang sebagai **update** di atas versi lama; progres dan pengaturan tetap. Pengecualian sekali saja: APK dari sebelum kunci tetap ini (build CI #14 ke bawah) memakai kunci acak, jadi versi lama itu harus di-uninstall satu kali.
+- **Update dari dalam aplikasi:** saat dibuka, game mengecek rilis `apk-latest` di GitHub (catatan rilis berisi `versionCode=N`). Bila ada versi lebih baru, menu utama menampilkan "Versi baru tersedia" + tombol **Update sekarang**: APK diunduh (DownloadManager, dengan persentase), lalu layar pemasangan Android terbuka dan pemain cukup menekan **Perbarui**. Pertama kali Android meminta izin "Instal aplikasi tidak dikenal" untuk Steel Front. Bila unduhan di dalam aplikasi gagal, link dibuka di browser. Android tidak mengizinkan aplikasi sideload memasang update diam-diam tanpa konfirmasi pengguna.
+- Kunci ini hanya untuk build uji/sideload; rilis Play Store memakai `keystore.properties` sendiri, dan izin `REQUEST_INSTALL_PACKAGES` sebaiknya dihapus untuk versi Play Store (update lewat Play Store).
 
 ## Bekas tembakan & texture
 

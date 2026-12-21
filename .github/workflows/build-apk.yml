@@ -38,4 +38,4 @@ jobs:
           gh release delete apk-latest --cleanup-tag --yes || true
           gh release create apk-latest SteelFront.apk --target "$GITHUB_SHA" \
             --title "SteelFront APK (latest build)" \
-            --notes "Debug-signed APK built from ${GITHUB_SHA::7} by run ${{ github.run_id }}."
+            --notes "Debug-signed APK built from ${GITHUB_SHA::7} by run ${{ github.run_id }}. versionCode=$((100 + ${{ github.run_number }})) versionName=0.1.${{ github.run_number }}"

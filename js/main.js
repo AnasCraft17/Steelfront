@@ -232,6 +232,7 @@ class Game {
     $('inpName').value = CFG.profile.name; $('inpName').oninput = e => { CFG.profile.name = e.target.value || 'Tamu'; save(); this.drawAccount(); };
     this.drawAccount();
     this.bindCloud();
+    this.checkUpdate();
     // play options
     $('selTime').value = '13'; $('selWeather').value = 'clear';
     // pause
@@ -246,6 +247,32 @@ class Game {
     this.input.setGearButtons(CFG.gearMode === 'manual');
     // live FPS in settings
     setInterval(() => { $('fpsNow').textContent = this.fps ? this.fps.toFixed(0) : '–'; }, 500);
+  }
+  // in the Android app: compare the installed versionCode with the latest CI build (GitHub release notes carry
+  // "versionCode=N") and offer an in-app update (download + system installer; same signing key, so it updates)
+  checkUpdate() {
+    const A = window.Android; if (!A || !A.versionCode || !A.downloadUpdate) return;
+    const APK = 'https://github.com/AnasCraft17/Steelfront/releases/download/apk-latest/SteelFront.apk';
+    let mine = 0; try { mine = A.versionCode(); } catch (e) { return; }
+    fetch('https://api.github.com/repos/AnasCraft17/Steelfront/releases/tags/apk-latest', { headers: { Accept: 'application/vnd.github+json' } })
+      .then(r => r.ok ? r.json() : null).then(j => {
+        const m = j && /versionCode=(\d+)/.exec(j.body || ''), latest = m ? +m[1] : 0;
+        if (!latest || latest <= mine) return;
+        const vn = (/versionName=([\w.]+)/.exec(j.body || '') || [])[1] || '';
+        $('updTxt').textContent = `Versi baru tersedia${vn ? ' (' + vn + ')' : ''}. Progres Anda tidak hilang saat update.`;
+        $('updBox').classList.remove('hidden');
+      }).catch(() => {});
+    let poll = 0;
+    window.onUpdateState = r => {
+      if (!r) return;
+      if (r.state === 'download') { $('updTxt').textContent = 'Mengunduh update… 0%'; clearInterval(poll); poll = setInterval(() => { const p = A.updateProgress ? A.updateProgress() : -1; if (p >= 0) $('updTxt').textContent = 'Mengunduh update… ' + p + '%'; }, 500); }
+      else { clearInterval(poll); $('btnUpdate').disabled = false; }
+      if (r.state === 'install') $('updTxt').textContent = 'Unduhan selesai. Ketuk "Perbarui" / "Instal" di layar Android. (Jika diminta, izinkan "Instal aplikasi tidak dikenal" untuk Steel Front.)';
+      if (r.state === 'browser') $('updTxt').textContent = 'Update dibuka di browser. Setelah terunduh, buka file SteelFront.apk untuk memasang.';
+      if (r.state === 'fail') $('updTxt').textContent = 'Update gagal (' + (r.err || '?') + '). Coba lagi, atau unduh dari halaman rilis.';
+    };
+    $('btnUpdate').onclick = () => { $('btnUpdate').disabled = true; A.downloadUpdate(APK); };
+    $('btnUpdLater').onclick = () => $('updBox').classList.add('hidden');
   }
   // cloud account (Firebase): Google or email sign-in; progress uploads a few seconds after every save
   bindCloud() {

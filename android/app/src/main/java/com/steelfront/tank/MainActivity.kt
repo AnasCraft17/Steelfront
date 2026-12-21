@@ -1,7 +1,16 @@
 package com.steelfront.tank
 
 import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import java.io.File
 import android.view.View
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
@@ -69,7 +78,11 @@ class MainActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideSystemUi() }
     override fun onPause() { web.onPause(); super.onPause() }
     override fun onResume() { super.onResume(); web.onResume() }
-    override fun onDestroy() { net?.close(); super.onDestroy() }
+    override fun onDestroy() { net?.close(); updRcv?.let { runCatching { unregisterReceiver(it) } }; super.onDestroy() }
+
+    private var updRcv: BroadcastReceiver? = null
+    private var updId = -1L
+    private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
 
     inner class Bridge {
         /** Starts Play Games sign-in; result is sent back to JS as window.onGoogleSignIn({ok, id, name}). */
@@ -114,6 +127,68 @@ class MainActivity : AppCompatActivity() {
             }
         }
         @JavascriptInterface fun isAndroid(): Boolean = true
+
+        /** versionCode of the installed app, compared by the game with the latest CI build. */
+        @JavascriptInterface
+        fun versionCode(): Int {
+            val pi = packageManager.getPackageInfo(packageName, 0)
+            return if (Build.VERSION.SDK_INT >= 28) pi.longVersionCode.toInt() else @Suppress("DEPRECATION") pi.versionCode
+        }
+        @JavascriptInterface
+        fun openUrl(url: String) { runOnUiThread { runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } } }
+
+        /**
+         * In-app update: downloads the APK with DownloadManager, then opens the system installer on it
+         * (same signing key, higher versionCode -> installs as an update, data kept). Progress and result go
+         * to window.onUpdateState({state, pct, err}). Falls back to the browser if anything fails.
+         */
+        @JavascriptInterface
+        fun downloadUpdate(url: String) {
+            runOnUiThread {
+                try {
+                    val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                    File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), "SteelFront-update.apk").delete()
+                    val req = DownloadManager.Request(Uri.parse(url))
+                        .setTitle("Steel Front — update")
+                        .setMimeType("application/vnd.android.package-archive")
+                        .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                        .setDestinationInExternalFilesDir(this@MainActivity, Environment.DIRECTORY_DOWNLOADS, "SteelFront-update.apk")
+                    updId = dm.enqueue(req)
+                    updRcv?.let { runCatching { unregisterReceiver(it) } }
+                    val rcv = object : BroadcastReceiver() {
+                        override fun onReceive(c: Context, i: Intent) {
+                            if (i.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1) != updId) return
+                            runCatching { unregisterReceiver(this) }; updRcv = null
+                            val uri = dm.getUriForDownloadedFile(updId)
+                            if (uri == null) { js("window.onUpdateState&&window.onUpdateState({state:'fail',err:'unduhan gagal'})"); return }
+                            js("window.onUpdateState&&window.onUpdateState({state:'install'})")
+                            runCatching {
+                                startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }.onFailure { js("window.onUpdateState&&window.onUpdateState({state:'fail',err:${q(it.message ?: "installer")}})") }
+                        }
+                    }
+                    updRcv = rcv
+                    ContextCompat.registerReceiver(this@MainActivity, rcv, IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE), ContextCompat.RECEIVER_EXPORTED)
+                    js("window.onUpdateState&&window.onUpdateState({state:'download',pct:0})")
+                } catch (e: Exception) {
+                    openUrl(url)
+                    js("window.onUpdateState&&window.onUpdateState({state:'browser'})")
+                }
+            }
+        }
+        /** 0..100 for the running update download, -1 if unknown. */
+        @JavascriptInterface
+        fun updateProgress(): Int {
+            if (updId < 0) return -1
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            dm.query(DownloadManager.Query().setFilterById(updId)).use { c ->
+                if (!c.moveToFirst()) return -1
+                val done = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                val total = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                return if (total > 0) (done * 100 / total).toInt() else -1
+            }
+        }
         private fun q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("<", "\\u003c") + "\""
     }
 }
