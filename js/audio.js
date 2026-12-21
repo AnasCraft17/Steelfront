@@ -1,0 +1,145 @@
+// 3D audio: user-supplied SFX (engine, tracks, cannon, machine gun) plus synthesised
+// impacts, ricochets, explosions, turret motors and ambience. Sound travels at 343 m/s.
+import * as THREE from 'three';
+import { S } from './config.js';
+
+const FILES = { engine: 'assets/audio/engine_loop.mp3', track: 'assets/audio/track_loop.mp3', cannon: 'assets/audio/cannon.mp3', mg: 'assets/audio/mg_short.mp3', mgBurst: 'assets/audio/mg_burst.mp3' };
+
+export class Audio {
+  constructor() { this.ctx = null; this.buf = {}; this.ready = false; this.interior = false; this.loops = new Map(); }
+  async init(onProgress) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    const c = this.ctx;
+    this.master = c.createGain(); this.master.gain.value = S.vol; this.master.connect(c.destination);
+    this.musicGain = c.createGain(); this.musicGain.gain.value = S.music; this.musicGain.connect(c.destination);
+    // external world bus goes through a low-pass that closes when the camera is inside the tank
+    this.world = c.createGain(); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 20000;
+    this.world.connect(this.lp); this.lp.connect(this.master);
+    this.own = c.createGain(); this.ownLp = c.createBiquadFilter(); this.ownLp.type = 'lowpass'; this.ownLp.frequency.value = 20000; this.own.connect(this.ownLp); this.ownLp.connect(this.master);
+    // simple reverb for interior rumble
+    this.noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    const d = this.noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    let n = 0; const keys = Object.keys(FILES);
+    await Promise.all(keys.map(async k => {
+      try {
+        const r = await fetch(FILES[k]); const ab = await r.arrayBuffer();
+        this.buf[k] = await new Promise((res, rej) => c.decodeAudioData(ab, res, rej));
+      } catch (e) { console.warn('audio', k, e); }
+      onProgress && onProgress(++n / keys.length);
+    }));
+    this.ready = true;
+  }
+  resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); }
+  setVolumes() { if (!this.ctx) return; this.master.gain.value = S.vol; this.musicGain.gain.value = S.music; }
+  setInterior(on) {
+    if (!this.ctx || this.interior === on) return; this.interior = on;
+    const t = this.ctx.currentTime;
+    this.lp.frequency.setTargetAtTime(on ? 700 : 20000, t, 0.08);
+    this.ownLp.frequency.setTargetAtTime(on ? 1800 : 20000, t, 0.08);
+  }
+  setListener(cam) {
+    if (!this.ctx) return; const L = this.ctx.listener; const p = cam.position;
+    const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), u = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    const t = this.ctx.currentTime;
+    if (L.positionX) { L.positionX.setTargetAtTime(p.x, t, 0.02); L.positionY.setTargetAtTime(p.y, t, 0.02); L.positionZ.setTargetAtTime(p.z, t, 0.02); L.forwardX.setTargetAtTime(f.x, t, 0.02); L.forwardY.setTargetAtTime(f.y, t, 0.02); L.forwardZ.setTargetAtTime(f.z, t, 0.02); L.upX.setTargetAtTime(u.x, t, 0.02); L.upY.setTargetAtTime(u.y, t, 0.02); L.upZ.setTargetAtTime(u.z, t, 0.02); }
+    else { L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
+    this.listenerPos = p.clone();
+  }
+  panner(pos, ref = 15, roll = 1) {
+    const p = this.ctx.createPanner(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll; p.maxDistance = 3000;
+    if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; } else p.setPosition(pos.x, pos.y, pos.z);
+    return p;
+  }
+  delayFor(pos) { return this.listenerPos ? this.listenerPos.distanceTo(pos) / 343 : 0; }
+  // ---------- one-shots ----------
+  play(name, pos, { vol = 1, rate = 1, ref = 15, own = false, delay = true } = {}) {
+    if (!this.ready || !this.buf[name]) return;
+    const c = this.ctx, s = c.createBufferSource(); s.buffer = this.buf[name]; s.playbackRate.value = rate;
+    const g = c.createGain(); g.gain.value = vol; s.connect(g);
+    if (pos && !own) { const p = this.panner(pos, ref); g.connect(p); p.connect(this.world); } else g.connect(own ? this.own : this.world);
+    s.start(c.currentTime + (delay && pos && !own ? this.delayFor(pos) : 0));
+    return s;
+  }
+  noise(pos, { dur = 1, f0 = 800, f1 = 100, q = 0.7, vol = 1, attack = 0.005, type = 'lowpass', own = false, ref = 20 } = {}) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime + (pos && !own ? this.delayFor(pos) : 0);
+    const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true;
+    const f = c.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g);
+    if (pos && !own) { const p = this.panner(pos, ref); g.connect(p); p.connect(this.world); } else g.connect(own ? this.own : this.world);
+    s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  }
+  tone(pos, { freqs = [440], dur = 0.5, vol = 0.3, type = 'sine', sweep = 1, own = false, ref = 15 } = {}) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime + (pos && !own ? this.delayFor(pos) : 0);
+    const out = c.createGain(); out.gain.setValueAtTime(vol, t); out.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    if (pos && !own) { const p = this.panner(pos, ref); out.connect(p); p.connect(this.world); } else out.connect(own ? this.own : this.world);
+    for (const fq of freqs) { const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(fq, t); o.frequency.exponentialRampToValueAtTime(fq * sweep, t + dur); o.connect(out); o.start(t); o.stop(t + dur + 0.05); }
+  }
+  // ---------- game sounds ----------
+  cannon(pos, own) {
+    this.play('cannon', pos, { vol: own ? 1.0 : 1.6, ref: 60, own });
+    this.noise(pos, { dur: 0.6, f0: 3000, f1: 60, vol: own ? 0.6 : 0.8, own, ref: 60 });
+    if (own) this.noise(null, { dur: 1.4, f0: 220, f1: 30, vol: 0.9, own: true }); // recoil rumble in hull
+  }
+  mg(pos, own) { this.play('mg', pos, { vol: own ? 0.55 : 0.8, rate: 0.95 + Math.random() * 0.1, ref: 25, own }); }
+  explosion(pos, size = 1) {
+    this.noise(pos, { dur: 1.6 * size, f0: 1800, f1: 40, vol: 1.2, ref: 30 * size });
+    this.noise(pos, { dur: 3.2 * size, f0: 300, f1: 25, vol: 0.9, ref: 40 * size, attack: 0.02 });
+  }
+  impact(pos, pen) { // metal hit
+    this.tone(pos, { freqs: [180, 377, 611, 1240], dur: pen ? 0.5 : 1.0, vol: 0.4, type: 'triangle', sweep: 0.92, ref: 25 });
+    this.noise(pos, { dur: 0.35, f0: 6000, f1: 400, vol: 0.8, type: 'bandpass', q: 0.6, ref: 25 });
+  }
+  ricochet(pos) {
+    this.tone(pos, { freqs: [2400], dur: 0.7, vol: 0.25, type: 'sine', sweep: 0.35, ref: 25 });
+    this.noise(pos, { dur: 0.2, f0: 7000, f1: 2000, vol: 0.6, type: 'bandpass', q: 1, ref: 25 });
+  }
+  crumble(pos, mat = 'concrete') {
+    const f = mat === 'wood' ? 1600 : mat === 'brick' ? 900 : 700;
+    this.noise(pos, { dur: 1.8, f0: f, f1: 80, vol: 0.9, attack: 0.03, ref: 25 });
+    for (let i = 0; i < 4; i++) setTimeout(() => this.noise(pos, { dur: 0.25, f0: f * 2, f1: 200, vol: 0.4, type: 'bandpass', q: 0.8, ref: 20 }), 80 + i * 140 + Math.random() * 100);
+  }
+  splash(pos) { this.noise(pos, { dur: 0.9, f0: 2400, f1: 300, vol: 0.7, type: 'bandpass', q: 0.4, ref: 20 }); }
+  reload(stage) { // 0 = open breech, 1 = shell in, 2 = close
+    if (stage === 0) this.tone(null, { freqs: [140, 290, 515], dur: 0.25, vol: 0.25, type: 'square', sweep: 0.8, own: true });
+    if (stage === 1) { this.noise(null, { dur: 0.4, f0: 1500, f1: 300, vol: 0.4, type: 'bandpass', own: true }); }
+    if (stage === 2) this.tone(null, { freqs: [95, 210, 430, 990], dur: 0.45, vol: 0.4, type: 'triangle', sweep: 0.9, own: true });
+  }
+  gearShift() { this.tone(null, { freqs: [70, 150], dur: 0.18, vol: 0.25, type: 'square', sweep: 0.6, own: true }); this.noise(null, { dur: 0.3, f0: 3000, f1: 1000, vol: 0.15, type: 'highpass', own: true }); }
+  click() { this.tone(null, { freqs: [1200], dur: 0.05, vol: 0.12, type: 'square', own: true }); }
+  alarm() { this.tone(null, { freqs: [880, 660], dur: 0.35, vol: 0.18, type: 'square', own: true }); }
+  // ---------- loops (engine / tracks / turret motor / ambience) ----------
+  loop(id, name, pos) {
+    if (!this.ready) return null;
+    let L = this.loops.get(id); if (L) return L;
+    const c = this.ctx; const g = c.createGain(); g.gain.value = 0;
+    let src;
+    if (name === 'motor') { src = c.createOscillator(); src.type = 'sawtooth'; src.frequency.value = 90; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; src.connect(f); f.connect(g); }
+    else if (name === 'wind' || name === 'rain') { src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true; const f = c.createBiquadFilter(); f.type = name === 'rain' ? 'highpass' : 'lowpass'; f.frequency.value = name === 'rain' ? 1800 : 380; src.connect(f); f.connect(g); }
+    else { src = c.createBufferSource(); src.buffer = this.buf[name]; src.loop = true; src.connect(g); if (!this.buf[name]) return null; }
+    let p = null;
+    if (pos) { p = this.panner(pos, 25); g.connect(p); p.connect(this.world); }
+    else g.connect(id.startsWith('own') ? this.own : this.master);
+    src.start(0, name === 'engine' || name === 'track' ? Math.random() * 3 : 0);
+    L = { src, g, p, name }; this.loops.set(id, L); return L;
+  }
+  setLoop(id, vol, rate, pos) {
+    const L = this.loops.get(id); if (!L) return; const t = this.ctx.currentTime;
+    L.g.gain.setTargetAtTime(vol, t, 0.05);
+    if (rate != null) { if (L.src.playbackRate) L.src.playbackRate.setTargetAtTime(rate, t, 0.05); else L.src.frequency.setTargetAtTime(rate, t, 0.05); }
+    if (pos && L.p) { if (L.p.positionX) { L.p.positionX.setTargetAtTime(pos.x, t, 0.03); L.p.positionY.setTargetAtTime(pos.y, t, 0.03); L.p.positionZ.setTargetAtTime(pos.z, t, 0.03); } else L.p.setPosition(pos.x, pos.y, pos.z); }
+  }
+  stopLoop(id) { const L = this.loops.get(id); if (!L) return; try { L.src.stop(); } catch (e) { /* already stopped */ } L.g.disconnect(); this.loops.delete(id); }
+  stopAll() { for (const id of [...this.loops.keys()]) this.stopLoop(id); }
+  // ---------- user music ----------
+  setMusicFile(file) {
+    if (!this.ctx) return;
+    if (this.musicEl) { this.musicEl.pause(); URL.revokeObjectURL(this.musicEl.src); }
+    const el = new window.Audio(); el.src = URL.createObjectURL(file); el.loop = true; el.crossOrigin = 'anonymous';
+    if (!this.musicNode) { this.musicNode = this.ctx.createMediaElementSource(el); this.musicNode.connect(this.musicGain); this.musicEl = el; }
+    else { this.musicEl.src = el.src; }
+    this.musicEl.play().catch(() => {});
+  }
+}

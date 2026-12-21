@@ -1,0 +1,200 @@
+// Ballistic projectiles: gravity + quadratic drag, travel time, terrain / water / structure / tank
+// impacts, ricochet, over-penetration and a fire-control solver for superelevation.
+import * as THREE from 'three';
+import { AMMO } from './tank.js';
+import { SURF, WATER_Y, HALF } from './terrain.js';
+
+const G = 9.81;
+const tmp = new THREE.Vector3(), p1 = new THREE.Vector3(), dir = new THREE.Vector3();
+
+export class Ballistics {
+  constructor(game) { this.game = game; this.list = []; this.cache = {}; }
+  spawn(owner, type, pos, vel, tracer = true) {
+    const A = AMMO[type];
+    const p = { owner, type, pos: pos.clone(), vel: vel.clone(), start: pos.clone(), life: 0, traveled: 0, pen: 0, alive: true, hitTanks: new Set(), ricochets: 0 };
+    if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? 6 : 16, type === 'MG' ? 0.6 : 1.6);
+    this.list.push(p);
+    return p;
+  }
+  update(dt) {
+    for (const p of this.list) if (p.alive) this.step(p, dt);
+    for (let i = this.list.length - 1; i >= 0; i--) { const p = this.list[i]; if (!p.alive) { if (p.tracer) this.game.fx.removeTracer(p.tracer); this.list.splice(i, 1); } }
+  }
+  step(p, dt) {
+    const A = AMMO[p.type];
+    p.life += dt;
+    if (p.life > 7 || Math.abs(p.pos.x) > HALF + 200 || Math.abs(p.pos.z) > HALF + 200 || p.pos.y < -60) { p.alive = false; return; }
+    // integrate (semi-implicit) with drag
+    const sp = p.vel.length();
+    p.vel.multiplyScalar(Math.max(0, 1 - A.drag * sp * dt)); p.vel.y -= G * dt;
+    p1.copy(p.pos).addScaledVector(p.vel, dt);
+    let guard = 0;
+    while (p.alive && guard++ < 4) {
+      const segLen = p.pos.distanceTo(p1); if (segLen < 1e-4) break;
+      dir.subVectors(p1, p.pos).divideScalar(segLen);
+      const hit = this.cast(p, p.pos, p1, dir, segLen);
+      if (!hit) break;
+      const res = this.impact(p, hit, dir);
+      if (!p.alive) break;
+      if (res && res.ricochet) { // continue along a new direction for the remaining time
+        const speed = p.vel.length() * (A.kind === 'KE' ? 0.55 : 0.4);
+        p.vel.copy(res.ricochet.dir).multiplyScalar(speed);
+        p.pos.copy(res.ricochet.pos); p1.copy(p.pos).addScaledVector(p.vel, dt * 0.5);
+        p.ricochets++; if (p.ricochets > 2) { p.alive = false; break; }
+        p.penLoss = (p.penLoss || 0) + p.pen * 0.5;
+      } else if (res && res.continueFrom) { p.pos.copy(res.continueFrom); }
+      else break;
+    }
+    if (!p.alive) return;
+    p.traveled += p.pos.distanceTo(p1);
+    p.pos.copy(p1);
+    if (p.tracer) {
+      p.tracer.position.copy(p.pos).addScaledVector(p.vel, -0.008);
+      p.tracer.lookAt(tmp.copy(p.pos).add(p.vel));
+      p.tracer.visible = p.life > 0.012;
+    }
+  }
+  cast(p, a, b, d, len) {
+    const g = this.game; let best = null;
+    // terrain & water (march)
+    const stepL = 2.5; const n = Math.ceil(len / stepL);
+    let prevAbove = true;
+    for (let i = 1; i <= n; i++) {
+      const t = Math.min(len, i * stepL); const x = a.x + d.x * t, y = a.y + d.y * t, z = a.z + d.z * t;
+      const h = g.world.T.heightAt(x, z);
+      if (h < WATER_Y && y < WATER_Y && a.y >= WATER_Y - 0.01) {
+        const tw = (WATER_Y - a.y) / (d.y || -1e-6);
+        if (tw >= 0 && tw <= len) { best = { t: tw, kind: 'water' }; break; }
+      }
+      if (y < h) {
+        // refine
+        let lo = (i - 1) * stepL, hi = t;
+        for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2; if (a.y + d.y * m < g.world.T.heightAt(a.x + d.x * m, a.z + d.z * m)) hi = m; else lo = m; }
+        best = { t: hi, kind: 'ground' }; break;
+      }
+    }
+    const lim = best ? best.t : len;
+    const w = g.world.raycast(a, tmp.copy(a).addScaledVector(d, lim), p.type === 'APFSDS');
+    if (w && w.t < (best ? best.t : len)) best = w;
+    for (const tk of g.tanks) {
+      if (tk === p.owner && p.life < 0.25) continue;
+      if (p.hitTanks.has(tk)) continue;
+      const L = best ? best.t : len;
+      if (!tk.boundsHit(a, d, L)) continue;
+      const hits = tk.raycastPlates(a, d, L);
+      if (hits.length && hits[0].t < L) best = { t: hits[0].t, kind: 'tank', obj: tk, first: hits[0] };
+    }
+    if (best && !best.point) best.point = a.clone().addScaledVector(d, best.t);
+    return best;
+  }
+  impact(p, hit, d) {
+    const g = this.game, A = AMMO[p.type], pt = hit.point;
+    p.pen = A.pen(p.start.distanceTo(pt)) - (p.penLoss || 0);
+    const shooterIsPlayer = p.owner && p.owner.isPlayer;
+    switch (hit.kind) {
+      case 'water':
+        if (p.type === 'MG') g.fx.splash(pt, 2, 0.5); else { g.fx.waterColumn(pt); g.audio.splash(pt); }
+        if (A.kind === 'HE' || A.kind === 'CE') g.audio.explosion(pt, 0.4);
+        p.alive = false; if (shooterIsPlayer && p.type !== 'MG') g.hitReport({ result: 'Air', type: p.type }); return null;
+      case 'ground': {
+        const s = SURF[g.world.T.surfaceAt(pt.x, pt.z)];
+        const nrm = g.world.T.normalAt(pt.x, pt.z, new THREE.Vector3());
+        const graze = Math.asin(Math.min(1, -d.dot(nrm))) * 180 / Math.PI;
+        if (p.type === 'MG') { g.fx.dust(pt, s.dust, 1, 0.6, 1, 0.3); p.alive = false; return null; }
+        if (p.type === 'SMOKE') { g.fx.smokeScreen(pt); g.audio.noise(pt, { dur: 1.2, f0: 900, f1: 300, vol: 0.5 }); p.alive = false; return null; }
+        if (A.kind === 'KE' && graze < 9 && p.ricochets < 2) { // skip off the ground
+          g.fx.dust(pt, s.dust, g.fx.n(8), 2.5, 3, 2); g.audio.ricochet(pt);
+          return { ricochet: { pos: pt.clone().addScaledVector(nrm, 0.2), dir: d.clone().reflect(nrm).normalize() } };
+        }
+        if (A.kind === 'KE') { g.fx.dust(pt, s.dust, g.fx.n(14), 3, 6, 2); g.audio.noise(pt, { dur: 0.6, f0: 900, f1: 80, vol: 0.7 }); }
+        else { g.fx.explosion(pt, A.kind === 'HE' ? 1.3 : 0.8, s.dust); g.audio.explosion(pt, A.kind === 'HE' ? 1 : 0.7); g.world.explode(pt, A.blast, A.bpow); this.blastTanks(pt, A, p); }
+        p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Tanah', type: p.type });
+        return null;
+      }
+      case 'block': {
+        const b = hit.obj;
+        if (p.type === 'MG') { if (b.mat === 'wood' || b.mat === 'sandbag') g.world.damageBlock(b, 3, d); g.fx.sparks(pt, 2, hit.normal); p.alive = false; g.world.flush(); return null; }
+        if (p.type === 'SMOKE') { g.fx.smokeScreen(pt.clone().addScaledVector(hit.normal, 2)); p.alive = false; return null; }
+        if (A.kind === 'KE') {
+          const thick = (Math.min(b.hx, b.hz) * 2) * (b.mat === 'steel' ? 400 : b.mat === 'concrete' || b.mat === 'bridge' ? 260 : 150);
+          g.world.damageBlock(b, 400, d);
+          g.fx.dust(pt, [0.6, 0.6, 0.58], g.fx.n(10), 3, 3, 2); g.fx.sparks(pt, 6, hit.normal);
+          g.audio.crumble(pt, 'concrete');
+          g.world.flush();
+          if (p.pen - thick > 60) { p.penLoss = (p.penLoss || 0) + thick; return { continueFrom: pt.clone().addScaledVector(d, 0.05) }; }
+          p.alive = false; return null;
+        }
+        g.fx.explosion(pt, A.kind === 'HE' ? 1.4 : 0.8, [0.6, 0.6, 0.58]); g.audio.explosion(pt, A.kind === 'HE' ? 1 : 0.7);
+        g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast, A.bpow);
+        g.audio.crumble(pt, b.mat);
+        this.blastTanks(pt, A, p);
+        p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type });
+        return null;
+      }
+      case 'tree': case 'fence': case 'car': case 'fuel': {
+        const o = hit.obj;
+        if (hit.kind === 'tree') { if (p.type !== 'MG') g.world.fellTree(o, d.clone()); else { p.alive = false; return null; } }
+        if (hit.kind === 'fence') g.world.breakFence(o, d.clone());
+        if (hit.kind === 'car' || hit.kind === 'fuel') { if (p.type !== 'MG' || Math.random() < 0.08) g.world.blowCar(o); else { g.fx.sparks(pt, 3, hit.normal); p.alive = false; return null; } }
+        if (A.kind === 'KE' || (p.type === 'MG' && hit.kind === 'fence')) { p.penLoss = (p.penLoss || 0) + 30; return { continueFrom: pt.clone().addScaledVector(d, 0.1) }; }
+        if (p.type === 'SMOKE') { g.fx.smokeScreen(pt); p.alive = false; return null; }
+        g.fx.explosion(pt, A.kind === 'HE' ? 1.2 : 0.7); g.audio.explosion(pt, 0.8); g.world.explode(pt, A.blast, A.bpow); this.blastTanks(pt, A, p);
+        p.alive = false; return null;
+      }
+      case 'tank': {
+        const tk = hit.obj; p.hitTanks.add(tk);
+        if (p.type === 'SMOKE') { g.fx.smokeScreen(pt); p.alive = false; return null; }
+        const pb = p.pen; const res = tk.shellHit(p, p.pos.clone(), d.clone(), hit.first); p.penLoss = (p.penLoss || 0) + Math.max(0, pb - p.pen);
+        if (res.report.result !== 'Meleset') tk.lastHitBy = p.owner;
+        if (res.report.result === 'Meleset' && !res.stop && !res.ricochet) return { continueFrom: pt.clone().addScaledVector(d, 0.3) };
+        if (p.type !== 'MG' || !res.silent) {
+          if (shooterIsPlayer && p.type !== 'MG') g.hitReport(res.report);
+          if (tk.isPlayer && p.type !== 'MG') g.playerHit(res.report, p.owner);
+        }
+        if (res.ricochet) { p.hitTanks.delete(tk); return res; }
+        if (res.stop) { p.alive = false; if (A.kind === 'HE') this.blastTanks(pt, A, p, tk); return null; }
+        return { continueFrom: pt.clone().addScaledVector(d, 0.3) };
+      }
+    }
+    p.alive = false; return null;
+  }
+  // HE / HEAT blast near tanks damages their external modules even without a direct hit
+  blastTanks(pt, A, p, except) {
+    if (!A.blast) return;
+    for (const tk of this.game.tanks) {
+      if (tk === except || !tk.alive) continue;
+      const c = tk.root.position; const d = c.distanceTo(pt);
+      if (d < A.blast + 3) {
+        const rep = { target: tk, type: p.type, zone: 'Ledakan dekat', result: 'Kerusakan ledakan', modules: [] };
+        tk.detonateOutside(p, pt, A, rep);
+        if (rep.modules.length) { if (p.owner && p.owner.isPlayer) this.game.hitReport(rep); if (tk.isPlayer) this.game.playerHit(rep, p.owner); }
+      }
+    }
+  }
+  // Fire control: gun elevation (rad, relative to line of sight) needed to hit a target at range r
+  superelevation(type, r) {
+    if (!r || r < 50) return 0;
+    const key = type + ':' + Math.round(r / 10);
+    if (this.cache[key] !== undefined) return this.cache[key];
+    const A = AMMO[type];
+    let lo = -0.01, hi = 0.35;
+    for (let it = 0; it < 22; it++) {
+      const m = (lo + hi) / 2; const y = this.simulateDrop(A, m, r);
+      if (y > 0) hi = m; else lo = m;
+    }
+    return (this.cache[key] = (lo + hi) / 2);
+  }
+  simulateDrop(A, ang, r) { // height at horizontal distance r for launch angle ang
+    let x = 0, y = 0, vx = Math.cos(ang) * A.v0, vy = Math.sin(ang) * A.v0; const dt = 0.01;
+    for (let i = 0; i < 2000 && x < r; i++) {
+      const sp = Math.hypot(vx, vy), k = Math.max(0, 1 - A.drag * sp * dt);
+      vx *= k; vy = vy * k - G * dt; x += vx * dt; y += vy * dt;
+    }
+    return y;
+  }
+  timeOfFlight(type, r) {
+    const A = AMMO[type]; let x = 0, v = A.v0, t = 0; const dt = 0.01;
+    while (x < r && t < 10) { v *= Math.max(0, 1 - A.drag * v * dt); x += v * dt; t += dt; }
+    return t;
+  }
+}

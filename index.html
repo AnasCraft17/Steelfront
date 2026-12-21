@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Steel Front tank simulator</title>
+<meta name="claude:search" content="A 3D tank combat simulator in the browser with an M1 Abrams, ballistic shells, armor penetration, module damage and destructible buildings. Players drive with a touch joystick, keyboard or gamepad, aim through a gunner sight and fight AI tanks in training, free roam, missions, survival and a short campaign. Dark military interface over a sunlit 3D terrain.">
+<style>
+:root{--bg:#0d1210;--panel:rgba(14,20,17,.86);--ink:#e8ede6;--dim:#9aa69c;--acc:#c8e64a;--warn:#ff6a3d;--ok:#6fd38a;--line:rgba(200,230,74,.25)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font:15px/1.45 "Barlow","Segoe UI",Roboto,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+<canvas id="gl"></canvas>
+
+<style>
+#boot{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 30%,#2a3524,#070a08 70%);z-index:50}
+#boot h1{font:700 clamp(38px,8vw,64px)/1 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.02em}
+#boot p{color:var(--dim);margin:.4em 0 1.4em}
+.bar{width:min(420px,80vw);height:6px;background:#1d2620;border-radius:3px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#bootMsg{margin-top:10px;font-size:13px;color:var(--dim)}
+</style>
+<div id="boot"><div style="text-align:center;padding:20px">
+  <h1>STEEL FRONT</h1><p>Simulator tempur tank M1 Abrams</p>
+  <div class="bar"><i id="bootBar"></i></div><div id="bootMsg">Memuat mesin grafis…</div>
+</div></div>
+
+<style>
+.screen{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;background:linear-gradient(90deg,rgba(6,9,7,.94) 0,rgba(6,9,7,.75) 46%,rgba(6,9,7,.15) 100%);padding:max(18px,env(safe-area-inset-top)) 22px 18px max(22px,env(safe-area-inset-left));overflow:auto}
+.screen h2{font:700 clamp(30px,5vw,46px)/1.05 "Barlow Condensed",sans-serif;margin:0 0 4px}
+.screen .sub{color:var(--dim);margin:0 0 16px;max-width:560px}
+.menu{display:flex;flex-direction:column;gap:8px;width:min(340px,100%)}
+.mbtn{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:10px 16px;background:var(--panel);border:1px solid var(--line);border-radius:6px;text-align:left;font:600 18px "Barlow Condensed",sans-serif;letter-spacing:.03em}
+.mbtn small{font:400 13px Barlow,sans-serif;color:var(--dim)}
+.mbtn:hover,.mbtn:focus-visible{border-color:var(--acc);outline:none;background:rgba(40,52,30,.92)}
+.mbtn.pri{background:var(--acc);color:#0d1210;border-color:var(--acc)}
+.mbtn.pri small{color:#2b3510}
+.back{align-self:flex-start;margin-bottom:12px;background:none;border:1px solid var(--line);border-radius:6px;padding:8px 14px;min-height:44px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:10px;max-width:900px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+.card h3{margin:0 0 6px;font:700 20px "Barlow Condensed",sans-serif}
+.card p{margin:0 0 10px;color:var(--dim);font-size:14px}
+.row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.row label{flex:1}
+select,input[type=range]{font-size:16px;background:#141c17;color:var(--ink);border:1px solid var(--line);border-radius:5px;padding:6px;min-height:40px}
+input[type=range]{padding:0;accent-color:var(--acc);width:150px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{padding:8px 12px;min-height:44px;border-radius:6px;background:#141c17;border:1px solid var(--line)}
+.chip.on{background:var(--acc);color:#111;border-color:var(--acc)}
+.note{font-size:13px;color:var(--dim);max-width:720px}
+.warnbox{border-left:3px solid var(--warn);padding:8px 12px;background:rgba(255,106,61,.08);margin:10px 0;max-width:720px;font-size:14px}
+</style>
+
+<div id="scrMain" class="screen hidden">
+  <h2>STEEL FRONT</h2>
+  <p class="sub">M1 Abrams · balistik nyata · kerusakan per modul · lingkungan bisa dihancurkan</p>
+  <div class="menu">
+    <button class="mbtn pri" data-go="scrPlay">Main <small>Single player</small></button>
+    <button class="mbtn" data-go="scrMP">Multiplayer <small>LAN / Online</small></button>
+    <button class="mbtn" data-go="garage">Garasi tank <small>Inspeksi · kamuflase · upgrade</small></button>
+    <button class="mbtn" data-go="scrSettings">Pengaturan <small>Grafis · kontrol · audio</small></button>
+    <button class="mbtn" data-go="scrAccount">Akun <small id="acctLabel">Tamu</small></button>
+  </div>
+  <p class="note" style="margin-top:16px">Kontrol: joystick kiri = jalan, geser layar kanan = turret, atau WASD + mouse, atau gamepad.</p>
+</div>
+
+<div id="scrPlay" class="screen hidden">
+  <button class="back" data-go="scrMain">← Kembali</button>
+  <h2>Pilih mode</h2>
+  <p class="sub">Peta 1,6 km: kota, desa, gurun, hutan, pegunungan, area industri, pangkalan militer, sungai dan jembatan.</p>
+  <div class="grid2" id="modeCards"></div>
+  <div class="card" style="max-width:900px;margin-top:10px">
+    <div class="row"><label for="selWeather">Cuaca</label><select id="selWeather"><option value="clear">Cerah</option><option value="overcast">Mendung</option><option value="rain">Hujan</option><option value="fog">Kabut</option></select></div>
+    <div class="row"><label for="selTime">Waktu</label><select id="selTime"><option value="9">Pagi</option><option value="13">Siang</option><option value="17.6">Senja</option><option value="22">Malam</option></select></div>
+    <div class="row"><label for="chkCycle">Siklus siang–malam berjalan</label><input type="checkbox" id="chkCycle" style="width:24px;height:24px"></div>
+    <div class="row"><label for="selDiff">Kesulitan AI</label><select id="selDiff"><option value="0.6">Rekrut</option><option value="1" selected>Veteran</option><option value="1.5">Elite</option></select></div>
+  </div>
+</div>
+
+<div id="scrMP" class="screen hidden">
+  <button class="back" data-go="scrMain">← Kembali</button>
+  <h2>Multiplayer</h2>
+  <div class="warnbox"><b>Belum tersedia di versi ini.</b> Versi ini berjalan sebagai halaman web di dalam Claude. Halaman ini diblokir dari koneksi jaringan apa pun (WebSocket, WebRTC, fetch ke server lain), jadi multiplayer LAN maupun online tidak bisa berjalan di sini. Saya tidak membuat multiplayer palsu dengan bot.</div>
+  <p class="note">Arsitektur yang disiapkan di kode: semua input tank sudah dipisah dari simulasi (<code>tank.input</code>) dan state tank bisa diserialisasi (<code>tank.serialize()</code>), sehingga bisa dipasang ke server otoritatif. Panduan multiplayer di README source project menjelaskan langkah dan biayanya.</p>
+</div>
+
+<div id="scrAccount" class="screen hidden">
+  <button class="back" data-go="scrMain">← Kembali</button>
+  <h2>Akun</h2>
+  <div class="card" style="max-width:560px">
+    <h3>Akun tamu</h3>
+    <p>Progres (XP, upgrade, kamuflase, statistik) tersimpan di browser ini.</p>
+    <div class="row"><label for="inpName">Nama pemain</label><input id="inpName" maxlength="16" style="font-size:16px;padding:8px;background:#141c17;color:var(--ink);border:1px solid var(--line);border-radius:5px;width:160px"></div>
+    <div id="statsBox" class="note" style="margin-top:10px"></div>
+    <button class="mbtn hidden" id="btnGoogle" style="margin-top:12px;width:100%">Masuk dengan Google Play Games <small id="gStatus"></small></button>
+  </div>
+  <div class="warnbox" id="googleNote">Login Google hanya tersedia di aplikasi Android (Google Play Games Services). Di halaman web ini, halaman tidak boleh membuka jendela login atau menghubungi server Google. Panduan konfigurasi ada di README.</div>
+</div>
+
+<div id="scrSettings" class="screen hidden">
+  <button class="back" data-go="scrMain" id="setBack">← Kembali</button>
+  <h2>Pengaturan</h2>
+  <div class="grid2">
+    <div class="card"><h3>Grafis</h3>
+      <div class="chips" id="presetChips" style="margin-bottom:8px"></div>
+      <div id="gfxRows"></div>
+      <p class="note">Target 30–60 FPS. FPS saat ini: <b id="fpsNow">–</b></p>
+    </div>
+    <div class="card"><h3>Kontrol</h3>
+      <div class="row"><label for="sSens">Sensitivitas bidik</label><input type="range" id="sSens" min="0.3" max="2.5" step="0.1"></div>
+      <div class="row"><label for="sBtn">Ukuran tombol</label><input type="range" id="sBtn" min="0.7" max="1.4" step="0.05"></div>
+      <div class="row"><label for="chkInvert">Balik sumbu vertikal</label><input type="checkbox" id="chkInvert" style="width:24px;height:24px"></div>
+      <div class="row"><label for="selGear">Transmisi</label><select id="selGear"><option value="auto">Otomatis</option><option value="manual">Manual</option></select></div>
+      <button class="mbtn" id="btnLayout" style="margin-top:10px;width:100%">Atur tata letak tombol</button>
+      <h3 style="margin-top:14px">Gamepad</h3>
+      <p id="padStatus">Tidak ada gamepad terdeteksi. Tekan tombol di controller untuk menyambungkan.</p>
+      <div id="padRows"></div>
+    </div>
+    <div class="card"><h3>Audio</h3>
+      <div class="row"><label for="sVol">Volume efek</label><input type="range" id="sVol" min="0" max="1" step="0.05"></div>
+      <div class="row"><label for="sMus">Volume musik</label><input type="range" id="sMus" min="0" max="1" step="0.05"></div>
+      <div class="row"><label>Musik latar</label><label class="chip" style="display:inline-flex;align-items:center">Pilih file<input type="file" id="musFile" accept="audio/*" class="hidden"></label></div>
+      <p class="note" id="musName">Belum ada musik. Pilih file audio dari perangkat Anda.</p>
+    </div>
+  </div>
+</div>
+
+<div id="scrBrief" class="screen hidden">
+  <h2 id="briefTitle"></h2>
+  <p class="sub" id="briefText"></p>
+  <div class="menu"><button class="mbtn pri" id="briefGo">Mulai <small>Siap tempur</small></button><button class="mbtn" data-go="scrPlay">Batal</button></div>
+</div>
+
+<div id="scrEnd" class="screen hidden">
+  <h2 id="endTitle"></h2>
+  <p class="sub" id="endText"></p>
+  <div class="menu" id="endBtns"></div>
+</div>
+
+<style>
+#garageUI{position:fixed;inset:0;z-index:18;pointer-events:none}
+#garageUI>*{pointer-events:auto}
+#garageTop{position:absolute;left:16px;top:max(14px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center}
+#garagePanel{position:absolute;right:12px;top:max(14px,env(safe-area-inset-top));bottom:14px;width:min(330px,46vw);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
+#garagePanel h3{margin:10px 0 6px;font:700 18px "Barlow Condensed",sans-serif}
+.upg{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:14px}
+.upg button{min-height:40px;padding:4px 10px;background:#141c17;border:1px solid var(--line);border-radius:5px}
+#modLegend{position:absolute;left:16px;bottom:16px;background:var(--panel);border-radius:6px;padding:8px 10px;font-size:13px;max-width:52vw}
+@media (max-width:640px){#garagePanel{top:auto;height:46vh;width:auto;left:12px}}
+</style>
+<div id="garageUI" class="hidden">
+  <div id="garageTop"><button class="back" id="garageBack" style="margin:0;background:var(--panel)">← Menu</button><b style="font:700 22px 'Barlow Condensed'">GARASI · M1 ABRAMS</b></div>
+  <div id="garagePanel">
+    <h3>Inspeksi</h3>
+    <div class="chips" id="inspChips"></div>
+    <h3>Kamuflase</h3>
+    <div class="chips" id="camoChips"></div>
+    <h3>Upgrade <small style="font:400 13px Barlow;color:var(--dim)">XP: <b id="xpNow">0</b></small></h3>
+    <div id="upgRows"></div>
+    <h3>Muatan amunisi (40 peluru)</h3>
+    <div id="loadRows"></div>
+  </div>
+  <div id="modLegend" class="hidden"></div>
+</div>
+
+<style>
+/* HUD in the style of War Thunder Mobile: minimap top-left, objective top-centre, camera keys top-right,
+   stick bottom-left, fire cluster bottom-right, shell selector + consumables bottom-centre */
+#hud{position:fixed;inset:0;z-index:10;pointer-events:none;font-family:"Barlow Condensed",sans-serif}
+#sight{position:absolute;inset:0;width:100%;height:100%}
+#topbar{position:absolute;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.45);padding:3px 12px;border-radius:4px;font-size:15px;white-space:nowrap;max-width:44vw;overflow:hidden}
+#tbObj:empty{display:none}
+#msg{position:absolute;top:20%;left:50%;transform:translateX(-50%);font-size:clamp(18px,3.4vw,30px);font-weight:700;text-shadow:0 2px 6px #000;text-align:center;white-space:nowrap}
+#hitlog{position:absolute;left:50%;top:56%;transform:translateX(-50%);text-align:center;font-size:17px;text-shadow:0 1px 4px #000;white-space:nowrap}
+#hitlog div{animation:fade 3.2s forwards}
+@keyframes fade{0%,70%{opacity:1}100%{opacity:0}}
+#minimap{position:absolute;left:calc(max(8px,env(safe-area-inset-left)) + 50px);top:max(6px,env(safe-area-inset-top));width:118px;height:118px;border-radius:6px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.35)}
+#stat{position:absolute;left:max(10px,env(safe-area-inset-left));bottom:calc(max(8px,env(safe-area-inset-bottom)) + 176px);font-size:15px;background:rgba(0,0,0,.4);padding:3px 9px;border-radius:4px;line-height:1.25;white-space:nowrap}
+#crack{position:absolute;inset:0;pointer-events:none;opacity:0}
+#ctl{position:fixed;inset:0;z-index:13;pointer-events:none;font-family:"Barlow Condensed",sans-serif}
+#ctl>*{pointer-events:auto}
+#pauseBtn{position:absolute;left:max(8px,env(safe-area-inset-left));top:max(6px,env(safe-area-inset-top));width:44px;height:44px;border-radius:6px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.3);font:700 18px "Barlow Condensed"}
+#bottomBar{position:absolute;left:50%;transform:translateX(-50%);bottom:max(6px,env(safe-area-inset-bottom));display:flex;gap:5px;align-items:flex-end}
+#dmg{width:56px;height:88px;background:rgba(0,0,0,.35);border-radius:5px}
+.shell{position:relative;width:58px;height:62px;border-radius:6px;background:rgba(10,14,12,.6);border:2px solid rgba(255,255,255,.25);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 0 3px;overflow:hidden;touch-action:none}
+.shell svg{position:absolute;top:5px;left:50%;transform:translateX(-50%)}
+.shell b{font-size:13px;line-height:1}.shell small{font-size:12px;line-height:1.1;color:#cfd6cc}
+.shell.sel{border-color:#c8e64a}.shell.loaded::after{content:"";position:absolute;inset:auto 0 0 0;height:3px;background:#6fd38a}
+.shell i{position:absolute;left:0;bottom:0;height:3px;background:#ffb347}
+.shell.empty{opacity:.4}
+.cons{width:50px;height:50px;border-radius:50%;background:rgba(10,14,12,.6);border:2px solid rgba(255,255,255,.25);color:#fff;font:700 11px "Barlow Condensed";display:grid;place-items:center;line-height:1;position:relative;margin-left:6px;touch-action:none}
+.cons em{position:absolute;right:-3px;bottom:-3px;font-style:normal;background:#c8e64a;color:#111;border-radius:8px;padding:0 5px;font-size:12px}
+.cons.alert{border-color:#ff6a3d;animation:pulse 0.8s infinite alternate}
+@keyframes pulse{to{background:rgba(255,106,61,.5)}}
+</style>
+<div id="hud" class="hidden">
+  <canvas id="sight"></canvas>
+  <canvas id="crack"></canvas>
+  <div id="topbar"><span id="tbMode"></span><span id="tbObj"></span></div>
+  <div id="stat"></div>
+  <canvas id="minimap" width="236" height="236"></canvas>
+  <div id="msg"></div>
+  <div id="hitlog"></div>
+</div>
+
+<style>
+#touch{position:fixed;inset:0;z-index:12;pointer-events:none}
+#touch .tb{position:absolute;pointer-events:auto;width:calc(var(--sz,58px)*var(--bs,1));height:calc(var(--sz,58px)*var(--bs,1));border-radius:50%;background:rgba(10,14,12,.5);border:2px solid rgba(232,237,230,.35);color:#fff;font:700 calc(12px*var(--bs,1)) "Barlow Condensed",sans-serif;display:grid;place-items:center;text-align:center;line-height:1.05;touch-action:none;white-space:pre-line;padding:0}
+#touch .tb.big{border:3px solid rgba(255,255,255,.75);background:rgba(160,40,20,.55);font-size:calc(17px*var(--bs,1))}
+#touch .tb.sq{border-radius:8px}
+#touch .tb.on{background:rgba(200,230,74,.55);color:#111}
+#joy{position:absolute;left:0;bottom:0;width:40%;height:60%;pointer-events:auto;touch-action:none}
+#aim{position:absolute;right:0;top:0;width:60%;height:100%;pointer-events:auto;touch-action:none}
+#joyBase{position:absolute;width:132px;height:132px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.22)}
+#joyBase::before{content:"";position:absolute;inset:14px;border-radius:50%;border:1px dashed rgba(255,255,255,.18)}
+#joyKnob{position:absolute;width:58px;height:58px;border-radius:50%;background:rgba(232,237,230,.6);left:37px;top:37px}
+#touch.edit .tb{outline:2px dashed var(--acc)}
+#editBar{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:30;background:var(--panel);padding:8px 12px;border-radius:6px;display:flex;gap:8px;align-items:center}
+#editBar button{min-height:40px;padding:4px 12px;background:#141c17;border:1px solid var(--line);border-radius:5px}
+</style>
+<div id="touch" class="hidden">
+  <div id="aim"></div>
+  <div id="joy"><div id="joyBase"><div id="joyKnob"></div></div></div>
+</div>
+<div id="ctl" class="hidden">
+  <button id="pauseBtn" aria-label="Jeda">II</button>
+  <div id="bottomBar"><canvas id="dmg" width="112" height="176"></canvas><div id="shells" style="display:flex;gap:5px"></div><button class="cons" id="btnExt">PEMADAM<em id="extN">2</em></button></div>
+</div>
+<div id="editBar" class="hidden">Seret tombol ke posisi baru <button id="editReset">Reset</button><button id="editDone">Selesai</button></div>
+
+<style>
+#pause{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.6);display:grid;place-items:center}
+#pause .menu{background:var(--panel);padding:18px;border-radius:8px;border:1px solid var(--line)}
+#help{font-size:13px;color:var(--dim);max-width:320px}
+</style>
+<div id="pause" class="hidden"><div class="menu">
+  <h2 style="margin:0 0 6px;font:700 30px 'Barlow Condensed'">Jeda</h2>
+  <button class="mbtn pri" id="pResume">Lanjut</button>
+  <button class="mbtn" id="pSettings">Pengaturan</button>
+  <button class="mbtn" id="pRestart">Ulangi</button>
+  <button class="mbtn" id="pQuit">Keluar ke menu</button>
+  <p id="help">Keyboard: W/S gas · A/D belok · Spasi rem · mouse/panah bidik · klik kiri tembak · klik kanan/Shift sight · 1–4 amunisi · R isi ulang · C kamera · V interior · M senapan mesin · F mesin · G/T gigi · X pemadam · Z zoom · L laser jarak</p>
+</div></div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,206 @@
+// Procedural battlefield: heightfield, surface types, roads, river, biomes.
+import * as THREE from 'three';
+
+export const WORLD = 1600;          // metres, square map
+export const HALF = WORLD / 2;
+export const CELL = 4;              // grid spacing (m)
+export const N = WORLD / CELL + 1;  // samples per side
+export const WATER_Y = -1.2;
+
+// Surface types and their physical behaviour
+export const SURF = [
+  { name: 'Rumput', rr: 0.06, mu: 0.80, dust: [0.42, 0.40, 0.30], col: [0.30, 0.38, 0.18] },
+  { name: 'Aspal',  rr: 0.03, mu: 1.00, dust: [0.45, 0.44, 0.42], col: [0.20, 0.20, 0.20] },
+  { name: 'Pasir',  rr: 0.13, mu: 0.60, dust: [0.80, 0.70, 0.50], col: [0.78, 0.66, 0.44] },
+  { name: 'Lumpur', rr: 0.20, mu: 0.45, dust: [0.30, 0.24, 0.16], col: [0.30, 0.24, 0.16] },
+  { name: 'Batu',   rr: 0.05, mu: 0.70, dust: [0.55, 0.53, 0.50], col: [0.44, 0.42, 0.39] },
+  { name: 'Beton',  rr: 0.03, mu: 0.95, dust: [0.55, 0.55, 0.53], col: [0.33, 0.32, 0.30] },
+  { name: 'Air',    rr: 0.25, mu: 0.50, dust: [0.60, 0.70, 0.80], col: [0.24, 0.22, 0.17] },
+];
+
+// ---- noise ----
+function hash(x, z) { const h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return h - Math.floor(h); }
+function vnoise(x, z) {
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = zf * zf * (3 - 2 * zf);
+  const a = hash(xi, zi), b = hash(xi + 1, zi), c = hash(xi, zi + 1), d = hash(xi + 1, zi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+export function fbm(x, z, o = 5) { let s = 0, a = 0.5, f = 1; for (let i = 0; i < o; i++) { s += a * vnoise(x * f, z * f); f *= 2.03; a *= 0.5; } return s; }
+const sstep = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+
+// ---- layout ----
+export const riverX = z => -250 + 30 * Math.sin(z / 120) + 12 * Math.sin(z / 47);
+export const AREAS = [
+  { id: 'city', name: 'Kota', x: 0, z: 0, r: 200, h: 2, surf: 5 },
+  { id: 'village', name: 'Desa', x: -440, z: -170, r: 120, h: 3, surf: 0 },
+  { id: 'industry', name: 'Industri', x: 390, z: -320, r: 130, h: 4, surf: 5 },
+  { id: 'base', name: 'Pangkalan', x: -390, z: 400, r: 140, h: 1, surf: 5 },
+];
+export const ROADS = [
+  { pts: [[-760, 0], [760, 0]], w: 7, surf: 1 },
+  { pts: [[0, -760], [0, 760]], w: 7, surf: 1 },
+  { pts: [[-300, 0], [-440, -170]], w: 5, surf: 1 },
+  { pts: [[-60, 120], [-250, 272], [-390, 400]], w: 5, surf: 1 },
+  { pts: [[60, -120], [390, -320]], w: 6, surf: 1 },
+  { pts: [[320, 0], [600, 220]], w: 5, surf: 1 },
+  { pts: [[-560, 520], [400, 520]], w: 30, surf: -1 }, // firing range corridor (flattened, not paved)
+];
+export const BRIDGE = { x: riverX(0), z: 0, len: 126, w: 9 };
+export const FORD = { x: riverX(272), z: 272 };
+
+function distSeg(px, pz, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az; const l2 = dx * dx + dz * dz;
+  let t = ((px - ax) * dx + (pz - az) * dz) / l2; t = Math.max(0, Math.min(1, t));
+  const x = ax + dx * t - px, z = az + dz * t - pz; return Math.sqrt(x * x + z * z);
+}
+export function roadDist(x, z, filterPaved = false) {
+  let best = 1e9, road = null;
+  for (const r of ROADS) {
+    if (filterPaved && r.surf < 0) continue;
+    for (let i = 0; i < r.pts.length - 1; i++) {
+      const d = distSeg(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]) - r.w;
+      if (d < best) { best = d; road = r; }
+    }
+  }
+  return { d: best, road };
+}
+
+function rawHeight(x, z) {
+  const macro = (fbm(x / 220 + 3.1, z / 220 - 7.3, 4) - 0.5) * 34;
+  const detail = (fbm(x / 35, z / 35, 3) - 0.5) * 3.5;
+  let h = macro + detail + 6;
+  if (h < 1.5) h = 1.5 + (h - 1.5) * 0.15; // no stray lakes: only the river holds water
+  const wd = sstep(280, 400, x) * sstep(-220, -120, z);
+  if (wd > 0) { const s = Math.sin(x / 23 + 2.5 * fbm(x / 90, z / 90, 3)) * 0.5 + 0.5; h += wd * s * s * 7; }
+  const e = Math.max(Math.abs(x), Math.abs(z));
+  const m = sstep(540, 770, e);
+  if (m > 0) h += m * (40 + fbm(x / 110, z / 110, 5) * 150);
+  for (const a of AREAS) {
+    const d = Math.hypot(x - a.x, z - a.z);
+    const t = sstep(a.r, a.r * 0.7, d);
+    if (t > 0) h = lerp(h, a.h + detail * 0.1, t);
+  }
+  for (const r of ROADS) {
+    let d = 1e9; for (let i = 0; i < r.pts.length - 1; i++) d = Math.min(d, distSeg(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]));
+    const t = sstep(r.w * 2.2, r.w * 0.9, d);
+    if (t > 0) h = lerp(h, r.surf < 0 ? 2 + detail * 0.2 : h - detail * 0.92, t);
+  }
+  const dx = Math.abs(x - riverX(z));
+  const tr = sstep(58, 13, dx);
+  if (tr > 0) {
+    const ford = Math.hypot(z - FORD.z, 0) < 34 ? sstep(34, 18, Math.abs(z - FORD.z)) : 0;
+    const bed = lerp(-4.4, -1.75, ford) + dx * 0.02;
+    h = lerp(h, bed, tr);
+  }
+  return h;
+}
+
+export class Terrain {
+  constructor() {
+    this.h = new Float32Array(N * N);
+    this.s = new Uint8Array(N * N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const x = -HALF + i * CELL, z = -HALF + j * CELL;
+      this.h[j * N + i] = rawHeight(x, z);
+    }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const x = -HALF + i * CELL, z = -HALF + j * CELL, k = j * N + i;
+      const h = this.h[k];
+      const sl = this.slopeIdx(i, j);
+      let s = 0;
+      const rd = roadDist(x, z, true).d;
+      const dx = Math.abs(x - riverX(z));
+      const desert = sstep(280, 400, x) * sstep(-220, -120, z);
+      const mount = sstep(540, 770, Math.max(Math.abs(x), Math.abs(z)));
+      if (h < WATER_Y + 0.15) s = 6;
+      else if (rd < 0) s = 1;
+      else if (AREAS.some(a => a.surf === 5 && Math.hypot(x - a.x, z - a.z) < a.r * 0.78)) s = 5;
+      else if (dx < 75 && h < 2.2) s = 3;
+      else if (sl > 0.55 || mount > 0.45) s = 4;
+      else if (desert > 0.5) s = 2;
+      else if (fbm(x / 60 + 40, z / 60, 3) > 0.71) s = 3;
+      this.s[k] = s;
+    }
+  }
+  slopeIdx(i, j) {
+    const g = (a, b) => this.h[Math.min(N - 1, Math.max(0, b)) * N + Math.min(N - 1, Math.max(0, a))];
+    const dx = (g(i + 1, j) - g(i - 1, j)) / (2 * CELL), dz = (g(i, j + 1) - g(i, j - 1)) / (2 * CELL);
+    return Math.sqrt(dx * dx + dz * dz);
+  }
+  heightAt(x, z) {
+    const fx = Math.min(N - 1.001, Math.max(0, (x + HALF) / CELL)), fz = Math.min(N - 1.001, Math.max(0, (z + HALF) / CELL));
+    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, h = this.h;
+    const a = h[j * N + i], b = h[j * N + i + 1], c = h[(j + 1) * N + i], d = h[(j + 1) * N + i + 1];
+    // match the triangle split used by the mesh (diagonal from (i,j+1) to (i+1,j))
+    if (u + v <= 1) return a + (b - a) * u + (c - a) * v;
+    return d + (c - d) * (1 - u) + (b - d) * (1 - v);
+  }
+  surfaceAt(x, z) {
+    const i = Math.round((x + HALF) / CELL), j = Math.round((z + HALF) / CELL);
+    if (i < 0 || j < 0 || i >= N || j >= N) return 4;
+    return this.s[j * N + i];
+  }
+  normalAt(x, z, out) {
+    const e = 1.5;
+    out.set(this.heightAt(x - e, z) - this.heightAt(x + e, z), 2 * e, this.heightAt(x, z - e) - this.heightAt(x, z + e)).normalize();
+    return out;
+  }
+  buildMesh(step, texQ) {
+    const n = Math.floor((N - 1) / step) + 1;
+    const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const gi = i * step, gj = j * step, k = j * n + i, gk = gj * N + gi;
+      const x = -HALF + gi * CELL, z = -HALF + gj * CELL;
+      pos[k * 3] = x; pos[k * 3 + 1] = this.h[gk]; pos[k * 3 + 2] = z;
+      // blend neighbouring surface colours for soft edges
+      let r = 0, g = 0, b = 0, cnt = 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const ii = Math.min(N - 1, Math.max(0, gi + di)), jj = Math.min(N - 1, Math.max(0, gj + dj));
+        const c = SURF[this.s[jj * N + ii]].col; r += c[0]; g += c[1]; b += c[2]; cnt++;
+      }
+      const nz = 0.82 + fbm(x / 9, z / 9, 2) * 0.36;
+      const forest = (z < -250 && x < 250) ? 0.85 : 1;
+      col[k * 3] = r / cnt * nz * forest; col[k * 3 + 1] = g / cnt * nz; col[k * 3 + 2] = b / cnt * nz * forest;
+      uv[k * 2] = x / 6; uv[k * 2 + 1] = z / 6;
+    }
+    const idx = new Uint32Array((n - 1) * (n - 1) * 6); let p = 0;
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+      const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
+      idx[p++] = a; idx[p++] = c; idx[p++] = b; idx[p++] = b; idx[p++] = c; idx[p++] = d;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(new THREE.BufferAttribute(idx, 1));
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, map: detailTexture(texQ), envMapIntensity: 0.25 });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.receiveShadow = true;
+    mesh.name = 'terrain';
+    return mesh;
+  }
+}
+
+function detailTexture(q) {
+  const s = [128, 256, 512][q] || 256;
+  const c = document.createElement('canvas'); c.width = c.height = s;
+  const g = c.getContext('2d'); const im = g.createImageData(s, s);
+  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+    const v = 200 + (fbm(x / s * 16, y / s * 16, 4) - 0.5) * 90 + (Math.random() - 0.5) * 26;
+    const o = (y * s + x) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = Math.max(0, Math.min(255, v)); im.data[o + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = q >= 2 ? 8 : q === 1 ? 4 : 1;
+  return t;
+}
+
+export function makeWater(reflect) {
+  const geo = new THREE.PlaneGeometry(WORLD, WORLD, 1, 1); geo.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x2c4a4c, roughness: reflect ? 0.08 : 0.4, metalness: reflect ? 0.6 : 0.1, transparent: true, opacity: 0.82 });
+  const m = new THREE.Mesh(geo, mat); m.position.y = WATER_Y; m.name = 'water';
+  return m;
+}

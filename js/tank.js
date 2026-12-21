@@ -1,0 +1,805 @@
+// Tank: model splitting (hull / turret / mantlet / barrel / wheels / tracks), vehicle physics,
+// turret & gun control with stabilisation, armour plates, internal modules and crew.
+import * as THREE from 'three';
+import { SURF, WATER_Y } from './terrain.js';
+import { rayAABB } from './world.js';
+
+export const S = 0.92;                 // model units -> metres
+const TURRET_PIVOT = new THREE.Vector3(0, 1.6, -0.3);
+const GUN_PIVOT = new THREE.Vector3(0, 2.02, 2.15);
+const MUZZLE = new THREE.Vector3(0, 2.02, 7.55);
+const STATIONS = [
+  { z: -3.5, y: 0.84, r: 0, road: false }, { z: -2.6, y: 0.42, r: 0.45, road: true }, { z: -1.75, y: 0.42, r: 0.45, road: true },
+  { z: -0.88, y: 0.42, r: 0.45, road: true }, { z: 0.0, y: 0.42, r: 0.45, road: true }, { z: 0.87, y: 0.42, r: 0.45, road: true },
+  { z: 1.75, y: 0.42, r: 0.45, road: true }, { z: 2.62, y: 0.42, r: 0.45, road: true }, { z: 3.62, y: 0.85, r: 0, road: false },
+];
+const TRACK_X = 1.5;                   // model units
+const GEARS = [-8.0, -3.6, 0, 3.2, 7.0, 12.0, 19.5]; // top speed per gear (m/s): R2 R1 N F1 F2 F3 F4
+export const GEAR_NAMES = ['R2', 'R1', 'N', '1', '2', '3', '4'];
+const G = 9.81;
+
+export const AMMO = {
+  APFSDS: { name: 'APFSDS', full: 'APFSDS M829A2 (energi kinetik)', v0: 1650, drag: 3.7e-5, pen: d => Math.max(400, 720 - d * 0.06), ric: 77, kind: 'KE', spall: 14, cone: 0.22, blast: 0, bpow: 0, col: 0xffd38a },
+  HEAT:   { name: 'HEAT', full: 'HEAT-MP M830A1 (muatan berbentuk)', v0: 1140, drag: 1.2e-4, pen: () => 600, ric: 80, kind: 'CE', spall: 10, cone: 0.32, blast: 3, bpow: 220, col: 0xffb070 },
+  HE:     { name: 'HE', full: 'HE-FRAG (ledak tinggi)', v0: 900, drag: 1.5e-4, pen: () => 75, ric: 89, kind: 'HE', spall: 20, cone: 0.9, blast: 7, bpow: 480, col: 0xff9a60 },
+  SMOKE:  { name: 'SMOKE', full: 'Asap (penghalang pandang)', v0: 420, drag: 2e-4, pen: () => 0, ric: 89, kind: 'SM', spall: 0, cone: 0, blast: 0, bpow: 0, col: 0xdddddd },
+  MG:     { name: 'MG', full: 'Coax 7,62 mm', v0: 850, drag: 4e-4, pen: () => 9, ric: 55, kind: 'MG', spall: 0, cone: 0, blast: 0, bpow: 6, col: 0xffe066 },
+};
+export const AMMO_ORDER = ['APFSDS', 'HEAT', 'HE', 'SMOKE'];
+
+// ---- armour (model coordinates). t = RHA-equivalent mm per face: f(+z) b(-z) s(±x) u(+y) d(-y)
+const PLATES = [
+  { id: 'hull', part: 'hull', min: [-1.25, 0.45, -3.9], max: [1.25, 1.42, 3.95], t: { f: 330, b: 45, s: 65, u: 45, d: 30 }, slope: { f: 55 }, type: 'main', zone: 'Lambung' },
+  { id: 'glacis', part: 'hull', min: [-1.3, 1.42, 2.6], max: [1.3, 1.62, 4.05], t: { f: 165, b: 165, s: 165, u: 165, d: 165 }, slope: { f: 74, u: 0 }, type: 'main', zone: 'Glacis atas' },
+  { id: 'skirtL', part: 'hull', min: [1.72, 0.55, -3.95], max: [1.96, 1.5, 3.95], t: { f: 70, b: 70, s: 75, u: 70, d: 70 }, type: 'spaced', zone: 'Pelindung samping kiri' },
+  { id: 'skirtR', part: 'hull', min: [-1.96, 0.55, -3.95], max: [-1.72, 1.5, 3.95], t: { f: 70, b: 70, s: 75, u: 70, d: 70 }, type: 'spaced', zone: 'Pelindung samping kanan' },
+  { id: 'trackL', part: 'hull', min: [1.2, 0.0, -4.05], max: [1.72, 1.3, 4.05], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackL', zone: 'Track kiri' },
+  { id: 'trackR', part: 'hull', min: [-1.72, 0.0, -4.05], max: [-1.2, 1.3, 4.05], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackR', zone: 'Track kanan' },
+  { id: 'turret', part: 'turret', min: [-1.75, 1.62, -2.55], max: [1.75, 3.05, 2.2], t: { f: 800, b: 90, s: 280, u: 50, d: 120 }, type: 'main', zone: 'Turret' },
+  { id: 'cheekL', part: 'turret', min: [1.0, 1.62, 1.0], max: [1.78, 3.0, 2.25], t: { f: 750, b: 300, s: 520, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kiri' },
+  { id: 'cheekR', part: 'turret', min: [-1.78, 1.62, 1.0], max: [-1.0, 3.0, 2.25], t: { f: 750, b: 300, s: 520, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kanan' },
+  { id: 'bustle', part: 'turret', min: [-1.65, 1.75, -4.0], max: [1.65, 2.95, -2.55], t: { f: 60, b: 40, s: 60, u: 30, d: 40 }, type: 'main', zone: 'Bustle (rak amunisi)' },
+  { id: 'mantlet', part: 'gun', min: [-0.5, 1.6, 2.05], max: [0.5, 2.45, 2.75], t: { f: 620, b: 450, s: 300, u: 300, d: 300 }, type: 'main', module: 'breech', zone: 'Mantlet' },
+  { id: 'barrel', part: 'barrel', min: [-0.16, 1.86, 2.75], max: [0.16, 2.18, 7.6], t: { f: 50, b: 50, s: 50, u: 50, d: 50 }, type: 'ext', module: 'barrel', zone: 'Laras meriam' },
+  { id: 'gps', part: 'turret', min: [-1.15, 3.0, 0.1], max: [-0.55, 3.32, 0.75], t: { f: 20, b: 20, s: 20, u: 20, d: 20 }, type: 'ext', module: 'optics', zone: 'Optik penembak (GPS)' },
+  { id: 'cits', part: 'turret', min: [0.5, 3.0, 0.2], max: [1.1, 3.4, 0.8], t: { f: 20, b: 20, s: 20, u: 20, d: 20 }, type: 'ext', module: 'optics', zone: 'Sight komandan' },
+];
+// internal modules (model coordinates)
+const MODULES = [
+  { id: 'driver', name: 'Pengemudi', part: 'hull', min: [-0.4, 0.6, 2.4], max: [0.4, 1.5, 3.4], hp: 100, crew: true },
+  { id: 'engine', name: 'Mesin', part: 'hull', min: [-1.1, 0.5, -3.7], max: [1.1, 1.5, -1.9], hp: 100 },
+  { id: 'trans', name: 'Transmisi', part: 'hull', min: [-1.1, 0.5, -3.95], max: [1.1, 1.3, -3.6], hp: 100 },
+  { id: 'fuelL', name: 'Tangki BBM kiri', part: 'hull', min: [0.55, 0.6, 1.7], max: [1.2, 1.45, 3.3], hp: 100 },
+  { id: 'fuelR', name: 'Tangki BBM kanan', part: 'hull', min: [-1.2, 0.6, 1.7], max: [-0.55, 1.45, 3.3], hp: 100 },
+  { id: 'hullAmmo', name: 'Amunisi lambung', part: 'hull', min: [0.4, 0.6, -1.6], max: [1.15, 1.3, -0.7], hp: 100 },
+  { id: 'turretDrive', name: 'Penggerak turret', part: 'hull', min: [-0.9, 1.3, -1.2], max: [0.9, 1.62, 0.6], hp: 100 },
+  { id: 'gunner', name: 'Penembak', part: 'turret', min: [-0.95, 1.7, 0.0], max: [-0.3, 2.6, 1.0], hp: 100, crew: true },
+  { id: 'commander', name: 'Komandan', part: 'turret', min: [-1.0, 1.8, -1.2], max: [-0.35, 2.9, -0.1], hp: 100, crew: true },
+  { id: 'loader', name: 'Pengisi', part: 'turret', min: [0.35, 1.7, -0.9], max: [1.1, 2.75, 0.3], hp: 100, crew: true },
+  { id: 'breech', name: 'Sungsang meriam', part: 'turret', min: [-0.35, 1.75, -0.4], max: [0.35, 2.3, 1.9], hp: 100 },
+  { id: 'ammoRack', name: 'Rak amunisi bustle', part: 'turret', min: [-1.4, 1.9, -3.8], max: [1.4, 2.8, -2.65], hp: 100 },
+];
+const EXT_MODULES = { trackL: 'Track kiri', trackR: 'Track kanan', barrel: 'Laras', optics: 'Optik' };
+
+// ---------------- model preparation (done once per GLB) ----------------
+export function prepareModel(gltf) {
+  const meshes = []; gltf.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
+  const parts = {}; // key -> {geos: [{geo, mat}], pivot}
+  const wheelBounds = {};
+  let trackUV = null;
+  meshes.forEach((mesh, mi) => {
+    const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    const pos = src.attributes.position, n = pos.count / 3;
+    const buckets = {};
+    const isRunGear = mi === 5 || mi === 8;
+    const tri = new THREE.Vector3();
+    for (let t = 0; t < n; t++) {
+      tri.set(0, 0, 0);
+      for (let k = 0; k < 3; k++) { tri.x += pos.getX(t * 3 + k); tri.y += pos.getY(t * 3 + k); tri.z += pos.getZ(t * 3 + k); }
+      tri.divideScalar(3);
+      let key = 'hull';
+      if (isRunGear) {
+        const side = tri.x > 0 ? 'L' : 'R';
+        key = 'track' + side;
+        if (Math.abs(tri.x) > 1.0 && tri.y > 0.06 && tri.y < 1.2) {
+          for (let s = 0; s < STATIONS.length; s++) {
+            const st = STATIONS[s];
+            if (Math.hypot(tri.y - st.y, tri.z - st.z) < st.r) { key = 'wheel' + side + s; break; }
+          }
+        }
+      } else if (tri.y > 1.6) {
+        if (tri.z > 2.25 && Math.abs(tri.x) < 0.55 && tri.y < 2.5) key = tri.z > 2.85 ? 'barrel' : 'mantlet';
+        else key = 'turret';
+      }
+      (buckets[key] || (buckets[key] = [])).push(t);
+    }
+    for (const [key, tris] of Object.entries(buckets)) {
+      const g = new THREE.BufferGeometry();
+      for (const [name, attr] of Object.entries(src.attributes)) {
+        const isz = attr.itemSize, arr = new Float32Array(tris.length * 3 * isz);
+        let o = 0;
+        const get = [attr.getX, attr.getY, attr.getZ, attr.getW];
+        for (const t of tris) for (let k = 0; k < 3; k++) for (let c = 0; c < isz; c++) arr[o++] = get[c].call(attr, t * 3 + k);
+        g.setAttribute(name, new THREE.BufferAttribute(arr, isz, false));
+      }
+      g.computeBoundingBox();
+      (parts[key] || (parts[key] = { geos: [] })).geos.push({ geo: g, mat: mesh.material, mi });
+      if (key.startsWith('wheel')) { const bb = wheelBounds[key] || (wheelBounds[key] = new THREE.Box3()); bb.union(g.boundingBox); }
+      if (key === 'trackL' && !trackUV && g.attributes.uv) trackUV = estimateTrackUV(g);
+    }
+  });
+  for (const [k, bb] of Object.entries(wheelBounds)) { const c = bb.getCenter(new THREE.Vector3()); parts[k].pivot = c; }
+  return { parts, trackUV };
+}
+function estimateTrackUV(g) {
+  // regress uv against z on the ground run of the track to find a scroll axis & rate (uv per model unit)
+  const p = g.attributes.position, uv = g.attributes.uv; let n = 0, sz = 0, su = 0, sv = 0, szz = 0, szu = 0, szv = 0;
+  for (let i = 0; i < p.count; i++) { if (p.getY(i) > 0.06) continue; const z = p.getZ(i), u = uv.getX(i), v = uv.getY(i); n++; sz += z; su += u; sv += v; szz += z * z; szu += z * u; szv += z * v; }
+  if (n < 20) return null;
+  const den = n * szz - sz * sz; if (Math.abs(den) < 1e-6) return null;
+  const ku = (n * szu - sz * su) / den, kv = (n * szv - sz * sv) / den;
+  return Math.abs(ku) > Math.abs(kv) ? { axis: 'x', k: ku } : { axis: 'y', k: kv };
+}
+
+const CAMOS = {
+  desert: { base: [1, 1, 1], name: 'Gurun (asli)' },
+  nato: { base: [0.55, 0.72, 0.48], name: 'Hijau NATO' },
+  urban: { base: [0.78, 0.8, 0.84], name: 'Urban' },
+  winter: { base: [1.3, 1.34, 1.4], name: 'Musim dingin' },
+  enemy: { base: [0.6, 0.66, 0.52], name: 'Musuh' },
+};
+export { CAMOS };
+
+let TANK_ID = 0;
+export class Tank {
+  constructor(game, model, opts) {
+    this.game = game; this.id = ++TANK_ID; this.team = opts.team; this.isPlayer = !!opts.player;
+    this.name = opts.name || 'Tank';
+    this.upg = opts.upg || { engine: 0, armor: 0, reload: 0, optics: 0 };
+    this.root = new THREE.Group(); this.root.name = 'tank' + this.id;
+    this.hull = new THREE.Group(); this.root.add(this.hull);
+    this.body = new THREE.Group(); this.body.scale.setScalar(S); this.hull.add(this.body);
+    this.mats = [];
+    this.camo = opts.camo || 'desert';
+    const mk = (key, parent) => {
+      const P = model.parts[key]; if (!P) return null;
+      const grp = new THREE.Group();
+      for (const { geo, mat, mi } of P.geos) {
+        let m = mat;
+        if (!m.transparent) { m = mat.clone(); this.mats.push({ m, mi, base: mat.color.clone() }); }
+        const mesh = new THREE.Mesh(geo, m); mesh.castShadow = !m.transparent; mesh.receiveShadow = true;
+        grp.add(mesh);
+      }
+      parent.add(grp); return grp;
+    };
+    this.hullMesh = mk('hull', this.body);
+    // tracks with independently scrolling textures
+    this.trackUV = model.trackUV;
+    this.tracks = {};
+    for (const side of ['L', 'R']) {
+      const g = mk('track' + side, this.body);
+      if (g) g.traverse(o => { if (o.isMesh && o.material.map) { o.material = o.material.clone(); o.material.map = o.material.map.clone(); o.material.map.needsUpdate = true; this.mats.push({ m: o.material, mi: 5, base: o.material.color.clone() }); } });
+      this.tracks[side] = { g, off: 0 };
+    }
+    // road wheels, sprocket & idler: individual pivots for rotation and per-wheel suspension travel
+    this.wheels = [];
+    for (const side of ['L', 'R']) for (let s = 0; s < STATIONS.length; s++) {
+      const key = 'wheel' + side + s; const P = model.parts[key]; if (!P) continue;
+      const pivot = new THREE.Group(); pivot.position.copy(P.pivot); this.body.add(pivot);
+      const inner = mk(key, pivot); inner.position.copy(P.pivot).negate();
+      this.wheels.push({ side, s, pivot, rest: P.pivot.clone(), r: STATIONS[s].r, road: STATIONS[s].road, travel: 0, ang: 0 });
+    }
+    // turret & gun
+    this.turret = new THREE.Group(); this.turret.position.copy(TURRET_PIVOT); this.body.add(this.turret);
+    this.turretMesh = mk('turret', this.turret); this.turretMesh.position.copy(TURRET_PIVOT).negate();
+    this.gun = new THREE.Group(); this.gun.position.copy(GUN_PIVOT).sub(TURRET_PIVOT); this.turret.add(this.gun);
+    this.gunFrame = new THREE.Group(); this.gunFrame.position.copy(GUN_PIVOT).negate(); this.gun.add(this.gunFrame);
+    this.mantletMesh = mk('mantlet', this.gunFrame);
+    this.barrelRecoil = new THREE.Group(); this.gunFrame.add(this.barrelRecoil);
+    this.barrelMesh = mk('barrel', this.barrelRecoil);
+    this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil };
+    this.applyCamo(this.camo);
+    // ---- state ----
+    this.pos = new THREE.Vector3(opts.x || 0, 0, opts.z || 0);
+    this.yaw = opts.yaw || 0; this.vL = 0; this.vR = 0; this.vs = 0; this.v = 0; this.yawRate = 0; this.accel = 0;
+    this.y = 0; this.yv = 0; this.pitch = 0; this.pv = 0; this.roll = 0; this.rv = 0; this.airborne = false;
+    this.turretYaw = 0; this.gunElev = 0; this.turretRate = 0; this.elevRate = 0;
+    this.aimYaw = this.yaw; this.aimPitch = 0;
+    this.gear = 2; this.shiftT = 0; this.rpm = 0.3; this.engineOn = true; this.startT = 0; this.manual = false;
+    this.mass = 62000 * (1 + this.upg.armor * 0.025);
+    this.input = { throttle: 0, steer: 0, brake: false, fire: false, mg: false };
+    this.alive = true; this.knocked = false; this.catastrophic = false;
+    this.modules = {}; for (const m of MODULES) this.modules[m.id] = { ...m, hp: m.hp, max: m.hp };
+    for (const k of Object.keys(EXT_MODULES)) this.modules[k] = { id: k, name: EXT_MODULES[k], hp: 100, max: 100, ext: true };
+    this.fire = null; this.extinguishers = 2; this.autoHalon = true;
+    const L = opts.load || { APFSDS: 18, HEAT: 10, HE: 8, SMOKE: 4 };
+    this.ammo = { ...L }; this.mgAmmo = 2400;
+    this.selAmmo = 'APFSDS'; this.loaded = null; this.reloadT = 0; this.reloadTime = 6.0 - this.upg.reload * 0.45; this.reloadStage = 0;
+    this.startReload();
+    this.recoil = 0; this.mgCd = 0; this.mgHeat = 0;
+    this.swap = { driver: 0, gunner: 0 }; this.repairT = 0;
+    this.decals = [];
+    this.wheelGround = new Float32Array(STATIONS.length * 2);
+    this.slip = 0; this.inWater = 0; this.drowned = false;
+    this.hits = 0; this.lastHitBy = null;
+    this.tmpContacts = [];
+    this.sync();
+  }
+  applyCamo(id) {
+    this.camo = id; const c = CAMOS[id] || CAMOS.desert;
+    for (const e of this.mats) {
+      if (e.mi === 5 || e.mi === 8 || e.mi === 3) continue; // running gear keeps original look
+      e.m.color.setRGB(e.base.r * c.base[0], e.base.g * c.base[1], e.base.b * c.base[2]);
+    }
+  }
+  // ---------------- convenience ----------------
+  get forward() { return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
+  get right() { return new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw)); }
+  crewAlive() { return ['driver', 'gunner', 'commander', 'loader'].filter(k => this.modules[k].hp > 0).length; }
+  mod(id) { return this.modules[id]; }
+  muzzleWorld(out = new THREE.Vector3()) { return this.gunFrame.localToWorld(out.copy(MUZZLE)); }
+  gunDirWorld(out = new THREE.Vector3()) { const a = this.gunFrame.localToWorld(new THREE.Vector3().copy(MUZZLE)); const b = this.gunFrame.localToWorld(new THREE.Vector3(0, MUZZLE.y, MUZZLE.z - 1)); return out.subVectors(a, b).normalize(); }
+  sightWorld(out = new THREE.Vector3()) { return this.turretMesh.localToWorld(out.set(-0.85, 3.2, 0.5)); }
+  speedKmh() { return this.v * 3.6; }
+  powerFactor() {
+    const e = this.modules.engine.hp; if (!this.engineOn || e <= 0 || this.drowned) return 0;
+    return (e < 50 ? 0.55 : 1) * (1 + this.upg.engine * 0.07);
+  }
+  canDrive() {
+    if (this.modules.trans.hp <= 0) return false;
+    if (this.modules.driver.hp <= 0 && this.swap.driver <= 0) return false;
+    return true;
+  }
+  // ---------------- engine & gears ----------------
+  toggleEngine() {
+    if (!this.alive) return;
+    if (this.engineOn) { this.engineOn = false; this.startT = 0; }
+    else if (this.modules.engine.hp > 0 && !this.drowned) { this.startT = 2.4; if (this.isPlayer) this.game.audio.noise(null, { dur: 2.2, f0: 300, f1: 900, vol: 0.4, own: true, attack: 0.3 }); }
+  }
+  shift(d) {
+    const max = this.modules.trans.hp < 50 ? 4 : 6;
+    const ng = Math.max(0, Math.min(max, this.gear + d));
+    if (ng !== this.gear) { this.gear = ng; this.shiftT = 0.35; if (this.isPlayer) this.game.audio.gearShift(); }
+  }
+  // ---------------- physics ----------------
+  update(dt) {
+    const world = this.game.world, T = world.T, inp = this.input;
+    if (this.startT > 0) { this.startT -= dt; this.rpm = Math.min(0.35, this.rpm + dt * 0.2); if (this.startT <= 0) this.engineOn = true; }
+    const surfIdx = T.surfaceAt(this.pos.x, this.pos.z), surf = SURF[surfIdx];
+    const m = this.mass, W = m * G;
+    const fwd = this.forward;
+    const groundC = world.groundAt(this.pos.x, this.pos.z, this.y);
+    const depth = Math.max(0, WATER_Y - groundC);
+    this.inWater = depth;
+    if (depth > 1.6 && !this.drowned) { this.drowned = true; this.engineOn = false; if (this.isPlayer) this.game.msg('Mesin kemasukan air', 3); }
+    let thr = this.alive && this.canDrive() ? inp.throttle : 0, steer = this.alive && this.canDrive() ? inp.steer : 0;
+    const driverPenalty = this.modules.driver.hp <= 0 ? 0.7 : 1;
+    thr *= driverPenalty; steer *= driverPenalty;
+    // automatic gear selection
+    if (!this.manual && this.alive) {
+      const v = this.v;
+      if (thr > 0.05 && this.gear <= 2 && v > -0.6) this.shift(3 - this.gear);
+      else if (thr < -0.05 && this.gear >= 2 && v < 0.6) this.shift(1 - this.gear);
+      else if (Math.abs(thr) < 0.05 && Math.abs(v) < 0.3 && this.gear !== 2 && !steer) this.shift(2 - this.gear);
+      const top = GEARS[this.gear];
+      const r = top ? Math.abs(v / top) : 0;
+      if (this.shiftT <= 0) {
+        if (this.gear >= 3 && r > 0.93 && this.gear < 6 && thr > 0.3) this.shift(1);
+        else if (this.gear > 3 && r < 0.42) this.shift(-1);
+        else if (this.gear === 1 && r > 0.93 && thr < -0.3) this.shift(-1);
+        else if (this.gear === 0 && r < 0.4) this.shift(1);
+      }
+    }
+    if (this.shiftT > 0) this.shiftT -= dt;
+    const gTop = GEARS[this.gear] || GEARS[3];
+    const P = 1.1e6 * this.powerFactor();
+    const dir = Math.sign(GEARS[this.gear] || 1);
+    // available tractive force at the sprockets
+    let F = 0;
+    if (P > 0 && this.shiftT <= 0) {
+      const vm = Math.max(Math.abs(this.v), 1.0);
+      const eff = 0.62; // drivetrain efficiency (turbine + hydrokinetic transmission)
+      F = Math.min(P * eff / vm, P * eff / Math.max(1.0, Math.abs(gTop) * 0.85));
+      if (Math.abs(this.v) > Math.abs(gTop) * 1.02 && this.gear !== 2) F = 0;
+    }
+    let drive = this.gear === 2 ? 0 : (dir > 0 ? Math.max(0, thr) : Math.max(0, -thr));
+    if (this.manual && this.gear !== 2) drive = Math.abs(thr);
+    // drive force (both tracks) + regenerative steering that commands a track speed difference
+    const brokenL = this.modules.trackL.hp <= 0, brokenR = this.modules.trackR.hp <= 0;
+    let FL = brokenL ? 0 : F * 0.5 * dir * drive, FR = brokenR ? 0 : F * 0.5 * dir * drive;
+    const cL = brokenL ? 0 : dir * drive + steer, cR = brokenR ? 0 : dir * drive - steer;
+    const B = TRACK_X * 2 * S, Lc = 4.6 * S;
+    const vMean0 = (this.vL + this.vR) * 0.5;
+    const maxDiff = B * 0.8 / (1 + Math.abs(vMean0) / 6);
+    const mut = 0.55 * surf.mu / (1 + Math.abs(this.v) / 14);
+    const Fs = mut * W * Lc / 4 / B; // Bekker turning resistance, as an equivalent track force
+    const diff = this.vL - this.vR;
+    if (P > 0 && !brokenL && !brokenR) {
+      const want = steer * maxDiff * (dir < 0 && drive > 0 ? 1 : 1);
+      const cap = Fs + 0.18 * W;
+      const Fst = THREE.MathUtils.clamp((want - diff) * m * 8, -cap, cap);
+      FL += Fst * 0.5; FR -= Fst * 0.5;
+    }
+    // traction limit
+    const trac = surf.mu * W * 0.5;
+    this.slip = 0;
+    if (Math.abs(FL) > trac) { this.slip = Math.max(this.slip, Math.abs(FL) / trac - 1); FL = Math.sign(FL) * trac * 0.92; }
+    if (Math.abs(FR) > trac) { this.slip = Math.max(this.slip, Math.abs(FR) / trac - 1); FR = Math.sign(FR) * trac * 0.92; }
+    // slope
+    const Fg = -W * Math.sin(this.pitch) * 0.5;
+    FL += Fg; FR += Fg;
+    // turning resistance opposes the speed difference
+    if (Math.abs(diff) > 0.03) { FL -= Fs * 0.5 * Math.sign(diff); FR += Fs * 0.5 * Math.sign(diff); }
+    // brakes, rolling resistance, water drag (per track)
+    const brakeOn = inp.brake || !this.alive || (!this.manual && ((dir > 0 && thr < -0.05 && this.v > 0.6) || (dir < 0 && thr > 0.05 && this.v < -0.6)));
+    const both = [[FL, 'vL', cL], [FR, 'vR', cR]];
+    const hm = m * 0.5;
+    for (const [f0, key, c] of both) {
+      let f = f0; const v = this[key];
+      let res = surf.rr * W * 0.5 + (depth > 0 ? v * v * 900 * Math.min(depth, 1.5) : 0);
+      if (this.modules['track' + (key === 'vL' ? 'L' : 'R')].hp <= 0) res += W * 0.25; // dragging a broken track
+      if (brakeOn || (Math.abs(c) < 0.02 && Math.abs(thr) < 0.05 && !steer)) res += 0.85 * surf.mu * W * 0.5 * (inp.brake || !this.alive ? 1 : 0.35);
+      // resistance opposes motion; static when nearly stopped
+      if (Math.abs(v) < 0.08 && Math.abs(f) <= res) { this[key] = 0; continue; }
+      const a = (f - Math.sign(v || f) * res) / hm;
+      let nv = v + a * dt;
+      if (v !== 0 && Math.sign(nv) !== Math.sign(v) && Math.abs(f) <= res) nv = 0;
+      this[key] = nv;
+    }
+    // steering differential is limited by the transmission: pivot ~45 deg/s, wide radius at speed
+    if (!brokenL && !brokenR) {
+      const vMean = (this.vL + this.vR) * 0.5, dv = this.vL - this.vR;
+      if (Math.abs(dv) > maxDiff * 1.05) { const h = Math.sign(dv) * maxDiff * 1.05 / 2; this.vL = vMean + h; this.vR = vMean - h; }
+    }
+    const prevV = this.v;
+    this.v = (this.vL + this.vR) * 0.5;
+    this.accel = (this.v - prevV) / dt;
+    this.yawRate = (this.vL - this.vR) / B;
+    this.yaw -= this.yawRate * dt;
+    // lateral slide on side slopes
+    const lat = G * Math.sin(this.roll), lfr = surf.mu * G * 0.85;
+    if (!this.airborne && Math.abs(lat) > lfr) this.vs += (lat - Math.sign(lat) * lfr) * dt;
+    this.vs -= this.vs * Math.min(1, 6 * dt);
+    const r = this.right;
+    this.pos.addScaledVector(fwd, this.v * dt).addScaledVector(r, this.vs * dt);
+    // engine rpm
+    const rr = gTop ? Math.min(1.05, Math.abs(this.v / gTop)) : 0;
+    const idle = this.engineOn ? 0.3 : 0;
+    const target = this.engineOn ? Math.max(idle, this.gear === 2 || this.shiftT > 0 ? idle + Math.abs(thr) * 0.55 + Math.abs(steer) * 0.25 : Math.max(rr, idle + (this.slip > 0 ? 0.5 : 0))) : 0;
+    this.rpm += (target - this.rpm) * Math.min(1, dt * (this.engineOn ? 6 : 1.5));
+    this.collide(dt);
+    this.suspension(dt);
+    this.turretUpdate(dt);
+    this.weaponUpdate(dt);
+    this.damageUpdate(dt);
+    this.effects(dt, surf, depth);
+    this.sync();
+  }
+  collide(dt) {
+    const w = this.game.world;
+    const hl = 4.0 * S, hw = 1.95 * S;
+    const c = w.tankContacts(this.pos, this.forward, hl, hw, this.y, this.y + 3.0 * S, this.v, this.mass, this.tmpContacts);
+    const sp = Math.abs(this.v);
+    for (const ct of c) {
+      const o = ct.obj;
+      if (ct.kind === 'tree') { if (sp > 0.8) { w.fellTree(o, this.forward.multiplyScalar(Math.sign(this.v) || 1)); this.vL *= 0.93; this.vR *= 0.93; continue; } }
+      else if (ct.kind === 'fence') { w.breakFence(o, this.forward); continue; }
+      else if (ct.kind === 'car') { w.blowCar(o, true); this.vL *= 0.85; this.vR *= 0.85; this.shake(0.3); continue; }
+      else if (ct.kind === 'block') {
+        const dmg = sp * 38 * (this.mass / 62000);
+        if (sp > 1.8 && w.damageBlock(o, dmg, this.forward)) { this.vL *= 0.86; this.vR *= 0.86; this.shake(0.25); if (this.isPlayer) this.game.audio.crumble(new THREE.Vector3(o.x, o.y, o.z), 'concrete'); continue; }
+      }
+      // solid: push out and kill velocity into the obstacle
+      this.pos.x += ct.nx * ct.pen; this.pos.z += ct.nz * ct.pen;
+      const into = this.forward.x * ct.nx + this.forward.z * ct.nz; // <0 means moving forward into it
+      if (this.v * into < 0) { this.vL *= 0.2; this.vR *= 0.2; if (sp > 3) this.shake(0.4); }
+    }
+    w.flush();
+  }
+  suspension(dt) {
+    const w = this.game.world, f = this.forward, r = this.right;
+    // sample ground under each road wheel (both tracks)
+    let n = 0, sx = 0, sz = 0, sy = 0, sxx = 0, szz = 0, sxy = 0, szy = 0, sxz = 0;
+    const pts = [];
+    for (let i = 0; i < STATIONS.length; i++) {
+      if (!STATIONS[i].road) continue;
+      for (const side of [1, -1]) {
+        const lx = side * TRACK_X * S, lz = STATIONS[i].z * S;
+        const wx = this.pos.x + f.x * lz - r.x * lx, wz = this.pos.z + f.z * lz - r.z * lx; // left is +x in model = -right
+        const gy = w.groundAt(wx, wz, this.y + 1.0);
+        this.wheelGround[i * 2 + (side > 0 ? 0 : 1)] = gy;
+        n++; sx += lx; sz += lz; sy += gy; sxx += lx * lx; szz += lz * lz; sxy += lx * gy; szy += lz * gy; sxz += lx * lz;
+      }
+    }
+    // least squares plane y = a + b*x + c*z in tank-local coordinates (x symmetric, z symmetric -> cross terms ~0)
+    const a = sy / n, b = sxx > 0 ? (sxy - sx * a) / sxx : 0, c = szz > 0 ? (szy - sz * a) / szz : 0;
+    const tgtPitch = Math.atan(c) + THREE.MathUtils.clamp(this.accel, -6, 6) * 0.006 + (this.recoilKick || 0);
+    const tgtRoll = Math.atan(b) - THREE.MathUtils.clamp(this.yawRate * this.v, -6, 6) * 0.01;
+    this.recoilKick = (this.recoilKick || 0) * Math.max(0, 1 - dt * 8);
+    // vertical: spring to ground plane, or free fall when unsupported
+    const gap = this.y - a;
+    if (gap > 0.25) { this.airborne = true; this.yv -= G * dt; }
+    else {
+      if (this.airborne && this.yv < -3) { this.shake(Math.min(1, -this.yv / 8)); if (this.isPlayer) this.game.audio.noise(null, { dur: 0.5, f0: 200, f1: 40, vol: 0.8, own: true }); }
+      this.airborne = false;
+      const k = 120, cdamp = 16; this.yv += (k * (a - this.y) - cdamp * this.yv) * dt;
+      if (this.y < a - 0.3) { this.y = a - 0.3; this.yv = Math.max(this.yv, 0); }
+    }
+    this.y += this.yv * dt;
+    const kp = 70, cp = 11;
+    if (!this.airborne) {
+      this.pv += (kp * (tgtPitch - this.pitch) - cp * this.pv) * dt; this.pitch += this.pv * dt;
+      this.rv += (kp * (tgtRoll - this.roll) - cp * this.rv) * dt; this.roll += this.rv * dt;
+    } else { this.pitch += this.pv * dt; this.roll += this.rv * dt; }
+    // terrain vibration
+    const sp = Math.abs(this.v);
+    this.vib = sp > 0.5 ? (Math.random() - 0.5) * 0.0025 * Math.min(1, sp / 8) * (this.game.world.T.surfaceAt(this.pos.x, this.pos.z) === 1 ? 0.4 : 1.3) : 0;
+  }
+  sync() {
+    this.root.position.set(this.pos.x, this.y, this.pos.z);
+    this.root.rotation.set(0, this.yaw, 0);
+    this.hull.rotation.set(-this.pitch + (this.vib || 0), 0, this.roll, 'YXZ');
+    this.turret.rotation.y = this.turretYaw;
+    this.gun.rotation.x = -this.gunElev;
+    this.barrelRecoil.position.z = -this.recoil;
+    this.root.updateMatrixWorld(true);
+    // per-wheel suspension travel & rotation
+    const inv = this.body.matrixWorld.clone().invert(), p = new THREE.Vector3();
+    for (const wh of this.wheels) {
+      wh.ang += (wh.side === 'L' ? this.vL : this.vR) * (1 / 60) / (wh.r * S) * (this.game.dtLast ? this.game.dtLast * 60 : 1);
+      let travel = 0;
+      if (wh.road) {
+        const gy = this.wheelGround[wh.s * 2 + (wh.side === 'L' ? 0 : 1)];
+        p.set(wh.rest.x, 0, wh.rest.z).applyMatrix4(this.body.matrixWorld); p.y = gy; p.applyMatrix4(inv);
+        travel = Math.max(-0.05, Math.min(0.07, p.y - (wh.rest.y - wh.r))); // wheels stay inside the track run
+      }
+      wh.travel += (travel - wh.travel) * 0.5;
+      wh.pivot.position.y = wh.rest.y + wh.travel;
+      wh.pivot.rotation.x = wh.ang;
+    }
+    // scroll the track textures
+    if (this.trackUV) for (const side of ['L', 'R']) {
+      const t = this.tracks[side]; if (!t.g) continue;
+      t.off += (side === 'L' ? this.vL : this.vR) / S * this.trackUV.k * (this.game.dtLast || 1 / 60);
+      t.g.traverse(o => { if (o.isMesh && o.material.map) o.material.map.offset[this.trackUV.axis] = t.off; });
+    }
+  }
+  // ---------------- turret & gun ----------------
+  turretUpdate(dt) {
+    const drive = this.modules.turretDrive.hp, gunnerOK = this.modules.gunner.hp > 0 || this.swap.gunner > 0;
+    let rate = THREE.MathUtils.degToRad(40) * (drive <= 0 ? 0.12 : drive < 50 ? 0.5 : 1) * (gunnerOK ? 1 : 0) * (this.modules.gunner.hp <= 0 ? 0.7 : 1);
+    let erate = THREE.MathUtils.degToRad(25) * (drive <= 0 ? 0.3 : 1) * (gunnerOK ? 1 : 0);
+    if (!this.alive) rate = erate = 0;
+    const stab = drive > 30 && this.engineOn;
+    if (!stab) { // without stabiliser, aim is carried by the hull
+      this.aimYaw += -this.yawRate * dt;
+    }
+    // desired local angles from world aim
+    const desiredYaw = wrap(this.aimYaw - this.yaw);
+    const dy = wrap(desiredYaw - this.turretYaw);
+    const st = THREE.MathUtils.clamp(dy, -rate * dt, rate * dt);
+    this.turretYaw = wrap(this.turretYaw + st); this.turretRate = st / dt;
+    // pitch of hull along the turret direction
+    const hullPitchAlong = this.pitch * Math.cos(this.turretYaw) + this.roll * Math.sin(this.turretYaw);
+    const desiredElev = THREE.MathUtils.clamp(this.aimPitch - hullPitchAlong, THREE.MathUtils.degToRad(-9), THREE.MathUtils.degToRad(20));
+    const de = THREE.MathUtils.clamp(desiredElev - this.gunElev, -erate * dt, erate * dt);
+    this.gunElev += de; this.elevRate = de / dt;
+    if (!stab) this.aimPitch = this.gunElev + hullPitchAlong + (this.aimPitch - this.gunElev - hullPitchAlong) * 0.98;
+  }
+  // ---------------- weapons ----------------
+  startReload() {
+    let a = this.selAmmo; if (!this.ammo[a]) a = AMMO_ORDER.find(k => this.ammo[k] > 0);
+    if (!a) { this.loaded = null; this.reloadT = 0; return; }
+    this.loading = a; this.ammo[a]--; this.reloadT = this.reloadDuration(); this.reloadStage = 0; this.loaded = null;
+  }
+  reloadDuration() {
+    let t = this.reloadTime;
+    if (this.modules.loader.hp <= 0 || this.loaderBusy) t *= 2.4;
+    if (this.modules.breech.hp < 50) t *= 1.5;
+    if (this.modules.ammoRack.hp <= 0) t *= 1.4; // using hull ready rack
+    return t;
+  }
+  manualReload() { // unload current round and load the selected type
+    if (!this.alive) return;
+    if (this.loaded) this.ammo[this.loaded]++; else if (this.loading) this.ammo[this.loading]++;
+    this.loaded = null; this.startReload();
+  }
+  canFire() { return this.alive && this.loaded && this.modules.barrel.hp > 0 && this.modules.breech.hp > 0 && (this.modules.gunner.hp > 0 || this.swap.gunner > 0); }
+  fireMain() {
+    if (!this.canFire()) return false;
+    const type = this.loaded; this.loaded = null;
+    const A = AMMO[type];
+    const mz = this.muzzleWorld(), dir = this.gunDirWorld();
+    let disp = 0.00025 + (this.modules.barrel.hp < 50 ? 0.002 : 0) + (this.modules.turretDrive.hp <= 30 ? 0.0006 * Math.min(1, Math.abs(this.v) / 5) : 0);
+    dir.x += (Math.random() - .5) * 2 * disp; dir.y += (Math.random() - .5) * 2 * disp; dir.z += (Math.random() - .5) * 2 * disp; dir.normalize();
+    const vel = dir.clone().multiplyScalar(A.v0).addScaledVector(this.forward, this.v);
+    this.game.ballistics.spawn(this, type, mz, vel);
+    this.recoil = 0.55; this.recoilKick = -0.02 * Math.cos(this.turretYaw);
+    this.rv += 0.08 * Math.sin(this.turretYaw);
+    this.game.fx.muzzle(mz, dir, true);
+    // ground blast
+    const g = new THREE.Vector3(mz.x, this.game.world.groundAt(mz.x, mz.z, mz.y), mz.z);
+    this.game.fx.dust(g, SURF[this.game.world.T.surfaceAt(g.x, g.z)].dust, this.game.fx.n(10), 4, 2, 6);
+    this.game.audio.cannon(mz, this.isPlayer && this.game.isOwnView());
+    if (this.isPlayer) { this.shake(0.6); this.game.stats.shots++; }
+    this.startReload();
+    this.game.onShot && this.game.onShot(this);
+    return true;
+  }
+  weaponUpdate(dt) {
+    if (this.reloadT > 0 && this.alive) {
+      this.reloadT -= dt;
+      const total = this.reloadDuration(), f = 1 - this.reloadT / total;
+      if (this.isPlayer) {
+        if (this.reloadStage === 0 && f > 0.15) { this.reloadStage = 1; this.game.audio.reload(0); }
+        if (this.reloadStage === 1 && f > 0.55) { this.reloadStage = 2; this.game.audio.reload(1); }
+        if (this.reloadStage === 2 && f > 0.92) { this.reloadStage = 3; this.game.audio.reload(2); }
+      }
+      if (this.reloadT <= 0) { this.loaded = this.loading; this.loading = null; }
+    }
+    if (this.recoil > 0) this.recoil = Math.max(0, this.recoil - dt * 0.9);
+    // coaxial machine gun
+    this.mgCd -= dt; this.mgHeat = Math.max(0, this.mgHeat - dt * 0.12);
+    if (this.input.mg && this.alive && this.mgAmmo > 0 && this.mgCd <= 0 && this.mgHeat < 1) {
+      this.mgCd = 0.1; this.mgAmmo--; this.mgHeat += 0.012;
+      const mz = this.turretMesh.localToWorld(new THREE.Vector3(-0.5, 2.1, 2.4));
+      const dir = this.gunDirWorld();
+      dir.x += (Math.random() - .5) * 0.006; dir.y += (Math.random() - .5) * 0.006; dir.z += (Math.random() - .5) * 0.006; dir.normalize();
+      this.game.ballistics.spawn(this, 'MG', mz, dir.multiplyScalar(AMMO.MG.v0), this.mgAmmo % 3 === 0);
+      if (this.mgAmmo % 2 === 0) this.game.audio.mg(mz, this.isPlayer && this.game.isOwnView());
+      if (Math.random() < 0.5) this.game.fx.muzzle(mz, this.gunDirWorld(), false);
+    }
+    if (this.input.fire) { this.input.fire = false; this.fireMain(); }
+  }
+  // ---------------- damage model ----------------
+  // world-space raycast against armour plates: returns sorted list of plate hits
+  raycastPlates(p0, dir, maxT) {
+    const hits = [];
+    const lo = new THREE.Vector3(), ld = new THREE.Vector3(), tmp = new THREE.Vector3();
+    for (const pl of PLATES) {
+      const fr = this.frames[pl.part]; const inv = fr.matrixWorld.clone().invert();
+      lo.copy(p0).applyMatrix4(inv); tmp.copy(p0).add(dir).applyMatrix4(inv); ld.subVectors(tmp, lo);
+      const scale = ld.length(); ld.divideScalar(scale); // model units per metre
+      const r = rayAABB(lo, ld, pl.min[0], pl.min[1], pl.min[2], pl.max[0], pl.max[1], pl.max[2], maxT * scale);
+      if (!r) continue;
+      const ax = Math.abs(r.n.x) > 0.5 ? 's' : Math.abs(r.n.y) > 0.5 ? (r.n.y > 0 ? 'u' : 'd') : (r.n.z > 0 ? 'f' : 'b');
+      // sloped plates: tilt the face normal upward by the plate's slope angle (from vertical)
+      if (pl.slope && pl.slope[ax] !== undefined && (ax === 'f' || ax === 'b')) { const a = THREE.MathUtils.degToRad(pl.slope[ax]); r.n.set(0, Math.sin(a), Math.cos(a) * Math.sign(r.n.z)); }
+      const nW = r.n.clone().transformDirection(fr.matrixWorld);
+      hits.push({ t: r.t / scale, plate: pl, nW, face: ax });
+    }
+    hits.sort((a, b) => a.t - b.t);
+    return hits;
+  }
+  boundsHit(p0, dir, maxT) {
+    const c = new THREE.Vector3(this.pos.x, this.y + 1.5, this.pos.z), R = 7.2;
+    const oc = new THREE.Vector3().subVectors(p0, c); const b = oc.dot(dir), cc = oc.lengthSq() - R * R;
+    const disc = b * b - cc; if (disc < 0) return false;
+    const t = -b - Math.sqrt(disc); return t < maxT && -b + Math.sqrt(disc) > 0;
+  }
+  // Called by ballistics when a projectile reaches this tank. Returns {stop, ricochet, report}
+  shellHit(proj, p0, dir, firstHit) {
+    const A = AMMO[proj.type];
+    const report = { target: this, type: proj.type, zone: firstHit.plate.zone, result: '', eff: 0, pen: proj.pen, angle: 0, modules: [] };
+    let hits = this.raycastPlates(p0, dir, 80);
+    let t0 = 0;
+    for (let i = 0; i < hits.length && i < 6; i++) {
+      const h = hits[i]; if (h.t < t0 - 1e-3) continue;
+      const pl = h.plate; const point = p0.clone().addScaledVector(dir, h.t);
+      const cos = Math.max(0.05, -dir.dot(h.nW));
+      const angle = THREE.MathUtils.radToDeg(Math.acos(Math.min(1, cos)));
+      let thick = pl.t[h.face] * (pl.type === 'main' ? 1 + this.upg.armor * 0.04 : 1);
+      const eff = thick / cos;
+      report.zone = pl.zone + (pl.id === 'hull' || pl.id === 'turret' ? ' ' + ({ f: 'depan', b: 'belakang', s: 'samping', u: 'atas', d: 'bawah' })[h.face] : ''); report.angle = angle; report.eff = eff; report.pen = proj.pen;
+      // decal on the struck part
+      if (proj.type !== 'MG') this.addDecal(pl.part, point, h.nW, proj.type === 'HE' ? 0.55 : 0.28, false);
+      if (proj.type === 'SMOKE') { report.result = 'Asap'; return { stop: true, point, report }; }
+      // ricochet check (HE never ricochets: it detonates)
+      if (A.kind !== 'HE' && angle > A.ric - (proj.pen > eff * 1.5 ? 0 : 2)) {
+        report.result = 'Ricochet';
+        const rdir = dir.clone().reflect(h.nW).add(new THREE.Vector3((Math.random() - .5) * 0.1, Math.random() * 0.08, (Math.random() - .5) * 0.1)).normalize();
+        this.game.fx.sparks(point, 22, h.nW); this.game.audio.ricochet(point);
+        if (A.kind === 'CE') { this.detonateOutside(proj, point, A); report.result = 'Ricochet (sumbu gagal)'; return { stop: true, point, report }; }
+        return { stop: false, ricochet: { pos: point.clone().addScaledVector(h.nW, 0.05), dir: rdir }, report };
+      }
+      if (A.kind === 'MG') { this.game.fx.sparks(point, 4, h.nW); if (pl.type === 'ext' && pl.module === 'optics') this.damageModule('optics', 1.5, report); report.result = 'Peluru MG memantul'; return { stop: true, point, report, silent: true }; }
+      if (A.kind === 'HE' && pl.type !== 'main') { // detonation on external parts / skirts
+        this.detonateOutside(proj, point, A, report); report.result = 'Ledakan di luar armor'; return { stop: true, point, report };
+      }
+      if (pl.type === 'ext') {
+        const dmg = A.kind === 'KE' ? 45 : A.kind === 'CE' ? 80 : 60;
+        this.damageModule(pl.module, dmg, report);
+        if (A.kind === 'KE') { proj.pen -= eff + 20; t0 = h.t + 0.05; this.game.fx.sparks(point, 10, h.nW); if (proj.pen <= 0) { report.result = 'Tertahan ' + pl.zone; return { stop: true, point, report }; } continue; }
+        if (A.kind === 'CE') { proj.pen *= 0.6; t0 = h.t + 0.05; this.game.fx.explosion(point, 0.5); this.game.audio.impact(point, false); continue; }
+        this.detonateOutside(proj, point, A, report); report.result = 'Kena ' + pl.zone; return { stop: true, point, report };
+      }
+      if (pl.type === 'spaced') {
+        if (A.kind === 'CE') { proj.pen = proj.pen * 0.55 - eff; this.game.fx.explosion(point, 0.6); this.game.audio.explosion(point, 0.5); proj.type === 'HEAT' && (proj.jet = true); }
+        else proj.pen -= eff;
+        if (proj.pen <= 0) { report.result = 'Tertahan ' + pl.zone; this.game.audio.impact(point, false); return { stop: true, point, report }; }
+        t0 = h.t + 0.05; continue;
+      }
+      // main armour
+      if (proj.pen >= eff) {
+        report.result = 'Tembus';
+        this.game.audio.impact(point, true);
+        this.addDecal(pl.part, point, h.nW, 0.3, true);
+        this.penetrate(proj, A, point, dir, proj.pen - eff, report);
+        if (A.kind === 'HE') this.detonateOutside(proj, point, A, null);
+        if (A.kind === 'CE') this.game.fx.explosion(point, 0.6);
+        return { stop: true, point, report };
+      }
+      report.result = 'Tidak tembus';
+      this.game.audio.impact(point, false);
+      if (A.kind === 'HE' || A.kind === 'CE') this.detonateOutside(proj, point, A, report);
+      else this.game.fx.sparks(point, 16, h.nW);
+      this.shake(0.15);
+      return { stop: true, point, report };
+    }
+    report.result = report.modules.length ? 'Kena ' + report.zone : 'Meleset'; return { stop: false, report };
+  }
+  detonateOutside(proj, point, A, report) {
+    this.game.fx.explosion(point, A.kind === 'HE' ? 1.2 : 0.6); this.game.audio.explosion(point, A.kind === 'HE' ? 1 : 0.6);
+    // blast damages external modules near the impact
+    for (const pl of PLATES) {
+      if (pl.type !== 'ext') continue;
+      const fr = this.frames[pl.part]; const c = new THREE.Vector3((pl.min[0] + pl.max[0]) / 2, (pl.min[1] + pl.max[1]) / 2, (pl.min[2] + pl.max[2]) / 2); fr.localToWorld(c);
+      const d = c.distanceTo(point); const r = A.kind === 'HE' ? 4 : 2;
+      if (d < r) this.damageModule(pl.module, (A.kind === 'HE' ? 70 : 35) * (1 - d / r), report);
+    }
+    if (A.kind === 'HE') { // concussion of crew through thin roof/rear armour
+      for (const id of ['driver', 'gunner', 'commander', 'loader']) if (Math.random() < 0.25) this.damageModule(id, 8, report);
+    }
+    this.game.world.explode(point, A.kind === 'HE' ? 5 : 2, A.kind === 'HE' ? 300 : 120);
+  }
+  penetrate(proj, A, point, dir, residual, report) {
+    // the penetrator / jet continues and fragments (spall) spray into the interior
+    const frags = []; const n = A.kind === 'HE' ? 18 : A.spall;
+    frags.push({ d: dir.clone(), range: 2.6 + residual / 90, dmg: A.kind === 'KE' ? 95 : A.kind === 'CE' ? 75 : 50, pierce: 3 });
+    for (let i = 0; i < n; i++) {
+      const d = dir.clone(); const u = new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize();
+      d.addScaledVector(u, Math.tan(A.cone) * Math.random()).normalize();
+      frags.push({ d, range: 1.5 + Math.random() * 2 + residual / 200, dmg: 14 + residual / 25 + Math.random() * 10, pierce: 1 });
+    }
+    const lo = new THREE.Vector3(), ld = new THREE.Vector3(), tmp = new THREE.Vector3();
+    for (const f of frags) {
+      const hits = [];
+      for (const M of MODULES) {
+        const mod = this.modules[M.id]; if (mod.hp <= 0 && !M.crew) continue;
+        const fr = this.frames[M.part]; const inv = fr.matrixWorld.clone().invert();
+        lo.copy(point).applyMatrix4(inv); tmp.copy(point).add(f.d).applyMatrix4(inv); ld.subVectors(tmp, lo); const sc = ld.length(); ld.divideScalar(sc);
+        const r = rayAABB(lo, ld, M.min[0], M.min[1], M.min[2], M.max[0], M.max[1], M.max[2], f.range * sc);
+        if (r) hits.push({ t: r.t, id: M.id });
+      }
+      hits.sort((a, b) => a.t - b.t);
+      for (let i = 0; i < Math.min(f.pierce, hits.length); i++) this.damageModule(hits[i].id, f.dmg * (i ? 0.6 : 1), report);
+    }
+    if (A.kind === 'HE') for (const id of ['driver', 'gunner', 'commander', 'loader']) this.damageModule(id, 30 * Math.random(), report);
+    // internal flash
+    const inside = point.clone().addScaledVector(dir, 0.8);
+    this.game.fx.flash(inside, 40, 0.15, 0xff8030);
+    this.shake(0.8);
+  }
+  damageModule(id, dmg, report) {
+    const m = this.modules[id]; if (!m || dmg <= 0) return;
+    const before = m.hp; if (before <= 0) return;
+    m.hp = Math.max(0, m.hp - dmg);
+    if (report) { report.modules = report.modules.filter(x => !x.startsWith(m.name + ' (')); report.modules.push(m.name + (m.hp <= 0 ? (m.crew ? ' (KO)' : ' (hancur)') : ' (rusak)')); }
+    const destroyed = m.hp <= 0;
+    switch (id) {
+      case 'engine': if (Math.random() < 0.3 || destroyed) this.ignite('engine'); if (destroyed) this.engineOn = false; break;
+      case 'fuelL': case 'fuelR': if (Math.random() < 0.45) this.ignite(id); break;
+      case 'hullAmmo': if (dmg > 20 && Math.random() < 0.55) this.cookOff(true); break;
+      case 'ammoRack':
+        if (destroyed || Math.random() < 0.5) { // blow-off panels vent the explosion upwards
+          m.hp = 0; for (const k of AMMO_ORDER) this.ammo[k] = Math.min(this.ammo[k], k === 'APFSDS' ? 3 : 1);
+          this.game.fx.fire(this.turretMesh, new THREE.Vector3(0, 3.0, -3.3), 7, 2.2);
+          this.game.fx.explosion(this.turretMesh.localToWorld(new THREE.Vector3(0, 3.1, -3.3)), 1);
+          this.game.audio.explosion(this.root.position, 1.2);
+          if (report) report.modules.push('Panel blow-off terbuka');
+          if (this.isPlayer) this.game.msg('Rak amunisi meledak — panel blow-off menyelamatkan kru', 4);
+        }
+        break;
+      case 'trackL': case 'trackR':
+        if (destroyed) this.breakTrack(id === 'trackL' ? 'L' : 'R'); break;
+      case 'barrel': if (destroyed) { this.barrelMesh.rotation.x = 0.04; this.barrelMesh.position.y = -0.15; this.barrelMesh.traverse(o => o.isMesh && o.material.color && o.material.color.multiplyScalar(0.35)); } break;
+      case 'optics': if (this.isPlayer && destroyed) this.game.msg('Optik penembak hancur', 3); break;
+      case 'driver': if (destroyed && this.modules.loader.hp > 0) this.swap.driver = -5; break;
+      case 'gunner': if (destroyed && (this.modules.commander.hp > 0)) this.swap.gunner = -5; break;
+    }
+    if (m.crew && destroyed && this.crewAlive() <= 1) this.knockOut('Kru tidak berdaya');
+    if (id === 'engine' && destroyed && this.modules.trans.hp <= 0) this.knockOut('Mesin & transmisi hancur');
+    if (this.isPlayer && destroyed) this.game.audio.alarm();
+  }
+  ignite(src) {
+    if (this.fire || !this.alive && this.catastrophic) return;
+    const pos = src === 'engine' ? new THREE.Vector3(0, 1.6, -2.8) : src === 'fuelL' ? new THREE.Vector3(0.9, 1.6, 2.4) : new THREE.Vector3(-0.9, 1.6, 2.4);
+    this.fire = { t: 0, src, fx: this.game.fx.fire(this.body, pos, 999, 1.4) };
+    if (this.isPlayer) this.game.msg('KEBAKARAN! Tekan pemadam (X)', 3);
+  }
+  extinguish(auto) {
+    if (!this.fire) return false;
+    if (!auto) { if (this.extinguishers <= 0) return false; this.extinguishers--; }
+    this.fire.fx.ttl = 0; this.fire = null;
+    this.game.fx.dust(this.root.position.clone().add(new THREE.Vector3(0, 2, 0)), [0.9, 0.9, 0.9], 20, 3, 3, 4);
+    if (this.isPlayer) this.game.msg(auto ? 'Pemadam otomatis (Halon) aktif' : 'Api dipadamkan', 2);
+    return true;
+  }
+  cookOff(catastrophic) {
+    if (this.catastrophic) return;
+    this.catastrophic = catastrophic;
+    const p = this.root.position.clone().add(new THREE.Vector3(0, 2, 0));
+    this.game.fx.explosion(p, 3.5); this.game.audio.explosion(p, 2.5);
+    this.game.world.explode(p, 8, 380);
+    if (catastrophic) this.detachTurret();
+    for (const id of ['driver', 'gunner', 'commander', 'loader']) this.modules[id].hp = 0;
+    this.knockOut('Amunisi meledak');
+  }
+  detachTurret() {
+    // turret becomes a free rigid body thrown by the blast
+    const t = this.turret; const wp = new THREE.Vector3(), wq = new THREE.Quaternion(), ws = new THREE.Vector3();
+    t.updateMatrixWorld(true); t.matrixWorld.decompose(wp, wq, ws);
+    this.body.remove(t); this.game.scene.add(t);
+    t.position.copy(wp); t.quaternion.copy(wq); t.scale.copy(ws);
+    this.flyingTurret = { obj: t, v: new THREE.Vector3((Math.random() - .5) * 6, 14 + Math.random() * 6, (Math.random() - .5) * 6), w: new THREE.Vector3((Math.random() - .5) * 4, (Math.random() - .5) * 3, (Math.random() - .5) * 4), rest: false };
+    this.game.fx.fire(null, wp.clone(), 25, 2.5);
+  }
+  breakTrack(side) {
+    const t = this.tracks[side]; if (t.g) { t.g.position.y = -0.18; t.g.rotation.x = side === 'L' ? 0.02 : -0.02; }
+    const p = this.body.localToWorld(new THREE.Vector3(side === 'L' ? TRACK_X : -TRACK_X, 0.4, 3.2));
+    for (let i = 0; i < 6; i++) this.game.world.spawnDebris(p.x, p.y, p.z, (Math.random() - .5) * 6, 2 + Math.random() * 3, (Math.random() - .5) * 6, 0.6, 0.12, 0.35, 0x2a2a28, 12);
+    if (this.isPlayer) this.game.msg('Track ' + (side === 'L' ? 'kiri' : 'kanan') + ' putus', 3);
+    this.repairT = 0;
+  }
+  knockOut(reason) {
+    if (!this.alive) return;
+    this.alive = false; this.knocked = true; this.knockReason = reason; this.engineOn = false;
+    for (const e of this.mats) e.m.color.multiplyScalar(0.28);
+    if (!this.fire) this.game.fx.fire(this.body, new THREE.Vector3(0, 2.2, -1), 60, 1.6);
+    this.game.onTankDestroyed && this.game.onTankDestroyed(this, reason);
+  }
+  addDecal(part, point, nW, size, burn) {
+    const fr = this.frames[part] || this.body;
+    const m = this.game.fx.decal(fr, point, nW, size, burn);
+    this.decals.push(m); if (this.decals.length > 60) { const o = this.decals.shift(); o.parent && o.parent.remove(o); }
+  }
+  shake(a) { if (this.isPlayer) this.game.camShake = Math.max(this.game.camShake || 0, a); }
+  damageUpdate(dt) {
+    // fire
+    if (this.fire) {
+      this.fire.t += dt;
+      if (this.autoHalon && this.fire.t > 2.2 && this.fire.src !== 'engine') { this.autoHalon = false; this.extinguish(true); }
+      else if (this.fire) {
+        if (!this.isPlayer && this.fire.t > 3 + (this.id % 5) && this.extinguishers > 0) this.extinguish(false);
+        else if (this.fire) {
+          this.modules.engine.hp = Math.max(0, this.modules.engine.hp - dt * 4);
+          if (this.fire.t > 6) for (const id of ['driver', 'loader']) this.modules[id].hp = Math.max(0, this.modules[id].hp - dt * 3);
+          if (this.fire.t > 22 && this.alive) this.cookOff(false);
+          if (this.crewAlive() <= 1 && this.alive) this.knockOut('Terbakar');
+        }
+      }
+    }
+    // crew swaps (replacing a lost driver / gunner)
+    if (this.swap.driver < 0) { this.swap.driver += dt; if (this.swap.driver >= 0) { this.swap.driver = 1; this.loaderBusy = true; if (this.isPlayer) this.game.msg('Pengisi menggantikan pengemudi', 2.5); } }
+    if (this.swap.gunner < 0) { this.swap.gunner += dt; if (this.swap.gunner >= 0) { this.swap.gunner = 1; if (this.isPlayer) this.game.msg('Komandan mengambil alih meriam', 2.5); } }
+    // field repair of tracks when stationary
+    if (this.alive) for (const k of ['trackL', 'trackR']) {
+      if (this.modules[k].hp > 0) continue;
+      if (Math.abs(this.v) < 0.3) { this.repairT += dt; if (this.repairT > 20) { this.modules[k].hp = 35; this.repairT = 0; const t = this.tracks[k === 'trackL' ? 'L' : 'R']; if (t.g) { t.g.position.y = 0; t.g.rotation.x = 0; } if (this.isPlayer) this.game.msg('Track diperbaiki darurat', 2.5); } }
+      else this.repairT = 0;
+    }
+    // flying turret
+    const ft = this.flyingTurret;
+    if (ft && !ft.rest) {
+      ft.v.y -= G * dt; ft.obj.position.addScaledVector(ft.v, dt);
+      const wl = ft.w.length(); if (wl > 0) ft.obj.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(ft.w.clone().divideScalar(wl), wl * dt));
+      const gy = this.game.world.groundAt(ft.obj.position.x, ft.obj.position.z, ft.obj.position.y) - 1.0;
+      if (ft.obj.position.y < gy) { ft.obj.position.y = gy; if (ft.v.y < -3) { ft.v.multiplyScalar(0.3); ft.v.y = -ft.v.y * 0.3; ft.w.multiplyScalar(0.4); this.game.audio.noise(ft.obj.position, { dur: 0.8, f0: 400, f1: 60, vol: 1 }); } else ft.rest = true; }
+    }
+  }
+  effects(dt, surf, depth) {
+    const fx = this.game.fx; const sp = Math.abs(this.v);
+    const f = this.forward;
+    // dust / mud / water from both tracks
+    const chance = Math.min(1, sp / 6 + this.slip) * fx.q;
+    if (sp > 1 || this.slip > 0.1) for (const side of [1, -1]) {
+      if (Math.random() > chance * 0.7) continue;
+      const p = this.body.localToWorld(new THREE.Vector3(side * TRACK_X, 0.2, (this.v >= 0 ? -3.7 : 3.7)));
+      if (depth > 0.1) { fx.splash(p, 2, Math.min(1.5, sp / 5)); }
+      else if (surf === SURF[3]) { fx.smoke.emit(p.x, p.y, p.z, -f.x * sp * 0.4 + (Math.random() - .5) * 2, 2 + Math.random() * 3, -f.z * sp * 0.4 + (Math.random() - .5) * 2, 0.35, 0.25, 0.2, 0.14, 1, 0.8, 0, 0.3, 9.8); fx.dust(p, surf.dust, 1, 1.5, 0.6, 1); }
+      else if (surf !== SURF[1] || this.slip > 0.2) fx.dust(p, surf.dust, 1, surf === SURF[2] ? 3.5 : 2.4, 1.5, 1.6);
+    }
+    if (depth > 0.3 && sp > 2 && Math.random() < 0.4) fx.splash(this.body.localToWorld(new THREE.Vector3(0, 0.5, 4.1)), 3, 1.2);
+    // exhaust (gas turbine at the rear deck)
+    if (this.engineOn && Math.random() < 0.5 * fx.q) {
+      const p = this.body.localToWorld(new THREE.Vector3((Math.random() - .5) * 1.2, 1.4, -4.0));
+      fx.exhaust(p, f.clone().negate(), Math.min(1, this.rpm));
+    }
+  }
+  serialize() { // compact state snapshot for networking / replays
+    return { id: this.id, x: +this.pos.x.toFixed(2), z: +this.pos.z.toFixed(2), y: +this.y.toFixed(2), yaw: +this.yaw.toFixed(3), ty: +this.turretYaw.toFixed(3), ge: +this.gunElev.toFixed(3), v: +this.v.toFixed(2), alive: this.alive, m: Object.fromEntries(Object.values(this.modules).map(m => [m.id, Math.round(m.hp)])) };
+  }
+  dispose() { this.game.scene.remove(this.root); if (this.flyingTurret) this.game.scene.remove(this.flyingTurret.obj); }
+}
+export function wrap(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
+export { MODULES, PLATES };

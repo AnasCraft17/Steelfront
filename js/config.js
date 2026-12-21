@@ -1,0 +1,65 @@
+// Persistent settings, graphics presets and player profile (guest account).
+const KEY = 'steelfront.v1';
+
+export const PRESETS = {
+  'Very Low': { pixel: 0.6, shadows: 0, view: 450, particles: 0.3, debris: 40, texture: 0, reflection: 0, terrainStep: 2, aa: 0, fps: 30 },
+  'Low':      { pixel: 0.75, shadows: 0, view: 650, particles: 0.5, debris: 80, texture: 1, reflection: 0, terrainStep: 2, aa: 0, fps: 30 },
+  'Medium':   { pixel: 1.0, shadows: 1, view: 850, particles: 0.75, debris: 150, texture: 1, reflection: 1, terrainStep: 1, aa: 0, fps: 60 },
+  'High':     { pixel: 1.25, shadows: 2, view: 1100, particles: 1, debris: 250, texture: 2, reflection: 1, terrainStep: 1, aa: 1, fps: 60 },
+  'Ultra':    { pixel: 1.6, shadows: 3, view: 1400, particles: 1.4, debris: 400, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 0 },
+};
+
+export const GFX_FIELDS = [
+  { k: 'pixel', label: 'Skala resolusi', opts: [[0.5, '50%'], [0.6, '60%'], [0.75, '75%'], [1, '100%'], [1.25, '125%'], [1.6, '160%']] },
+  { k: 'texture', label: 'Kualitas tekstur', opts: [[0, 'Rendah'], [1, 'Sedang'], [2, 'Tinggi']] },
+  { k: 'shadows', label: 'Bayangan', opts: [[0, 'Mati'], [1, 'Rendah'], [2, 'Tinggi'], [3, 'Ultra']] },
+  { k: 'aa', label: 'Anti-aliasing (muat ulang)', opts: [[0, 'Mati'], [1, 'MSAA']] },
+  { k: 'reflection', label: 'Refleksi', opts: [[0, 'Mati'], [1, 'Langit'], [2, 'Langit + air']] },
+  { k: 'view', label: 'Jarak pandang', opts: [[450, '450 m'], [650, '650 m'], [850, '850 m'], [1100, '1,1 km'], [1400, '1,4 km']] },
+  { k: 'particles', label: 'Partikel', opts: [[0.3, 'Sangat rendah'], [0.5, 'Rendah'], [0.75, 'Sedang'], [1, 'Tinggi'], [1.4, 'Ultra']] },
+  { k: 'debris', label: 'Kualitas kehancuran (puing)', opts: [[40, '40'], [80, '80'], [150, '150'], [250, '250'], [400, '400']] },
+  { k: 'terrainStep', label: 'Detail medan (muat ulang)', opts: [[2, 'Rendah'], [1, 'Tinggi']] },
+  { k: 'fps', label: 'Batas FPS', opts: [[30, '30'], [60, '60'], [0, 'Tanpa batas']] },
+];
+
+const defaults = () => ({
+  preset: guessPreset(),
+  gfx: { ...PRESETS[guessPreset()] },
+  sens: 1, btnScale: 1, invert: false, gearMode: 'auto',
+  vol: 0.8, music: 0.4,
+  layout: {}, layoutWT: {},
+  pad: { fire: 7, zoom: 6, mg: 5, ammo: 4, cam: 0, brake: 1, reload: 2, view: 3, pause: 9, ext: 8, gearUp: 12, gearDown: 13 },
+  profile: { name: 'Tamu', xp: 0, kills: 0, deaths: 0, shots: 0, hits: 0, matches: 0, wins: 0, best: 0 },
+  camo: 'desert',
+  upg: { engine: 0, armor: 0, reload: 0, optics: 0 },
+  load: { APFSDS: 18, HEAT: 10, HE: 8, SMOKE: 4 },
+});
+
+function guessPreset() {
+  const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  const mem = navigator.deviceMemory || 4;
+  if (mobile) return mem >= 6 ? 'Medium' : mem >= 4 ? 'Low' : 'Very Low';
+  return 'High';
+}
+
+export const S = defaults();
+try {
+  const raw = localStorage.getItem(KEY);
+  if (raw) {
+    const o = JSON.parse(raw);
+    for (const k of Object.keys(o)) {
+      if (typeof S[k] === 'object' && S[k] && !Array.isArray(S[k])) Object.assign(S[k], o[k]);
+      else S[k] = o[k];
+    }
+  }
+} catch (e) { /* storage unavailable */ }
+
+export function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ }
+}
+
+export function applyPreset(name) {
+  S.preset = name;
+  S.gfx = { ...PRESETS[name] };
+  save();
+}

@@ -1,0 +1,729 @@
+// Steel Front — game bootstrap, render loop, cameras, modes, menus and garage.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Sky } from 'three/addons/objects/Sky.js';
+import { S as CFG, save, PRESETS, GFX_FIELDS, applyPreset } from './config.js';
+import { Terrain, makeWater, WATER_Y, HALF, riverX, AREAS, SURF } from './terrain.js';
+import { World } from './world.js';
+import { FX } from './fx.js';
+import { Audio } from './audio.js';
+import { Tank, prepareModel, AMMO, AMMO_ORDER, CAMOS, PLATES, MODULES, S as MS, wrap } from './tank.js';
+import { Ballistics } from './ballistics.js';
+import { AI } from './ai.js';
+import { Input, PAD_ACTIONS } from './input.js';
+import { HUD } from './hud.js';
+
+const $ = id => document.getElementById(id);
+const bootBar = $('bootBar'), bootMsg = $('bootMsg');
+const progress = (f, m) => { bootBar.style.width = Math.round(f * 100) + '%'; if (m) bootMsg.textContent = m; };
+const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
+
+// ---------------------------------------------------------------- missions
+const MISSIONS = [
+  { id: 'm1', name: 'Desa sunyi', text: 'Intelijen melaporkan tiga tank musuh bersembunyi di desa barat sungai. Dekati dari utara, manfaatkan pepohonan, dan hancurkan semuanya.', time: 8.5, weather: 'clear',
+    player: [-470, 60, Math.PI], enemies: [[-450, -200, 0, 0], [-400, -140, 0, 0], [-490, -120, 0, 1]] },
+  { id: 'm2', name: 'Pertahankan pangkalan', text: 'Gelombang lapis baja musuh akan menyeberangi sungai lewat jembatan dan jalur dangkal. Tahan pangkalan selama dua gelombang. Hancurkan jembatan bila perlu.', time: 17.4, weather: 'overcast',
+    player: [-370, 380, Math.PI / 2], waves: [[[60, 300, -Math.PI / 2], [80, 40, -Math.PI / 2], [40, 200, -Math.PI / 2]], [[120, 260, -Math.PI / 2], [140, -40, -Math.PI / 2], [100, 120, -Math.PI / 2], [160, 380, -Math.PI / 2]]] },
+  { id: 'm3', name: 'Serbu kota', text: 'Lima tank musuh bertahan di kota. Beberapa menunggu di antara gedung. Gunakan HE untuk meruntuhkan perlindungan dan APFSDS untuk lapis baja.', time: 13, weather: 'fog',
+    player: [470, 120, -Math.PI / 2], enemies: [[60, 60, Math.PI / 2, 1], [-40, 90, Math.PI / 2, 0], [80, -70, Math.PI / 2, 1], [-90, -40, Math.PI / 2, 0], [20, -150, 0, 0]] },
+];
+const MODES = [
+  { id: 'training', name: 'Latihan', desc: 'Lapangan tembak dengan target statis di 150, 300, 500 dan 800 m. Amunisi tak terbatas.' },
+  { id: 'free', name: 'Jelajah bebas', desc: 'Tanpa musuh. Kendarai ke mana saja, uji fisika dan hancurkan lingkungan.' },
+  { id: 'combat', name: 'Misi tempur', desc: 'Pertempuran cepat: empat tank musuh menyerang dari arah acak.' },
+  { id: 'survival', name: 'Bertahan hidup', desc: 'Gelombang musuh tanpa akhir, makin banyak tiap gelombang.' },
+  { id: 'campaign', name: 'Kampanye', desc: '3 misi berurutan: Desa sunyi, Pertahankan pangkalan, Serbu kota.' },
+];
+
+class Game {
+  constructor() {
+    this.view = 'third'; this.zoom = 1; this.camYaw = 0; this.camPitch = 0.05; this.camDist = 13; this.camShake = 0;
+    this.tanks = []; this.ais = []; this.spotted = new Set(); this.stats = { shots: 0, hits: 0, pens: 0, kills: 0 };
+    this.running = false; this.paused = false; this.lasedRange = 0; this.pxPerMil = 1; this.aimScreenY = 0.45; this.thermal = false;
+    this.hour = 13; this.cycle = false; this.weather = 'clear'; this.diff = 1; this.dtLast = 1 / 60;
+  }
+  async boot() {
+    progress(0.05, 'Menyiapkan renderer…');
+    const canvas = $('gl');
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !!CFG.gfx.aa, powerPreference: 'high-performance' });
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.55;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.15, 3000);
+    this.applyGfx();
+    addEventListener('resize', () => this.onResize());
+    // sky & light
+    this.sky = new Sky(); this.sky.scale.setScalar(10000); this.scene.add(this.sky);
+    this.sun = new THREE.DirectionalLight(0xfff1dc, 3); this.scene.add(this.sun); this.scene.add(this.sun.target);
+    this.hemi = new THREE.HemisphereLight(0xd9dccf, 0x4a4030, 0.9); this.scene.add(this.hemi);
+    this.applyGfx();
+    this.scene.fog = new THREE.FogExp2(0xb8c4cc, 0.0012);
+    this.pmrem = new THREE.PMREMGenerator(this.renderer);
+    await nextFrame();
+    progress(0.12, 'Membangun medan 1,6 km…'); await nextFrame();
+    this.terrain = new Terrain();
+    this.terrainMesh = this.terrain.buildMesh(CFG.gfx.terrainStep, CFG.gfx.texture); this.scene.add(this.terrainMesh);
+    this.water = makeWater(CFG.gfx.reflection >= 2); this.scene.add(this.water);
+    progress(0.35, 'Membangun kota, desa, jembatan…'); await nextFrame();
+    this.fx = new FX(this.scene, CFG.gfx.particles);
+    this.audio = new Audio();
+    this.world = new World(this.scene, this.terrain, this.fx, this.audio, CFG.gfx);
+    progress(0.55, 'Memuat model M1 Abrams…'); await nextFrame();
+    const b64 = (await import('../assets/models/m1_abrams_glb.js')).default;
+    progress(0.65, 'Mendekode model…'); await nextFrame();
+    const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
+    const gltf = await new Promise((res, rej) => new GLTFLoader().parse(bin, '', res, rej));
+    this.model = prepareModel(gltf);
+    progress(0.78, 'Memuat efek suara…'); await nextFrame();
+    await this.audio.init(f => progress(0.78 + f * 0.15));
+    this.ballistics = new Ballistics(this);
+    this.input = new Input(canvas);
+    this.hud = new HUD(this); this.hud.buildMinimap(this.terrain);
+    this.coarse = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+    this.rain = this.makeRain();
+    this.setTime(13); this.setWeather('clear');
+    this.initUI();
+    progress(1, 'Siap');
+    $('boot').classList.add('hidden');
+    this.showScreen('scrMain');
+    this.menuScene();
+    this.last = performance.now();
+    this.renderer.setAnimationLoop(t => this.frame(t));
+  }
+  applyGfx() {
+    const g = CFG.gfx, r = this.renderer;
+    r.setPixelRatio(Math.min(g.pixel, Math.max(1, devicePixelRatio || 1)));
+    r.setSize(innerWidth, innerHeight, false);
+    r.shadowMap.enabled = g.shadows > 0;
+    if (this.sun) {
+      this.sun.castShadow = g.shadows > 0;
+      const size = [0, 1024, 2048, 4096][g.shadows] || 1024;
+      this.sun.shadow.mapSize.set(size, size);
+      const ext = g.shadows >= 2 ? 90 : 60; const c = this.sun.shadow.camera; c.left = c.bottom = -ext; c.right = c.top = ext; c.near = 1; c.far = 900; c.updateProjectionMatrix();
+      this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.6;
+      if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+    }
+    this.camera.far = g.view + 500; this.camera.updateProjectionMatrix();
+    if (this.scene && this.scene.fog) this.updateFog();
+    if (this.water) { this.water.material.roughness = g.reflection >= 2 ? 0.08 : 0.4; this.water.material.metalness = g.reflection >= 2 ? 0.6 : 0.1; }
+    if (this.fx) this.fx.q = g.particles;
+    this.scene && this.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+    this.envDirty = true;
+  }
+  onResize() {
+    this.renderer.setSize(innerWidth, innerHeight, false);
+    this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
+    this.input && this.input.layoutButtons();
+  }
+  // ---------------------------------------------------------------- environment
+  setTime(h) {
+    this.hour = ((h % 24) + 24) % 24;
+    const elev = Math.sin((this.hour - 6) / 12 * Math.PI) * 68; // degrees
+    const az = (this.hour - 6) / 12 * 180 + 90;
+    const phi = THREE.MathUtils.degToRad(90 - elev), theta = THREE.MathUtils.degToRad(az);
+    this.sunDir = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
+    const u = this.sky.material.uniforms;
+    const over = this.weather === 'overcast' || this.weather === 'rain', fog = this.weather === 'fog';
+    u.turbidity.value = over ? 12 : fog ? 9 : 5; u.rayleigh.value = over ? 3.5 : 1.6; u.mieCoefficient.value = over ? 0.02 : 0.005; u.mieDirectionalG.value = 0.8;
+    const night = elev < -4;
+    const moon = night ? new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(40), theta + Math.PI) : null;
+    u.sunPosition.value.copy(night ? new THREE.Vector3(0, -0.2, -1) : this.sunDir);
+    const dayK = THREE.MathUtils.clamp((elev + 4) / 20, 0, 1);
+    const lightDir = night ? moon : this.sunDir;
+    this.lightDir = lightDir;
+    this.sun.color.setHSL(0.09, night ? 0.3 : 0.6 - dayK * 0.4, night ? 0.75 : 0.55 + dayK * 0.4);
+    if (night) this.sun.color.setRGB(0.55, 0.65, 0.9);
+    this.sun.intensity = night ? 0.35 : (0.4 + dayK * 2.8) * (over ? 0.35 : fog ? 0.5 : 1);
+    this.hemi.intensity = night ? 0.12 : (0.25 + dayK * 0.75) * (over ? 1.1 : 1);
+    this.hemi.color.setHSL(night ? 0.6 : 0.15, night ? 0.4 : 0.12, night ? 0.25 : 0.72);
+    this.renderer.toneMappingExposure = night ? 0.9 : 0.5;
+    this.night = night;
+    this.sky.visible = !night;
+    const fc = night ? new THREE.Color(0x070b14) : new THREE.Color().setHSL(0.58, over ? 0.05 : 0.25, over ? 0.6 : fog ? 0.72 : 0.68 - (1 - dayK) * 0.3);
+    if (!night && elev < 10) fc.lerp(new THREE.Color(0xd09060), 0.35 * (1 - elev / 10));
+    this.scene.fog.color.copy(fc); this.scene.background = night ? fc : null;
+    this.updateFog();
+    this.envDirty = true;
+  }
+  updateFog() {
+    const base = 1.25 / CFG.gfx.view;
+    this.scene.fog.density = this.weather === 'fog' ? Math.max(base, 0.011) : this.weather === 'rain' ? Math.max(base, 0.004) : this.weather === 'overcast' ? base * 1.3 : base;
+  }
+  setWeather(w) {
+    this.weather = w; this.rain.visible = w === 'rain';
+    this.setTime(this.hour);
+    if (this.audio.ready) { this.audio.loop('amb-wind', 'wind'); this.audio.setLoop('amb-wind', w === 'clear' ? 0.05 : 0.12); if (w === 'rain') { this.audio.loop('amb-rain', 'rain'); this.audio.setLoop('amb-rain', 0.25); } else this.audio.stopLoop('amb-rain'); }
+  }
+  makeRain() {
+    const n = Math.round(1800 * CFG.gfx.particles), pos = new Float32Array(n * 6);
+    for (let i = 0; i < n; i++) { const x = (Math.random() - .5) * 80, y = Math.random() * 40, z = (Math.random() - .5) * 80; pos.set([x, y, z, x + 0.05, y - 0.7, z + 0.02], i * 6); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0x9fb0c0, transparent: true, opacity: 0.45 }));
+    m.frustumCulled = false; m.visible = false; this.scene.add(m); m.userData.n = n; return m;
+  }
+  updateEnv() {
+    if (!this.envDirty || CFG.gfx.reflection <= 0 || this.night) { if (CFG.gfx.reflection <= 0 || this.night) this.scene.environment = null; this.envDirty = false; return; }
+    this.envDirty = false;
+    const sc = new THREE.Scene(); const sky = new Sky(); sky.scale.setScalar(1000); sky.material.uniforms = THREE.UniformsUtils.clone(this.sky.material.uniforms); sc.add(sky);
+    if (this.envRT) this.envRT.dispose();
+    this.envRT = this.pmrem.fromScene(sc, 0, 0.1, 2000);
+    this.scene.environment = this.envRT.texture;
+  }
+  // ---------------------------------------------------------------- UI
+  initUI() {
+    document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { this.audio.resume(); this.audio.click(); const t = b.dataset.go; if (t === 'garage') this.openGarage(); else this.showScreen(t); }));
+    $('modeCards').innerHTML = MODES.map(m => `<button class="card mbtn" style="flex-direction:column;align-items:flex-start;gap:4px;min-height:96px" data-mode="${m.id}"><span style="font-size:22px">${m.name}</span><small>${m.desc}</small></button>`).join('');
+    $('modeCards').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { this.audio.resume(); this.startMode(b.dataset.mode); });
+    // settings
+    const pc = $('presetChips');
+    const drawPresets = () => { pc.innerHTML = Object.keys(PRESETS).map(k => `<button class="chip ${CFG.preset === k ? 'on' : ''}" data-p="${k}">${k}</button>`).join(''); pc.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { applyPreset(b.dataset.p); this.applyGfx(); drawPresets(); drawRows(); }); };
+    const drawRows = () => {
+      $('gfxRows').innerHTML = GFX_FIELDS.map(f => `<div class="row"><label for="g_${f.k}">${f.label}</label><select id="g_${f.k}">${f.opts.map(([v, l]) => `<option value="${v}" ${+CFG.gfx[f.k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('');
+      for (const f of GFX_FIELDS) $('g_' + f.k).onchange = e => { CFG.gfx[f.k] = +e.target.value; CFG.preset = 'Custom'; save(); this.applyGfx(); drawPresets(); };
+    };
+    drawPresets(); drawRows();
+    const bindRange = (id, key, cb) => { const el = $(id); el.value = CFG[key]; el.oninput = () => { CFG[key] = +el.value; save(); cb && cb(); }; };
+    bindRange('sSens', 'sens'); bindRange('sBtn', 'btnScale', () => this.input.layoutButtons());
+    bindRange('sVol', 'vol', () => this.audio.setVolumes()); bindRange('sMus', 'music', () => this.audio.setVolumes());
+    $('chkInvert').checked = CFG.invert; $('chkInvert').onchange = e => { CFG.invert = e.target.checked; save(); };
+    $('selGear').value = CFG.gearMode; $('selGear').onchange = e => { CFG.gearMode = e.target.value; save(); if (this.player) this.player.manual = CFG.gearMode === 'manual'; this.input.setGearButtons(CFG.gearMode === 'manual'); };
+    $('musFile').onchange = e => { const f = e.target.files[0]; if (f) { this.audio.resume(); this.audio.setMusicFile(f); $('musName').textContent = 'Diputar: ' + f.name; } };
+    $('btnLayout').onclick = () => { this.layoutReturn = true; this.hideScreens(); this.input.setTouchVisible(true); this.input.setEditing(true); };
+    this.input.onEditDone = () => { if (this.layoutReturn) { this.layoutReturn = false; this.input.setTouchVisible(this.running && this.coarse); this.showScreen('scrSettings'); } };
+    const drawPad = () => {
+      $('padRows').innerHTML = PAD_ACTIONS.map(([a, l]) => `<div class="row"><label>${l}</label><button class="chip" data-a="${a}">${this.input.rebind === a ? 'Tekan tombol…' : 'Tombol ' + CFG.pad[a]}</button></div>`).join('');
+      $('padRows').querySelectorAll('[data-a]').forEach(b => b.onclick = () => { this.input.rebind = b.dataset.a; drawPad(); });
+    };
+    this.input.onRebound = drawPad;
+    this.input.onPad = p => { $('padStatus').textContent = p ? 'Tersambung: ' + p.id.slice(0, 40) : 'Tidak ada gamepad terdeteksi. Tekan tombol di controller untuk menyambungkan.'; drawPad(); };
+    drawPad();
+    // account
+    $('inpName').value = CFG.profile.name; $('inpName').oninput = e => { CFG.profile.name = e.target.value || 'Tamu'; save(); this.drawAccount(); };
+    this.drawAccount();
+    // Google Play Games sign-in (only inside the Android wrapper, which injects window.Android)
+    if (window.Android && window.Android.signIn) {
+      $('btnGoogle').classList.remove('hidden'); $('googleNote').classList.add('hidden');
+      if (CFG.profile.googleId) $('gStatus').textContent = 'Terhubung';
+      $('btnGoogle').onclick = () => { $('gStatus').textContent = 'Menghubungkan…'; window.Android.signIn(); };
+      window.onGoogleSignIn = r => {
+        if (r && r.ok) { CFG.profile.googleId = r.id; CFG.profile.name = String(r.name).slice(0, 16); save(); $('inpName').value = CFG.profile.name; $('gStatus').textContent = 'Terhubung'; this.drawAccount(); }
+        else $('gStatus').textContent = 'Gagal masuk';
+      };
+    }
+    // play options
+    $('selTime').value = '13'; $('selWeather').value = 'clear';
+    // pause
+    $('pauseBtn').onclick = () => this.setPaused(true);
+    $('pResume').onclick = () => this.setPaused(false);
+    $('pRestart').onclick = () => { this.setPaused(false); this.startMode(this.mode, this.missionIdx); };
+    $('pQuit').onclick = () => { this.setPaused(false); this.endGame(); };
+    $('pSettings').onclick = () => { $('pause').classList.add('hidden'); this.settingsFromPause = true; this.showScreen('scrSettings'); };
+    $('setBack').addEventListener('click', e => { if (this.settingsFromPause) { e.stopImmediatePropagation(); this.settingsFromPause = false; this.hideScreens(); $('pause').classList.remove('hidden'); } }, true);
+    $('garageBack').onclick = () => this.closeGarage();
+    this.input.setGearButtons(CFG.gearMode === 'manual');
+    // live FPS in settings
+    setInterval(() => { $('fpsNow').textContent = this.fps ? this.fps.toFixed(0) : '–'; }, 500);
+  }
+  drawAccount() {
+    const p = CFG.profile; $('acctLabel').textContent = p.name;
+    const acc = p.shots ? Math.round(p.hits / p.shots * 100) : 0;
+    $('statsBox').innerHTML = `XP ${p.xp} · Pertempuran ${p.matches} · Menang ${p.wins}<br>Tank dihancurkan ${p.kills} · Gugur ${p.deaths}<br>Tembakan ${p.shots} · Kena ${p.hits} (${acc}%) · Rekor bertahan: gelombang ${p.best}`;
+  }
+  showScreen(id) { this.hideScreens(); if (id) $(id).classList.remove('hidden'); if (id === 'scrAccount') this.drawAccount(); }
+  hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden')); }
+  msg(t, d) { this.hud.msg(t, d); }
+  // ---------------------------------------------------------------- menu backdrop
+  menuScene() {
+    this.clearTanks();
+    const t = this.spawnTank({ team: 0, x: 14, z: 30, yaw: -2.4, camo: CFG.camo });
+    t.engineOn = true; this.menuTank = t;
+    this.menuT = 0;
+  }
+  // ---------------------------------------------------------------- tanks
+  spawnTank(o) {
+    const p = this.findLand(o.x, o.z);
+    const t = new Tank(this, this.model, { ...o, x: p.x, z: p.z });
+    t.y = this.world.groundAt(p.x, p.z, 200); t.sync();
+    this.scene.add(t.root); this.tanks.push(t);
+    return t;
+  }
+  findLand(x, z) {
+    for (let i = 0; i < 40; i++) {
+      const r = i * 6, a = i * 2.4; const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
+      if (this.terrain.heightAt(px, pz) < WATER_Y + 0.6) continue;
+      if (this.world.queryBlocks(px, pz, 7).some(b => !b.deck)) continue;
+      return { x: px, z: pz };
+    }
+    return { x, z };
+  }
+  clearTanks() {
+    for (const t of this.tanks) t.dispose();
+    for (const id of [...this.audio.loops.keys()]) if (!id.startsWith('amb')) this.audio.stopLoop(id);
+    this.tanks = []; this.ais = []; this.player = null; this.ballistics && (this.ballistics.list.forEach(p => p.tracer && this.fx.removeTracer(p.tracer)), this.ballistics.list = []);
+    this.spotted.clear();
+  }
+  addEnemy(x, z, yaw, opts = {}) {
+    const t = this.spawnTank({ team: 1, x, z, yaw, camo: 'enemy', name: 'Musuh', load: { APFSDS: 24, HEAT: 10, HE: 6, SMOKE: 0 } });
+    t.manual = false; const ai = new AI(this, t, { skill: this.diff * (opts.skill || 1), ...opts }); t.ai = ai; this.ais.push(ai);
+    return t;
+  }
+  // ---------------------------------------------------------------- modes
+  startMode(mode, missionIdx = 0) {
+    this.audio.resume();
+    this.mode = mode; this.missionIdx = missionIdx;
+    this.diff = +$('selDiff').value;
+    let hour = +$('selTime').value, weather = $('selWeather').value; this.cycle = $('chkCycle').checked;
+    if (mode === 'campaign') { missionIdx = Math.min(missionIdx, MISSIONS.length - 1); this.missionIdx = missionIdx; const M = MISSIONS[missionIdx]; hour = M.time; weather = M.weather;
+      if (!this.briefed) { this.briefed = true; $('briefTitle').textContent = `Misi ${missionIdx + 1}: ${M.name}`; $('briefText').textContent = M.text; $('briefGo').onclick = () => this.startMode('campaign', missionIdx); this.showScreen('scrBrief'); return; }
+    }
+    this.briefed = false; this.waveDefs = null;
+    this.setWeather(weather); this.setTime(hour);
+    this.clearTanks();
+    this.stats = { shots: 0, hits: 0, pens: 0, kills: 0 }; this.wave = 0; this.waveT = 0; this.ended = false; this.respawnT = 0; this.lasedRange = 0;
+    let ps = [60, 40, 0];
+    if (mode === 'training') ps = [330, 520, -Math.PI / 2];
+    if (mode === 'combat') { const a = Math.random() * Math.PI * 2; ps = [Math.cos(a) * 380, Math.sin(a) * 380, a + Math.PI]; }
+    if (mode === 'survival') ps = [-40, 260, Math.PI];
+    if (mode === 'campaign') ps = MISSIONS[missionIdx].player;
+    const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, upg: CFG.upg, load: CFG.load, name: CFG.profile.name });
+    P.manual = CFG.gearMode === 'manual'; this.player = P;
+    this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1;
+    if (mode === 'training') {
+      this.targets = [[180, 512], [30, 528], [-170, 515], [-470, 525]].map(([x, z]) => this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }));
+      this.objective = () => `Target tersisa: ${this.tanks.filter(t => t.team === 1 && t.alive).length}/4 · amunisi tak terbatas`;
+    } else if (mode === 'free') this.objective = () => '';
+    else if (mode === 'combat') {
+      const a = Math.atan2(ps[1], ps[0]);
+      for (let i = 0; i < 4; i++) { const b = a + Math.PI + (i - 1.5) * 0.35; this.addEnemy(Math.cos(b) * 420, Math.sin(b) * 420, b + Math.PI); }
+      this.objective = () => `Musuh tersisa: ${this.enemiesAlive()}`;
+    } else if (mode === 'survival') { this.waveT = 3; this.objective = () => `Gelombang ${this.wave} · musuh ${this.enemiesAlive()} · kill ${this.stats.kills}`; }
+    else if (mode === 'campaign') {
+      const M = MISSIONS[missionIdx];
+      if (M.enemies) for (const [x, z, y, amb] of M.enemies) this.addEnemy(x, z, y, amb ? { passive: true, home: new THREE.Vector3(x, 0, z) } : {});
+      if (M.waves) { this.waveDefs = M.waves; this.wave = 0; this.waveT = 4; }
+      this.objective = () => M.waves ? `Gelombang ${this.wave}/${M.waves.length} · musuh ${this.enemiesAlive()}` : `Musuh tersisa: ${this.enemiesAlive()}`;
+    }
+    $('tbMode').textContent = MODES.find(m => m.id === mode).name + (mode === 'campaign' ? ' · ' + MISSIONS[missionIdx].name : '');
+    this.hideScreens(); $('hud').classList.remove('hidden'); $('ctl').classList.remove('hidden'); $('garageUI').classList.add('hidden');
+    this.input.setTouchVisible(this.coarse); this.input.enabled = true;
+    this.running = true; this.paused = false; this.inGarage = false;
+    this.msg(mode === 'training' ? 'Masuk sight (SIGHT/Shift), tekan LASER (L), lalu TEMBAK' : 'Siap tempur', 4);
+    this.audio.loop('own-engine', 'engine'); this.audio.loop('own-track', 'track'); this.audio.loop('own-motor', 'motor');
+  }
+  selectShell(k) {
+    const P = this.player; if (!P || !this.running) return;
+    if (P.selAmmo === k) { P.manualReload(); this.msg('Isi ulang: ' + AMMO[k].name, 1.4); }
+    else if (P.ammo[k] > 0 || P.loaded === k) { P.selAmmo = k; this.msg('Peluru berikut: ' + AMMO[k].full, 1.4); }
+    this.audio.click();
+  }
+  enemiesAlive() { return this.tanks.filter(t => t.team === 1 && t.alive).length; }
+  spawnWave(n, defs) {
+    const P = this.player;
+    if (defs) { for (const [x, z, y] of defs) this.addEnemy(x, z, y); return; }
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 20; k++) {
+        const a = Math.random() * Math.PI * 2, r = 650 + Math.random() * 250;
+        const x = THREE.MathUtils.clamp(P.pos.x + Math.cos(a) * r, -HALF + 160, HALF - 160), z = THREE.MathUtils.clamp(P.pos.z + Math.sin(a) * r, -HALF + 160, HALF - 160);
+        if (this.terrain.heightAt(x, z) < WATER_Y + 1 || this.terrain.heightAt(x, z) > 60) continue;
+        this.addEnemy(x, z, Math.atan2(P.pos.x - x, P.pos.z - z), { skill: 0.8 + this.wave * 0.08 }); break;
+      }
+    }
+  }
+  onTankDestroyed(t, reason) {
+    if (!this.running) return;
+    const killer = t.lastHitBy;
+    if (t === this.player) {
+      this.msg('Tank Anda hancur — ' + reason, 4);
+      CFG.profile.deaths++; save();
+      if (this.mode === 'training' || this.mode === 'free') this.respawnT = 5;
+      else setTimeout(() => this.finish(false), 3500);
+    } else {
+      if (killer === this.player) { this.stats.kills++; this.hud.hit(`MUSUH DIHANCURKAN · ${reason}`, '#c8e64a'); }
+      if (this.mode === 'training') setTimeout(() => { const i = this.tanks.indexOf(t); if (i >= 0 && this.running && this.mode === 'training') { const x = t.pos.x, z = t.pos.z; t.dispose(); this.tanks.splice(i, 1); this.ais = this.ais.filter(a => a.t !== t); this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }); } }, 6000);
+    }
+  }
+  checkObjectives(dt) {
+    if (this.ended) return;
+    const P = this.player;
+    if (this.mode === 'combat' || (this.mode === 'campaign' && !this.waveDefs)) {
+      if (this.enemiesAlive() === 0 && P.alive) { this.ended = true; this.msg('Misi berhasil', 3); setTimeout(() => this.finish(true), 2500); }
+    }
+    if (this.mode === 'survival' || (this.mode === 'campaign' && this.waveDefs)) {
+      if (this.enemiesAlive() === 0 && P.alive) {
+        this.waveT -= dt;
+        if (this.waveT <= 0) {
+          if (this.mode === 'campaign' && this.wave >= this.waveDefs.length) { this.ended = true; this.waveDefs = null; this.msg('Pangkalan berhasil dipertahankan', 3); setTimeout(() => this.finish(true), 2500); return; }
+          this.wave++; this.waveT = 8;
+          if (this.mode === 'campaign') this.spawnWave(0, this.waveDefs[this.wave - 1]);
+          else { this.spawnWave(1 + this.wave, null); for (const k of AMMO_ORDER) P.ammo[k] += 4; P.extinguishers = Math.max(P.extinguishers, 1); for (const k of ['trackL', 'trackR', 'engine']) P.modules[k].hp = Math.max(P.modules[k].hp, 60); }
+          this.msg(`Gelombang ${this.wave}`, 3);
+        }
+      }
+    }
+    if (this.mode === 'training') for (const k of AMMO_ORDER) P.ammo[k] = Math.max(P.ammo[k], 5);
+  }
+  finish(win) {
+    if (!this.running) return;
+    const s = this.stats, p = CFG.profile;
+    const xp = s.kills * 100 + s.pens * 25 + (win ? 300 : 0);
+    p.xp += xp; p.kills += s.kills; p.shots += s.shots; p.hits += s.hits; p.matches++; if (win) p.wins++;
+    if (this.mode === 'survival') p.best = Math.max(p.best, this.wave);
+    save();
+    const acc = s.shots ? Math.round(s.hits / s.shots * 100) : 0;
+    $('endTitle').textContent = win ? 'Misi berhasil' : 'Misi gagal';
+    $('endText').textContent = `Tank musuh dihancurkan ${s.kills} · Tembakan ${s.shots} · Kena ${s.hits} (${acc}%) · Tembus ${s.pens}${this.mode === 'survival' ? ' · Gelombang ' + this.wave : ''} · +${xp} XP`;
+    const btns = [];
+    if (win && this.mode === 'campaign' && this.missionIdx < MISSIONS.length - 1) btns.push(['Misi berikutnya', () => this.startMode('campaign', this.missionIdx + 1), true]);
+    btns.push(['Ulangi', () => this.startMode(this.mode, this.missionIdx), !btns.length]);
+    btns.push(['Menu utama', () => this.endGame()]);
+    $('endBtns').innerHTML = ''; for (const [l, f, pri] of btns) { const b = document.createElement('button'); b.className = 'mbtn' + (pri ? ' pri' : ''); b.textContent = l; b.onclick = f; $('endBtns').appendChild(b); }
+    this.running = false; this.input.setTouchVisible(false); $('hud').classList.add('hidden'); $('ctl').classList.add('hidden');
+    document.exitPointerLock && document.exitPointerLock();
+    this.showScreen('scrEnd');
+  }
+  endGame() {
+    this.running = false; this.paused = false; $('hud').classList.add('hidden'); $('ctl').classList.add('hidden'); this.input.setTouchVisible(false); this.input.enabled = false;
+    document.exitPointerLock && document.exitPointerLock();
+    this.renderer.domElement.style.filter = '';
+    this.audio.setInterior(false);
+    this.showScreen('scrMain'); this.menuScene();
+  }
+  setPaused(p) {
+    if (!this.running) return;
+    this.paused = p; $('pause').classList.toggle('hidden', !p);
+    if (p) { document.exitPointerLock && document.exitPointerLock(); this.audio.ctx && this.audio.ctx.suspend(); } else this.audio.resume();
+  }
+  // ---------------------------------------------------------------- reports
+  hitReport(r) {
+    if (!r || !r.result) return;
+    if (r.target) { this.stats.hits++; if (r.result === 'Tembus') this.stats.pens++; }
+    const col = r.result === 'Tembus' ? '#7dff8a' : r.result.startsWith('Ricochet') ? '#ffd24a' : r.target ? '#ff8a6a' : '#cfd6cc';
+    let t = r.result.toUpperCase();
+    if (r.target) t += ` · ${r.zone}` + (r.eff ? ` · ${Math.round(r.eff)} mm efektif vs ${Math.round(r.pen)} mm · ${Math.round(r.angle)}°` : '');
+    if (r.modules && r.modules.length) t += ' · ' + r.modules.slice(0, 3).join(', ');
+    this.hud.hit(t, col);
+  }
+  playerHit(r, from) {
+    const t = (r.result === 'Tembus' ? 'KITA TERKENA — TEMBUS' : r.result.startsWith('Ricochet') ? 'Peluru musuh memantul' : r.result === 'Tidak tembus' ? 'Armor menahan tembakan' : r.result) + (r.modules.length ? ': ' + r.modules.slice(0, 3).join(', ') : '');
+    this.msg(t, 2.5); this.camShake = Math.max(this.camShake, r.result === 'Tembus' ? 1 : 0.5);
+    if (from) this.spotted.add(from);
+  }
+  isOwnView() { return this.view !== 'free'; }
+  // ---------------------------------------------------------------- input → player
+  handleInput(dt) {
+    const I = this.input, P = this.player;
+    I.poll(dt);
+    for (const e of I.consume()) {
+      if (!this.running) continue;
+      if (e === 'pause') { this.setPaused(!this.paused); continue; }
+      if (this.paused || !P) continue;
+      switch (e) {
+        case 'fire': if (this.view !== 'free' && this.view !== 'loader') { if (!P.fireMain() && P.alive && !P.loaded) this.audio.click(); } break;
+        case 'sight': this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break;
+        case 'cam': this.setView({ third: 'gunner', gunner: 'commander', commander: 'driver', driver: 'loader', loader: 'free', free: 'third' }[this.view]); break;
+        case 'view': this.setView(this.view === 'driver' ? 'commander' : this.view === 'commander' ? 'loader' : this.view === 'loader' ? 'third' : 'driver'); break;
+        case 'zoom': if (this.view === 'gunner') { const max = P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2; this.zoom = this.zoom < 5 ? max : 3; } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.camDist = this.camDist > 10 ? 7 : 13; break;
+        case 'zoomIn': if (this.view === 'gunner') this.zoom = Math.min(P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2, this.zoom + 1); else this.camDist = Math.max(6, this.camDist - 1.2); break;
+        case 'zoomOut': if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(26, this.camDist + 1.2); break;
+        case 'lase': this.lase(); break;
+        case 'ammo': { const i = AMMO_ORDER.indexOf(P.selAmmo); for (let k = 1; k <= 4; k++) { const n = AMMO_ORDER[(i + k) % 4]; if (P.ammo[n] > 0) { P.selAmmo = n; break; } } this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); this.audio.click(); break; }
+        case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
+        case 'reload': P.manualReload(); this.msg('Isi ulang: ' + AMMO[P.selAmmo].name, 1.5); break;
+        case 'engine': P.toggleEngine(); break;
+        case 'gearUp': if (P.manual) P.shift(1); break;
+        case 'gearDown': if (P.manual) P.shift(-1); break;
+        case 'ext': if (!P.extinguish(false)) this.msg(P.fire ? 'Pemadam habis' : 'Tidak ada api', 1.5); break;
+      }
+    }
+    if (!P || this.paused) return;
+    const d = I.driveOut;
+    if (this.view === 'free') { P.input.throttle = 0; P.input.steer = 0; }
+    else { P.input.throttle = d.y; P.input.steer = d.x; }
+    P.input.brake = I.isHeld('brake');
+    P.input.mg = I.isHeld('mg') && this.view !== 'free';
+    // aim
+    const a = I.takeAim();
+    const zf = this.view === 'gunner' || this.view === 'commander' ? 1 / this.zoom : 1;
+    const k = 0.0032 * CFG.sens * zf * (I.mouseLocked ? 0.7 : 1);
+    const inv = CFG.invert ? -1 : 1;
+    this.camYaw -= (a.dx * k + I.aimRate.x * dt * 1.6 * CFG.sens * zf);
+    this.camPitch -= (a.dy * k + I.aimRate.y * dt * 1.0 * CFG.sens * zf) * inv;
+    const minP = this.view === 'third' ? -0.5 : -0.25;
+    this.camPitch = THREE.MathUtils.clamp(this.camPitch, minP, this.view === 'third' ? 0.7 : 0.5);
+  }
+  setView(v) {
+    const P = this.player; if (!P) return;
+    if (v === 'commander' && P.modules.commander.hp <= 0 && this.view !== 'driver') v = 'driver';
+    if (this.view === 'third' && (v === 'gunner' || v === 'commander')) { this.camYaw = P.aimYaw; this.camPitch = P.aimPitch - (this.view === 'third' ? this.superFor(P) : 0); }
+    if (v === 'third' && (this.view === 'gunner' || this.view === 'commander')) { this.camPitch = 0.05; }
+    if (v === 'free') { this.freePos = this.camera.position.clone(); }
+    this.view = v; this.zoom = v === 'gunner' ? 3 : 1;
+    this.audio.setInterior(v === 'gunner' || v === 'driver' || v === 'loader' || v === 'commander');
+    const names = { third: 'Kamera orang ketiga', gunner: 'Sight penembak (GPS)', commander: 'Posisi komandan', driver: 'Posisi pengemudi', loader: 'Posisi pengisi (loader)', free: 'Kamera bebas — joystick menggerakkan kamera' };
+    this.msg(names[v], 1.6);
+  }
+  superFor(P) { const type = P.loaded || P.loading || P.selAmmo; const r = this.lasedRange || (type === 'APFSDS' ? 1200 : 800); return this.ballistics.superelevation(type, r); }
+  lase() {
+    const P = this.player; if (!P || !P.alive) return;
+    if (P.modules.optics.hp <= 0) { this.msg('Laser rusak (optik hancur)', 1.5); return; }
+    const from = this.camera.position.clone(); const dir = new THREE.Vector3(); this.camera.getWorldDirection(dir);
+    const hit = this.raycastAll(from, dir, 4000, P);
+    this.lasedRange = hit ? Math.round(hit.t / 5) * 5 : 0;
+    this.audio.tone(null, { freqs: [2200], dur: 0.08, vol: 0.12, type: 'square', own: true });
+    this.msg(this.lasedRange ? `Jarak ${this.lasedRange} m` : 'Laser: tidak ada pantulan', 1.4);
+  }
+  raycastAll(from, dir, max, ignore) {
+    let best = null; const T = this.terrain;
+    for (let t = 2; t < max; t += t < 200 ? 2 : 6) { const p = from.clone().addScaledVector(dir, t); if (p.y < T.heightAt(p.x, p.z)) { best = { t, point: p }; break; } }
+    const lim = best ? best.t : max;
+    const w = this.world.raycast(from, from.clone().addScaledVector(dir, Math.min(lim, 1500)), false);
+    if (w && w.t < (best ? best.t : 1e9)) best = { t: w.t, point: w.point };
+    for (const tk of this.tanks) { if (tk === ignore) continue; const L = best ? best.t : max; if (!tk.boundsHit(from, dir, L)) continue; const h = tk.raycastPlates(from, dir, L); if (h.length) best = { t: h[0].t, point: from.clone().addScaledVector(dir, h[0].t) }; }
+    return best;
+  }
+  // ---------------------------------------------------------------- camera
+  updateCamera(dt) {
+    const P = this.player || this.menuTank; const cam = this.camera;
+    let fov = 60;
+    const shake = this.camShake; this.camShake = Math.max(0, this.camShake - dt * 2.5);
+    if (!this.running || !this.player) {
+      this.menuT += dt * 0.08;
+      const c = P.root.position; cam.position.set(c.x + Math.sin(this.menuT) * 12, c.y + 3.2, c.z + Math.cos(this.menuT) * 12);
+      cam.lookAt(c.x, c.y + 1.6, c.z); cam.fov = 50; cam.updateProjectionMatrix(); return;
+    }
+    const v = this.view;
+    const dir = new THREE.Vector3(Math.sin(this.camYaw) * Math.cos(this.camPitch), Math.sin(this.camPitch), Math.cos(this.camYaw) * Math.cos(this.camPitch));
+    if (v === 'third') {
+      const pivot = P.turret.getWorldPosition(new THREE.Vector3()); pivot.y += 2.2;
+      const back = dir.clone().multiplyScalar(-this.camDist);
+      const pos = pivot.clone().add(back); pos.y += 1.2;
+      const gy = this.world.groundAt(pos.x, pos.z, pos.y) + 0.8; if (pos.y < gy) pos.y = gy;
+      cam.position.copy(pos);
+      // look so that the aim point sits at aimScreenY (slightly above centre)
+      cam.lookAt(pivot.clone().addScaledVector(dir, 40));
+      if (cam.fov !== 60) { cam.fov = 60; cam.updateProjectionMatrix(); }
+      cam.updateMatrixWorld();
+      // aim: ray from camera through the reticle
+      const ndcY = 1 - 2 * this.aimScreenY;
+      const rayDir = new THREE.Vector3(0, ndcY, 0.5).unproject(cam).sub(cam.position).normalize();
+      const hit = this.raycastAll(cam.position, rayDir, 3000, P);
+      const target = hit ? hit.point : cam.position.clone().addScaledVector(rayDir, 2500);
+      const mz = P.muzzleWorld(); const d = target.clone().sub(mz); const hd = Math.hypot(d.x, d.z);
+      P.aimYaw = Math.atan2(d.x, d.z);
+      P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, hd));
+    } else if (v === 'gunner') {
+      cam.position.copy(P.sightWorld());
+      cam.lookAt(cam.position.clone().add(dir));
+      fov = 60 / this.zoom;
+      P.aimYaw = this.camYaw; P.aimPitch = this.camPitch + this.superFor(P);
+    } else if (v === 'commander') {
+      cam.position.copy(P.turretMesh.localToWorld(new THREE.Vector3(-0.8, 3.55, -0.8)));
+      cam.lookAt(cam.position.clone().add(dir));
+      fov = 60 / this.zoom;
+      P.aimYaw = this.camYaw; P.aimPitch = this.camPitch + this.superFor(P);
+    } else if (v === 'driver') {
+      cam.position.copy(P.body.localToWorld(new THREE.Vector3(0, 1.85, 3.0)));
+      const f = P.body.localToWorld(new THREE.Vector3(0, 1.75, 30)).sub(cam.position).normalize();
+      cam.lookAt(cam.position.clone().add(f)); fov = 70;
+      // aim pad still traverses the turret
+      P.aimYaw = this.camYaw; P.aimPitch = this.camPitch;
+    } else if (v === 'loader') {
+      cam.position.copy(P.turretMesh.localToWorld(new THREE.Vector3(-0.8, 2.3, 0)));
+      cam.lookAt(P.turretMesh.localToWorld(new THREE.Vector3(1, 2.2, 0)));
+      P.aimYaw = this.camYaw; P.aimPitch = this.camPitch;
+    } else if (v === 'free') {
+      const d = this.input.driveOut; const sp = 25 * dt;
+      this.freePos.addScaledVector(dir, d.y * sp).addScaledVector(new THREE.Vector3(-Math.cos(this.camYaw), 0, Math.sin(this.camYaw)), d.x * sp);
+      const gy = this.world.groundAt(this.freePos.x, this.freePos.z, this.freePos.y) + 1; if (this.freePos.y < gy) this.freePos.y = gy;
+      cam.position.copy(this.freePos); cam.lookAt(cam.position.clone().add(dir));
+    }
+    if (shake > 0) { cam.position.x += (Math.random() - .5) * shake * 0.25; cam.position.y += (Math.random() - .5) * shake * 0.25; cam.rotation.z += (Math.random() - .5) * shake * 0.02; }
+    if (v === 'driver' || v === 'gunner' || v === 'commander') { cam.position.y += (Math.random() - .5) * Math.min(1, Math.abs(P.v) / 10) * 0.012; }
+    if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    this.pxPerMil = innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2)) * 0.001;
+    // gun aim point on screen
+    cam.updateMatrixWorld();
+    const gd = P.gunDirWorld(), mz = P.muzzleWorld(), gpt = mz.clone().addScaledVector(gd, 1500).project(cam);
+    this.gunPointScreen = gpt.z < 1 ? { x: (gpt.x + 1) / 2 * innerWidth, y: (1 - gpt.y) / 2 * innerHeight } : null;
+    // thermal sight at night
+    const th = this.night && v === 'gunner'; if (th !== this.thermal) { this.thermal = th; this.renderer.domElement.style.filter = th ? 'grayscale(1) brightness(2.6) contrast(1.4)' : ''; }
+    const hideTank = v === 'gunner' || v === 'loader';
+    P.root.visible = !hideTank;
+  }
+  // ---------------------------------------------------------------- audio per frame
+  updateAudio() {
+    const A = this.audio; if (!A.ready) return;
+    A.setListener(this.camera);
+    const P = this.player;
+    if (P && this.running) {
+      const inside = A.interior;
+      A.setLoop('own-engine', P.engineOn || P.startT > 0 ? (0.25 + P.rpm * 0.45) * (inside ? 1.3 : 1) : 0, 0.55 + P.rpm * 0.85);
+      A.setLoop('own-track', Math.min(1, Math.abs(P.v) / 7) * 0.55, 0.6 + Math.abs(P.v) / 18);
+      A.setLoop('own-motor', Math.min(1, Math.abs(P.turretRate) * 2.5 + Math.abs(P.elevRate) * 3) * 0.06, 70 + Math.abs(P.turretRate) * 120);
+    }
+    for (const t of this.tanks) {
+      if (t === P) continue;
+      const d = t.root.position.distanceTo(this.camera.position);
+      const ide = 'eng' + t.id, idt = 'trk' + t.id;
+      if (d < 380 && (t.engineOn || Math.abs(t.v) > 0.3)) {
+        if (!A.loops.has(ide)) { A.loop(ide, 'engine', t.root.position); A.loop(idt, 'track', t.root.position); }
+        A.setLoop(ide, 0.6 + t.rpm * 0.5, 0.55 + t.rpm * 0.85, t.root.position);
+        A.setLoop(idt, Math.min(1, Math.abs(t.v) / 7) * 0.9, 0.6 + Math.abs(t.v) / 18, t.root.position);
+      } else if (A.loops.has(ide)) { A.stopLoop(ide); A.stopLoop(idt); }
+    }
+  }
+  // ---------------------------------------------------------------- garage
+  openGarage() {
+    this.audio.resume();
+    this.hideScreens(); $('garageUI').classList.remove('hidden');
+    this.inGarage = true;
+    if (!this.gScene) {
+      const s = new THREE.Scene(); s.background = new THREE.Color(0x101511);
+      s.add(new THREE.HemisphereLight(0xdde6ff, 0x2a2620, 1.1));
+      const k = new THREE.DirectionalLight(0xffffff, 2.2); k.position.set(8, 14, 10); k.castShadow = true; k.shadow.mapSize.set(1024, 1024); const sc = k.shadow.camera; sc.left = sc.bottom = -8; sc.right = sc.top = 8; s.add(k);
+      const fill = new THREE.DirectionalLight(0x9fb4ff, 0.8); fill.position.set(-10, 6, -6); s.add(fill);
+      const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.MeshStandardMaterial({ color: 0x232a24, roughness: 0.8, metalness: 0.2 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; s.add(floor);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(8.6, 9, 64), new THREE.MeshBasicMaterial({ color: 0xc8e64a })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; s.add(ring);
+      this.gScene = s;
+      this.gTank = new Tank({ ...this, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, this.model, { team: 0, camo: CFG.camo, upg: CFG.upg });
+      this.gTank.root.position.set(0, 0, 0); this.gTank.yaw = 0; this.gTank.sync = this.gTank.sync.bind(this.gTank);
+      s.add(this.gTank.root);
+      this.gOverlay = new THREE.Group(); this.gTank.body.add(this.gOverlay);
+      this.gCam = { yaw: 0.8, pitch: 0.3, dist: 13 };
+      const cv = this.renderer.domElement; let drag = null, pinch = null; const pts = new Map();
+      cv.addEventListener('pointerdown', e => { if (!this.inGarage) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
+      cv.addEventListener('pointermove', e => {
+        if (!this.inGarage || !pts.has(e.pointerId)) return; const p = pts.get(e.pointerId);
+        if (pts.size === 2) { const [a, b] = [...pts.values()]; const d0 = Math.hypot(a.x - b.x, a.y - b.y); p.x = e.clientX; p.y = e.clientY; const d1 = Math.hypot(a.x - b.x, a.y - b.y); this.gCam.dist = THREE.MathUtils.clamp(this.gCam.dist * d0 / d1, 6, 22); return; }
+        this.gCam.yaw -= (e.clientX - p.x) * 0.008; this.gCam.pitch = THREE.MathUtils.clamp(this.gCam.pitch + (e.clientY - p.y) * 0.005, 0.02, 1.2); p.x = e.clientX; p.y = e.clientY;
+      });
+      const up = e => pts.delete(e.pointerId); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+      cv.addEventListener('wheel', e => { if (this.inGarage) this.gCam.dist = THREE.MathUtils.clamp(this.gCam.dist + e.deltaY * 0.01, 6, 22); }, { passive: true });
+    }
+    this.gTank.applyCamo(CFG.camo);
+    this.drawGarage();
+  }
+  closeGarage() { this.inGarage = false; this.setInspect('normal'); $('garageUI').classList.add('hidden'); this.showScreen('scrMain'); }
+  drawGarage() {
+    const insp = [['normal', 'Eksterior'], ['armor', 'Armor'], ['modules', 'Modul & kru'], ['interior', 'Interior (x-ray)']];
+    $('inspChips').innerHTML = insp.map(([k, l]) => `<button class="chip ${this.gInspect === k || (!this.gInspect && k === 'normal') ? 'on' : ''}" data-i="${k}">${l}</button>`).join('');
+    $('inspChips').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { this.setInspect(b.dataset.i); this.drawGarage(); });
+    $('camoChips').innerHTML = Object.entries(CAMOS).filter(([k]) => k !== 'enemy').map(([k, c]) => `<button class="chip ${CFG.camo === k ? 'on' : ''}" data-c="${k}">${c.name}</button>`).join('');
+    $('camoChips').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { CFG.camo = b.dataset.c; save(); this.gTank.applyCamo(CFG.camo); this.drawGarage(); });
+    $('xpNow').textContent = CFG.profile.xp;
+    const U = [['engine', 'Mesin', '+7% tenaga per level'], ['armor', 'Armor', '+4% ketebalan armor utama'], ['reload', 'Pengisian', '−0,45 s waktu isi ulang'], ['optics', 'Optik', '+2x zoom maksimum']];
+    $('upgRows').innerHTML = U.map(([k, n, d]) => { const lv = CFG.upg[k], cost = 300 * (lv + 1); return `<div class="upg"><span><b>${n}</b> Lv ${lv}/3<br><small style="color:var(--dim)">${d}</small></span>${lv < 3 ? `<button data-u="${k}" ${CFG.profile.xp < cost ? 'disabled style="opacity:.5"' : ''}>${cost} XP</button>` : '<small>Maks</small>'}</div>`; }).join('');
+    $('upgRows').querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const k = b.dataset.u, cost = 300 * (CFG.upg[k] + 1); if (CFG.profile.xp >= cost) { CFG.profile.xp -= cost; CFG.upg[k]++; save(); this.drawGarage(); } });
+    const tot = AMMO_ORDER.reduce((s, k) => s + CFG.load[k], 0);
+    $('loadRows').innerHTML = AMMO_ORDER.map(k => `<div class="upg"><span>${AMMO[k].full}</span><span style="display:flex;gap:6px;align-items:center"><button data-l="${k}" data-d="-1">−</button><b style="min-width:22px;text-align:center">${CFG.load[k]}</b><button data-l="${k}" data-d="1" ${tot >= 40 ? 'disabled style="opacity:.5"' : ''}>+</button></span></div>`).join('');
+    $('loadRows').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { const k = b.dataset.l, d = +b.dataset.d; const n = CFG.load[k] + d; if (n < 0 || (d > 0 && tot >= 40)) return; CFG.load[k] = n; save(); this.drawGarage(); });
+  }
+  setInspect(mode) {
+    this.gInspect = mode; if (!this.gTank) return;
+    this.gOverlay.clear();
+    const xray = mode !== 'normal';
+    for (const e of this.gTank.mats) { e.m.transparent = xray; e.m.opacity = xray ? (mode === 'interior' ? 0.12 : 0.35) : 1; e.m.depthWrite = !xray; e.m.needsUpdate = true; }
+    const leg = $('modLegend'); leg.classList.toggle('hidden', mode === 'normal');
+    const box = (min, max, color, part, op = 0.5) => {
+      const g = new THREE.BoxGeometry(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: op, depthWrite: false }));
+      m.position.set((min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2);
+      const edges = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color })); m.add(edges);
+      const parent = part === 'hull' ? this.gOverlay : this.gTank.frames[part] || this.gOverlay; if (parent !== this.gOverlay) { m.userData.extra = true; this.gExtra = this.gExtra || []; this.gExtra.push(m); } parent.add(m);
+    };
+    if (this.gExtra) { for (const m of this.gExtra) m.parent && m.parent.remove(m); this.gExtra = []; }
+    if (mode === 'armor') {
+      for (const p of PLATES) { const t = p.type === 'main' ? Math.max(...Object.values(p.t)) : 0; const c = p.type === 'ext' ? 0x9aa69c : p.type === 'spaced' ? 0x4aa3ff : t > 600 ? 0xff3b2f : t > 300 ? 0xffa53a : 0xffe14a; box(p.min, p.max, c, p.part, 0.35); }
+      leg.innerHTML = '<b>Armor (mm RHA ekuivalen)</b><br><span style="color:#ff3b2f">■</span> &gt;600 · <span style="color:#ffa53a">■</span> 300–600 · <span style="color:#ffe14a">■</span> &lt;300 · <span style="color:#4aa3ff">■</span> spaced · <span style="color:#9aa69c">■</span> eksternal<br>Depan turret 800 · glacis 600 · sisi lambung 65 + skirt 75';
+    }
+    if (mode === 'modules' || mode === 'interior') {
+      for (const M of MODULES) box(M.min, M.max, M.crew ? 0x4aa3ff : M.id.includes('mmo') ? 0xff3b2f : M.id.startsWith('fuel') ? 0xffa53a : 0x7dff8a, M.part, mode === 'interior' ? 0.6 : 0.45);
+      leg.innerHTML = '<b>Modul internal</b><br><span style="color:#4aa3ff">■</span> kru (pengemudi, penembak, komandan, pengisi) · <span style="color:#ff3b2f">■</span> amunisi · <span style="color:#ffa53a">■</span> bahan bakar · <span style="color:#7dff8a">■</span> mesin, transmisi, sungsang, penggerak turret';
+    }
+  }
+  renderGarage(dt) {
+    const c = this.gCam, cam = this.camera; this.gTank.turretYaw = Math.sin(performance.now() / 3000) * 0.4; this.gTank.sync();
+    cam.position.set(Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, 1.6 + Math.sin(c.pitch) * c.dist, Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist);
+    cam.lookAt(0, 1.4, 0); cam.fov = 45; cam.updateProjectionMatrix();
+    this.renderer.render(this.gScene, cam);
+  }
+  // ---------------------------------------------------------------- main loop
+  frame(now) {
+    const lim = CFG.gfx.fps; const el = (now - this.last) / 1000;
+    if (lim && el < 1 / lim - 0.002) return;
+    this.last = now;
+    const dt = Math.min(0.05, el); this.dtLast = dt;
+    this.fps = this.fps ? this.fps * 0.95 + (1 / Math.max(el, 1e-3)) * 0.05 : 60;
+    if (this.inGarage) { this.renderGarage(dt); return; }
+    this.handleInput(dt);
+    const simDt = this.paused ? 0 : dt;
+    if (simDt > 0) {
+      if (this.cycle && this.running) { this.hour += simDt / 60 * 0.5; this.setTimeThrottled(); }
+      for (const ai of this.ais) ai.update(simDt);
+      // physics sub-steps
+      const steps = Math.max(1, Math.ceil(simDt / (1 / 60))); const h = simDt / steps;
+      for (let s = 0; s < steps; s++) { for (const t of this.tanks) t.update(h); this.tankCollisions(); }
+      this.ballistics.update(simDt);
+      this.world.update(simDt);
+      this.fx.update(simDt, this.camera.position);
+      if (this.running) { this.checkObjectives(simDt); this.updateSpotting(simDt); if (this.respawnT > 0) { this.respawnT -= simDt; if (this.respawnT <= 0) this.respawnPlayer(); } }
+      if (!this.running && this.menuTank) { this.menuTank.input.throttle = 0; }
+    }
+    this.updateCamera(dt);
+    // shadow camera follows the view
+    const focus = this.player ? this.player.root.position : this.menuTank.root.position;
+    this.sun.position.copy(focus).addScaledVector(this.lightDir, 400); this.sun.target.position.copy(focus);
+    if (this.rain.visible) this.updateRain(dt);
+    this.water.position.x = 0;
+    this.fx.setScale(this.renderer.domElement.height, this.camera.fov);
+    this.updateEnv();
+    this.updateAudio();
+    if (this.running) { this.hud.update(dt); $('tbObj').textContent = this.objective ? this.objective() : ''; }
+    this.renderer.render(this.scene, this.camera);
+  }
+  setTimeThrottled() { if (!this._tt || Math.abs(this._tt - this.hour) > 0.05) { this._tt = this.hour; this.setTime(this.hour); } }
+  updateRain(dt) {
+    const pos = this.rain.geometry.attributes.position, a = pos.array, c = this.camera.position;
+    this.rain.position.set(Math.round(c.x / 10) * 10, Math.round(c.y / 10) * 10 - 20, Math.round(c.z / 10) * 10);
+    for (let i = 0; i < this.rain.userData.n; i++) {
+      a[i * 6 + 1] -= 28 * dt; a[i * 6 + 4] -= 28 * dt;
+      if (a[i * 6 + 1] < 0) { a[i * 6 + 1] += 40; a[i * 6 + 4] += 40; }
+    }
+    pos.needsUpdate = true;
+  }
+  tankCollisions() {
+    const T = this.tanks;
+    for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) {
+      const a = T[i], b = T[j]; const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z; const d = Math.hypot(dx, dz), R = 6.4;
+      if (d < R && d > 0.01) {
+        const nx = dx / d, nz = dz / d, pen = (R - d) / 2;
+        a.pos.x -= nx * pen; a.pos.z -= nz * pen; b.pos.x += nx * pen; b.pos.z += nz * pen;
+        for (const [t, s] of [[a, 1], [b, -1]]) { const into = (t.forward.x * nx + t.forward.z * nz) * s; if (t.v * into > 0) { t.vL *= 0.5; t.vR *= 0.5; } }
+        const rel = Math.abs(a.v) + Math.abs(b.v); if (rel > 4) { a.shake(0.4); b.shake(0.4); this.audio.impact(a.pos.clone().add(b.pos).multiplyScalar(0.5).setY(a.y + 1), false); }
+      }
+    }
+  }
+  updateSpotting(dt) {
+    this.spotT = (this.spotT || 0) - dt; if (this.spotT > 0) return; this.spotT = 0.5;
+    const P = this.player; if (!P) return;
+    const eye = P.sightWorld();
+    const tmpAI = this.ais[0];
+    for (const t of this.tanks) {
+      if (t.team === P.team) continue;
+      const d = t.pos.distanceTo(P.pos);
+      if (d < 120 || (d < 2000 && tmpAI && tmpAI.hasLOS(eye, t.root.position.clone().setY(t.y + 1.6)))) this.spotted.add(t);
+      else if (d > 2000) this.spotted.delete(t);
+    }
+  }
+  respawnPlayer() {
+    const P = this.player; const x = P.pos.x, z = P.pos.z, yaw = P.yaw;
+    P.dispose(); this.tanks.splice(this.tanks.indexOf(P), 1);
+    const np = this.spawnTank({ team: 0, x: x + 20, z: z + 20, yaw, player: true, camo: CFG.camo, upg: CFG.upg, load: CFG.load, name: CFG.profile.name });
+    np.manual = CFG.gearMode === 'manual'; this.player = np; this.view = 'third'; this.audio.setInterior(false); this.msg('Tank baru siap', 2);
+  }
+}
+
+const game = new Game();
+window.__game = game;
+game.boot().catch(e => { console.error(e); bootMsg.textContent = 'Gagal memuat: ' + (e && e.message ? e.message : e); bootMsg.style.color = '#ff6a3d'; });

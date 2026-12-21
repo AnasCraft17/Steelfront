@@ -1,0 +1,133 @@
+// Enemy tank crews: target selection with line of sight (terrain, buildings, smoke), river crossing
+// via bridge or ford, obstacle avoidance, hull angling, lead + ballistic superelevation.
+import * as THREE from 'three';
+import { wrap, AMMO } from './tank.js';
+import { riverX, BRIDGE, FORD, WATER_Y, HALF } from './terrain.js';
+
+const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
+
+export class AI {
+  constructor(game, tank, opts = {}) {
+    this.g = game; this.t = tank; this.static = !!opts.static; this.passive = !!opts.passive; this.skill = opts.skill || 1;
+    this.target = null; this.losT = 0; this.los = false; this.lastSeen = null; this.err = new THREE.Vector2();
+    this.stuckT = 0; this.reverseT = 0; this.wp = null; this.thinkT = Math.random(); this.strafe = Math.random() < 0.5 ? 1 : -1; this.strafeT = 0;
+    this.home = opts.home ? opts.home.clone() : null;
+    this.reactT = 1.5 + Math.random() * 1.5;
+  }
+  hasLOS(a, b) {
+    const g = this.g;
+    if (g.fx.blocksSight(a, b)) return false;
+    const d = tmpA.subVectors(b, a); const L = d.length(); d.divideScalar(L);
+    for (let s = 20; s < L - 5; s += 20) { const x = a.x + d.x * s, y = a.y + d.y * s, z = a.z + d.z * s; if (g.world.T.heightAt(x, z) > y) return false; }
+    const hit = g.world.raycast(a, tmpB.copy(b).addScaledVector(d, -4), true);
+    return !hit || hit.kind === 'fence';
+  }
+  update(dt) {
+    const t = this.t, g = this.g; if (!t.alive) { t.input.throttle = 0; t.input.steer = 0; return; }
+    const inp = t.input;
+    this.thinkT -= dt;
+    if (this.thinkT <= 0) {
+      this.thinkT = 0.4 + Math.random() * 0.2;
+      // nearest enemy
+      let best = null, bd = 1e9;
+      for (const o of g.tanks) { if (o.team === t.team || !o.alive) continue; const d = o.pos.distanceTo(t.pos); if (d < bd) { bd = d; best = o; } }
+      this.target = best;
+      if (best) {
+        const eye = t.sightWorld(tmpA.clone()); const tp = best.root.position.clone(); tp.y += 1.6;
+        const was = this.los;
+        this.los = bd < 2400 && this.hasLOS(eye, tp);
+        if (this.los) { this.lastSeen = best.pos.clone(); if (!was) this.reactT = (1.2 + Math.random() * 1.8) / this.skill; }
+      }
+    }
+    const tgt = this.target;
+    // ---------------- movement ----------------
+    let throttle = 0, steer = 0;
+    if (!this.static && tgt) {
+      const dist = tgt.pos.distanceTo(t.pos);
+      let goal = this.los ? null : (this.lastSeen || tgt.pos);
+      if (this.los && dist > 1100) goal = tgt.pos;
+      if (this.los && dist < 180) goal = t.pos.clone().addScaledVector(tmpA.subVectors(t.pos, tgt.pos).normalize(), 60); // back off
+      if (this.passive && this.home) goal = this.home.distanceTo(t.pos) > 25 ? this.home : null;
+      if (goal) goal = this.routeRiver(t.pos, goal);
+      let desiredYaw, speed;
+      if (goal) {
+        desiredYaw = Math.atan2(goal.x - t.pos.x, goal.z - t.pos.z); speed = 0.85;
+        if (goal.distanceTo(t.pos) < 12) speed = 0;
+      } else {
+        // engaged: angle the hull ~25 degrees to the threat and creep sideways occasionally
+        const toT = Math.atan2(tgt.pos.x - t.pos.x, tgt.pos.z - t.pos.z);
+        this.strafeT -= dt; if (this.strafeT <= 0) { this.strafeT = 4 + Math.random() * 6; this.strafe = -this.strafe; this.creep = Math.random() < 0.5; }
+        desiredYaw = toT + this.strafe * 0.45; speed = this.creep ? 0.35 : 0;
+      }
+      // obstacle & water avoidance
+      const f = t.forward;
+      const probe = (ang, dist) => { const a = t.yaw + ang; const x = t.pos.x + Math.sin(a) * dist, z = t.pos.z + Math.cos(a) * dist; return this.blocked(x, z); };
+      if (speed > 0) {
+        if (probe(0, 10) || probe(0, 18)) {
+          const l = probe(0.6, 14), r = probe(-0.6, 14);
+          desiredYaw = t.yaw + (l && !r ? -0.9 : !l && r ? 0.9 : (this.strafe) * 1.2);
+          speed *= 0.5;
+        }
+      }
+      const err = wrap(desiredYaw - t.yaw);
+      steer = THREE.MathUtils.clamp(-err * 2.2, -1, 1);
+      throttle = speed * Math.max(0.15, Math.cos(err));
+      if (Math.abs(err) > 1.2 && speed > 0) throttle = 0.1;
+      // stuck detection
+      if (speed > 0.3 && Math.abs(t.v) < 0.4) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
+      if (this.stuckT > 2.5) { this.reverseT = 2.2; this.stuckT = 0; this.strafe = -this.strafe; }
+      if (this.reverseT > 0) { this.reverseT -= dt; throttle = -0.7; steer = this.strafe * 0.8; }
+      // keep inside the map
+      if (Math.abs(t.pos.x) > HALF - 120 || Math.abs(t.pos.z) > HALF - 120) { const e = wrap(Math.atan2(-t.pos.x, -t.pos.z) - t.yaw); steer = THREE.MathUtils.clamp(-e * 2, -1, 1); throttle = 0.6; }
+    }
+    inp.throttle = throttle; inp.steer = steer; inp.brake = throttle === 0 && !steer;
+    // ---------------- gunnery ----------------
+    if (!tgt || this.passive) { t.aimYaw = t.yaw + t.turretYaw; return; }
+    const from = t.muzzleWorld(tmpA.clone());
+    const to = tgt.root.position.clone(); to.y += 1.3 + (tgt.v > 2 ? 0 : 0.3);
+    const dist = from.distanceTo(to);
+    // choose ammunition
+    let want = 'APFSDS'; if (!t.ammo.APFSDS && !(t.loaded === 'APFSDS')) want = t.ammo.HEAT ? 'HEAT' : 'HE';
+    t.selAmmo = want;
+    const tof = g.ballistics.timeOfFlight(t.loaded || want, dist);
+    const vel = tgt.forward.multiplyScalar(tgt.v);
+    to.addScaledVector(vel, tof * (0.6 + 0.4 * this.skill));
+    const dx = to.x - from.x, dz = to.z - from.z, dy = to.y - from.y, hd = Math.hypot(dx, dz);
+    const se = g.ballistics.superelevation(t.loaded || want, hd);
+    t.aimYaw = Math.atan2(dx, dz) + this.err.x;
+    t.aimPitch = Math.atan2(dy, hd) + se + this.err.y;
+    if (this.los && !this.static) {
+      this.reactT -= dt;
+      const ty = t.yaw + t.turretYaw;
+      const aligned = Math.abs(wrap(ty - t.aimYaw)) < 0.004 && Math.abs(t.gunElev - (t.aimPitch - (t.pitch * Math.cos(t.turretYaw) + t.roll * Math.sin(t.turretYaw)))) < 0.004;
+      if (this.reactT <= 0 && t.loaded && aligned && dist < 2300) {
+        t.input.fire = true;
+        const sigma = (0.0024 + dist * 1.6e-6) / this.skill + Math.abs(t.v) * 0.0006 + Math.abs(tgt.v) * 0.0003;
+        this.err.set(gauss() * sigma, gauss() * sigma * 0.7);
+        this.reactT = 0.6 + Math.random();
+      }
+    }
+  }
+  blocked(x, z) {
+    const g = this.g;
+    if (g.world.groundAt(x, z, 50) < WATER_Y - 1.1) return true;
+    const h0 = g.world.groundAt(this.t.pos.x, this.t.pos.z, this.t.y + 1), h1 = g.world.groundAt(x, z, this.t.y + 1);
+    if (h1 - h0 > 6) return true;
+    for (const b of g.world.queryBlocks(x, z, 3)) if (!b.deck && b.y + b.hy > h1 + 0.8 && Math.abs(b.x - x) < b.hx + 2.2 && Math.abs(b.z - z) < b.hz + 2.2 && b.mat !== 'sandbag') return true;
+    for (const o of g.world.queryProps(x, z, 8)) if (o.kind === 'fuel' && Math.hypot(o.x - x, o.z - z) < 10) return true;
+    return false;
+  }
+  routeRiver(from, to) {
+    const sa = Math.sign(from.x - riverX(from.z)), sb = Math.sign(to.x - riverX(to.z));
+    if (sa === sb) return to;
+    // pick the nearer crossing; approach on our side first, then cross
+    const crossings = [{ x: BRIDGE.x, z: BRIDGE.z, ax: 50 }, { x: FORD.x, z: FORD.z, ax: 40 }];
+    let best = null, bd = 1e9;
+    for (const c of crossings) { const d = Math.hypot(c.x - from.x, c.z - from.z) + Math.hypot(c.x - to.x, c.z - to.z); if (d < bd) { bd = d; best = c; } }
+    const near = new THREE.Vector3(best.x + sa * best.ax, 0, best.z);
+    const far = new THREE.Vector3(best.x - sa * best.ax, 0, best.z);
+    if (Math.abs(from.z - best.z) < 6 || near.distanceTo(from) < 10 || Math.abs(from.x - riverX(from.z)) < best.ax * 0.9) return far;
+    return near;
+  }
+}
+function gauss() { let u = 0, v = 0; while (u === 0) u = Math.random(); v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }

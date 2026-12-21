@@ -1,0 +1,284 @@
+// HUD: gunner primary sight, driver / commander / loader interior instrument panels,
+// module damage diagram, minimap, status readouts and hit reports.
+import * as THREE from 'three';
+import { GEAR_NAMES, AMMO, AMMO_ORDER, MODULES } from './tank.js';
+import { SURF, N, HALF, CELL, WORLD } from './terrain.js';
+
+export class HUD {
+  constructor(game) {
+    this.g = game;
+    this.cv = document.getElementById('sight'); this.cx = this.cv.getContext('2d');
+    this.dmg = document.getElementById('dmg').getContext('2d');
+    this.mm = document.getElementById('minimap').getContext('2d');
+    this.stat = document.getElementById('stat'); this.msgEl = document.getElementById('msg'); this.log = document.getElementById('hitlog');
+    this.crack = document.getElementById('crack');
+    this.msgT = 0; this.resize(); addEventListener('resize', () => this.resize());
+    this.statT = 0;
+    // shell selector (War Thunder style): tap = choose next shell, tap the chosen one again = reload with it
+    const col = { APFSDS: '#e9e3cf', HEAT: '#7c9a52', HE: '#c9b23a', SMOKE: '#b9bcc0' };
+    const box = document.getElementById('shells'); this.shellEls = {};
+    for (const k of AMMO_ORDER) {
+      const b = document.createElement('button'); b.className = 'shell';
+      b.innerHTML = `<svg width="14" height="34" viewBox="0 0 14 34"><path d="M7 1 C10 6 11 9 11 12 V33 H3 V12 C3 9 4 6 7 1Z" fill="${col[k]}" stroke="#111" stroke-width="1"/><rect x="2" y="27" width="10" height="6" fill="#b08a3c"/></svg><b></b><small></small><i></i>`;
+      b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.selectShell(k); });
+      box.appendChild(b); this.shellEls[k] = b;
+      b.querySelector('b').textContent = AMMO[k].name.replace('APFSDS', 'AP');
+    }
+    const ext = document.getElementById('btnExt');
+    ext.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.input.press('ext'); });
+  }
+  drawShells() {
+    const P = this.g.player;
+    for (const k of AMMO_ORDER) {
+      const b = this.shellEls[k];
+      b.classList.toggle('sel', P.selAmmo === k);
+      b.classList.toggle('loaded', P.loaded === k);
+      b.classList.toggle('empty', P.ammo[k] <= 0 && P.loaded !== k && P.loading !== k);
+      b.querySelector('small').textContent = P.ammo[k] + (P.loaded === k || P.loading === k ? '+1' : '');
+      b.querySelector('i').style.width = P.loading === k && P.reloadT > 0 ? Math.round((1 - P.reloadT / P.reloadDuration()) * 100) + '%' : '0';
+    }
+    document.getElementById('extN').textContent = P.extinguishers;
+    document.getElementById('btnExt').classList.toggle('alert', !!P.fire);
+    const mg = this.g.input.btnEls && this.g.input.btnEls.mg; if (mg) mg.textContent = 'MG\n' + P.mgAmmo + (P.mgHeat > 0.7 ? '\nPANAS' : '');
+  }
+  resize() {
+    const r = Math.min(2, devicePixelRatio || 1);
+    this.cv.width = innerWidth * r; this.cv.height = innerHeight * r; this.r = r;
+    this.crack.width = innerWidth; this.crack.height = innerHeight; this.drawCrack();
+  }
+  buildMinimap(T) {
+    const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); const im = g.createImageData(N, N);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      const s = SURF[T.s[j * N + i]].col, h = T.h[j * N + i]; const sh = 0.75 + Math.min(0.5, Math.max(-0.3, h / 120));
+      const o = (j * N + i) * 4; im.data[o] = s[0] * 255 * sh; im.data[o + 1] = s[1] * 255 * sh; im.data[o + 2] = s[2] * 255 * sh; im.data[o + 3] = 255;
+      if (T.s[j * N + i] === 6) { im.data[o] = 40; im.data[o + 1] = 80; im.data[o + 2] = 110; }
+    }
+    g.putImageData(im, 0, 0);
+    g.fillStyle = 'rgba(30,30,30,.9)';
+    for (const b of this.g.world.blocks) if (b.gj === 0 || b.deck) g.fillRect((b.x + HALF) / CELL - 0.5, (b.z + HALF) / CELL - 0.5, 1, 1);
+    this.mapImg = c;
+  }
+  msg(text, t = 2.5) { this.msgEl.textContent = text; this.msgT = t; }
+  hit(text, color) {
+    const d = document.createElement('div'); d.textContent = text; d.style.color = color || '#fff';
+    this.log.prepend(d); while (this.log.children.length > 4) this.log.lastChild.remove();
+    setTimeout(() => d.remove(), 3300);
+  }
+  drawCrack() {
+    const g = this.crack.getContext('2d'), W = this.crack.width, H = this.crack.height;
+    g.clearRect(0, 0, W, H); g.strokeStyle = 'rgba(230,240,255,.55)'; g.lineWidth = 1.2;
+    const cx = W * 0.58, cy = H * 0.42;
+    for (let i = 0; i < 14; i++) {
+      let x = cx, y = cy, a = i / 14 * Math.PI * 2 + Math.random() * 0.3; g.beginPath(); g.moveTo(x, y);
+      for (let k = 0; k < 9; k++) { a += (Math.random() - .5) * 0.6; x += Math.cos(a) * (20 + Math.random() * 40); y += Math.sin(a) * (20 + Math.random() * 40); g.lineTo(x, y); }
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(200,210,220,.12)'; g.beginPath(); g.arc(cx, cy, 30, 0, 7); g.fill();
+  }
+  update(dt) {
+    const g = this.g, P = g.player; if (!P) return;
+    if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) this.msgEl.textContent = ''; }
+    this.drawSight();
+    this.statT -= dt;
+    if (this.statT <= 0) { this.statT = 0.12; this.drawStatus(); this.drawDamage(); this.drawMinimap(); }
+    this.crack.style.opacity = g.view === 'gunner' && P.modules.optics.hp <= 0 ? 1 : 0;
+  }
+  drawStatus() {
+    const P = this.g.player;
+    const sp = Math.abs(P.speedKmh()).toFixed(0);
+    this.stat.innerHTML = `<b style="font-size:20px">${sp}</b> km/j · ${GEAR_NAMES[P.gear]}${P.manual ? ' M' : ''} · ` +
+      (P.engineOn ? Math.round(P.rpm * 3000) + ' rpm' : P.startT > 0 ? 'menyalakan…' : '<span style="color:#ff6a3d">mesin mati</span>') +
+      (this.g.lasedRange ? ` · <span style="color:#c8e64a">${this.g.lasedRange} m</span>` : '');
+    this.drawShells();
+  }
+  drawDamage() {
+    const P = this.g.player, c = this.dmg; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 112, 176); c.setTransform(0.8, 0, 0, 0.8, 0, 0);
+    // top-down silhouette: model x -> canvas x (left side of tank on the left), z forward = up
+    const sx = x => 70 - x * 26, sz = z => 110 - z * 24;
+    const col = m => m.hp <= 0 ? '#e0402a' : m.hp < 50 ? '#e8b43a' : '#5fcf7d';
+    c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 1;
+    c.strokeRect(sx(1.9), sz(4), 26 * 3.8, 24 * 8);
+    // tracks
+    for (const [id, x] of [['trackL', 1.5], ['trackR', -1.5]]) { c.fillStyle = col(P.modules[id]); c.globalAlpha = 0.85; c.fillRect(sx(x) - 6, sz(3.9), 12, 24 * 7.8); }
+    c.globalAlpha = 1;
+    // turret outline
+    c.save(); c.translate(sx(0), sz(-0.3)); c.rotate(-P.turretYaw); c.strokeStyle = 'rgba(255,255,255,.55)'; c.strokeRect(-42, -58, 84, 120); c.beginPath(); c.moveTo(0, -58); c.lineTo(0, -98); c.lineWidth = 4; c.strokeStyle = col(P.modules.barrel); c.stroke(); c.restore();
+    c.font = '600 10px Barlow Condensed'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const M of MODULES) {
+      const m = P.modules[M.id]; let x = (M.min[0] + M.max[0]) / 2, z = (M.min[2] + M.max[2]) / 2;
+      if (M.part === 'turret') { const a = P.turretYaw, zz = z - (-0.3); const rx = x * Math.cos(a) + zz * Math.sin(a), rz = -x * Math.sin(a) + zz * Math.cos(a); x = rx; z = rz - 0.3; }
+      c.fillStyle = col(m);
+      if (M.crew) { c.beginPath(); c.arc(sx(x), sz(z), 7, 0, 7); c.fill(); if (m.hp <= 0) { c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.moveTo(sx(x) - 5, sz(z) - 5); c.lineTo(sx(x) + 5, sz(z) + 5); c.moveTo(sx(x) + 5, sz(z) - 5); c.lineTo(sx(x) - 5, sz(z) + 5); c.stroke(); } }
+      else { const w = Math.abs(M.max[0] - M.min[0]) * 26, h = Math.abs(M.max[2] - M.min[2]) * 24; c.globalAlpha = 0.55; c.fillRect(sx(x) - w / 2, sz(z) - h / 2, w, h); c.globalAlpha = 1; }
+    }
+    c.fillStyle = col(P.modules.optics); c.fillRect(sx(-0.85) - 4, sz(0.4) - 4, 8, 8);
+    if (P.fire) { c.fillStyle = '#ff6a1d'; c.font = '700 13px Barlow Condensed'; c.fillText('API!', 70, 12); }
+    if (!P.alive) { c.fillStyle = '#e0402a'; c.font = '700 14px Barlow Condensed'; c.fillText('HANCUR', 70, 210); }
+  }
+  drawMinimap() {
+    const c = this.mm, P = this.g.player; if (!this.mapImg) return;
+    const S = 236, H = S / 2, scale = S / 700; // 700 m across
+    c.save(); c.clearRect(0, 0, S, S); c.beginPath(); c.rect(0, 0, S, S); c.clip();
+    const yaw = this.g.camYaw; // rotate so the view direction is up
+    c.translate(H, H); c.rotate(yaw + Math.PI);
+    const px = (P.pos.x + HALF) / CELL, pz = (P.pos.z + HALF) / CELL, k = scale * CELL;
+    c.globalAlpha = 0.9; c.imageSmoothingEnabled = false; c.drawImage(this.mapImg, -px * k, -pz * k, N * k, N * k); c.globalAlpha = 1;
+    for (const t of this.g.tanks) {
+      if (t === P) continue; if (t.team !== P.team && !this.g.spotted.has(t)) continue;
+      const x = (t.pos.x - P.pos.x) * scale, z = (t.pos.z - P.pos.z) * scale;
+      c.fillStyle = !t.alive ? '#555' : t.team === P.team ? '#5fb7ff' : '#ff4a3a'; c.beginPath(); c.arc(x, z, 6, 0, 7); c.fill();
+    }
+    c.restore();
+    // view cone, hull arrow, gun line
+    c.save(); c.translate(H, H);
+    c.fillStyle = 'rgba(255,255,255,.12)'; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, H, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5); c.fill();
+    c.rotate(yaw - P.yaw); c.fillStyle = '#c8e64a'; c.beginPath(); c.moveTo(0, -12); c.lineTo(8, 10); c.lineTo(-8, 10); c.closePath(); c.fill(); c.restore();
+    c.save(); c.translate(H, H); c.rotate(yaw - P.yaw - P.turretYaw); c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -30); c.stroke(); c.restore();
+    c.fillStyle = '#fff'; c.font = '700 20px Barlow Condensed'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    const n = yaw + Math.PI; c.fillText('U', H + Math.sin(n) * (H - 14), H - Math.cos(n) * (H - 14));
+  }
+  drawSight() {
+    const g = this.g, P = g.player, c = this.cx, W = this.cv.width, H = this.cv.height, r = this.r;
+    c.clearRect(0, 0, W, H);
+    const view = g.view;
+    const accent = '#c8e64a';
+    // where the gun is currently pointing (for 3rd person / commander)
+    const gp = g.gunPointScreen;
+    const ready = P.loaded && P.canFire();
+    const relF = P.loaded ? 1 : P.reloadT > 0 ? 1 - P.reloadT / P.reloadDuration() : 0;
+    if (view === 'third' || view === 'free' || view === 'commander') {
+      c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 1.5 * r;
+      const cx = W / 2, cy = H * g.aimScreenY;
+      c.beginPath(); c.arc(cx, cy, 3 * r, 0, 7); c.stroke();
+      if (gp) {
+        c.strokeStyle = ready ? accent : 'rgba(255,170,80,.9)'; c.lineWidth = 2 * r;
+        c.beginPath(); c.arc(gp.x * r, gp.y * r, 14 * r, -Math.PI / 2, -Math.PI / 2 + relF * Math.PI * 2); c.stroke();
+        c.beginPath(); c.moveTo(gp.x * r - 22 * r, gp.y * r); c.lineTo(gp.x * r - 8 * r, gp.y * r); c.moveTo(gp.x * r + 8 * r, gp.y * r); c.lineTo(gp.x * r + 22 * r, gp.y * r); c.stroke();
+      }
+    }
+    if (view === 'gunner') this.gunnerSight(c, W, H, r, ready, relF);
+    if (view === 'driver') this.driverPanel(c, W, H, r);
+    if (view === 'commander') this.commanderFrame(c, W, H, r);
+    if (view === 'loader') this.loaderPanel(c, W, H, r, relF);
+  }
+  gunnerSight(c, W, H, r, ready, relF) {
+    const g = this.g, P = g.player, accent = '#ff3b2f';
+    // eyepiece mask
+    const R = Math.min(W, H) * 0.47, cx = W / 2, cy = H / 2;
+    c.fillStyle = '#000'; c.beginPath(); c.rect(0, 0, W, H); c.ellipse(cx, cy, R * 1.25, R, 0, 0, Math.PI * 2, true); c.fill('evenodd');
+    // reticle (M1-style broken cross with central dot and range ladder)
+    c.strokeStyle = accent; c.fillStyle = accent; c.lineWidth = 1.6 * r;
+    const gap = 9 * r, len = R * 0.9;
+    c.beginPath();
+    c.moveTo(cx - len, cy); c.lineTo(cx - gap * 3, cy); c.moveTo(cx + gap * 3, cy); c.lineTo(cx + len, cy);
+    c.moveTo(cx, cy + gap * 3); c.lineTo(cx, cy + len); c.moveTo(cx, cy - gap * 3); c.lineTo(cx, cy - len * 0.4);
+    c.stroke();
+    c.beginPath(); c.arc(cx, cy, 1.8 * r, 0, 7); c.fill();
+    c.beginPath(); c.moveTo(cx - gap * 2.2, cy - gap * 2.2); c.lineTo(cx - gap, cy - gap); c.moveTo(cx + gap * 2.2, cy - gap * 2.2); c.lineTo(cx + gap, cy - gap); c.moveTo(cx - gap * 2.2, cy + gap * 2.2); c.lineTo(cx - gap, cy + gap); c.moveTo(cx + gap * 2.2, cy + gap * 2.2); c.lineTo(cx + gap, cy + gap); c.stroke();
+    // horizontal mil ticks
+    const mil = g.pxPerMil * r;
+    for (let i = 1; i <= 8; i++) for (const s of [1, -1]) { const x = cx + s * (gap * 3 + i * mil * 2); if (Math.abs(x - cx) > len) continue; c.beginPath(); c.moveTo(x, cy - (i % 2 ? 4 : 8) * r); c.lineTo(x, cy); c.stroke(); }
+    // data block
+    c.font = `600 ${16 * r}px "Barlow Condensed",monospace`; c.textBaseline = 'alphabetic';
+    const L = cx - R * 1.05, B = cy + R * 0.86;
+    c.textAlign = 'left';
+    c.fillText(`${g.zoom.toFixed(0)}x ${g.thermal ? 'TIS' : 'DAY'}`, L, cy - R * 0.78);
+    c.fillText(P.modules.turretDrive.hp > 30 && P.engineOn ? 'STAB ON' : 'STAB OFF', L, cy - R * 0.68);
+    c.textAlign = 'right';
+    const rng = g.lasedRange ? String(g.lasedRange).padStart(4, '0') : '----';
+    c.font = `700 ${24 * r}px "Barlow Condensed",monospace`;
+    c.fillText(rng, cx + R * 1.05, B);
+    c.font = `600 ${16 * r}px "Barlow Condensed",monospace`;
+    c.fillText(g.lasedRange ? 'RNG LASE' : 'RNG ---- BATTLESIGHT', cx + R * 1.05, B - 26 * r);
+    c.textAlign = 'left';
+    const lbl = P.loaded ? AMMO[P.loaded].name : P.loading ? AMMO[P.loading].name : 'KOSONG';
+    c.fillText(`${lbl}  ${ready ? 'READY TO FIRE' : 'LOADING'}`, L, B);
+    // reload bar
+    c.fillStyle = 'rgba(255,59,47,.25)'; c.fillRect(L, B + 8 * r, 140 * r, 5 * r); c.fillStyle = accent; c.fillRect(L, B + 8 * r, 140 * r * relF, 5 * r);
+    if (P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0) { c.textAlign = 'center'; c.font = `700 ${22 * r}px "Barlow Condensed"`; c.fillText('MERIAM TIDAK BERFUNGSI', cx, cy + R * 0.5); }
+  }
+  driverPanel(c, W, H, r) {
+    const P = this.g.player;
+    // periscope frame: three vision blocks
+    c.fillStyle = '#121511';
+    const top = H * 0.62;
+    c.fillRect(0, 0, W, H * 0.12); c.fillRect(0, 0, W * 0.06, H); c.fillRect(W * 0.94, 0, W * 0.06, H);
+    c.fillRect(W * 0.355, 0, W * 0.012, top); c.fillRect(W * 0.633, 0, W * 0.012, top);
+    // dashboard
+    const grd = c.createLinearGradient(0, top, 0, H); grd.addColorStop(0, '#2b3126'); grd.addColorStop(1, '#151913');
+    c.fillStyle = grd; c.beginPath(); c.moveTo(0, top + 20 * r); c.quadraticCurveTo(W / 2, top - 30 * r, W, top + 20 * r); c.lineTo(W, H); c.lineTo(0, H); c.fill();
+    c.strokeStyle = '#3c4536'; c.lineWidth = 3 * r; c.stroke();
+    const gauge = (x, y, rad, v, max, label, unit, red) => {
+      c.fillStyle = '#0b0d0a'; c.beginPath(); c.arc(x, y, rad, 0, 7); c.fill(); c.strokeStyle = '#596452'; c.lineWidth = 2 * r; c.stroke();
+      c.strokeStyle = '#c9d1c3'; c.lineWidth = 1.2 * r;
+      for (let i = 0; i <= 10; i++) { const a = Math.PI * 0.75 + i / 10 * Math.PI * 1.5; c.beginPath(); c.moveTo(x + Math.cos(a) * rad * 0.82, y + Math.sin(a) * rad * 0.82); c.lineTo(x + Math.cos(a) * rad * 0.95, y + Math.sin(a) * rad * 0.95); c.stroke(); }
+      if (red) { c.strokeStyle = '#d2412c'; c.lineWidth = 3 * r; c.beginPath(); c.arc(x, y, rad * 0.88, Math.PI * 0.75 + red * Math.PI * 1.5, Math.PI * 2.25); c.stroke(); }
+      const a = Math.PI * 0.75 + Math.min(1, Math.max(0, v / max)) * Math.PI * 1.5;
+      c.strokeStyle = '#ffb347'; c.lineWidth = 2.5 * r; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * rad * 0.78, y + Math.sin(a) * rad * 0.78); c.stroke();
+      c.fillStyle = '#c9d1c3'; c.font = `600 ${11 * r}px Barlow Condensed`; c.textAlign = 'center'; c.fillText(label, x, y + rad * 0.45); c.font = `700 ${14 * r}px Barlow Condensed`; c.fillText(unit, x, y + rad * 0.75);
+    };
+    const gr = Math.min(W * 0.08, H * 0.13);
+    gauge(W * 0.3, H * 0.84, gr, Math.abs(P.speedKmh()), 80, 'KM/J', Math.abs(P.speedKmh()).toFixed(0));
+    gauge(W * 0.7, H * 0.84, gr, P.rpm * 3000, 3200, 'RPM', Math.round(P.rpm * 3000), 0.9);
+    gauge(W * 0.14, H * 0.88, gr * 0.6, 100 - (P.fire ? 60 : 0) - (100 - P.modules.fuelL.hp) * 0.3, 100, 'BBM', '');
+    gauge(W * 0.86, H * 0.88, gr * 0.6, 60 + P.rpm * 25 + (P.fire ? 40 : 0), 130, 'SUHU', '', 0.8);
+    // gear indicator
+    c.fillStyle = '#0b0d0a'; c.fillRect(W * 0.47, H * 0.74, W * 0.06, H * 0.08);
+    c.fillStyle = '#7dff8a'; c.font = `700 ${26 * r}px "Barlow Condensed"`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(GEAR_NAMES[P.gear], W / 2, H * 0.78);
+    c.textBaseline = 'alphabetic';
+    // warning lamps
+    const lamps = [['MESIN', P.modules.engine.hp < 50], ['TRANS', P.modules.trans.hp < 50], ['TRACK', P.modules.trackL.hp <= 0 || P.modules.trackR.hp <= 0], ['API', !!P.fire], ['AIR', P.inWater > 0.8]];
+    lamps.forEach(([t, on], i) => { const x = W * 0.42 + i * W * 0.04, y = H * 0.9; c.fillStyle = on ? '#ff4a2a' : '#2a1a16'; c.beginPath(); c.arc(x, y, 7 * r, 0, 7); c.fill(); c.fillStyle = '#9aa69c'; c.font = `600 ${9 * r}px Barlow Condensed`; c.fillText(t, x, y + 18 * r); });
+    // T-bar steering yoke (rotates with steering input)
+    c.save(); c.translate(W / 2, H * 1.02); c.rotate((P.input.steer || 0) * 0.5);
+    c.fillStyle = '#20241d'; c.strokeStyle = '#4a5444'; c.lineWidth = 2 * r;
+    c.beginPath(); c.roundRect(-W * 0.16, -H * 0.1, W * 0.32, H * 0.045, 10 * r); c.fill(); c.stroke();
+    c.fillRect(-W * 0.012, -H * 0.06, W * 0.024, H * 0.1);
+    c.fillStyle = '#383f33'; c.beginPath(); c.roundRect(-W * 0.17, -H * 0.115, W * 0.05, H * 0.075, 8 * r); c.roundRect(W * 0.12, -H * 0.115, W * 0.05, H * 0.075, 8 * r); c.fill();
+    c.restore();
+  }
+  commanderFrame(c, W, H, r) {
+    const P = this.g.player;
+    c.strokeStyle = 'rgba(200,230,74,.8)'; c.lineWidth = 1.5 * r; c.font = `600 ${14 * r}px "Barlow Condensed"`; c.fillStyle = 'rgba(200,230,74,.9)'; c.textAlign = 'center';
+    // compass tape
+    const y = 40 * r, deg = ((180 - this.g.camYaw * 180 / Math.PI) % 360 + 360) % 360;
+    for (let d = -60; d <= 60; d += 5) {
+      const a = Math.round(deg / 5) * 5 + d, x = W / 2 + (a - deg) * 6 * r; const h = a % 30 === 0 ? 12 : 6;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + h * r); c.stroke();
+      if (a % 30 === 0) { const v = ((a % 360) + 360) % 360; c.fillText(v === 0 ? 'U' : v === 90 ? 'T' : v === 180 ? 'S' : v === 270 ? 'B' : String(v), x, y + 28 * r); }
+    }
+    c.beginPath(); c.moveTo(W / 2, y - 6 * r); c.lineTo(W / 2 - 5 * r, y - 14 * r); c.lineTo(W / 2 + 5 * r, y - 14 * r); c.fill();
+    // corner brackets of the CITV
+    const m = 0.08; c.lineWidth = 3 * r;
+    for (const [x, yy, sx, sy] of [[W * m, H * m, 1, 1], [W * (1 - m), H * m, -1, 1], [W * m, H * (1 - m), 1, -1], [W * (1 - m), H * (1 - m), -1, -1]]) { c.beginPath(); c.moveTo(x, yy + sy * 40 * r); c.lineTo(x, yy); c.lineTo(x + sx * 40 * r, yy); c.stroke(); }
+    c.textAlign = 'left'; c.fillText('CITV · KOMANDAN', W * m + 8 * r, H * (1 - m) - 10 * r);
+    if (P.modules.commander.hp <= 0) { c.textAlign = 'center'; c.fillStyle = '#ff4a2a'; c.font = `700 ${22 * r}px Barlow Condensed`; c.fillText('KOMANDAN KO — pandangan terbatas', W / 2, H / 2 + 80 * r); }
+  }
+  loaderPanel(c, W, H, r, relF) {
+    const P = this.g.player;
+    const grd = c.createLinearGradient(0, 0, 0, H); grd.addColorStop(0, '#1a1f18'); grd.addColorStop(1, '#0e110d');
+    c.fillStyle = grd; c.fillRect(0, 0, W, H);
+    // breech block on the left
+    c.fillStyle = '#3a3f38'; c.fillRect(W * 0.08, H * 0.35, W * 0.28, H * 0.3); c.fillStyle = '#23271f'; c.beginPath(); c.arc(W * 0.22, H * 0.5, H * 0.09, 0, 7); c.fill();
+    c.fillStyle = P.loaded ? '#c8a64a' : '#111'; c.beginPath(); c.arc(W * 0.22, H * 0.5, H * 0.06, 0, 7); c.fill();
+    c.fillStyle = '#c9d1c3'; c.font = `700 ${18 * r}px Barlow Condensed`; c.textAlign = 'center';
+    c.fillText(P.loaded ? 'SUNGSANG TERTUTUP · ' + AMMO[P.loaded].name : 'MEMUAT ' + (P.loading ? AMMO[P.loading].name : '—'), W * 0.22, H * 0.3);
+    c.fillStyle = 'rgba(200,230,74,.25)'; c.fillRect(W * 0.08, H * 0.68, W * 0.28, 8 * r); c.fillStyle = '#c8e64a'; c.fillRect(W * 0.08, H * 0.68, W * 0.28 * relF, 8 * r);
+    // ammo rack doors with rounds
+    const cols = { APFSDS: '#c7c1b0', HEAT: '#4d5a3a', HE: '#7b8a3a', SMOKE: '#b8b8b8' };
+    const x0 = W * 0.44, y0 = H * 0.18, cw = W * 0.5, ch = H * 0.62;
+    c.fillStyle = '#2b3028'; c.fillRect(x0, y0, cw, ch); c.strokeStyle = '#4b5446'; c.lineWidth = 3 * r; c.strokeRect(x0, y0, cw, ch);
+    let i = 0; const per = 10, cell = cw / per;
+    for (const k of AMMO_ORDER) for (let n = 0; n < P.ammo[k]; n++, i++) {
+      const cx = x0 + (i % per + 0.5) * cell, cy = y0 + (Math.floor(i / per) + 0.5) * cell;
+      if (cy > y0 + ch) break;
+      c.fillStyle = cols[k]; c.beginPath(); c.arc(cx, cy, cell * 0.36, 0, 7); c.fill();
+      c.fillStyle = '#111'; c.beginPath(); c.arc(cx, cy, cell * 0.12, 0, 7); c.fill();
+    }
+    c.fillStyle = '#c9d1c3'; c.font = `600 ${14 * r}px Barlow Condensed`; c.textAlign = 'left';
+    AMMO_ORDER.forEach((k, j) => { c.fillStyle = cols[k]; c.fillRect(x0 + j * cw / 4, y0 + ch + 14 * r, 12 * r, 12 * r); c.fillStyle = '#c9d1c3'; c.fillText(`${AMMO[k].name} ${P.ammo[k]}`, x0 + j * cw / 4 + 18 * r, y0 + ch + 25 * r); });
+    if (P.modules.ammoRack.hp <= 0) { c.fillStyle = '#ff4a2a'; c.font = `700 ${20 * r}px Barlow Condensed`; c.fillText('RAK BUSTLE HANCUR — memakai rak lambung', x0, y0 - 12 * r); }
+    if (P.modules.loader.hp <= 0 || P.loaderBusy) { c.fillStyle = '#ff4a2a'; c.font = `700 ${20 * r}px Barlow Condensed`; c.fillText('PENGISI TIDAK ADA — isi ulang lambat', W * 0.08, H * 0.82); }
+  }
+}
