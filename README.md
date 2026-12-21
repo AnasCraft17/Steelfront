@@ -21,7 +21,7 @@ Game 3D tank berbasis web (Three.js r160, JavaScript modular tanpa build step) y
 | Culling | Berfungsi | Partikel asap/api yang sangat dekat ke kamera memudar dalam 1–4 m dan ukurannya dibatasi, agar tidak menjadi kotak besar yang menutup layar. Semua objek yang tidak terlihat di layar disembunyikan dan muncul lagi begitu masuk pandangan (frame yang sama, tanpa jeda): sel bangunan/pohon/pagar/dekorasi, puing permanen (kini dibagi sel 40 m), serpihan yang beterbangan, pohon tumbang, tank lain, turret yang terlempar, part/armor/track yang lepas, dan rumput (dibagi 36 petak, hanya petak dalam pandangan yang digambar). Objek di belakang kamera juga keluar dari pass bayangan, kecuali bila bayangannya jatuh ke area yang terlihat (dihitung dari arah matahari), jadi bayangan tidak hilang. Simulasi tetap berjalan untuk objek tersembunyi. Untuk memeriksanya di perangkat: Pengaturan › Grafis › **Debug culling**. Pilihan **3D**: kamera pengamat di atas-belakang pemain menampilkan frustum kamera pemain sebagai piramida kuning, objek yang digambar tampil normal, dan objek yang disembunyikan tampil sebagai wireframe biru tembus pandang (hanya untuk tampilan debug ini). Pilihan **Peta 2D**: peta dari atas di sekitar kamera (kerucut pandangan, arah bayangan, tiap sel bangunan/pohon/rumput/puing/tank/part: hijau = digambar, merah = disembunyikan) plus FPS, draw call, segitiga per frame dan jumlah digambar/disembunyikan per kategori. **Sembunyikan objek di luar layar** = Mati mematikan culling untuk perbandingan. Ukuran di kota (mode Combat, arah pandang sama): 337 → 184 draw call, 1,42 jt → 0,58 jt segitiga per frame; pass bayangan 203 rb → 36 rb segitiga. |
 | Kontrol | Berfungsi | Joystick sentuh, pad bidik, 13 tombol yang bisa dipindah, sensitivitas, keyboard+mouse, gamepad dengan remap. |
 | Multiplayer LAN | Berfungsi (diuji di browser) | Co-op 2–10 pemain melawan gelombang musuh, atau PvP tim Biru vs Merah 2–20 pemain; jumlah maksimum dipilih host. Di Android: Wi-Fi/hotspot yang sama, room ditemukan otomatis (UDP broadcast) atau lewat IP. Di browser: lewat relay `tools/coop-relay.mjs`. Lihat bagian Co-op. Online lewat internet (server/matchmaking) belum ada. |
-| Login Google | **Kode siap, belum diuji** | Jembatan Play Games Services v2 ada di `MainActivity.kt`; butuh konfigurasi Play Console Anda. |
+| Akun cloud (Google & email) | **Kode siap, butuh konfigurasi Firebase Anda** | Daftar/masuk dengan email atau Google, progres disimpan otomatis ke cloud dan dimuat di perangkat lain. Diuji di browser dengan server Firebase tiruan; belum diuji dengan proyek Firebase sungguhan dan di HP. Lihat "Akun cloud". |
 | APK | Di-build otomatis | GitHub Actions membangun APK di setiap push dan menaruhnya di rilis `apk-latest`. |
 
 Lagu "Black Out Days" (Phantogram) yang Anda kirim **tidak** dimasukkan ke game karena berhak cipta; gunakan menu Pengaturan → Musik latar untuk memutar file musik dari perangkat sendiri.
@@ -88,20 +88,31 @@ Konfigurasi: package `com.steelfront.tank`, minSdk 26 (Android 8.0), orientasi l
 
 Catatan: ganti `game_services_project_id` di `res/values/games.xml` sebelum build, atau hapus dependency Play Games jika belum memakai login.
 
-## Konfigurasi Login Google (Play Games Services v2)
+## Akun cloud (Google & email)
 
-1. Google Play Console → buat aplikasi dengan package `com.steelfront.tank`.
-2. **Play Games Services → Setup and management → Configuration** → buat project Games baru.
-3. Tambah **credential Android**: masukkan package name dan **SHA-1** sertifikat:
-   - debug: `keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`
-   - rilis: SHA-1 dari keystore Anda, dan jika memakai Play App Signing, SHA-1 dari halaman **App integrity**.
-   Ini otomatis membuat OAuth client di Google Cloud.
-4. Salin **Project ID** (angka) ke `res/values/games.xml`.
-5. Tambahkan akun tester di **Testers** selama status draft.
-6. Di game, menu **Akun** menampilkan tombol "Masuk dengan Google Play Games" (hanya di aplikasi Android). ID & nama pemain disimpan di profil lokal. Password Google tidak pernah disentuh aplikasi.
-7. Cloud save: aktifkan **Saved Games** di konfigurasi, lalu gunakan `PlayGames.getSnapshotsClient()` untuk menyimpan JSON profil (`localStorage` key `steelfront.v1`). Bagian ini belum ditulis.
+Menu **Akun → Simpan akun (cloud)**: masuk dengan **Google** atau **email + kata sandi** (Daftar / Masuk / Lupa sandi). Setelah masuk, progres (XP, statistik, upgrade, kamuflase, muatan amunisi, tata letak HUD, tombol, volume) diunggah otomatis ±4 detik setelah setiap perubahan, dan bisa dimuat di HP/browser lain. Pengaturan grafis tetap per perangkat. Saat masuk di perangkat yang sudah punya progres berbeda, game menanyakan mana yang dipakai (cloud atau perangkat ini). Sesi tetap tersimpan setelah aplikasi ditutup; **Keluar** menyimpan dulu lalu kembali ke akun tamu (progres lokal tidak dihapus).
 
-Akun tamu tetap tersedia dan bekerja offline.
+Teknis: Firebase Authentication + Cloud Firestore lewat REST (`js/cloud.js`, tanpa SDK). Data per pemain di dokumen `users/{uid}`. Di aplikasi Android, login Google memakai pemilih akun bawaan Android (Credential Manager, `MainActivity.googleIdToken`); di browser memakai tombol Google Identity Services. Kata sandi Google tidak pernah disentuh aplikasi.
+
+**Belum aktif sampai Anda mengisi konfigurasi Firebase** (paket gratis Spark cukup):
+
+1. https://console.firebase.google.com → **Add project**.
+2. **Authentication → Get started → Sign-in method**: aktifkan **Email/Password** dan **Google**. Di pengaturan Google, buka *Web SDK configuration* dan salin **Web client ID** (`….apps.googleusercontent.com`).
+3. **Firestore Database → Create database** (mode produksi), lalu tab **Rules** isi:
+   ```
+   rules_version = '2';
+   service cloud.firestore {
+     match /databases/{db}/documents {
+       match /users/{uid} { allow read, write: if request.auth != null && request.auth.uid == uid; }
+     }
+   }
+   ```
+4. **Project settings → General**: salin **Project ID** dan **Web API key** (jika API key belum muncul, klik *Add app → Web* sekali).
+5. Untuk login Google di APK: **Project settings → Add app → Android**, package `com.steelfront.tank`, SHA-1 kunci APK CI: `A8:B4:55:22:B7:1D:4D:5A:F8:B3:AF:8F:97:4B:BA:8F:38:CD:FB:10` (dari `android/debug.keystore`; file `google-services.json` tidak perlu diunduh).
+6. Isi `js/cloudcfg.js` (`apiKey`, `projectId`, `googleClientId`), commit, push → CI membuat APK baru.
+7. Login Google di browser (opsional): tambahkan domain situs Anda di **Authentication → Settings → Authorized domains** dan di Google Cloud Console → *Credentials* → Web client → *Authorized JavaScript origins*.
+
+Login Google Play Games (lama, `MainActivity.signIn`) tetap ada di kode tapi tidak dipakai menu Akun lagi; ia hanya aktif bila `game_services_project_id` di `res/values/games.xml` diisi.
 
 ## Multiplayer (Co-op & PvP)
 

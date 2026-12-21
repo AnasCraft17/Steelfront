@@ -2,7 +2,9 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Sky } from 'three/addons/objects/Sky.js';
-import { S as CFG, save, PRESETS, GFX_FIELDS, applyPreset } from './config.js';
+import { S as CFG, save, saveHooks, PRESETS, GFX_FIELDS, applyPreset } from './config.js';
+import { Cloud, SYNC_KEYS, browserGoogleButton } from './cloud.js';
+import { CLOUD } from './cloudcfg.js';
 import { Terrain, makeWater, WATER_Y, HALF, riverX, AREAS, SURF } from './terrain.js';
 import { World } from './world.js';
 import { FX } from './fx.js';
@@ -229,16 +231,7 @@ class Game {
     // account
     $('inpName').value = CFG.profile.name; $('inpName').oninput = e => { CFG.profile.name = e.target.value || 'Tamu'; save(); this.drawAccount(); };
     this.drawAccount();
-    // Google Play Games sign-in (only inside the Android wrapper, which injects window.Android)
-    if (window.Android && window.Android.signIn) {
-      $('btnGoogle').classList.remove('hidden'); $('googleNote').classList.add('hidden');
-      if (CFG.profile.googleId) $('gStatus').textContent = 'Terhubung';
-      $('btnGoogle').onclick = () => { $('gStatus').textContent = 'Menghubungkan…'; window.Android.signIn(); };
-      window.onGoogleSignIn = r => {
-        if (r && r.ok) { CFG.profile.googleId = r.id; CFG.profile.name = String(r.name).slice(0, 16); save(); $('inpName').value = CFG.profile.name; $('gStatus').textContent = 'Terhubung'; this.drawAccount(); }
-        else $('gStatus').textContent = 'Gagal masuk';
-      };
-    }
+    this.bindCloud();
     // play options
     $('selTime').value = '13'; $('selWeather').value = 'clear';
     // pause
@@ -254,8 +247,70 @@ class Game {
     // live FPS in settings
     setInterval(() => { $('fpsNow').textContent = this.fps ? this.fps.toFixed(0) : '–'; }, 500);
   }
+  // cloud account (Firebase): Google or email sign-in; progress uploads a few seconds after every save
+  bindCloud() {
+    const C = this.cloud = new Cloud(), st = t => { $('cloudStatus').textContent = t || ''; };
+    const LS = (k, v) => { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } };
+    const snap = () => { const o = {}; for (const k of SYNC_KEYS) o[k] = JSON.parse(JSON.stringify(CFG[k])); return o; };
+    let quiet = false, timer = 0, choosing = null;
+    const apply = d => {
+      for (const k of SYNC_KEYS) if (d[k] !== undefined) { if (typeof CFG[k] === 'object' && CFG[k] && !Array.isArray(CFG[k])) Object.assign(CFG[k], d[k]); else CFG[k] = d[k]; }
+      quiet = true; save(); quiet = false; LS('steelfront.dirty', null);
+      $('inpName').value = CFG.profile.name; this.drawAccount();
+    };
+    const upload = () => { clearTimeout(timer); if (!C.signedIn || choosing) return Promise.resolve();
+      return C.push(snap()).then(t => { LS('steelfront.sync', String(t)); LS('steelfront.dirty', null); st('Tersimpan di cloud ' + new Date(t).toLocaleTimeString().slice(0, 5)); })
+        .catch(e => st(e.message)); };
+    saveHooks.push(() => { if (quiet) return; LS('steelfront.dirty', '1'); if (C.signedIn && !choosing) { clearTimeout(timer); timer = setTimeout(upload, 4000); } });
+    const sum = d => `XP ${(d.profile && d.profile.xp) || 0}, ${(d.profile && d.profile.matches) || 0} pertempuran`;
+    const ask = remote => {
+      choosing = remote; st(''); $('cloudChoice').classList.remove('hidden');
+      $('cloudChoiceTxt').textContent = `Akun ini sudah punya progres di cloud (${sum(remote.data)}), berbeda dengan perangkat ini (${sum(snap())}). Pilih yang dipakai:`;
+    };
+    $('btnUseCloud').onclick = () => { const r = choosing; choosing = null; $('cloudChoice').classList.add('hidden'); if (r) { apply(r.data); LS('steelfront.sync', String(r.savedAt)); st('Progres cloud dipakai.'); } };
+    $('btnUseLocal').onclick = () => { choosing = null; $('cloudChoice').classList.add('hidden'); upload(); };
+    // after sign-in or at start-up: bring this device and the cloud in line
+    const reconcile = async fresh => {
+      const r = await C.load();
+      const lp = CFG.profile, blank = !lp.xp && !lp.matches && !lp.kills;
+      if (!r) { await upload(); st('Progres perangkat ini disimpan ke akun.'); return; }
+      const dirty = LS('steelfront.dirty') === '1', newer = r.savedAt > +(LS('steelfront.sync') || 0);
+      if (blank || (!dirty && newer)) { apply(r.data); LS('steelfront.sync', String(r.savedAt)); st('Progres dimuat dari cloud.'); }
+      else if (dirty && (fresh || newer) && JSON.stringify(r.data) !== JSON.stringify(snap())) ask(r);
+      else if (dirty) await upload();
+      else st('Tersinkron.');
+    };
+    const draw = () => {
+      $('cloudOff').classList.toggle('hidden', C.configured);
+      $('cloudOut').classList.toggle('hidden', !C.configured || C.signedIn);
+      $('cloudIn').classList.toggle('hidden', !C.configured || !C.signedIn);
+      if (C.signedIn) $('cloudWho').textContent = (C.auth.email || C.auth.name || 'akun Google') + (C.auth.provider === 'google' ? ' (Google)' : '');
+      $('acctMode').textContent = C.signedIn ? 'Progres tersimpan di perangkat ini dan di akun cloud Anda.' : 'Akun tamu: progres (XP, upgrade, kamuflase, statistik) tersimpan di perangkat ini.';
+      $('acctLabel').textContent = CFG.profile.name + (C.signedIn ? ' ☁' : '');
+    };
+    this.drawCloud = draw;
+    const signed = p => p.then(a => {
+      if (a.name && (CFG.profile.name === 'Tamu' || !CFG.profile.name)) { CFG.profile.name = a.name.slice(0, 16); $('inpName').value = CFG.profile.name; quiet = true; save(); quiet = false; }
+      draw(); st('Berhasil masuk. Menyinkronkan…'); return reconcile(true);
+    }).catch(e => { st(e.message); draw(); });
+    const cred = () => [$('inpEmail').value.trim(), $('inpPass').value];
+    $('btnLogin').onclick = () => { const [e, p] = cred(); st('Masuk…'); signed(C.login(e, p)); };
+    $('btnRegister').onclick = () => { const [e, p] = cred(); st('Mendaftar…'); signed(C.register(e, p)); };
+    $('btnReset').onclick = () => { const [e] = cred(); if (!e) return st('Isi email dulu.'); C.resetPassword(e).then(() => st('Link reset kata sandi dikirim ke ' + e)).catch(x => st(x.message)); };
+    $('btnLogout').onclick = () => { upload().finally(() => { C.logout(); LS('steelfront.sync', null); draw(); st('Keluar. Progres tetap ada di perangkat ini.'); }); };
+    $('btnSyncNow').onclick = () => { st('Menyimpan…'); upload(); };
+    $('btnLoadCloud').onclick = () => { st('Memuat…'); C.load().then(r => { if (!r) return st('Belum ada data di cloud.'); apply(r.data); LS('steelfront.sync', String(r.savedAt)); st('Progres dimuat dari cloud.'); }).catch(e => st(e.message)); };
+    // Google: native account picker in the Android app, Google Identity Services button in a browser
+    if (!C.googleReady) $('gBtnWrap').classList.add('hidden');
+    else if (window.Android && window.Android.googleIdToken) {
+      window.onGoogleIdToken = r => { if (r && r.ok) signed(C.google(r.idToken)); else st(r && r.err ? 'Login Google gagal: ' + r.err : 'Login Google dibatalkan.'); };
+      $('btnGoogleCloud').onclick = () => { st('Membuka akun Google…'); window.Android.googleIdToken(CLOUD.googleClientId); };
+    } else if (C.configured) browserGoogleButton($('gBtnWrap'), tok => { st('Masuk…'); signed(C.google(tok)); });
+    draw();
+    if (C.configured && C.signedIn) reconcile(false).catch(e => st(e.message));
+  }
   drawAccount() {
-    const p = CFG.profile; $('acctLabel').textContent = p.name;
+    const p = CFG.profile; $('acctLabel').textContent = p.name + (this.cloud && this.cloud.signedIn ? ' ☁' : '');
     const acc = p.shots ? Math.round(p.hits / p.shots * 100) : 0;
     $('statsBox').innerHTML = `XP ${p.xp} · Pertempuran ${p.matches} · Menang ${p.wins}<br>Tank dihancurkan ${p.kills} · Gugur ${p.deaths}<br>Tembakan ${p.shots} · Kena ${p.hits} (${acc}%) · Rekor bertahan: gelombang ${p.best}`;
   }

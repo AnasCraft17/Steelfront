@@ -45,6 +45,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 .mbtn.pri small{color:#2b3510}
 .back{align-self:flex-start;margin-bottom:12px;background:none;border:1px solid var(--line);border-radius:6px;padding:8px 14px;min-height:44px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:10px;max-width:900px}
+.tin{font-size:16px;padding:8px;background:#141c17;color:var(--ink);border:1px solid var(--line);border-radius:5px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
 .card h3{margin:0 0 6px;font:700 20px "Barlow Condensed",sans-serif}
 .card p{margin:0 0 10px;color:var(--dim);font-size:14px}
@@ -115,14 +116,34 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 <div id="scrAccount" class="screen hidden">
   <button class="back" data-go="scrMain">← Kembali</button>
   <h2>Akun</h2>
-  <div class="card" style="max-width:560px">
-    <h3>Akun tamu</h3>
-    <p>Progres (XP, upgrade, kamuflase, statistik) tersimpan di browser ini.</p>
-    <div class="row"><label for="inpName">Nama pemain</label><input id="inpName" maxlength="16" style="font-size:16px;padding:8px;background:#141c17;color:var(--ink);border:1px solid var(--line);border-radius:5px;width:160px"></div>
+  <div class="grid2" style="max-width:980px">
+  <div class="card">
+    <h3>Profil</h3>
+    <p id="acctMode">Akun tamu: progres (XP, upgrade, kamuflase, statistik) tersimpan di perangkat ini.</p>
+    <div class="row"><label for="inpName">Nama pemain</label><input id="inpName" class="tin" maxlength="16" style="width:160px"></div>
     <div id="statsBox" class="note" style="margin-top:10px"></div>
-    <button class="mbtn hidden" id="btnGoogle" style="margin-top:12px;width:100%">Masuk dengan Google Play Games <small id="gStatus"></small></button>
   </div>
-  <div class="warnbox" id="googleNote">Login Google hanya tersedia di aplikasi Android (Google Play Games Services). Di halaman web ini, halaman tidak boleh membuka jendela login atau menghubungi server Google. Panduan konfigurasi ada di README.</div>
+  <div class="card" id="cloudCard">
+    <h3>Simpan akun (cloud)</h3>
+    <div id="cloudOff" class="note">Akun cloud belum dikonfigurasi di versi ini (isi <code>js/cloudcfg.js</code>, lihat README "Akun cloud").</div>
+    <div id="cloudOut" class="hidden">
+      <p>Masuk agar progres tersimpan di cloud dan bisa dipakai lagi di HP lain atau setelah uninstall.</p>
+      <div id="gBtnWrap" style="margin-bottom:10px"><button class="mbtn" id="btnGoogleCloud" style="width:100%">Masuk dengan Google</button></div>
+      <div class="row"><label for="inpEmail">Email</label><input id="inpEmail" class="tin" type="email" autocomplete="email" style="width:210px"></div>
+      <div class="row"><label for="inpPass">Kata sandi</label><input id="inpPass" class="tin" type="password" autocomplete="current-password" style="width:210px"></div>
+      <div class="chips" style="margin-top:8px"><button class="chip" id="btnLogin">Masuk</button><button class="chip" id="btnRegister">Daftar</button><button class="chip" id="btnReset">Lupa sandi</button></div>
+    </div>
+    <div id="cloudIn" class="hidden">
+      <p>Masuk sebagai <b id="cloudWho"></b></p>
+      <div id="cloudChoice" class="hidden warnbox" style="margin:0 0 8px">
+        <span id="cloudChoiceTxt"></span>
+        <div class="chips" style="margin-top:6px"><button class="chip" id="btnUseCloud">Pakai data cloud</button><button class="chip" id="btnUseLocal">Pakai data perangkat ini</button></div>
+      </div>
+      <div class="chips"><button class="chip" id="btnSyncNow">Simpan sekarang</button><button class="chip" id="btnLoadCloud">Muat dari cloud</button><button class="chip" id="btnLogout">Keluar</button></div>
+    </div>
+    <p id="cloudStatus" class="note" style="margin-top:8px;color:var(--acc)"></p>
+  </div>
+  </div>
 </div>
 
 <div id="scrSettings" class="screen hidden">

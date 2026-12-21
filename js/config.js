@@ -59,8 +59,10 @@ try {
   }
 } catch (e) { /* storage unavailable */ }
 
+export const saveHooks = []; // e.g. the cloud account uploads the progress shortly after each save
 export function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { /* ignore */ }
+  for (const f of saveHooks) { try { f(); } catch (e) { /* ignore */ } }
 }
 
 export function applyPreset(name) {

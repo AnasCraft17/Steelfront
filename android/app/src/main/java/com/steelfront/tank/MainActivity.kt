@@ -10,6 +10,16 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.credentials.CredentialManager
+import androidx.credentials.CredentialManagerCallback
+import androidx.credentials.CustomCredential
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.GetCredentialResponse
+import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import androidx.webkit.WebViewAssetLoader
 import com.google.android.gms.games.PlayGames
 import com.google.android.gms.games.PlayGamesSdk
@@ -42,7 +52,7 @@ class MainActivity : AppCompatActivity() {
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? =
                 loader.shouldInterceptRequest(r.url)
         }
-        if (gamesReady) web.addJavascriptInterface(Bridge(), "Android")
+        web.addJavascriptInterface(Bridge(), "Android")
         // LAN co-op (same Wi-Fi / hotspot): window.AndroidNet
         net = LanNet(this, web).also { web.addJavascriptInterface(it, "AndroidNet") }
         setContentView(web)
@@ -65,6 +75,7 @@ class MainActivity : AppCompatActivity() {
         /** Starts Play Games sign-in; result is sent back to JS as window.onGoogleSignIn({ok, id, name}). */
         @JavascriptInterface
         fun signIn() {
+            if (!gamesReady) { runOnUiThread { web.evaluateJavascript("window.onGoogleSignIn && window.onGoogleSignIn({ok:false})", null) }; return }
             runOnUiThread {
                 val client = PlayGames.getGamesSignInClient(this@MainActivity)
                 client.signIn().addOnCompleteListener { t ->
@@ -77,7 +88,32 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        /**
+         * Google account picker (Credential Manager). Returns a Google ID token for the given web client id
+         * to JS as window.onGoogleIdToken({ok, idToken, name}) or ({ok:false, err}); the game exchanges it
+         * for a Firebase session (see js/cloud.js).
+         */
+        @JavascriptInterface
+        fun googleIdToken(clientId: String) {
+            runOnUiThread {
+                val req = GetCredentialRequest.Builder().addCredentialOption(GetSignInWithGoogleOption.Builder(clientId).build()).build()
+                CredentialManager.create(this@MainActivity).getCredentialAsync(this@MainActivity, req, null, ContextCompat.getMainExecutor(this@MainActivity),
+                    object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
+                        override fun onResult(result: GetCredentialResponse) {
+                            val c = result.credential
+                            if (c is CustomCredential && c.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                                val t = GoogleIdTokenCredential.createFrom(c.data)
+                                web.evaluateJavascript("window.onGoogleIdToken && window.onGoogleIdToken({ok:true,idToken:${q(t.idToken)},name:${q(t.displayName ?: "")}})", null)
+                            } else web.evaluateJavascript("window.onGoogleIdToken && window.onGoogleIdToken({ok:false,err:'jenis kredensial tidak dikenal'})", null)
+                        }
+                        override fun onError(e: GetCredentialException) {
+                            val err = if (e is GetCredentialCancellationException) "" else (e.message ?: e.javaClass.simpleName)
+                            web.evaluateJavascript("window.onGoogleIdToken && window.onGoogleIdToken({ok:false,err:${q(err)}})", null)
+                        }
+                    })
+            }
+        }
         @JavascriptInterface fun isAndroid(): Boolean = true
-        private fun q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        private fun q(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("<", "\\u003c") + "\""
     }
 }

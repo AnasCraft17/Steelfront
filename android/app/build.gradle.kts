@@ -55,6 +55,10 @@ android {
 dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // Google sign-in for the cloud account (Credential Manager -> Google ID token -> Firebase, see js/cloud.js)
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     // Google Play Games Services v2 (sign-in, player ID, cloud save) — see README section "Google Login"
     implementation("com.google.android.gms:play-services-games-v2:20.1.2")
 }
