@@ -2,6 +2,15 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 21, title: 'Armor depan lebih realistis', items: [
+    'Rok samping depan kini memanjang sampai ke pelindung lumpur dengan tepi bawah miring, menutup roda idler depan seperti tank asli (ikut lepas bila panel depan hancur).',
+    'Potongan track yang melingkar di roda depan/belakang tidak lagi ikut panel rok, jadi ikut putus bersama track.',
+  ] },
+  { id: 20, title: 'Cat kamuflase', items: [
+    'Garasi › Cat kamuflase: pilih pola (polos, bercak/woodland, digital, garis, serpihan) dan palet (Woodland NATO, Gurun, Urban, Musim dingin, Hutan tropis, Pasir & hijau), atau pilih 3 warna sendiri dan atur ukuran pola.',
+    'Cat ikut melapisi roda jalan dan roda idler/sprocket (rantai tetap warna logam).',
+    'Semak kamuflase lebih rimbun: ditambah gumpalan daun kecil di sekitar inti semak.',
+  ] },
   { id: 19, title: 'Indikator status tank', items: [
     'Lingkaran status tank ala War Thunder di bawah peta mini: tank dilihat dari atas, turret ikut berputar sesuai arah sebenarnya, dan arah kamera ditandai.',
     'Kru dan modul (mesin, transmisi, BBM, amunisi, sungsang, optik, track, laras) diwarnai sesuai kerusakan: hijau baik, kuning rusak, merah hancur; kru yang tewas diberi tanda silang.',

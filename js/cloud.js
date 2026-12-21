@@ -5,7 +5,7 @@ import { CLOUD } from './cloudcfg.js';
 
 const AKEY = 'steelfront.auth';
 // what travels with the account; graphics settings stay per device
-export const SYNC_KEYS = ['profile', 'camo', 'bushes', 'upg', 'load', 'sens', 'invert', 'gearMode', 'layout', 'layoutWT', 'hud', 'hudOpacity', 'pad', 'vol', 'music'];
+export const SYNC_KEYS = ['profile', 'camo', 'paint', 'bushes', 'upg', 'load', 'sens', 'invert', 'gearMode', 'layout', 'layoutWT', 'hud', 'hudOpacity', 'pad', 'vol', 'music'];
 
 const ERR = {
   EMAIL_EXISTS: 'Email sudah terdaftar. Pilih "Masuk".',

@@ -9,7 +9,7 @@ import { Terrain, makeWater, WATER_Y, HALF, riverX, AREAS, SURF } from './terrai
 import { World } from './world.js';
 import { FX } from './fx.js';
 import { Audio } from './audio.js';
-import { Tank, prepareModel, AMMO, AMMO_ORDER, CAMOS, PLATES, MODULES, S as MS, wrap } from './tank.js';
+import { Tank, prepareModel, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, PLATES, MODULES, S as MS, wrap } from './tank.js';
 import { Ballistics } from './ballistics.js';
 import { HudEditor } from './hudedit.js';
 import { Coop, AndroidLan, WsRelay } from './net.js';
@@ -379,7 +379,7 @@ class Game {
   // ---------------------------------------------------------------- menu backdrop
   menuScene() {
     this.clearTanks();
-    const t = this.spawnTank({ team: 0, x: 14, z: 30, yaw: -2.4, camo: CFG.camo, bushes: true });
+    const t = this.spawnTank({ team: 0, x: 14, z: 30, yaw: -2.4, camo: CFG.camo, paint: CFG.paint, bushes: true });
     t.engineOn = true; this.menuTank = t;
     this.menuT = 0;
   }
@@ -434,7 +434,7 @@ class Game {
     if (mode === 'pvp') { const b = this.teamBase(0, 0); ps = [b.x, b.z, b.yaw]; }
     if (CI) ps = [CI.x, CI.z, CI.yaw];
     if (mode === 'campaign') ps = MISSIONS[missionIdx].player;
-    const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, upg: CFG.upg, load: CFG.load, name: CFG.profile.name });
+    const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, name: CFG.profile.name });
     P.manual = CFG.gearMode === 'manual'; this.player = P;
     this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1;
     if (mode === 'training') {
@@ -815,7 +815,7 @@ class Game {
       const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.MeshStandardMaterial({ color: 0x232a24, roughness: 0.8, metalness: 0.2 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; s.add(floor);
       const ring = new THREE.Mesh(new THREE.RingGeometry(8.6, 9, 64), new THREE.MeshBasicMaterial({ color: 0xc8e64a })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; s.add(ring);
       this.gScene = s;
-      this.gTank = new Tank({ ...this, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, this.model, { team: 0, camo: CFG.camo, upg: CFG.upg });
+      this.gTank = new Tank({ ...this, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, this.model, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg });
       this.gTank.root.position.set(0, 0, 0); this.gTank.yaw = 0; this.gTank.sync = this.gTank.sync.bind(this.gTank);
       s.add(this.gTank.root);
       this.gOverlay = new THREE.Group(); this.gTank.body.add(this.gOverlay);
@@ -853,6 +853,7 @@ class Game {
     $('camoChips').innerHTML = Object.entries(CAMOS).filter(([k]) => k !== 'enemy').map(([k, c]) => `<button class="chip ${CFG.camo === k ? 'on' : ''}" data-c="${k}">${c.name}</button>`).join('');
     $('camoChips').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { CFG.camo = b.dataset.c; save(); this.gTank.applyCamo(CFG.camo); this.drawGarage(); });
     this.drawBushUI();
+    this.drawPaintUI();
     $('xpNow').textContent = CFG.profile.xp;
     const U = [['engine', 'Mesin', '+7% tenaga per level'], ['armor', 'Armor', '+4% ketebalan armor utama'], ['reload', 'Pengisian', '−0,45 s waktu isi ulang'], ['optics', 'Optik', '+2x zoom maksimum']];
     $('upgRows').innerHTML = U.map(([k, n, d]) => { const lv = CFG.upg[k], cost = 300 * (lv + 1); return `<div class="upg"><span><b>${n}</b> Lv ${lv}/3<br><small style="color:var(--dim)">${d}</small></span>${lv < 3 ? `<button data-u="${k}" ${CFG.profile.xp < cost ? 'disabled style="opacity:.5"' : ''}>${cost} XP</button>` : '<small>Maks</small>'}</div>`; }).join('');
@@ -860,6 +861,17 @@ class Game {
     const tot = AMMO_ORDER.reduce((s, k) => s + CFG.load[k], 0);
     $('loadRows').innerHTML = AMMO_ORDER.map(k => `<div class="upg"><span>${AMMO[k].full}</span><span style="display:flex;gap:6px;align-items:center"><button data-l="${k}" data-d="-1">−</button><b style="min-width:22px;text-align:center">${CFG.load[k]}</b><button data-l="${k}" data-d="1" ${tot >= 40 ? 'disabled style="opacity:.5"' : ''}>+</button></span></div>`).join('');
     $('loadRows').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { const k = b.dataset.l, d = +b.dataset.d; const n = CFG.load[k] + d; if (n < 0 || (d > 0 && tot >= 40)) return; CFG.load[k] = n; save(); this.drawGarage(); });
+  }
+  // ---------------------------------------------------------------- camouflage paint (garage)
+  drawPaintUI() {
+    const P = CFG.paint, apply = () => { save(); this.gTank && this.gTank.applyPaint(CFG.paint); this.drawPaintUI(); };
+    $('paintPat').innerHTML = PAINT_PATTERNS.map(([k, n]) => `<button class="chip ${P.pattern === k ? 'on' : ''}" data-p="${k}">${n}</button>`).join('');
+    $('paintPat').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { P.pattern = b.dataset.p; apply(); });
+    $('paintMore').classList.toggle('hidden', P.pattern === 'none');
+    $('paintPal').innerHTML = PAINT_PALETTES.map(([n, c], i) => `<button class="chip ${c.join() === P.cols.join() ? 'on' : ''}" data-i="${i}"><span class="sw">${c.map(x => `<i style="background:${x}"></i>`).join('')}</span>${n}</button>`).join('');
+    $('paintPal').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { P.cols = [...PAINT_PALETTES[+b.dataset.i][1]]; apply(); });
+    [0, 1, 2].forEach(i => { const el = $('paintC' + i); el.value = P.cols[i]; el.oninput = () => { P.cols[i] = el.value; this.gTank && this.gTank.applyPaint(P); }; el.onchange = () => apply(); });
+    $('paintScale').value = P.scale; $('paintScale').oninput = () => { P.scale = +$('paintScale').value; this.gTank && this.gTank.applyPaint(P); }; $('paintScale').onchange = () => save();
   }
   // ---------------------------------------------------------------- bush camouflage editor (garage)
   rayFrom(e) {
@@ -1048,7 +1060,7 @@ class Game {
     const P = this.player; let x = P.pos.x + 20, z = P.pos.z + 20, yaw = P.yaw;
     if (this.mode === 'pvp' || (this.mode === 'coopc' && this.coop.pvp)) { const b = this.teamBase(this.mode === 'pvp' ? 0 : this.coop.myTeam, Math.floor(Math.random() * 6)); x = b.x; z = b.z; yaw = b.yaw; }
     P.dispose(); this.tanks.splice(this.tanks.indexOf(P), 1);
-    const np = this.spawnTank({ team: 0, x, z, yaw, player: true, camo: CFG.camo, upg: CFG.upg, load: CFG.load, name: CFG.profile.name });
+    const np = this.spawnTank({ team: 0, x, z, yaw, player: true, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, name: CFG.profile.name });
     np.manual = CFG.gearMode === 'manual'; this.player = np; this.view = 'third'; this.audio.setInterior(false); this.msg('Tank baru siap', 2);
     if (this.coop.client) this.coop.send(0, { t: 'respawn', x: np.pos.x, z: np.pos.z, yaw: np.yaw });
   }

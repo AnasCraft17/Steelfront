@@ -62,6 +62,14 @@ function bushGeometry(v) {
     for (const [su, sv] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.copy(c).addScaledVector(ax, (su - 0.5) * w).addScaledVector(up, (sv - 0.5) * w * (top ? 1 : 0.8)); N.set(P.x, 0.8, P.z).normalize(); vert(P, u0 + su * 0.5, v0 + sv * 0.5, N); }
     idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
   }
+  // smaller leafy clumps around the core so the bush looks full, not like a star of single fronds
+  for (let k = 0; k < 7; k++) {
+    const [u0, v0] = CELL[2], w = 0.45 + rnd() * 0.3, a = rnd() * Math.PI * 2, r = 0.3 + rnd() * 0.35, b0 = pos.length / 3;
+    const c = new THREE.Vector3(Math.cos(a) * r, 0.12 + rnd() * 0.35, Math.sin(a) * r), ang = rnd() * Math.PI;
+    const ax = new THREE.Vector3(Math.cos(ang), (rnd() - 0.5) * 0.6, Math.sin(ang)).normalize(), up = new THREE.Vector3(-Math.sin(ang) * 0.5, 1, Math.cos(ang) * 0.5).normalize();
+    for (const [su, sv] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.copy(c).addScaledVector(ax, (su - 0.5) * w).addScaledVector(up, (sv - 0.5) * w); N.set(c.x, 0.7, c.z).normalize(); vert(P, u0 + su * 0.5, v0 + sv * 0.5, N); }
+    idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
+  }
   // cut branches
   const NB = 16 + Math.floor(rnd() * 5);
   for (let i = 0; i < NB; i++) {

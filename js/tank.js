@@ -193,6 +193,11 @@ function addFenders(parts) {
     parts.hull.geos.push({ geo: boxGeo([wx[0], WALL_Y[0], WALL_Z[0]], [wx[1], WALL_Y[1], WALL_Z[1]], tm), mat: tm.mat, mi: tm.mi });
     // and the hull's rear corner behind the sprocket, open once the track pads there have gone
     parts.hull.geos.push({ geo: boxGeo([wx[0], 0.6, WALL_Z[0]], [wx[1], WALL_Y[0] + 0.01, -2.95], tm), mat: tm.mat, mi: tm.mi });
+    // front skirt extension: the model's side skirt stops short of the idler, leaving the idler and the
+    // front of the track bare; the real tank's front skirt runs on to the mud flap with a sloped lower edge
+    { const sh = new THREE.Shape(); sh.moveTo(3.22, 0.6); sh.lineTo(3.59, 0.98); sh.lineTo(3.59, 1.5); sh.lineTo(3.22, 1.5); sh.closePath();
+      const eg = new THREE.ExtrudeGeometry(sh, { depth: 0.21, bevelEnabled: false }); eg.rotateY(-Math.PI / 2); eg.translate(sg > 0 ? 1.97 : -1.76, 0, 0);
+      const key = 'skirt' + (sg > 0 ? 'L' : 'R') + (SKIRT_SEG - 1); if (parts[key]) parts[key].geos.push({ geo: asPanel(eg, tm), mat: tm.mat, mi: tm.mi }); }
     const fx = xs(FENDER_X);
     for (let i = 0; i < FENDER_B.length - 1; i++) { // built from 3 short boxes so it tears into real pieces
       const z0 = FENDER_B[i] + 0.006, z1 = FENDER_B[i + 1] - 0.006, pcs = [];
@@ -317,6 +322,8 @@ export function prepareModel(gltf) {
           const s = tri.z < 0 ? 0 : STATIONS.length - 1, st = STATIONS[s];
           key = Math.hypot(tri.y - st.y, tri.z - st.z) < st.rr + 0.18 ? 'wheel' + side + s : tri.y < 0.3 ? 'track' + side : 'hull';
         }
+      } else if (Math.abs(tri.x) > 1.74 && Math.abs(tri.x) < 1.88 && col && triDark(col, t) && nearEnd(tri) && triMaxY(pos, t) - tri.y < 0.12) {
+        key = 'track' + (tri.x > 0 ? 'L' : 'R'); // track pads wrapped round the idler / sprocket, which the side-skirt test would take (small pieces only: the big front mud flap stays with the skirt)
       } else if (Math.abs(tri.x) > 1.74 && tri.y > 0.3 && tri.y < 1.58 && skirtTri(pos, t)) {
         key = 'skirt' + (tri.x > 0 ? 'L' : 'R') + skirtSeg(tri.z); // side-skirt panel that can be blown off
       } else if ((Math.abs(tri.x) > 1.18 && Math.abs(tri.x) < 1.9 && (tri.y < 0.3 || (col && tri.y < 1.34 && Math.abs(tri.x) < 1.86 && triDark(col, t)))) || (Math.abs(tri.x) > 1.08 && Math.abs(tri.x) <= 1.18 && tri.y < 1.34 && col && triDark(col, t) && (tri.y < 0.3 || nearEnd(tri)))) {
@@ -410,6 +417,39 @@ function estimateTrackUV(g) {
   return Math.abs(ku) > Math.abs(kv) ? { axis: 'x', k: ku } : { axis: 'y', k: kv };
 }
 
+// ---- camouflage paint: a pattern (blotches, digital, stripes, splinter) in up to three colours painted over the
+// hull and turret in model space, keeping the texture's light/dark detail; dark parts (rubber, glass, black
+// fittings) and the running gear stay unpainted
+export const PAINT_PATTERNS = [['none', 'Polos'], ['blotch', 'Bercak (NATO)'], ['digital', 'Digital'], ['stripe', 'Belang (tiger)'], ['splinter', 'Splinter']];
+export const PAINT_PALETTES = [
+  ['Woodland NATO', ['#4a5a33', '#2a2a1f', '#6e5b3b']], ['Gurun', ['#c4aa7a', '#8c7049', '#e3d3a6']], ['Urban', ['#8b8e91', '#4c5054', '#c6c9cc']],
+  ['Musim dingin', ['#e6eaed', '#9aa0a4', '#5e6367']], ['Hutan tropis', ['#3b5a2a', '#1e2918', '#7b8a3c']], ['Pasir & hijau', ['#b59b66', '#5c6a39', '#3b3427']],
+];
+const PATTERN_ID = { none: 0, blotch: 1, digital: 2, stripe: 3, splinter: 4 };
+function camoShader(mat, U) {
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCamoP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCamoP = position;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vCamoP; uniform float uCamoMode, uCamoScale; uniform vec3 uCamoA, uCamoB, uCamoC;
+float cH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float cN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(cH(i), cH(i + vec3(1,0,0)), f.x), mix(cH(i + vec3(0,1,0)), cH(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(cH(i + vec3(0,0,1)), cH(i + vec3(1,0,1)), f.x), mix(cH(i + vec3(0,1,1)), cH(i + vec3(1,1,1)), f.x), f.y), f.z); }
+float cF(vec3 p){ return cN(p) * 0.55 + cN(p * 2.03 + 7.1) * 0.3 + cN(p * 4.1 + 3.3) * 0.15; }
+vec3 camoCol(vec3 p){
+  p /= uCamoScale; float a, b;
+  if (uCamoMode < 1.5) { a = cF(p * 0.75); b = cF(p * 0.75 + 31.7); }
+  else if (uCamoMode < 2.5) { vec3 q = floor(p * 5.0) / 5.0; a = cF(q * 0.8) + (cH(floor(p * 5.0)) - 0.5) * 0.12; b = cF(q * 0.8 + 31.7) + (cH(floor(p * 5.0) + 9.0) - 0.5) * 0.12; }
+  else if (uCamoMode < 3.5) { float w = cF(p * vec3(0.4, 0.9, 0.4)) * 2.2; a = 0.5 + 0.5 * sin(p.z * 2.6 + p.x * 0.6 + w * 3.2); a = a * 0.75 + cN(p * 3.0) * 0.25; b = cF(p * 0.6 + 31.7); }
+  else { vec3 r = vec3(dot(p, vec3(0.8, 0.3, 0.5)), dot(p, vec3(-0.4, 0.9, 0.2)), dot(p, vec3(0.3, -0.2, 0.9))); a = cH(floor(r * 0.9)); b = cH(floor(r * 0.7 + 3.0) + 5.0); }
+  vec3 c = uCamoA; if (a > 0.56) c = uCamoB; if (b > 0.6 && a <= 0.56) c = uCamoC; return c; }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+if (uCamoMode > 0.5) { float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); float detail = clamp(lum / 0.3, 0.75, 1.2);
+  vec3 painted = camoCol(vCamoP) * detail * 1.3; diffuseColor.rgb = mix(diffuseColor.rgb, painted, smoothstep(0.035, 0.09, lum)); }`);
+  };
+  mat.customProgramCacheKey = () => 'tankcamo';
+}
 const CAMOS = {
   desert: { base: [1, 1, 1], name: 'Gurun (asli)' },
   nato: { base: [0.55, 0.72, 0.48], name: 'Hijau NATO' },
@@ -430,12 +470,14 @@ export class Tank {
     this.body = new THREE.Group(); this.body.scale.setScalar(S); this.hull.add(this.body);
     this.mats = [];
     this.camo = opts.camo || 'desert';
+    this.camoU = { uCamoMode: { value: 0 }, uCamoScale: { value: 1 }, uCamoA: { value: new THREE.Color() }, uCamoB: { value: new THREE.Color() }, uCamoC: { value: new THREE.Color() } };
+    this.paint = opts.paint || null;
     const mk = this._mk = (key, parent) => {
       const P = model.parts[key]; if (!P) return null;
       const grp = new THREE.Group();
       for (const { geo, mat, mi, noShadow } of P.geos) {
         let m = mat;
-        if (!m.transparent) { m = mat.clone(); this.mats.push({ m, mi, base: mat.color.clone() }); }
+        if (!m.transparent) { m = mat.clone(); const track = key.startsWith('track'); this.mats.push({ m, mi, base: mat.color.clone(), track }); if (!track) camoShader(m, this.camoU); } // paint everything but the track belts (wheels included)
         const mesh = new THREE.Mesh(geo, m); mesh.castShadow = !m.transparent && !noShadow; mesh.receiveShadow = true;
         grp.add(mesh);
       }
@@ -448,7 +490,7 @@ export class Tank {
     this.makeTrack = side => {
       const g = mk('track' + side, this.body);
       const U = { uTr: { value: new Float32Array(STATIONS.length) } };
-      if (g) g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); if (o.material.map) { o.material.map = o.material.map.clone(); o.material.map.needsUpdate = true; } beltShader(o.material, U); this.mats.push({ m: o.material, mi: 5, base: o.material.color.clone() }); } });
+      if (g) g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); if (o.material.map) { o.material.map = o.material.map.clone(); o.material.map.needsUpdate = true; } beltShader(o.material, U); this.mats.push({ m: o.material, mi: 5, base: o.material.color.clone(), track: true }); } });
       if (this.tracks[side]) this.tracks[side].U = U; else this._U = U;
       if (g && this.camo && this.tracks[side]) this.applyCamo(this.camo);
       return g;
@@ -506,9 +548,17 @@ export class Tank {
   applyCamo(id) {
     this.camo = id; const c = CAMOS[id] || CAMOS.desert;
     for (const e of this.mats) {
-      if (e.mi === 5 || e.mi === 8 || e.mi === 3) continue; // running gear keeps original look
+      if (e.track || e.mi === 3) continue; // track belts and the turret-ring opening keep their own look (road wheels are painted)
       e.m.color.setRGB(e.base.r * c.base[0], e.base.g * c.base[1], e.base.b * c.base[2]);
     }
+    this.applyPaint(this.paint);
+  }
+  // camouflage paint pattern (overrides the plain colour tint while a pattern is chosen)
+  applyPaint(p) {
+    this.paint = p; const U = this.camoU, on = p && PATTERN_ID[p.pattern];
+    U.uCamoMode.value = on || 0; U.uCamoScale.value = (p && p.scale) || 1;
+    if (on) { U.uCamoA.value.set(p.cols[0]).convertSRGBToLinear(); U.uCamoB.value.set(p.cols[1]).convertSRGBToLinear(); U.uCamoC.value.set(p.cols[2]).convertSRGBToLinear();
+      for (const e of this.mats) if (!(e.track || e.mi === 3)) e.m.color.copy(e.base); }
   }
   // ---------------- convenience ----------------
   get forward() { return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
