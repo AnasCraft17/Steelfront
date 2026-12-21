@@ -37,12 +37,35 @@ export const AMMO = {
 };
 export const AMMO_ORDER = ['APFSDS', 'HEAT', 'HE', 'SMOKE'];
 
+// side skirts: SKIRT_SEG detachable panels per side (model z from SKIRT_Z0 to -SKIRT_Z0)
+const SKIRT_SEG = 4, SKIRT_Z0 = -3.95, SKIRT_LEN = 7.9 / SKIRT_SEG;
+function skirtSeg(z) { return Math.max(0, Math.min(SKIRT_SEG - 1, Math.floor((z - SKIRT_Z0) / SKIRT_LEN))); }
+// a triangle joins a skirt panel only if all its corners are on the skirt and inside one panel's length
+// (long triangles spanning panels or reaching into the hull stay on the hull, else they would stretch when a panel flies off)
+function skirtTri(pos, t) {
+  let seg = -1;
+  for (let k = 0; k < 3; k++) {
+    const x = pos.getX(t * 3 + k), y = pos.getY(t * 3 + k), z = pos.getZ(t * 3 + k);
+    if (Math.abs(x) < 1.68 || y < 0.25 || y > 1.62) return false;
+    const sgm = skirtSeg(z), edge = (z - SKIRT_Z0) / SKIRT_LEN - sgm; // tolerate corners right on a panel border
+    const sg = edge < 0.04 && sgm > 0 && seg === sgm - 1 ? sgm - 1 : edge > 0.96 && seg === sgm + 1 ? sgm + 1 : sgm;
+    if (seg >= 0 && sg !== seg) return false; seg = sg;
+  }
+  return true;
+}
+function skirtPlates() {
+  const out = [];
+  for (const side of ['L', 'R']) for (let i = 0; i < SKIRT_SEG; i++) {
+    const z0 = SKIRT_Z0 + i * SKIRT_LEN, z1 = z0 + SKIRT_LEN, x = side === 'L' ? [1.72, 1.96] : [-1.96, -1.72];
+    out.push({ id: 'skirt' + side + i, part: 'hull', min: [x[0], 0.55, z0], max: [x[1], 1.5, z1], t: { f: 70, b: 70, s: 75, u: 70, d: 70 }, type: 'spaced', skirt: true, zone: 'Pelindung samping ' + (side === 'L' ? 'kiri' : 'kanan') });
+  }
+  return out;
+}
 // ---- armour (model coordinates). t = RHA-equivalent mm per face: f(+z) b(-z) s(±x) u(+y) d(-y)
 const PLATES = [
   { id: 'hull', part: 'hull', min: [-1.25, 0.45, -3.9], max: [1.25, 1.42, 3.95], t: { f: 330, b: 45, s: 65, u: 45, d: 30 }, slope: { f: 55 }, type: 'main', zone: 'Lambung' },
   { id: 'glacis', part: 'hull', min: [-1.3, 1.42, 2.6], max: [1.3, 1.62, 4.05], t: { f: 165, b: 165, s: 165, u: 165, d: 165 }, slope: { f: 74, u: 0 }, type: 'main', zone: 'Glacis atas' },
-  { id: 'skirtL', part: 'hull', min: [1.72, 0.55, -3.95], max: [1.96, 1.5, 3.95], t: { f: 70, b: 70, s: 75, u: 70, d: 70 }, type: 'spaced', zone: 'Pelindung samping kiri' },
-  { id: 'skirtR', part: 'hull', min: [-1.96, 0.55, -3.95], max: [-1.72, 1.5, 3.95], t: { f: 70, b: 70, s: 75, u: 70, d: 70 }, type: 'spaced', zone: 'Pelindung samping kanan' },
+  ...skirtPlates(),
   { id: 'trackL', part: 'hull', min: [1.2, 0.0, -4.05], max: [1.72, 1.3, 4.05], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackL', zone: 'Track kiri' },
   { id: 'trackR', part: 'hull', min: [-1.72, 0.0, -4.05], max: [-1.2, 1.3, 4.05], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackR', zone: 'Track kanan' },
   { id: 'turret', part: 'turret', min: [-1.75, 1.62, -2.55], max: [1.75, 3.05, 2.2], t: { f: 800, b: 90, s: 280, u: 50, d: 120 }, type: 'main', zone: 'Turret' },
@@ -69,6 +92,30 @@ const MODULES = [
   { id: 'breech', name: 'Sungsang meriam', part: 'turret', min: [-0.35, 1.75, -0.4], max: [0.35, 2.3, 1.9], hp: 100 },
   { id: 'ammoRack', name: 'Rak amunisi bustle', part: 'turret', min: [-1.4, 1.9, -3.8], max: [1.4, 2.8, -2.65], hp: 100 },
 ];
+export const SKIRT_IDS = skirtPlates().map(p => p.id);
+const REPAIR_TIME = 8;
+// fragments of a skirt panel's geometry: triangles grouped into a 3 (along) x 2 (high) grid by their centre
+const fragCache = new WeakMap();
+function fragmentGeos(src, z0) {
+  if (fragCache.has(src)) return fragCache.get(src);
+  const p = src.attributes.position, n = p.count / 3, buckets = new Map();
+  for (let t = 0; t < n; t++) {
+    let y = 0, z = 0; for (let k = 0; k < 3; k++) { y += p.getY(t * 3 + k) / 3; z += p.getZ(t * 3 + k) / 3; }
+    const cz = Math.max(0, Math.min(2, Math.floor((z - z0) / (SKIRT_LEN / 3)))), cy = y > 0.95 ? 1 : 0, cell = cz * 2 + cy;
+    (buckets.get(cell) || buckets.set(cell, []).get(cell)).push(t);
+  }
+  const out = [];
+  for (const [cell, tris] of buckets) {
+    const g = new THREE.BufferGeometry();
+    for (const [name, attr] of Object.entries(src.attributes)) {
+      const isz = attr.itemSize, arr = new Float32Array(tris.length * 3 * isz); let o = 0;
+      for (const t of tris) for (let k = 0; k < 3; k++) for (let c = 0; c < isz; c++) arr[o++] = attr.array[(t * 3 + k) * isz + c];
+      g.setAttribute(name, new THREE.BufferAttribute(arr, isz));
+    }
+    out.push([cell, g]);
+  }
+  fragCache.set(src, out); return out;
+}
 const EXT_MODULES = { trackL: 'Track kiri', trackR: 'Track kanan', barrel: 'Laras', optics: 'Optik' };
 
 // ---------------- model preparation (done once per GLB) ----------------
@@ -97,6 +144,8 @@ export function prepareModel(gltf) {
             if (Math.hypot(tri.y - st.y, tri.z - st.z) < st.r) { key = 'wheel' + side + s; break; }
           }
         }
+      } else if (Math.abs(tri.x) > 1.74 && tri.y > 0.3 && tri.y < 1.58 && skirtTri(pos, t)) {
+        key = 'skirt' + (tri.x > 0 ? 'L' : 'R') + skirtSeg(tri.z); // side-skirt panel that can be blown off
       } else if (tri.y > 1.6) {
         if (tri.z > 2.25 && Math.abs(tri.x) < 0.55 && tri.y < 2.5) key = tri.z > 2.85 ? 'barrel' : 'mantlet';
         else key = 'turret';
@@ -166,11 +215,15 @@ export class Tank {
     // tracks with independently scrolling textures
     this.trackUV = model.trackUV;
     this.tracks = {};
-    for (const side of ['L', 'R']) {
+    this.makeTrack = side => {
       const g = mk('track' + side, this.body);
       if (g) g.traverse(o => { if (o.isMesh && o.material.map) { o.material = o.material.clone(); o.material.map = o.material.map.clone(); o.material.map.needsUpdate = true; this.mats.push({ m: o.material, mi: 5, base: o.material.color.clone() }); } });
-      this.tracks[side] = { g, off: 0 };
-    }
+      if (g && this.camo && this.tracks[side]) this.applyCamo(this.camo);
+      return g;
+    };
+    for (const side of ['L', 'R']) this.tracks[side] = { g: this.makeTrack(side), off: 0 };
+    this.skirts = {};
+    for (const id of SKIRT_IDS) this.skirts[id] = { g: mk(id, this.body), hp: 100, gone: false };
     // road wheels, sprocket & idler: individual pivots for rotation and per-wheel suspension travel
     this.wheels = [];
     for (const side of ['L', 'R']) for (let s = 0; s < STATIONS.length; s++) {
@@ -201,7 +254,7 @@ export class Tank {
     this.alive = true; this.knocked = false; this.catastrophic = false;
     this.modules = {}; for (const m of MODULES) this.modules[m.id] = { ...m, hp: m.hp, max: m.hp };
     for (const k of Object.keys(EXT_MODULES)) this.modules[k] = { id: k, name: EXT_MODULES[k], hp: 100, max: 100, ext: true };
-    this.fire = null; this.extinguishers = 2; this.autoHalon = true;
+    this.fire = null; this.extinguishers = 2; this.autoHalon = true; this.repairKits = 2; this.repairing = 0;
     const L = opts.load || { APFSDS: 18, HEAT: 10, HE: 8, SMOKE: 4 };
     this.ammo = { ...L }; this.mgAmmo = 2400;
     this.selAmmo = 'APFSDS'; this.loaded = null; this.reloadT = 0; this.reloadTime = 6.0 - this.upg.reload * 0.45; this.reloadStage = 0;
@@ -511,8 +564,7 @@ export class Tank {
     dir.x += (Math.random() - .5) * 2 * disp; dir.y += (Math.random() - .5) * 2 * disp; dir.z += (Math.random() - .5) * 2 * disp; dir.normalize();
     const vel = dir.clone().multiplyScalar(A.v0).addScaledVector(this.forward, this.v);
     this.game.ballistics.spawn(this, type, mz, vel);
-    this.recoil = 0.55; this.recoilKick = -0.02 * Math.cos(this.turretYaw);
-    this.rv += 0.08 * Math.sin(this.turretYaw);
+    this.recoilImpulse();
     this.game.fx.muzzle(mz, dir, true);
     // ground blast
     const g = new THREE.Vector3(mz.x, this.game.world.groundAt(mz.x, mz.z, mz.y), mz.z);
@@ -523,7 +575,38 @@ export class Tank {
     this.game.onShot && this.game.onShot(this);
     return true;
   }
+  // 120 mm recoil: ~25 kN·s into the cradle. The recoil system spreads it over the 0.3 m stroke, but the hull still
+  // rocks on its torsion bars away from the gun (nose up when firing forward, side roll when firing abeam) and is
+  // shoved back a little. The suspension spring/damper below turns that into a damped rocking.
+  recoilImpulse() {
+    this.recoilT = 0; this.wispT = 3.5;
+    const c = Math.cos(this.turretYaw), s = Math.sin(this.turretYaw), ce = Math.cos(this.gunElev);
+    const k = this.puppet ? 0 : 1; // puppets get their attitude from the network
+    this.pv += 0.5 * c * ce * k; this.rv += 0.5 * s * ce * k;
+    this.yv += 0.35 * Math.abs(c) * k; // the front/back pair of road wheels compresses
+    const back = -0.35 * c * k; this.vL += back; this.vR += back;
+    this.recoilKick = 0;
+    if (this.isPlayer) this.game.camShake = Math.max(this.game.camShake || 0, 0.9);
+  }
+  // barrel run-out & counter-recoil and the lingering bore smoke; also used for network puppets
+  gunFx(dt) {
+    if (this.recoilT !== undefined && this.recoilT < 1.2) {
+      this.recoilT += dt; const t = this.recoilT, L = 0.36; // model units (~0.33 m stroke)
+      if (t < 0.03) this.recoil = L * t / 0.03; // run back in ~30 ms
+      else if (t < 0.09) this.recoil = L; // buffer holds briefly
+      else { const u = Math.min(1, (t - 0.09) / 0.75); this.recoil = L * (1 - u * u * (3 - 2 * u)); } // smooth counter-recoil
+    } else this.recoil = 0;
+    if (this.wispT > 0) {
+      this.wispT -= dt; this.wispAcc = (this.wispAcc || 0) + dt;
+      if (this.wispAcc > 0.09) {
+        this.wispAcc = 0; const k = Math.min(1, this.wispT / 2.5);
+        this.game.fx.wisp(this.muzzleWorld(), k);
+        if (Math.random() < 0.5) { const d = this.gunDirWorld(); this.game.fx.wisp(this.muzzleWorld().addScaledVector(d, -2.4), k * 0.6); } // bore evacuator
+      }
+    }
+  }
   weaponUpdate(dt) {
+    this.gunFx(dt);
     if (this.reloadT > 0 && this.alive) {
       this.reloadT -= dt;
       const total = this.reloadDuration(), f = 1 - this.reloadT / total;
@@ -534,7 +617,6 @@ export class Tank {
       }
       if (this.reloadT <= 0) { this.loaded = this.loading; this.loading = null; }
     }
-    if (this.recoil > 0) this.recoil = Math.max(0, this.recoil - dt * 0.9);
     // coaxial machine gun
     this.mgCd -= dt; this.mgHeat = Math.max(0, this.mgHeat - dt * 0.12);
     if (this.input.mg && this.alive && this.mgAmmo > 0 && this.mgCd <= 0 && this.mgHeat < 1) {
@@ -554,6 +636,7 @@ export class Tank {
     const hits = [];
     const lo = new THREE.Vector3(), ld = new THREE.Vector3(), tmp = new THREE.Vector3();
     for (const pl of PLATES) {
+      if (pl.skirt && this.skirts[pl.id].gone) continue;
       const fr = this.frames[pl.part]; const inv = fr.matrixWorld.clone().invert();
       lo.copy(p0).applyMatrix4(inv); tmp.copy(p0).add(dir).applyMatrix4(inv); ld.subVectors(tmp, lo);
       const scale = ld.length(); ld.divideScalar(scale); // model units per metre
@@ -604,13 +687,15 @@ export class Tank {
         this.detonateOutside(proj, point, A, report); report.result = 'Ledakan di luar armor'; return { stop: true, point, report };
       }
       if (pl.type === 'ext') {
-        const dmg = A.kind === 'KE' ? 45 : A.kind === 'CE' ? 80 : 60;
+        const trk = pl.module === 'trackL' || pl.module === 'trackR';
+        const dmg = trk ? (A.kind === 'KE' ? 55 + Math.random() * 30 : A.kind === 'CE' ? 100 : 80) : A.kind === 'KE' ? 45 : A.kind === 'CE' ? 80 : 60;
         this.damageModule(pl.module, dmg, report);
         if (A.kind === 'KE') { proj.pen -= eff + 20; t0 = h.t + 0.05; this.game.fx.sparks(point, 10, h.nW); if (proj.pen <= 0) { report.result = 'Tertahan ' + pl.zone; return { stop: true, point, report }; } continue; }
         if (A.kind === 'CE') { proj.pen *= 0.6; t0 = h.t + 0.05; this.game.fx.explosion(point, 0.5); this.game.audio.impact(point, false); continue; }
         this.detonateOutside(proj, point, A, report); report.result = 'Kena ' + pl.zone; return { stop: true, point, report };
       }
       if (pl.type === 'spaced') {
+        if (pl.skirt) this.damageSkirt(pl.id, A.kind === 'CE' ? 100 : A.kind === 'KE' ? 30 + Math.random() * 40 : 50, report, dir);
         if (A.kind === 'CE') { proj.pen = proj.pen * 0.55 - eff; this.game.fx.explosion(point, 0.6); this.game.audio.explosion(point, 0.5); proj.type === 'HEAT' && (proj.jet = true); }
         else proj.pen -= eff;
         if (proj.pen <= 0) { report.result = 'Tertahan ' + pl.zone; this.game.audio.impact(point, false); return { stop: true, point, report }; }
@@ -639,10 +724,16 @@ export class Tank {
     this.game.fx.explosion(point, A.kind === 'HE' ? 1.2 : 0.6); this.game.audio.explosion(point, A.kind === 'HE' ? 1 : 0.6);
     // blast damages external modules near the impact
     for (const pl of PLATES) {
-      if (pl.type !== 'ext') continue;
-      const fr = this.frames[pl.part]; const c = new THREE.Vector3((pl.min[0] + pl.max[0]) / 2, (pl.min[1] + pl.max[1]) / 2, (pl.min[2] + pl.max[2]) / 2); fr.localToWorld(c);
-      const d = c.distanceTo(point); const r = A.kind === 'HE' ? 4 : 2;
-      if (d < r) this.damageModule(pl.module, (A.kind === 'HE' ? 70 : 35) * (1 - d / r), report);
+      if (pl.type !== 'ext' && !pl.skirt) continue;
+      if (pl.skirt && this.skirts[pl.id].gone) continue;
+      // distance from the blast to the nearest point of the part (not its centre: tracks are 8 m long)
+      const fr = this.frames[pl.part]; const lp = fr.worldToLocal(point.clone());
+      const c = new THREE.Vector3(THREE.MathUtils.clamp(lp.x, pl.min[0], pl.max[0]), THREE.MathUtils.clamp(lp.y, pl.min[1], pl.max[1]), THREE.MathUtils.clamp(lp.z, pl.min[2], pl.max[2]));
+      fr.localToWorld(c);
+      const d = c.distanceTo(point), r = A.kind === 'HE' ? 3.5 : 2; if (d >= r) continue;
+      const k = 1 - d / r, trk = pl.module === 'trackL' || pl.module === 'trackR';
+      if (pl.skirt) this.damageSkirt(pl.id, (A.kind === 'HE' ? 130 : 60) * k, report, null, point);
+      else this.damageModule(pl.module, (A.kind === 'HE' ? (trk ? 110 : 70) : (trk ? 60 : 35)) * k, report);
     }
     if (A.kind === 'HE') { // concussion of crew through thin roof/rear armour
       for (const id of ['driver', 'gunner', 'commander', 'loader']) if (Math.random() < 0.25) this.damageModule(id, 8, report);
@@ -714,6 +805,28 @@ export class Tank {
     this.fire = { t: 0, src, fx: this.game.fx.fire(this.body, pos, 999, 1.4) };
     if (this.isPlayer) this.game.msg('KEBAKARAN! Tekan pemadam (X)', 3);
   }
+  // ---- repair kit: the crew fixes every damaged (non-crew) module and re-fits broken tracks. Needs ~8 s standing still.
+  needsRepair() { return Object.entries(this.modules).some(([id, m]) => !MODULE_DEF[id]?.crew && m.hp < 100) || !this.tracks.L.g || !this.tracks.R.g; }
+  startRepair() {
+    if (!this.alive) return 'mati';
+    if (this.repairing > 0) return 'sedang';
+    if (this.repairKits <= 0) return 'habis';
+    if (!this.needsRepair()) return 'utuh';
+    this.repairKits--; this.repairing = REPAIR_TIME; this.repairNag = 0;
+    if (this.isPlayer) this.game.msg('Kru memperbaiki tank — tetap diam', 2.5);
+    return 'ok';
+  }
+  finishRepair() {
+    this.repairing = 0;
+    for (const [id, m] of Object.entries(this.modules)) {
+      if (MODULE_DEF[id]?.crew) continue; // crew casualties can't be fixed with a toolbox
+      m.hp = Math.max(m.hp, m.hp <= 0 ? 60 : 85);
+    }
+    for (const side of ['L', 'R']) this.restoreTrack(side);
+    if (this.barrelMesh) { this.barrelMesh.rotation.x = 0; this.barrelMesh.position.y = 0; }
+    if (this.modules.engine.hp > 0 && !this.engineOn && this.isPlayer) this.engineOn = true;
+    if (this.isPlayer) { this.game.msg('Perbaikan selesai', 2.5); this.game.audio.reload && this.game.audio.reload(2); }
+  }
   extinguish(auto) {
     if (!this.fire) return false;
     if (!auto) { if (this.extinguishers <= 0) return false; this.extinguishers--; }
@@ -741,12 +854,77 @@ export class Tank {
     this.flyingTurret = { obj: t, v: new THREE.Vector3((Math.random() - .5) * 6, 14 + Math.random() * 6, (Math.random() - .5) * 6), w: new THREE.Vector3((Math.random() - .5) * 4, (Math.random() - .5) * 3, (Math.random() - .5) * 4), rest: false };
     this.game.fx.fire(null, wp.clone(), 25, 2.5);
   }
-  breakTrack(side) {
-    const t = this.tracks[side]; if (t.g) { t.g.position.y = -0.18; t.g.rotation.x = side === 'L' ? 0.02 : -0.02; }
+  breakTrack(side, quiet) {
+    const t = this.tracks[side];
+    if (t.g) { // the snapped track slides off the wheels and stays on the ground, flattened
+      const g = t.g; t.g = null;
+      this.game.parts && this.game.parts.detach(g, { v: new THREE.Vector3(0, 0, 0), flatten: 0.12, side: (side === 'L' ? 1 : -1) * 0.35, owner: this });
+    }
+    this.root.updateMatrixWorld(true);
     const p = this.body.localToWorld(new THREE.Vector3(side === 'L' ? TRACK_X : -TRACK_X, 0.4, 3.2));
-    for (let i = 0; i < 6; i++) this.game.world.spawnDebris(p.x, p.y, p.z, (Math.random() - .5) * 6, 2 + Math.random() * 3, (Math.random() - .5) * 6, 0.6, 0.12, 0.35, 0x2a2a28, 12);
-    if (this.isPlayer) this.game.msg('Track ' + (side === 'L' ? 'kiri' : 'kanan') + ' putus', 3);
+    for (let i = 0; i < 8; i++) this.game.world.spawnDebris(p.x, p.y, p.z, (Math.random() - .5) * 6, 2 + Math.random() * 3, (Math.random() - .5) * 6, 0.6, 0.12, 0.35, 0x2a2a28, 12);
+    if (!quiet) { this.game.audio.noise && this.game.audio.noise(p, { dur: 0.5, f0: 1800, f1: 300, vol: 0.9 }); if (this.isPlayer) this.game.msg('Track ' + (side === 'L' ? 'kiri' : 'kanan') + ' putus', 3); }
     this.repairT = 0;
+  }
+  restoreTrack(side) { const t = this.tracks[side]; if (!t.g) { t.g = this.makeTrack(side); t.off = 0; } }
+  damageSkirt(id, dmg, report, dir, from) {
+    const s = this.skirts[id]; if (!s || s.gone || dmg <= 0) return;
+    s.hp -= dmg; if (s.hp > 0) return;
+    const heavy = s.hp <= -40; // a hard hit tears the panel apart instead of knocking it off whole
+    if (report) report.modules.push(heavy ? 'Pelindung samping hancur' : 'Pelindung samping terlepas');
+    if (heavy) this.shatterSkirt(id, dir, from); else this.detachSkirt(id, dir, from);
+  }
+  // break a skirt panel into pieces of its own geometry (2 rows x 3 columns), thrown outward, plus small debris
+  shatterSkirt(id, dir, from) {
+    const s = this.skirts[id]; if (!s || s.gone) return; s.gone = true; s.hp = 0;
+    const grp = s.g; s.g = null; if (!grp) return;
+    this.root.updateMatrixWorld(true);
+    const sideSign = id[5] === 'L' ? 1 : -1, seg = +id[6];
+    const out = new THREE.Vector3(sideSign, 0, 0).transformDirection(this.body.matrixWorld);
+    const z0 = SKIRT_Z0 + seg * SKIRT_LEN;
+    const frags = new Map(); // cell -> group of fragment meshes
+    for (const mesh of grp.children) {
+      if (!mesh.isMesh) continue;
+      for (const [cell, geo] of fragmentGeos(mesh.geometry, z0)) {
+        let fg = frags.get(cell); if (!fg) { fg = new THREE.Group(); frags.set(cell, fg); this.body.add(fg); }
+        fg.add(new THREE.Mesh(geo, mesh.material));
+      }
+    }
+    this.body.remove(grp);
+    for (const fg of frags.values()) {
+      const v = out.clone().multiplyScalar(4 + Math.random() * 6); v.y = 2 + Math.random() * 5;
+      if (dir) v.addScaledVector(dir, 2 + Math.random() * 3);
+      v.x += (Math.random() - .5) * 3; v.z += (Math.random() - .5) * 3;
+      this.game.parts && this.game.parts.detach(fg, { v, w: new THREE.Vector3((Math.random() - .5) * 12, (Math.random() - .5) * 8, (Math.random() - .5) * 12), out: sideSign, small: true });
+    }
+    // small torn bits in the panel's colour
+    const c = this.body.localToWorld(new THREE.Vector3(sideSign * 1.85, 1.0, z0 + SKIRT_LEN / 2));
+    const m0 = grp.children.find(o => o.isMesh), pc = m0 ? m0.material.color : new THREE.Color(0.7, 0.62, 0.45);
+    const tint = new THREE.Color(pc.r * 0.85, pc.g * 0.85, pc.b * 0.85).getHex();
+    for (let i = 0; i < 10; i++) this.game.world.spawnDebris(c.x, c.y, c.z, out.x * (3 + Math.random() * 6) + (Math.random() - .5) * 4, 2 + Math.random() * 4, out.z * (3 + Math.random() * 6) + (Math.random() - .5) * 4, 0.35, 0.06, 0.25, tint, 14);
+    this.game.fx.sparks(c, 14, out);
+  }
+  detachSkirt(id, dir, from) {
+    const s = this.skirts[id]; if (!s || s.gone) return; s.gone = true; s.hp = 0;
+    if (!s.g) return;
+    // thrown away from the hit, mostly outward from the hull side
+    this.root.updateMatrixWorld(true);
+    const out = new THREE.Vector3(id[5] === 'L' ? 1 : -1, 0, 0).transformDirection(this.body.matrixWorld);
+    const v = out.multiplyScalar(2.5 + Math.random() * 3); v.y = 2 + Math.random() * 3;
+    if (dir) v.addScaledVector(dir, 3);
+    const g = s.g; s.g = null;
+    this.game.parts && this.game.parts.detach(g, { v, w: new THREE.Vector3((Math.random() - .5) * 5, (Math.random() - .5) * 3, (Math.random() - .5) * 5), out: id[5] === 'L' ? 1 : -1, owner: this });
+  }
+  // damage visible to other players: bit0/1 = track L/R off, bits 2.. = skirt panels gone
+  damageMask() {
+    let m = (this.tracks.L.g ? 0 : 1) | (this.tracks.R.g ? 0 : 2);
+    SKIRT_IDS.forEach((id, i) => { if (this.skirts[id].gone) m |= 4 << i; });
+    return m;
+  }
+  applyDamageMask(m) {
+    m = m | 0;
+    for (const [side, bit] of [['L', 1], ['R', 2]]) { if (m & bit && this.tracks[side].g) this.breakTrack(side, true); else if (!(m & bit) && !this.tracks[side].g && this.alive) this.restoreTrack(side); }
+    SKIRT_IDS.forEach((id, i) => { if (m & (4 << i)) this.detachSkirt(id); });
   }
   knockOut(reason) {
     if (!this.alive) return;
@@ -779,10 +957,15 @@ export class Tank {
     // crew swaps (replacing a lost driver / gunner)
     if (this.swap.driver < 0) { this.swap.driver += dt; if (this.swap.driver >= 0) { this.swap.driver = 1; this.loaderBusy = true; if (this.isPlayer) this.game.msg('Pengisi menggantikan pengemudi', 2.5); } }
     if (this.swap.gunner < 0) { this.swap.gunner += dt; if (this.swap.gunner >= 0) { this.swap.gunner = 1; if (this.isPlayer) this.game.msg('Komandan mengambil alih meriam', 2.5); } }
+    // repair kit in progress: only while (nearly) standing still
+    if (this.repairing > 0 && this.alive) {
+      if (Math.abs(this.v) < 1) { this.repairing -= dt; if (this.repairing <= 0) this.finishRepair(); }
+      else if (this.isPlayer && (this.repairNag = (this.repairNag || 0) - dt) <= 0) { this.repairNag = 3; this.game.msg('Perbaikan tertunda — hentikan tank', 1.5); }
+    }
     // field repair of tracks when stationary
     if (this.alive) for (const k of ['trackL', 'trackR']) {
       if (this.modules[k].hp > 0) continue;
-      if (Math.abs(this.v) < 0.3) { this.repairT += dt; if (this.repairT > 20) { this.modules[k].hp = 35; this.repairT = 0; const t = this.tracks[k === 'trackL' ? 'L' : 'R']; if (t.g) { t.g.position.y = 0; t.g.rotation.x = 0; } if (this.isPlayer) this.game.msg('Track diperbaiki darurat', 2.5); } }
+      if (Math.abs(this.v) < 0.3) { this.repairT += dt; if (this.repairT > 20) { this.modules[k].hp = 35; this.repairT = 0; this.restoreTrack(k === 'trackL' ? 'L' : 'R'); if (this.isPlayer) this.game.msg('Track diperbaiki darurat', 2.5); } }
       else this.repairT = 0;
     }
     // flying turret
@@ -819,4 +1002,5 @@ export class Tank {
   dispose() { this.game.scene.remove(this.root); if (this.flyingTurret) this.game.scene.remove(this.flyingTurret.obj); }
 }
 export function wrap(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
-export { MODULES, PLATES };
+export { MODULES, PLATES, SKIRT_SEG, REPAIR_TIME };
+const MODULE_DEF = Object.fromEntries(MODULES.map(m => [m.id, m]));

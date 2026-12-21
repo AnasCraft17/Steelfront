@@ -106,9 +106,28 @@ export class FX {
         const sp = Math.random() * 14; const ang = Math.random() * Math.PI * 2;
         this.smoke.emit(pos.x, pos.y, pos.z, dir.x * sp + Math.cos(ang) * 4, dir.y * sp + Math.random() * 2, dir.z * sp + Math.sin(ang) * 4, 2 + Math.random() * 2, 0.75, 0.73, 0.7, 0.55, 2.5 + Math.random() * 2, 2.5, 1.4, -0.2);
       }
-      // ground blast dust
+      // the blast leaves the muzzle as a ring that rolls outward beside the barrel, plus two strong side jets
+      const up = Math.abs(dir.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+      const s1 = new THREE.Vector3().crossVectors(dir, up).normalize(), s2 = new THREE.Vector3().crossVectors(s1, dir).normalize();
+      const ring = this.n(24);
+      for (let i = 0; i < ring; i++) {
+        const a = (i / ring) * Math.PI * 2 + Math.random() * 0.2, sp = 7 + Math.random() * 5, fw = 1 + Math.random() * 4;
+        const vx = (s1.x * Math.cos(a) + s2.x * Math.sin(a)) * sp + dir.x * fw, vy = (s1.y * Math.cos(a) + s2.y * Math.sin(a)) * sp * 0.6 + dir.y * fw + 0.4, vz = (s1.z * Math.cos(a) + s2.z * Math.sin(a)) * sp + dir.z * fw;
+        const c = 0.68 + Math.random() * 0.1;
+        this.smoke.emit(pos.x - dir.x * 0.3, pos.y - dir.y * 0.3, pos.z - dir.z * 0.3, vx, vy, vz, 1.2 + Math.random() * 1.2, c, c * 0.98, c * 0.95, 0.6, 4 + Math.random() * 3, 1.6, 2.2, -0.12, 0.05);
+      }
+      for (const sgn of [1, -1]) for (let i = 0; i < this.n(10); i++) { // side jets, slightly behind the muzzle
+        const sp = 9 + Math.random() * 10, back = -1 - Math.random() * 3;
+        this.smoke.emit(pos.x, pos.y, pos.z, s1.x * sp * sgn + dir.x * back + (Math.random() - .5) * 2, 0.5 + Math.random() * 1.5, s1.z * sp * sgn + dir.z * back + (Math.random() - .5) * 2,
+          1 + Math.random() * 1.4, 0.74, 0.72, 0.69, 0.55, 3.5 + Math.random() * 3, 1.8, 2.4, -0.1, 0.05);
+      }
       this.flash(pos, 60, 0.1);
     }
+  }
+  // thin smoke still drifting out of the bore (and the bore evacuator) for a few seconds after a shot
+  wisp(pos, k = 1) {
+    this.smoke.emit(pos.x + (Math.random() - .5) * 0.15, pos.y, pos.z + (Math.random() - .5) * 0.15, (Math.random() - .5) * 0.5, 0.5 + Math.random() * 0.7, (Math.random() - .5) * 0.5,
+      0.35 + Math.random() * 0.35, 0.72, 0.71, 0.7, 0.32 * k, 1.8 + Math.random() * 1.4, 1.5, 1.0, -0.25, 0.15);
   }
   explosion(pos, power = 1, dustCol = [0.45, 0.4, 0.33]) {
     const p = power;

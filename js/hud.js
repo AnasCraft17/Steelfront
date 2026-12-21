@@ -1,7 +1,7 @@
 // HUD: gunner primary sight, driver / commander / loader interior instrument panels,
 // module damage diagram, minimap, status readouts and hit reports.
 import * as THREE from 'three';
-import { GEAR_NAMES, AMMO, AMMO_ORDER, MODULES } from './tank.js';
+import { GEAR_NAMES, AMMO, AMMO_ORDER, MODULES, REPAIR_TIME } from './tank.js';
 import { SURF, N, HALF, CELL, WORLD } from './terrain.js';
 
 export class HUD {
@@ -26,6 +26,7 @@ export class HUD {
     }
     const ext = document.getElementById('btnExt');
     ext.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.input.press('ext'); });
+    document.getElementById('btnRep').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.input.press('repair'); });
   }
   drawShells() {
     const P = this.g.player;
@@ -39,6 +40,9 @@ export class HUD {
     }
     document.getElementById('extN').textContent = P.extinguishers;
     document.getElementById('btnExt').classList.toggle('alert', !!P.fire);
+    document.getElementById('repN').textContent = P.repairKits;
+    document.getElementById('repBar').style.width = P.repairing > 0 ? Math.round((1 - P.repairing / REPAIR_TIME) * 100) + '%' : '0';
+    document.getElementById('btnRep').classList.toggle('alert', P.repairKits > 0 && !(P.repairing > 0) && P.alive && (P.modules.trackL.hp <= 0 || P.modules.trackR.hp <= 0 || P.modules.engine.hp <= 0 || P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0));
     const mg = this.g.input.btnEls && this.g.input.btnEls.mg; if (mg) { const t = 'MG\n' + P.mgAmmo + (P.mgHeat > 0.7 ? '\nPANAS' : ''); if (mg.textContent !== t) mg.textContent = t; }
   }
   resize() {

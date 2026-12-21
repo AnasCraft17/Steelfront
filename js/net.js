@@ -213,7 +213,7 @@ export class Coop {
       case 'feed': g.msg(m.k ? `${m.k} ⟶ ${m.v}` : `${m.v} hancur`, 2.5); break;
       case 'end': g.finish(m.w === this.myTeam, m.w < 0); break;
       case 'kill': g.stats.kills++; g.hud.hit(`MUSUH DIHANCURKAN · ${m.reason}`, '#c8e64a'); break;
-      case 'wave': { const P = g.player; if (P && P.alive) { for (const k in P.ammo) P.ammo[k] += 4; P.extinguishers = Math.max(P.extinguishers, 1); } g.msg(`Gelombang ${m.n}`, 3); break; }
+      case 'wave': { const P = g.player; if (P && P.alive) { for (const k in P.ammo) P.ammo[k] += 4; P.extinguishers = Math.max(P.extinguishers, 1); P.repairKits = Math.min(3, P.repairKits + 1); } g.msg(`Gelombang ${m.n}`, 3); break; }
       case 'bye': this.onNet('leave', 0, 'host'); break;
     }
   }
@@ -257,7 +257,7 @@ export class Coop {
     const g = this.g, owner = this.byId.get(e[1]) || null, type = e[2];
     const pos = new THREE.Vector3(e[3], e[4], e[5]), vel = new THREE.Vector3(e[6], e[7], e[8]);
     this._spawning = true; g.ballistics.spawn(owner, type, pos, vel, e[9] === 1); this._spawning = false;
-    if (type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false); if (owner) owner.recoil = 0.55; }
+    if (type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false); if (owner && owner.recoilImpulse) owner.recoilImpulse(); }
     else if (e[9] === 1) g.audio.mg(pos, false);
   }
   syncRoster(list) {
@@ -292,11 +292,12 @@ export class Coop {
     t.net = { x: k[0], y: k[1], z: k[2], yaw: k[3], pitch: k[4], roll: k[5], ty: k[6], ge: k[7], at: performance.now() };
     t.vL = k[8]; t.vR = k[9]; t.v = (k[8] + k[9]) / 2; t.rpm = k[10]; t.engineOn = !!(k[11] & 8);
     t.netFire = !!(k[11] & 2);
+    if (k[12] !== undefined && t.applyDamageMask && k[12] !== t.netMask) { t.netMask = k[12]; t.applyDamageMask(k[12]); } // snapped tracks, lost skirts
     if (t.puppetFresh === undefined) { t.puppetFresh = false; t.pos.set(k[0], 0, k[2]); t.y = k[1]; t.yaw = k[3]; t.turretYaw = k[6]; t.gunElev = k[7]; }
   }
   poseOf(t) {
     const fl = (t.alive ? 1 : 0) | (t.fire ? 2 : 0) | (t.catastrophic ? 4 : 0) | (t.engineOn ? 8 : 0);
-    return [r2(t.pos.x), r2(t.y), r2(t.pos.z), r3(t.yaw), r3(t.pitch), r3(t.roll), r3(t.turretYaw), r3(t.gunElev), r2(t.vL), r2(t.vR), r2(t.rpm), fl];
+    return [r2(t.pos.x), r2(t.y), r2(t.pos.z), r3(t.yaw), r3(t.pitch), r3(t.roll), r3(t.turretYaw), r3(t.gunElev), r2(t.vL), r2(t.vR), r2(t.rpm), fl, t.damageMask ? t.damageMask() : 0];
   }
   // destroyed puppet: same look as knockOut, without scoring/game-over logic on this machine
   puppetDie(t, catastrophic, onHost, why) {
@@ -324,7 +325,7 @@ export class Coop {
       t.yaw = ang(t.yaw, n.yaw); t.turretYaw = ang(t.turretYaw, n.ty || 0);
       if (!Number.isFinite(t.pitch + t.roll + t.gunElev + t.turretYaw)) { t.pitch = t.roll = t.gunElev = t.turretYaw = 0; } // never let a bad pose poison the hit boxes
       t.pitch += ((n.pitch || 0) - t.pitch) * f; t.roll += ((n.roll || 0) - t.roll) * f; t.gunElev += ((n.ge || 0) - t.gunElev) * f;
-      if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - dt * 1.2);
+      if (t.gunFx) t.gunFx(dt); // barrel recoil + bore smoke
       if (t.alive || !t.flyingTurret) t.sync();
       if (this.host && t.damageUpdate && !t.alive) t.damageUpdate(dt); // flying turret physics
       if (!t.alive && t.flyingTurret && t.damageUpdate) t.damageUpdate(dt);

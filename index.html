@@ -198,7 +198,9 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 #hud{position:fixed;inset:0;z-index:10;pointer-events:none;font-family:"Barlow Condensed",sans-serif;--sh:0 1px 2px #000,0 0 6px rgba(0,0,0,.55)}
 #sight{position:absolute;inset:0;width:100%;height:100%}
 #topbar{position:absolute;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:14px;align-items:baseline;font-size:15px;letter-spacing:.02em;white-space:nowrap;max-width:46vw;overflow:hidden;text-shadow:var(--sh)}
-#tbMode{color:rgba(255,255,255,.7);font-weight:600;text-transform:uppercase;font-size:12px;letter-spacing:.08em}
+#tbMode{transition:opacity 1.2s;color:rgba(255,255,255,.7);font-weight:600;text-transform:uppercase;font-size:12px;letter-spacing:.08em}
+#tbMode.gone{opacity:0}
+#tbMode.hide{display:none}
 #tbObj{font-weight:700}
 #tbObj:empty{display:none}
 #msg{position:absolute;top:24%;left:50%;transform:translateX(-50%);font-size:clamp(15px,2.6vw,22px);font-weight:600;text-shadow:var(--sh);text-align:center;white-space:nowrap;letter-spacing:.02em}
@@ -227,6 +229,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 .shell.empty{opacity:.35}
 .cons{width:42px;height:42px;border-radius:3px;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.2);color:#fff;font:700 9px "Barlow Condensed";display:grid;place-items:center;line-height:1;position:relative;margin-left:4px;touch-action:none;letter-spacing:.03em}
 .cons em{position:absolute;right:2px;top:2px;font-style:normal;color:#d9f26a;font-size:11px}
+.cons i{position:absolute;left:0;bottom:0;height:3px;background:#d9f26a;width:0}
 .cons.alert{border-color:#ff6a3d;animation:pulse 0.8s infinite alternate}
 @keyframes pulse{to{background:rgba(255,106,61,.45)}}
 </style>
@@ -276,7 +279,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 </div>
 <div id="ctl" class="hidden">
   <button id="pauseBtn" aria-label="Jeda">II</button>
-  <div id="bottomBar"><canvas id="dmg" width="60" height="92"></canvas><div id="shells" style="display:flex;gap:5px"></div><button class="cons" id="btnExt">PEMADAM<em id="extN">2</em></button></div>
+  <div id="bottomBar"><canvas id="dmg" width="60" height="92"></canvas><div id="shells" style="display:flex;gap:5px"></div><button class="cons" id="btnExt">PEMADAM<em id="extN">2</em></button><button class="cons" id="btnRep">REPAIR<em id="repN">2</em><i id="repBar"></i></button></div>
 </div>
 <div id="editBar" class="hidden"></div>
 
@@ -292,7 +295,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
   <button class="mbtn" id="pSettings">Pengaturan</button>
   <button class="mbtn" id="pRestart">Ulangi</button>
   <button class="mbtn" id="pQuit">Keluar ke menu</button>
-  <p id="help">Keyboard: W/S gas · A/D belok · Spasi rem · mouse/panah bidik · klik kiri tembak · klik kanan/Shift sight · 1–4 amunisi · R isi ulang · C kamera · V interior · M senapan mesin · F mesin · G/T gigi · X pemadam · Z zoom · L laser jarak</p>
+  <p id="help">Keyboard: W/S gas · A/D belok · Spasi rem · mouse/panah bidik · klik kiri tembak · klik kanan/Shift sight · 1–4 amunisi · R isi ulang · C kamera (orang ketiga / aim) · M senapan mesin · F mesin · G/T gigi · X pemadam · H repair kit · Z zoom · L laser jarak</p>
 </div></div>
 
 <script type="importmap">

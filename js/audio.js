@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { S } from './config.js';
 
-const FILES = { engine: 'assets/audio/engine_loop.mp3', track: 'assets/audio/track_loop.mp3', cannon: 'assets/audio/cannon.mp3', mg: 'assets/audio/mg_short.mp3', mgBurst: 'assets/audio/mg_burst.mp3' };
+const FILES = { engine: 'assets/audio/engine_loop.wav', motor: 'assets/audio/turret_loop.wav', track: 'assets/audio/track_loop.mp3', cannon: 'assets/audio/cannon.mp3', mg: 'assets/audio/mg_short.mp3', mgBurst: 'assets/audio/mg_burst.mp3' };
 
 export class Audio {
   constructor() { this.ctx = null; this.buf = {}; this.ready = false; this.interior = false; this.loops = new Map(); }
@@ -118,7 +118,8 @@ export class Audio {
     let L = this.loops.get(id); if (L) return L;
     const c = this.ctx; const g = c.createGain(); g.gain.value = 0;
     let src;
-    if (name === 'motor') { src = c.createOscillator(); src.type = 'sawtooth'; src.frequency.value = 90; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; src.connect(f); f.connect(g); }
+    if (name === 'motor' && this.buf.motor) { src = c.createBufferSource(); src.buffer = this.buf.motor; src.loop = true; src.connect(g); }
+    else if (name === 'motor') { src = c.createOscillator(); src.type = 'sawtooth'; src.frequency.value = 90; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; src.connect(f); f.connect(g); }
     else if (name === 'wind' || name === 'rain') { src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true; const f = c.createBiquadFilter(); f.type = name === 'rain' ? 'highpass' : 'lowpass'; f.frequency.value = name === 'rain' ? 1800 : 380; src.connect(f); f.connect(g); }
     else if (name === 'track' && this.synth) { src = new AudioWorkletNode(c, 'track-synth', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { seed: 1 + this.loops.size * 7 + Math.floor(Math.random() * 1000) } }); src.connect(g); }
     else { src = c.createBufferSource(); src.buffer = this.buf[name]; src.loop = true; src.connect(g); if (!this.buf[name]) return null; }
@@ -133,6 +134,12 @@ export class Audio {
     L.g.gain.setTargetAtTime(vol, t, 0.05);
     if (rate != null && !L.synth) { if (L.src.playbackRate) L.src.playbackRate.setTargetAtTime(rate, t, 0.05); else L.src.frequency.setTargetAtTime(rate, t, 0.05); }
     if (pos && L.p) { if (L.p.positionX) { L.p.positionX.setTargetAtTime(pos.x, t, 0.03); L.p.positionY.setTargetAtTime(pos.y, t, 0.03); L.p.positionZ.setTargetAtTime(pos.z, t, 0.03); } else L.p.setPosition(pos.x, pos.y, pos.z); }
+  }
+  // turret traverse / elevation drive: recorded loop (fallback: filtered saw). s = drive effort 0..1
+  setMotor(id, s, pos) {
+    const L = this.loops.get(id); if (!L) return;
+    if (L.src.playbackRate) this.setLoop(id, s > 0.02 ? 0.25 + s * 0.6 : 0, 0.85 + s * 0.3, pos);
+    else this.setLoop(id, s * 0.06, 70 + s * 50, pos);
   }
   stopLoop(id) { const L = this.loops.get(id); if (!L) return; try { L.src.stop ? L.src.stop() : L.src.disconnect(); } catch (e) { /* already stopped */ } L.g.disconnect(); this.loops.delete(id); }
   // track loop: synth parameters (speed m/s, load 0-1, surface hardness 0-1, skid 0-1) or mp3 fallback (rate)

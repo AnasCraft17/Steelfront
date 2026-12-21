@@ -10,13 +10,12 @@ export const BUTTONS = [ // mobile tank-game placement (fractions of the screen)
   { id: 'brake', label: 'REM', hold: true, sz: 44, x: 0.30, y: 0.86 },
   { id: 'gearDown', label: 'GIGI −', sq: true, sz: 40, x: 0.28, y: 0.64 },
   { id: 'gearUp', label: 'GIGI +', sq: true, sz: 40, x: 0.34, y: 0.64 },
-  { id: 'cam', label: 'KAMERA', sq: true, sz: 40, x: 0.83, y: 0.07 },
-  { id: 'view', label: 'INTERIOR', sq: true, sz: 40, x: 0.89, y: 0.07 },
+  { id: 'cam', label: 'KAMERA', sq: true, sz: 40, x: 0.89, y: 0.07 },
   { id: 'engine', label: 'MESIN', sq: true, sz: 40, x: 0.95, y: 0.07 },
 ];
 export const PAD_ACTIONS = [
-  ['fire', 'Tembak'], ['zoom', 'Zoom / sight'], ['mg', 'Senapan mesin'], ['ammo', 'Ganti amunisi'], ['cam', 'Kamera'], ['brake', 'Rem'],
-  ['reload', 'Isi ulang'], ['view', 'Interior'], ['pause', 'Jeda'], ['ext', 'Pemadam'], ['gearUp', 'Gigi naik'], ['gearDown', 'Gigi turun'],
+  ['fire', 'Tembak'], ['zoom', 'Zoom / sight'], ['mg', 'Senapan mesin'], ['ammo', 'Ganti amunisi'], ['cam', 'Kamera / aim'], ['brake', 'Rem'],
+  ['reload', 'Isi ulang'], ['pause', 'Jeda'], ['ext', 'Pemadam'], ['repair', 'Repair kit'], ['gearUp', 'Gigi naik'], ['gearDown', 'Gigi turun'],
 ];
 
 export class Input {
@@ -106,7 +105,7 @@ export class Input {
   // ---------------- keyboard & mouse ----------------
   bindKeys() {
     const map = { Space: 'brake', KeyM: 'mg' };
-    const press = { KeyR: 'reload', KeyC: 'cam', KeyV: 'view', KeyF: 'engine', KeyG: 'gearUp', KeyT: 'gearDown', KeyX: 'ext', KeyL: 'lase', KeyZ: 'zoom', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', Digit4: 'ammo4', KeyQ: 'ammo', Escape: 'pause', KeyP: 'pause', ShiftLeft: 'sight', ShiftRight: 'sight', Tab: 'sight' };
+    const press = { KeyR: 'reload', KeyC: 'cam', KeyF: 'engine', KeyG: 'gearUp', KeyT: 'gearDown', KeyX: 'ext', KeyH: 'repair', KeyL: 'lase', KeyZ: 'zoom', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', Digit4: 'ammo4', KeyQ: 'ammo', Escape: 'pause', KeyP: 'pause', ShiftLeft: 'sight', ShiftRight: 'sight', Tab: 'sight' };
     addEventListener('keydown', e => {
       if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
       if (e.code === 'Tab') e.preventDefault();

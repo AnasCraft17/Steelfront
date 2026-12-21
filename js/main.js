@@ -11,6 +11,7 @@ import { Tank, prepareModel, AMMO, AMMO_ORDER, CAMOS, PLATES, MODULES, S as MS, 
 import { Ballistics } from './ballistics.js';
 import { HudEditor } from './hudedit.js';
 import { Coop, AndroidLan, WsRelay } from './net.js';
+import { LooseParts } from './parts.js';
 // how hard each surface (SURF order) sounds under the tracks: grass, asphalt, sand, mud, rock, concrete, water
 const HARD = [0.3, 1, 0.15, 0, 0.75, 1, 0];
 import { AI } from './ai.js';
@@ -93,6 +94,7 @@ class Game {
     this.input = new Input(canvas);
     this.hudEdit = new HudEditor(this.input);
     this.coop = new Coop(this);
+    this.parts = new LooseParts(this);
     this.hud = new HUD(this); this.hud.buildMinimap(this.terrain);
     this.coarse = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
     this.rain = this.makeRain();
@@ -283,7 +285,7 @@ class Game {
     return { x, z };
   }
   clearTanks() {
-    for (const t of this.tanks) t.dispose();
+    for (const t of this.tanks) t.dispose(); this.parts.clear();
     for (const id of [...this.audio.loops.keys()]) if (!id.startsWith('amb')) this.audio.stopLoop(id);
     this.tanks = []; this.ais = []; this.player = null; this.ballistics && (this.ballistics.list.forEach(p => p.tracer && this.fx.removeTracer(p.tracer)), this.ballistics.list = []);
     this.spotted.clear();
@@ -340,7 +342,10 @@ class Game {
     this.hideScreens(); $('hud').classList.remove('hidden'); $('ctl').classList.remove('hidden'); $('garageUI').classList.add('hidden');
     this.input.setTouchVisible(this.coarse); this.input.enabled = true;
     this.running = true; this.paused = false; this.inGarage = false;
-    this.msg(mode === 'training' ? 'Masuk sight (SIGHT/Shift), tekan LASER (L), lalu TEMBAK' : 'Siap tempur', 4);
+    if (mode === 'training') this.msg('Masuk sight (SIGHT/Shift), tekan LASER (L), lalu TEMBAK', 4);
+    // mode name: shown at the start, then fades out by itself
+    const tb = $('tbMode'); tb.classList.remove('gone', 'hide'); clearTimeout(this._tbT); clearTimeout(this._tbT2);
+    this._tbT = setTimeout(() => tb.classList.add('gone'), 4000); this._tbT2 = setTimeout(() => tb.classList.add('hide'), 5300);
     this.audio.loop('own-engine', 'engine'); this.audio.loop('own-track', 'track'); this.audio.loop('own-motor', 'motor');
   }
   // ---------------------------------------------------------------- co-op menu
@@ -453,7 +458,7 @@ class Game {
           if (this.mode === 'campaign' && this.wave >= this.waveDefs.length) { this.ended = true; this.waveDefs = null; this.msg('Pangkalan berhasil dipertahankan', 3); setTimeout(() => this.finish(true), 2500); return; }
           this.wave++; this.waveT = 8;
           if (this.mode === 'campaign') this.spawnWave(0, this.waveDefs[this.wave - 1]);
-          else { this.spawnWave(1 + this.wave + (this.mode === 'coop' ? this.coop.peers.size : 0), null); for (const k of AMMO_ORDER) P.ammo[k] += 4; P.extinguishers = Math.max(P.extinguishers, 1); for (const k of ['trackL', 'trackR', 'engine']) P.modules[k].hp = Math.max(P.modules[k].hp, 60); }
+          else { this.spawnWave(1 + this.wave + (this.mode === 'coop' ? this.coop.peers.size : 0), null); for (const k of AMMO_ORDER) P.ammo[k] += 4; P.extinguishers = Math.max(P.extinguishers, 1); P.repairKits = Math.min(3, P.repairKits + 1); for (const k of ['trackL', 'trackR', 'engine']) P.modules[k].hp = Math.max(P.modules[k].hp, 60); }
           this.msg(`Gelombang ${this.wave}`, 3); if (this.mode === 'coop') this.coop.send(-1, { t: 'wave', n: this.wave });
         }
       }
@@ -520,8 +525,7 @@ class Game {
       switch (e) {
         case 'fire': if (this.view !== 'free' && this.view !== 'loader') { if (!P.fireMain() && P.alive && !P.loaded) this.audio.click(); } break;
         case 'sight': this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break;
-        case 'cam': this.setView({ third: 'gunner', gunner: 'commander', commander: 'driver', driver: 'loader', loader: 'free', free: 'third' }[this.view]); break;
-        case 'view': this.setView(this.view === 'driver' ? 'commander' : this.view === 'commander' ? 'loader' : this.view === 'loader' ? 'third' : 'driver'); break;
+        case 'cam': case 'view': this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break; // only third person + aim (gunner sight)
         case 'zoom': if (this.view === 'gunner') { const max = P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2; this.zoom = this.zoom < 5 ? max : 3; } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.camDist = this.camDist > 10 ? 7 : 13; break;
         case 'zoomIn': if (this.view === 'gunner') this.zoom = Math.min(P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2, this.zoom + 1); else this.camDist = Math.max(6, this.camDist - 1.2); break;
         case 'zoomOut': if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(26, this.camDist + 1.2); break;
@@ -533,6 +537,7 @@ class Game {
         case 'gearUp': if (P.manual) P.shift(1); break;
         case 'gearDown': if (P.manual) P.shift(-1); break;
         case 'ext': if (!P.extinguish(false)) this.msg(P.fire ? 'Pemadam habis' : 'Tidak ada api', 1.5); break;
+        case 'repair': { const r = P.startRepair(); if (r !== 'ok') this.msg({ habis: 'Repair kit habis', utuh: 'Tidak ada yang rusak', sedang: 'Perbaikan sedang berjalan', mati: 'Tank sudah hancur' }[r], 1.5); break; }
       }
     }
     if (!P || this.paused) return;
@@ -553,14 +558,12 @@ class Game {
   }
   setView(v) {
     const P = this.player; if (!P) return;
-    if (v === 'commander' && P.modules.commander.hp <= 0 && this.view !== 'driver') v = 'driver';
+    if (v !== 'gunner') v = 'third'; // camera modes: third person and aim only
     if (this.view === 'third' && (v === 'gunner' || v === 'commander')) { this.camYaw = P.aimYaw; this.camPitch = P.aimPitch - (this.view === 'third' ? this.superFor(P) : 0); }
     if (v === 'third' && (this.view === 'gunner' || this.view === 'commander')) { this.camPitch = 0.05; }
     if (v === 'free') { this.freePos = this.camera.position.clone(); }
     this.view = v; this.zoom = v === 'gunner' ? 3 : 1;
     this.audio.setInterior(v === 'gunner' || v === 'driver' || v === 'loader' || v === 'commander');
-    const names = { third: 'Kamera orang ketiga', gunner: 'Sight penembak (GPS)', commander: 'Posisi komandan', driver: 'Posisi pengemudi', loader: 'Posisi pengisi (loader)', free: 'Kamera bebas — joystick menggerakkan kamera' };
-    this.msg(names[v], 1.6);
   }
   superFor(P) { const type = P.loaded || P.loading || P.selAmmo; const r = this.lasedRange || (type === 'APFSDS' ? 1200 : 800); return this.ballistics.superelevation(type, r); }
   lase() {
@@ -657,9 +660,9 @@ class Game {
     const P = this.player;
     if (P && this.running) {
       const inside = A.interior;
-      A.setLoop('own-engine', P.engineOn || P.startT > 0 ? (0.25 + P.rpm * 0.45) * (inside ? 1.3 : 1) : 0, 0.55 + P.rpm * 0.85);
+      A.setLoop('own-engine', P.engineOn || P.startT > 0 ? (0.25 + P.rpm * 0.45) * (inside ? 1.3 : 1) : 0, 0.72 + P.rpm * 0.55);
       A.setTrack('own-track', Math.abs(P.v), Math.abs(P.input.throttle || 0), HARD[P.surfIdx ?? 0], Math.min(1, Math.abs(P.yawRate) * 1.5 + P.slip), inside ? 0.75 : 0.6);
-      A.setLoop('own-motor', Math.min(1, Math.abs(P.turretRate) * 2.5 + Math.abs(P.elevRate) * 3) * 0.06, 70 + Math.abs(P.turretRate) * 120);
+      A.setMotor('own-motor', Math.min(1, Math.abs(P.turretRate) * 2.5 + Math.abs(P.elevRate) * 3));
     }
     for (const t of this.tanks) {
       if (t === P) continue;
@@ -667,7 +670,7 @@ class Game {
       const ide = 'eng' + t.id, idt = 'trk' + t.id;
       if (d < 380 && (t.engineOn || Math.abs(t.v) > 0.3)) {
         if (!A.loops.has(ide)) { A.loop(ide, 'engine', t.root.position); A.loop(idt, 'track', t.root.position); }
-        A.setLoop(ide, 0.6 + t.rpm * 0.5, 0.55 + t.rpm * 0.85, t.root.position);
+        A.setLoop(ide, 0.6 + t.rpm * 0.5, 0.72 + t.rpm * 0.55, t.root.position);
         A.setTrack(idt, Math.abs(t.v), Math.abs(t.input.throttle || 0), HARD[t.surfIdx ?? 0], Math.min(1, Math.abs(t.yawRate) * 1.5 + t.slip), 0.9, t.root.position);
       } else if (A.loops.has(ide)) { A.stopLoop(ide); A.stopLoop(idt); }
     }
@@ -732,13 +735,29 @@ class Game {
       const parent = part === 'hull' ? this.gOverlay : this.gTank.frames[part] || this.gOverlay; if (parent !== this.gOverlay) { m.userData.extra = true; this.gExtra = this.gExtra || []; this.gExtra.push(m); } parent.add(m);
     };
     if (this.gExtra) { for (const m of this.gExtra) m.parent && m.parent.remove(m); this.gExtra = []; }
+    this.armorSkin(mode === 'armor');
     if (mode === 'armor') {
-      for (const p of PLATES) { const t = p.type === 'main' ? Math.max(...Object.values(p.t)) : 0; const c = p.type === 'ext' ? 0x9aa69c : p.type === 'spaced' ? 0x4aa3ff : t > 600 ? 0xff3b2f : t > 300 ? 0xffa53a : 0xffe14a; box(p.min, p.max, c, p.part, 0.35); }
-      leg.innerHTML = '<b>Armor (mm RHA ekuivalen)</b><br><span style="color:#ff3b2f">■</span> &gt;600 · <span style="color:#ffa53a">■</span> 300–600 · <span style="color:#ffe14a">■</span> &lt;300 · <span style="color:#4aa3ff">■</span> spaced · <span style="color:#9aa69c">■</span> eksternal<br>Depan turret 800 · glacis 600 · sisi lambung 65 + skirt 75';
+      leg.innerHTML = '<b>Armor (mm RHA ekuivalen, per sisi)</b><div style="height:9px;margin:5px 0 2px;border-radius:2px;background:linear-gradient(90deg,' + ARMOR_STOPS.map(([t, c]) => `rgb(${c.map(v => Math.round(v * 255)).join(',')}) ${Math.round(t / 8)}%`).join(',') + ')"></div><div style="display:flex;justify-content:space-between;font-size:11px"><span>0</span><span>200</span><span>400</span><span>600</span><span>800</span></div><span style="color:#9aa69c">■</span> modul eksternal (track, laras, optik) · <span style="color:#5a5f5a">■</span> roda & detail<br>Depan turret 800 · glacis 600 · sisi lambung 65 + skirt 75';
     }
     if (mode === 'modules' || mode === 'interior') {
       for (const M of MODULES) box(M.min, M.max, M.crew ? 0x4aa3ff : M.id.includes('mmo') ? 0xff3b2f : M.id.startsWith('fuel') ? 0xffa53a : 0x7dff8a, M.part, mode === 'interior' ? 0.6 : 0.45);
       leg.innerHTML = '<b>Modul internal</b><br><span style="color:#4aa3ff">■</span> kru (pengemudi, penembak, komandan, pengisi) · <span style="color:#ff3b2f">■</span> amunisi · <span style="color:#ffa53a">■</span> bahan bakar · <span style="color:#7dff8a">■</span> mesin, transmisi, sungsang, penggerak turret';
+    }
+  }
+  // Armor view: the tank's own model, each triangle coloured by the armour of the plate it belongs to,
+  // for the side that triangle faces (front / side / rear / top), instead of plain boxes.
+  armorSkin(on) {
+    const T = this.gTank; if (!T) return;
+    if (this.gSkin) { for (const { o, src } of this.gSkin) { o.parent && o.parent.remove(o); src.visible = true; } this.gSkin = null; }
+    if (!on) return;
+    this.gSkin = [];
+    const meshes = []; T.root.traverse(o => { if (o.isMesh && !o.userData.extra && !o.userData.decal && o.geometry.attributes.position.count > 6) meshes.push(o); });
+    const mat = this.gSkinMat || (this.gSkinMat = new THREE.MeshLambertMaterial({ vertexColors: true }));
+    for (const src of meshes) {
+      if (!src.parent) continue;
+      const geo = armorColored(src.geometry);
+      const o = new THREE.Mesh(geo, mat); o.position.copy(src.position); o.quaternion.copy(src.quaternion); o.scale.copy(src.scale);
+      src.parent.add(o); src.visible = false; this.gSkin.push({ o, src });
     }
   }
   renderGarage(dt) {
@@ -766,7 +785,7 @@ class Game {
       this.ballistics.update(simDt);
       this.world.update(simDt);
       this.coop.update(simDt);
-      this.fx.update(simDt, this.camera.position);
+      this.fx.update(simDt, this.camera.position); this.parts.update(simDt);
       if (this.running) { this.checkObjectives(simDt); this.updateSpotting(simDt); if (this.respawnT > 0) { this.respawnT -= simDt; if (this.respawnT <= 0) this.respawnPlayer(); } }
       if (!this.running && this.menuTank) { this.menuTank.input.throttle = 0; }
     }
@@ -829,6 +848,40 @@ class Game {
     np.manual = CFG.gearMode === 'manual'; this.player = np; this.view = 'third'; this.audio.setInterior(false); this.msg('Tank baru siap', 2);
     if (this.coop.client) this.coop.send(0, { t: 'respawn', x: np.pos.x, z: np.pos.z, yaw: np.yaw });
   }
+}
+
+// ---- armour colouring for the garage x-ray (geometry is in model coordinates, same frame as PLATES)
+const ARMOR_STOPS = [[0, [0.16, 0.4, 1]], [60, [0.1, 0.8, 0.95]], [150, [0.25, 0.85, 0.3]], [300, [1, 0.88, 0.2]], [500, [1, 0.5, 0.12]], [800, [0.95, 0.12, 0.1]]];
+function armorRamp(t) {
+  for (let i = 1; i < ARMOR_STOPS.length; i++) { const [t1, c1] = ARMOR_STOPS[i], [t0, c0] = ARMOR_STOPS[i - 1]; if (t <= t1) { const u = (t - t0) / (t1 - t0); return c0.map((v, k) => v + (c1[k] - v) * u); } }
+  return ARMOR_STOPS[ARMOR_STOPS.length - 1][1];
+}
+const armorCache = new WeakMap();
+function armorColored(src) {
+  if (armorCache.has(src)) return armorCache.get(src);
+  const g = src.index ? src.toNonIndexed() : src.clone(), p = g.attributes.position, n = p.count / 3, col = new Float32Array(p.count * 3);
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), nn = new THREE.Vector3(), ctr = new THREE.Vector3();
+  const vol = pl => (pl.max[0] - pl.min[0]) * (pl.max[1] - pl.min[1]) * (pl.max[2] - pl.min[2]);
+  const dist = (pl, v) => Math.hypot(Math.max(pl.min[0] - v.x, 0, v.x - pl.max[0]), Math.max(pl.min[1] - v.y, 0, v.y - pl.max[1]), Math.max(pl.min[2] - v.z, 0, v.z - pl.max[2]));
+  for (let t = 0; t < n; t++) {
+    a.fromBufferAttribute(p, t * 3); b.fromBufferAttribute(p, t * 3 + 1); c.fromBufferAttribute(p, t * 3 + 2);
+    ctr.copy(a).add(b).add(c).divideScalar(3); nn.subVectors(c, b).cross(a.clone().sub(b)).normalize();
+    // the most specific plate containing the triangle (cheek before turret, glacis before hull), else the nearest close one
+    let best = null, bv = Infinity, bd = 0.45;
+    for (const pl of PLATES) { const d = dist(pl, ctr); if (d < 0.1) { const v = vol(pl); if (v < bv) { bv = v; best = pl; } } }
+    if (!best) for (const pl of PLATES) { const d = dist(pl, ctr); if (d < bd) { bd = d; best = pl; } }
+    let rgb;
+    if (!best) rgb = [0.35, 0.37, 0.35];
+    else if (best.type === 'ext') rgb = [0.6, 0.65, 0.61];
+    else {
+      const ax = Math.abs(nn.x), ay = Math.abs(nn.y), az = Math.abs(nn.z);
+      const face = ax >= ay && ax >= az ? 's' : ay >= az ? (nn.y > 0 ? 'u' : 'd') : (nn.z > 0 ? 'f' : 'b');
+      rgb = armorRamp(best.t[face]);
+    }
+    for (let k = 0; k < 3; k++) col.set(rgb, (t * 3 + k) * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  armorCache.set(src, g); return g;
 }
 
 const game = new Game();
