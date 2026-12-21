@@ -160,7 +160,7 @@ function asPanel(src, tmpl) {
 }
 // turret ring in the hull roof under the turret: a dark opening with a raised collar and the bearing race,
 // visible once the turret is blown off
-const RING_R = 0.86, RING_Y = 1.284;
+const RING_R = 0.86, RING_Y = 1.665; // on top of the hull roof slab
 function addTurretRing(parts, tm) {
   const c = TURRET_PIVOT, hole = new THREE.CircleGeometry(RING_R, 56); hole.rotateX(-Math.PI / 2); hole.translate(c.x, RING_Y + 0.002, c.z);
   const dark = new THREE.MeshStandardMaterial({ color: 0x0b0b0a, roughness: 0.95, metalness: 0 });
@@ -191,6 +191,8 @@ function addFenders(parts) {
     const xs = v => sg > 0 ? v : [-v[1], -v[0]];
     const wx = xs(WALL_X);
     parts.hull.geos.push({ geo: boxGeo([wx[0], WALL_Y[0], WALL_Z[0]], [wx[1], WALL_Y[1], WALL_Z[1]], tm), mat: tm.mat, mi: tm.mi });
+    // and the hull's rear corner behind the sprocket, open once the track pads there have gone
+    parts.hull.geos.push({ geo: boxGeo([wx[0], 0.6, WALL_Z[0]], [wx[1], WALL_Y[0] + 0.01, -2.95], tm), mat: tm.mat, mi: tm.mi });
     const fx = xs(FENDER_X);
     for (let i = 0; i < FENDER_B.length - 1; i++) { // built from 3 short boxes so it tears into real pieces
       const z0 = FENDER_B[i] + 0.006, z1 = FENDER_B[i + 1] - 0.006, pcs = [];
@@ -278,6 +280,10 @@ function fragmentGeos(src, z0, len) {
 const EXT_MODULES = { trackL: 'Track kiri', trackR: 'Track kanan', barrel: 'Laras', optics: 'Optik' };
 
 // ---------------- model preparation (done once per GLB) ----------------
+function triDark(col, t) { let l = 0; for (let k = 0; k < 3; k++) l += col.getX(t * 3 + k) + col.getY(t * 3 + k) + col.getZ(t * 3 + k); return l / 9 < 0.22; }
+// within reach of the track wrap round the sprocket (rear) or idler (front)
+function nearEnd(p) { for (const st of [STATIONS[0], STATIONS[STATIONS.length - 1]]) if (Math.hypot(p.y - st.y, p.z - st.z) < (st.rr || st.r || 0.4) + 0.3) return true; return false; }
+function triMaxY(pos, t) { return Math.max(pos.getY(t * 3), pos.getY(t * 3 + 1), pos.getY(t * 3 + 2)); }
 export function prepareModel(gltf) {
   const meshes = []; gltf.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
   const parts = {}; // key -> {geos: [{geo, mat}], pivot}
@@ -288,7 +294,7 @@ export function prepareModel(gltf) {
     if (mi !== 5 && mi !== 8) src = splitSkirtSeams(src);
     const pos = src.attributes.position, n = pos.count / 3;
     const buckets = {};
-    const isRunGear = mi === 5 || mi === 8;
+    const isRunGear = mi === 5 || mi === 8, col = src.attributes.color;
     const tri = new THREE.Vector3();
     for (let t = 0; t < n; t++) {
       tri.set(0, 0, 0);
@@ -309,12 +315,16 @@ export function prepareModel(gltf) {
         // of swinging around the sprocket axle)
         if (key === 'track' + side && mi === 8) {
           const s = tri.z < 0 ? 0 : STATIONS.length - 1, st = STATIONS[s];
-          key = Math.hypot(tri.y - st.y, tri.z - st.z) < st.rr + 0.18 ? 'wheel' + side + s : 'hull';
+          key = Math.hypot(tri.y - st.y, tri.z - st.z) < st.rr + 0.18 ? 'wheel' + side + s : tri.y < 0.3 ? 'track' + side : 'hull';
         }
       } else if (Math.abs(tri.x) > 1.74 && tri.y > 0.3 && tri.y < 1.58 && skirtTri(pos, t)) {
         key = 'skirt' + (tri.x > 0 ? 'L' : 'R') + skirtSeg(tri.z); // side-skirt panel that can be blown off
+      } else if ((Math.abs(tri.x) > 1.18 && Math.abs(tri.x) < 1.9 && (tri.y < 0.3 || (col && tri.y < 1.34 && Math.abs(tri.x) < 1.86 && triDark(col, t)))) || (Math.abs(tri.x) > 1.08 && Math.abs(tri.x) <= 1.18 && tri.y < 1.34 && col && triDark(col, t) && (tri.y < 0.3 || nearEnd(tri)))) {
+        key = 'track' + (tri.x > 0 ? 'L' : 'R'); // dark track pads & guide teeth that the model keeps in the body mesh
       } else if (tri.y > 1.45 && tri.y <= 1.6 && Math.abs(tri.x) < 1.3 && Math.hypot(tri.x - TURRET_PIVOT.x, tri.z - TURRET_PIVOT.z) < 1.35) {
         key = 'turret'; // the turret's bearing ring hangs 0.3 m above the hull roof: it belongs to the turret
+      } else if (tri.y > 1.6 && triMaxY(pos, t) <= 1.705 && tri.z < 1.5) {
+        key = 'hull'; // the hull roof slab and engine deck grilles (y 1.58..1.70) are hull, not turret: they must not turn with it
       } else if (tri.y > 1.6) {
         if (tri.z > 2.25 && Math.abs(tri.x) < 0.55 && tri.y < 2.5) key = tri.z > 2.85 ? 'barrel' : 'mantlet';
         else key = 'turret';
@@ -348,7 +358,9 @@ export function prepareModel(gltf) {
       const lim = parts[k].rad + (st && st.r ? 0.004 : 0.012), side = k[5], keep = [];
       for (const gi of parts[k].geos) {
         // road wheels are twin discs (|x| 1.24..1.43 and 1.57..1.76); the track's guide horns stand in the gap between them
-        const [inG, outG] = splitTris(gi.geo, (y, z, x) => { const d = Math.hypot(y - c.y, z - c.z); return d <= lim && !(st && st.r && Math.abs(Math.abs(x) - 1.5) < 0.058 && d > parts[k].rad * 0.45); });
+        // sprocket / idler: the dark track pads wrapped round them belong to the track
+        const col = gi.geo.attributes.color;
+        const [inG, outG] = splitTris(gi.geo, (y, z, x, t) => { const d = Math.hypot(y - c.y, z - c.z); return d <= lim && !(st && st.r && Math.abs(Math.abs(x) - 1.5) < 0.058 && d > parts[k].rad * 0.45) && !(!(st && st.r) && d > parts[k].rad * 0.6 && ((col && triDark(col, t)) || Math.abs(Math.abs(x) - 1.5) < 0.13)); });
         if (inG) keep.push({ ...gi, geo: inG });
         if (outG) (parts['track' + side] || (parts['track' + side] = { geos: [] })).geos.push({ ...gi, geo: outG });
       }
@@ -361,7 +373,7 @@ export function prepareModel(gltf) {
 // split a non-indexed geometry by triangle centroid (y, z): [inside, outside], null where empty
 function splitTris(geo, inside) {
   const P = geo.attributes.position, n = P.count / 3, A = [], B = [];
-  for (let t = 0; t < n; t++) { let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += P.getX(t * 3 + k) / 3; y += P.getY(t * 3 + k) / 3; z += P.getZ(t * 3 + k) / 3; } (inside(y, z, x) ? A : B).push(t); }
+  for (let t = 0; t < n; t++) { let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += P.getX(t * 3 + k) / 3; y += P.getY(t * 3 + k) / 3; z += P.getZ(t * 3 + k) / 3; } (inside(y, z, x, t) ? A : B).push(t); }
   if (!B.length) return [geo, null];
   const make = tris => { if (!tris.length) return null; const g = new THREE.BufferGeometry();
     for (const [name, attr] of Object.entries(geo.attributes)) { const isz = attr.itemSize, arr = new Float32Array(tris.length * 3 * isz); let o = 0;

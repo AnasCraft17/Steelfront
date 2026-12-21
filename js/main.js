@@ -106,7 +106,8 @@ class Game {
     this.initUI();
     progress(1, 'Siap');
     $('boot').classList.add('hidden');
-    this.showScreen('scrMain');
+    this.showScreen('scrMain'); this.audio.bgm('menu');
+    for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => this.audio.resume(), { once: true }); // browsers start audio on the first touch
     this.menuScene();
     this.last = performance.now();
     this.renderer.setAnimationLoop(t => this.frame(t));
@@ -213,6 +214,7 @@ class Game {
     bindRange('sVol', 'vol', () => this.audio.setVolumes()); bindRange('sMus', 'music', () => this.audio.setVolumes());
     $('chkInvert').checked = CFG.invert; $('chkInvert').onchange = e => { CFG.invert = e.target.checked; save(); };
     $('selGear').value = CFG.gearMode; $('selGear').onchange = e => { CFG.gearMode = e.target.value; save(); if (this.player) this.player.manual = CFG.gearMode === 'manual'; this.input.setGearButtons(CFG.gearMode === 'manual'); };
+    $('selBgm').value = CFG.bgm ? '1' : '0'; $('selBgm').onchange = e => { CFG.bgm = +e.target.value; save(); this.audio.resume(); this.audio.bgmApply(); };
     $('musFile').onchange = e => { const f = e.target.files[0]; if (f) { this.audio.resume(); this.audio.setMusicFile(f); $('musName').textContent = 'Diputar: ' + f.name; } };
     // HUD Kustom: from settings returns to settings, from the pause menu returns to the (still paused) game
     $('btnLayout').onclick = () => { this.layoutReturn = 'settings'; this.hideScreens(); this.input.setTouchVisible(true); this.hudEdit.setEditing(true); };
@@ -222,7 +224,7 @@ class Game {
       if (r === 'settings') this.showScreen('scrSettings'); else if (r === 'pause' && this.paused) $('pause').classList.remove('hidden');
     };
     const drawPad = () => {
-      $('padRows').innerHTML = PAD_ACTIONS.map(([a, l]) => `<div class="row"><label>${l}</label><button class="chip" data-a="${a}">${this.input.rebind === a ? 'Tekan tombol…' : 'Tombol ' + CFG.pad[a]}</button></div>`).join('');
+      $('padRows').innerHTML = PAD_ACTIONS.map(([a, l]) => `<div class="row"><label>${l}</label><button class="chip" data-a="${a}">${this.input.rebind === a ? 'Tekan tombol…' : (CFG.pad[a] != null ? 'Tombol ' + CFG.pad[a] : 'Belum diatur')}</button></div>`).join('');
       $('padRows').querySelectorAll('[data-a]').forEach(b => b.onclick = () => { this.input.rebind = b.dataset.a; drawPad(); });
     };
     this.input.onRebound = drawPad;
@@ -386,7 +388,7 @@ class Game {
   }
   // ---------------------------------------------------------------- modes
   startMode(mode, missionIdx = 0) {
-    this.audio.resume();
+    this.audio.resume(); this.audio.bgm('battle');
     this.mode = mode; this.missionIdx = missionIdx;
     this.diff = +$('selDiff').value;
     let hour = +$('selTime').value, weather = $('selWeather').value; this.cycle = $('chkCycle').checked;
@@ -580,7 +582,7 @@ class Game {
     document.exitPointerLock && document.exitPointerLock();
     this.renderer.domElement.style.filter = '';
     this.audio.setInterior(false);
-    this.showScreen('scrMain'); this.menuScene();
+    this.showScreen('scrMain'); this.menuScene(); this.audio.bgm('menu');
   }
   setPaused(p) {
     if (!this.running) return;
@@ -701,7 +703,11 @@ class Game {
       const hit = this.raycastAll(cam.position, rayDir, 3000, P);
       const target = hit ? hit.point : cam.position.clone().addScaledVector(rayDir, 2500);
       const mz = P.muzzleWorld(); const d = target.clone().sub(mz); const hd = Math.hypot(d.x, d.z);
-      P.aimYaw = Math.atan2(d.x, d.z);
+      // traverse is measured from the turret pivot, which does not move as the turret turns: measured from the
+      // muzzle, a target close under the gun shifts with every bit of traverse and the turret hunts back and forth
+      const tp = P.turret.getWorldPosition(new THREE.Vector3()), dt0 = target.clone().sub(tp), hp = Math.hypot(dt0.x, dt0.z);
+      const yawP = Math.atan2(dt0.x, dt0.z), camY = Math.atan2(rayDir.x, rayDir.z);
+      P.aimYaw = hp > 4 ? yawP : camY; // right under the turret: follow the camera heading
       P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, hd));
     } else if (v === 'gunner') {
       cam.position.copy(P.sightWorld());
@@ -800,7 +806,7 @@ class Game {
     this.gTank.applyCamo(CFG.camo);
     this.drawGarage();
   }
-  closeGarage() { this.inGarage = false; this.setInspect('normal'); $('garageUI').classList.add('hidden'); this.showScreen('scrMain'); }
+  closeGarage() { this.audio.bgm('menu'); this.inGarage = false; this.setInspect('normal'); $('garageUI').classList.add('hidden'); this.showScreen('scrMain'); }
   drawGarage() {
     const insp = [['normal', 'Eksterior'], ['armor', 'Armor'], ['modules', 'Modul & kru'], ['interior', 'Interior (x-ray)']];
     $('inspChips').innerHTML = insp.map(([k, l]) => `<button class="chip ${this.gInspect === k || (!this.gInspect && k === 'normal') ? 'on' : ''}" data-i="${k}">${l}</button>`).join('');

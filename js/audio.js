@@ -11,6 +11,9 @@ const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5
   breech_open: 0, breech_lever: 0, shell_slide: 0, shell_seat: 0, breech_close: 0 };
 for (const [k, n] of Object.entries(SFX)) { if (!n) FILES[k] = `assets/audio/sfx/${k}.ogg`; else for (let i = 1; i <= n; i++) FILES[k + '_' + i] = `assets/audio/sfx/${k}_${i}.ogg`; }
 const rnd = (a, b) => a + Math.random() * (b - a);
+// background music (OpenGameArt, see README): menu = "Military March" (Bogart VGM, CC-BY 4.0),
+// battle = "The Enemy Marches" (Peter Eastman, CC-BY 3.0). Streamed, not decoded up front.
+const BGM = { menu: { url: 'assets/audio/bgm_menu.ogg', level: 0.9 }, battle: { url: 'assets/audio/bgm_battle.ogg', level: 0.5 } };
 
 export class Audio {
   constructor() { this.ctx = null; this.buf = {}; this.ready = false; this.interior = false; this.loops = new Map(); }
@@ -40,7 +43,26 @@ export class Audio {
     try { if (c.audioWorklet) { await c.audioWorklet.addModule(new URL('./tracksynth.worklet.js', import.meta.url)); this.synth = true; } } catch (e) { console.warn('track synth unavailable', e); }
     this.ready = true;
   }
-  resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); }
+  resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); if (this.bgmWant) this.bgmApply(); }
+  // ---------- background music: crossfades between the menu and battle tracks; off when the user plays their own file
+  bgm(kind) { this.bgmWant = kind || null; this.bgmApply(); }
+  bgmApply() {
+    if (!this.ctx) return;
+    const want = S.bgm && !this.userMusic ? this.bgmWant : null, t = this.ctx.currentTime;
+    this.bgmTracks = this.bgmTracks || {};
+    for (const [k, def] of Object.entries(BGM)) {
+      let T = this.bgmTracks[k];
+      if (k === want && !T) {
+        const el = new window.Audio(); el.src = def.url; el.loop = true; el.preload = 'auto';
+        const g = this.ctx.createGain(); g.gain.value = 0;
+        try { this.ctx.createMediaElementSource(el).connect(g); g.connect(this.musicGain); } catch (e) { console.warn('bgm', e); continue; }
+        T = this.bgmTracks[k] = { el, g };
+      }
+      if (!T) continue;
+      if (k === want) { T.g.gain.setTargetAtTime(def.level, t, 0.6); if (T.el.paused) T.el.play().catch(() => {}); clearTimeout(T.stopT); }
+      else { T.g.gain.setTargetAtTime(0, t, 0.5); clearTimeout(T.stopT); T.stopT = setTimeout(() => { if (this.bgmWant !== k || !S.bgm || this.userMusic) T.el.pause(); }, 3000); }
+    }
+  }
   setVolumes() { if (!this.ctx) return; this.master.gain.value = S.vol; this.musicGain.gain.value = S.music; }
   setInterior(on) {
     if (!this.ctx || this.interior === on) return; this.interior = on;
@@ -230,6 +252,7 @@ export class Audio {
   // ---------- user music ----------
   setMusicFile(file) {
     if (!this.ctx) return;
+    this.userMusic = true; this.bgmApply(); // the player's own music replaces the built-in tracks
     if (this.musicEl) { this.musicEl.pause(); URL.revokeObjectURL(this.musicEl.src); }
     const el = new window.Audio(); el.src = URL.createObjectURL(file); el.loop = true; el.crossOrigin = 'anonymous';
     if (!this.musicNode) { this.musicNode = this.ctx.createMediaElementSource(el); this.musicNode.connect(this.musicGain); this.musicEl = el; }

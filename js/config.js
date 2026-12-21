@@ -23,17 +23,17 @@ export const GFX_FIELDS = [
   { k: 'debris', label: 'Kualitas kehancuran (puing)', opts: [[40, '40'], [80, '80'], [150, '150'], [250, '250'], [400, '400']] },
   { k: 'terrainStep', label: 'Detail medan (muat ulang)', opts: [[2, 'Rendah'], [1, 'Tinggi']] },
   { k: 'fps', label: 'Batas FPS', opts: [[30, '30'], [60, '60'], [0, 'Tanpa batas']] },
-  { k: 'cull', label: 'Sembunyikan objek di luar layar', opts: [[1, 'Aktif'], [0, 'Mati (untuk perbandingan)']], debug: true },
-  { k: 'cullviz', label: 'Debug culling (tampilan render + statistik)', opts: [[0, 'Mati'], [1, 'Peta 2D'], [2, '3D (frustum + objek tersembunyi)']], debug: true },
+  { k: 'cull', label: 'Sembunyikan objek di luar layar', opts: [[1, 'Aktif'], [0, 'Mati']], debug: true },
+  { k: 'cullviz', label: 'Debug culling', opts: [[0, 'Mati'], [1, 'Peta 2D'], [2, '3D frustum']], debug: true },
 ];
 
 const defaults = () => ({
   preset: guessPreset(),
   gfx: { ...PRESETS[guessPreset()] },
   sens: 1, btnScale: 1, invert: false, gearMode: 'auto',
-  vol: 0.8, music: 0.4,
+  vol: 0.8, music: 0.4, bgm: 1,
   layout: {}, layoutWT: {}, hud: {}, hudOpacity: 1,
-  pad: { fire: 7, zoom: 6, mg: 5, ammo: 4, cam: 0, brake: 1, reload: 2, view: 3, pause: 9, ext: 8, gearUp: 12, gearDown: 13 },
+  pad: { fire: 7, zoom: 6, mg: 5, ammo: 4, cam: 0, brake: 1, reload: 2, view: 3, pause: 9, ext: 8, repair: 11, gearUp: 12, gearDown: 13 },
   profile: { name: 'Tamu', xp: 0, kills: 0, deaths: 0, shots: 0, hits: 0, matches: 0, wins: 0, best: 0 },
   camo: 'desert',
   upg: { engine: 0, armor: 0, reload: 0, optics: 0 },
