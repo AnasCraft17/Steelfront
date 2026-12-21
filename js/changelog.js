@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 19, title: 'Indikator status tank', items: [
+    'Lingkaran status tank ala War Thunder di bawah peta mini: tank dilihat dari atas, turret ikut berputar sesuai arah sebenarnya, dan arah kamera ditandai.',
+    'Kru dan modul (mesin, transmisi, BBM, amunisi, sungsang, optik, track, laras) diwarnai sesuai kerusakan: hijau baik, kuning rusak, merah hancur; kru yang tewas diberi tanda silang.',
+    'Tulisan STAB merah bila stabilizer mati; peringatan API saat terbakar. Bisa dipindah/diubah ukuran lewat HUD Kustom.',
+  ] },
   { id: 18, title: 'Semak kamuflase lebih realistis', items: [
     'Bentuk semak diganti: gumpalan daun di tengah dengan 16–20 dahan potongan yang menjulur ke segala arah dan melengkung ke bawah, seperti dahan asli yang diletakkan di atas tank.',
     'Tekstur dari foto asli ranting cemara dan daun (CC0, ambientCG).',

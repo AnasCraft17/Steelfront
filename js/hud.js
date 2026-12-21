@@ -85,7 +85,8 @@ export class HUD {
     if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) this.msgEl.textContent = ''; }
     this.drawSight();
     this.statT -= dt;
-    if (this.statT <= 0) { this.statT = 0.1; this.drawStatus(); this.drawDamage(); }
+    if (this.statT <= 0) { this.statT = 0.1; this.drawStatus(); }
+    this.drawDamage(); // every frame: the turret turns smoothly
     this.drawMinimap(dt); // every frame: smooth movement and rotation
     this.drawCompass();
     this.crack.style.opacity = g.view === 'gunner' && P.modules.optics.hp <= 0 ? 1 : 0;
@@ -101,29 +102,47 @@ export class HUD {
     if (html !== this._tele) { this._tele = html; this.tele.innerHTML = html; }
     this.drawShells();
   }
+  // War Thunder style status ring: top-down tank (hull up), the turret turned as it really is, the camera's
+  // view direction, every module and crew member coloured by damage (green ok, yellow damaged, red destroyed,
+  // crossed = crew member out), tracks, gun barrel, STAB (stabiliser) and fire / knocked-out warnings
   drawDamage() {
-    const P = this.g.player, c = this.dmg; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 60, 92); c.setTransform(0.43, 0, 0, 0.43, 0, 0);
-    // top-down silhouette: model x -> canvas x (left side of tank on the left), z forward = up
-    const sx = x => 70 - x * 26, sz = z => 110 - z * 24;
-    const col = m => m.hp <= 0 ? '#e0402a' : m.hp < 50 ? '#e8b43a' : '#5fcf7d';
-    c.strokeStyle = 'rgba(255,255,255,.4)'; c.lineWidth = 1;
-    c.strokeRect(sx(1.9), sz(4), 26 * 3.8, 24 * 8);
-    // tracks
-    for (const [id, x] of [['trackL', 1.5], ['trackR', -1.5]]) { c.fillStyle = col(P.modules[id]); c.globalAlpha = 0.85; c.fillRect(sx(x) - 6, sz(3.9), 12, 24 * 7.8); }
-    c.globalAlpha = 1;
-    // turret outline
-    c.save(); c.translate(sx(0), sz(-0.3)); c.rotate(-P.turretYaw); c.strokeStyle = 'rgba(255,255,255,.55)'; c.strokeRect(-42, -58, 84, 120); c.beginPath(); c.moveTo(0, -58); c.lineTo(0, -98); c.lineWidth = 4; c.strokeStyle = col(P.modules.barrel); c.stroke(); c.restore();
-    c.font = '600 10px Barlow Condensed'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    for (const M of MODULES) {
-      const m = P.modules[M.id]; let x = (M.min[0] + M.max[0]) / 2, z = (M.min[2] + M.max[2]) / 2;
-      if (M.part === 'turret') { const a = P.turretYaw, zz = z - (-0.3); const rx = x * Math.cos(a) + zz * Math.sin(a), rz = -x * Math.sin(a) + zz * Math.cos(a); x = rx; z = rz - 0.3; }
-      c.fillStyle = col(m);
-      if (M.crew) { c.beginPath(); c.arc(sx(x), sz(z), 7, 0, 7); c.fill(); if (m.hp <= 0) { c.strokeStyle = '#000'; c.lineWidth = 2; c.beginPath(); c.moveTo(sx(x) - 5, sz(z) - 5); c.lineTo(sx(x) + 5, sz(z) + 5); c.moveTo(sx(x) + 5, sz(z) - 5); c.lineTo(sx(x) - 5, sz(z) + 5); c.stroke(); } }
-      else { const w = Math.abs(M.max[0] - M.min[0]) * 26, h = Math.abs(M.max[2] - M.min[2]) * 24; c.globalAlpha = 0.55; c.fillRect(sx(x) - w / 2, sz(z) - h / 2, w, h); c.globalAlpha = 1; }
-    }
-    c.fillStyle = col(P.modules.optics); c.fillRect(sx(-0.85) - 4, sz(0.4) - 4, 8, 8);
-    if (P.fire) { c.fillStyle = '#ff6a1d'; c.font = '700 30px Barlow Condensed'; c.fillText('API', 70, 18); }
-    if (!P.alive) { c.fillStyle = '#e0402a'; c.font = '700 30px Barlow Condensed'; c.fillText('X', 70, 200); }
+    const P = this.g.player, c = this.dmg; if (!c || !P) return;
+    const W = 240, R = 116; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, W);
+    c.save(); c.translate(W / 2, W / 2);
+    c.fillStyle = 'rgba(16,26,44,.5)'; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, R - 1, 0, 7); c.stroke();
+    c.strokeStyle = 'rgba(255,255,255,.14)'; c.beginPath(); c.arc(0, 0, R * 0.72, 0, 7); c.stroke();
+    // camera view direction (relative to the hull)
+    const cam = this.g.camYaw - P.yaw;
+    c.save(); c.rotate(-cam); const gr = c.createRadialGradient(0, 0, 10, 0, 0, R); gr.addColorStop(0, 'rgba(255,255,255,.32)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    c.fillStyle = gr; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R - 3, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42); c.closePath(); c.fill(); c.restore();
+    const k = 19, X = x => -x * k, Z = z => -z * k; // model x (left side +) -> canvas left, z forward -> up
+    const col = (m, a = 1) => m.hp <= 0 ? `rgba(224,64,42,${a})` : m.hp < 50 ? `rgba(232,180,58,${a})` : `rgba(95,207,125,${a})`;
+    // hull body and tracks
+    c.fillStyle = 'rgba(200,210,190,.18)'; c.strokeStyle = 'rgba(230,235,220,.55)'; c.lineWidth = 1.5;
+    c.beginPath(); c.roundRect(X(1.2), Z(3.9), 2.4 * k, 7.9 * k, 5); c.fill(); c.stroke();
+    for (const [id, x] of [['trackL', 1.62], ['trackR', -1.62]]) { c.fillStyle = col(P.modules[id], 0.85); c.beginPath(); c.roundRect(X(x) - 0.22 * k, Z(3.95), 0.44 * k, 8 * k, 3); c.fill(); }
+    const box = (M, mod, a) => { const ins = 0.12 * k, x0 = X(M.max[0]) + ins, z0 = Z(M.max[2]) + ins, w = (M.max[0] - M.min[0]) * k - 2 * ins, h = (M.max[2] - M.min[2]) * k - 2 * ins; c.fillStyle = col(mod, a); c.fillRect(x0, z0, w, h); c.strokeStyle = col(mod, 0.9); c.lineWidth = 1; c.strokeRect(x0, z0, w, h); };
+    const crew = (x, z, mod, out) => { c.fillStyle = col(mod); c.beginPath(); c.arc(X(x), Z(z), 6.5, 0, 7); c.fill(); c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 1.5; c.stroke();
+      if (out) { c.strokeStyle = '#111'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(X(x) - 4.5, Z(z) - 4.5); c.lineTo(X(x) + 4.5, Z(z) + 4.5); c.moveTo(X(x) + 4.5, Z(z) - 4.5); c.lineTo(X(x) - 4.5, Z(z) + 4.5); c.stroke(); } };
+    for (const M of MODULES) if (M.part === 'hull' && !M.crew) box(M, P.modules[M.id], 0.32);
+    for (const M of MODULES) if (M.part === 'hull' && M.crew) crew((M.min[0] + M.max[0]) / 2, (M.min[2] + M.max[2]) / 2, P.modules[M.id], P.modules[M.id].hp <= 0);
+    // turret (pivot at z = -0.3), barrel and turret-mounted modules
+    c.save(); c.translate(X(0), Z(-0.3)); c.rotate(-P.turretYaw); c.translate(0, -Z(-0.3));
+    c.fillStyle = 'rgba(200,210,190,.22)'; c.strokeStyle = 'rgba(240,245,230,.75)'; c.lineWidth = 1.5;
+    c.beginPath(); c.moveTo(X(1.45), Z(1.3)); c.lineTo(X(0.55), Z(2.1)); c.lineTo(X(-0.55), Z(2.1)); c.lineTo(X(-1.45), Z(1.3)); c.lineTo(X(-1.45), Z(-3.85)); c.lineTo(X(1.45), Z(-3.85)); c.closePath(); c.fill(); c.stroke();
+    c.strokeStyle = col(P.modules.barrel); c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(X(0), Z(2.1)); c.lineTo(X(0), Z(5.4)); c.stroke(); c.lineCap = 'butt';
+    for (const M of MODULES) if (M.part === 'turret' && !M.crew) box(M, P.modules[M.id], 0.32);
+    c.fillStyle = col(P.modules.optics); c.fillRect(X(-0.65) - 4, Z(1.2) - 4, 8, 8);
+    for (const M of MODULES) if (M.part === 'turret' && M.crew) crew((M.min[0] + M.max[0]) / 2, (M.min[2] + M.max[2]) / 2, P.modules[M.id], P.modules[M.id].hp <= 0);
+    c.restore();
+    // labels
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 20px "Barlow Condensed"';
+    const stab = P.modules.turretDrive.hp > 30 && P.engineOn;
+    c.fillStyle = stab ? 'rgba(255,255,255,.85)' : '#e0402a'; c.fillText('STAB', 0, -R + 16);
+    if (P.fire) { c.fillStyle = '#ff6a1d'; c.fillText('API!', -R + 26, -R + 30); }
+    if (!P.alive) { c.fillStyle = '#e0402a'; c.font = '700 34px "Barlow Condensed"'; c.fillText('HANCUR', 0, 0); }
+    c.restore();
   }
   drawMinimap(dt = 0) {
     const c = this.mm, P = this.g.player; if (!this.mapImg) return;
