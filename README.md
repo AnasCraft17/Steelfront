@@ -16,10 +16,10 @@ Game 3D tank berbasis web (Three.js r160, JavaScript modular tanpa build step) y
 | HUD | Berfungsi | Minimalis gaya War Thunder: teks tanpa panel, minimap halus (berputar mulus tiap frame), telemetri kecepatan/gigi/rpm/torsi, crosshair dengan busur isi ulang. **HUD Kustom** (menu Jeda dan Pengaturan): seret elemen mana pun (tombol, joystick, minimap, telemetri, bar amunisi, judul misi, tombol jeda), ubah ukuran & opasitas, sembunyikan, opasitas global, reset. |
 | Kamera & interior | Berfungsi (interior 2D) | Orang ketiga, sight penembak (3x/10x, thermal malam), komandan, pengemudi (panel instrumen, setir T-bar), pengisi (rak amunisi), kamera bebas. Model GLB tidak memiliki interior 3D, jadi interior digambar sebagai panel 2D. |
 | Audio | Berfungsi | Suara track prosedural (AudioWorklet): dentang tiap mata rantai (0,19 m) dengan resonansi logam, gemuruh roda, kerikil di tanah lunak, decit saat belok; berbeda di aspal/beton vs tanah/lumpur; mp3 lama sebagai cadangan. SFX Anda: mesin (loop, pitch mengikuti RPM), meriam (dari .aiff), senapan mesin. Disintesis: ledakan, benturan logam, ricochet, isi ulang, motor turret, angin, hujan. Audio 3D + delay kecepatan suara + filter interior. |
-| Mode | Berfungsi | Latihan, Jelajah bebas, Misi tempur, Bertahan hidup, Kampanye 3 misi, Co-op. |
-| Grafis | Berfungsi | Medan dengan splat tekstur (rumput, tanah, aspal, beton, batu) + variasi makro, rumput 3D GPU, pohon pinus & daun bergoyang angin, air dengan normal map bergerak, langit/kabut yang disetel ulang, pasca-proses (color grading, bloom, SMAA, oklusi ambien di Ultra). Culling: blok, dekorasi, pohon, pagar dan medan dibagi per sel/ubin sehingga yang di luar pandangan kamera atau di luar jarak pandang tidak digambar; rumput di belakang kamera tidak digambar. Preset Very Low–Ultra + 12 pengaturan individual, batas FPS. |
+| Mode | Berfungsi | Latihan, Jelajah bebas, Misi tempur, Bertahan hidup, Kampanye 3 misi, Co-op, PvP tim. |
+| Grafis | Berfungsi | Medan dengan splat tekstur (rumput, tanah, aspal, beton, batu) + variasi makro, rumput 3D GPU, pohon pinus & daun bergoyang angin, air dengan normal map bergerak, langit/kabut yang disetel ulang, pasca-proses (color grading, bloom, SMAA, oklusi ambien di Ultra). Culling: blok, dekorasi, pohon, pagar dan medan dibagi per sel/ubin sehingga yang di luar pandangan kamera atau di luar jarak pandang tidak digambar; rumput di belakang kamera tidak digambar. Preset Very Low–Ultra + 13 pengaturan individual (termasuk **Partikel bangunan**: Mati / Sedikit / Penuh — "Mati" untuk HP low end: blok hancur hanya menyisakan debu kecil, tanpa serpihan dan puing), batas FPS. Very Low memakai "Mati", Low "Sedikit". |
 | Kontrol | Berfungsi | Joystick sentuh, pad bidik, 14 tombol yang bisa dipindah, sensitivitas, keyboard+mouse, gamepad dengan remap. |
-| Co-op LAN | Berfungsi (diuji di browser) | 2–4 pemain melawan gelombang musuh. Di Android: Wi-Fi/hotspot yang sama, room ditemukan otomatis (UDP broadcast) atau lewat IP. Di browser: lewat relay `tools/coop-relay.mjs`. Lihat bagian Co-op. Online lewat internet (server/matchmaking) belum ada. |
+| Multiplayer LAN | Berfungsi (diuji di browser) | Co-op 2–10 pemain melawan gelombang musuh, atau PvP tim Biru vs Merah 2–20 pemain; jumlah maksimum dipilih host. Di Android: Wi-Fi/hotspot yang sama, room ditemukan otomatis (UDP broadcast) atau lewat IP. Di browser: lewat relay `tools/coop-relay.mjs`. Lihat bagian Co-op. Online lewat internet (server/matchmaking) belum ada. |
 | Login Google | **Kode siap, belum diuji** | Jembatan Play Games Services v2 ada di `MainActivity.kt`; butuh konfigurasi Play Console Anda. |
 | APK | Di-build otomatis | GitHub Actions membangun APK di setiap push dan menaruhnya di rilis `apk-latest`. |
 
@@ -100,16 +100,20 @@ Catatan: ganti `game_services_project_id` di `res/values/games.xml` sebelum buil
 
 Akun tamu tetap tersedia dan bekerja offline.
 
-## Co-op
+## Multiplayer (Co-op & PvP)
 
-Menu utama → **Multiplayer**.
+Menu utama → **Multiplayer**. Host memilih di **Pengaturan room**:
+
+- **Mode**: *Co-op vs AI* (2–10 pemain, semua satu tim melawan gelombang tank AI) atau *PvP tim* (2–20 pemain, Biru vs Merah, tanpa AI).
+- **Jumlah pemain maks** (termasuk host). Pemain berikutnya ditolak dengan pesan "Room penuh".
+- **Target kill tim** (PvP): tim yang lebih dulu mencapainya menang; jika waktu 10 menit habis, tim dengan skor lebih tinggi menang (atau seri). Pemain baru masuk ke tim yang lebih sedikit dan muncul di pangkalan timnya di ujung peta yang berlawanan. Tembakan ke kawan satu tim tidak berpengaruh. Tank yang hancur muncul lagi di pangkalan setelah 6 detik.
 
 - **Android (LAN)**: semua HP di Wi-Fi yang sama, atau satu HP menyalakan hotspot dan yang lain tersambung ke hotspot itu. Satu pemain menekan **Buat room (host)**; pemain lain menekan **Cari room di jaringan** lalu **Gabung**, atau mengetik IP host (ditampilkan di layar host saat room dibuka). Port: TCP 47800, UDP 47801.
-- **Browser / PC**: jalankan `node tools/coop-relay.mjs` di satu PC, buka game, isi alamat relay (mis. `192.168.1.10:47800`) dan nama room, lalu Host / Gabung.
+- **Browser / PC**: jalankan `node tools/coop-relay.mjs` di satu PC, buka game, isi alamat relay (mis. `192.168.1.10:47800`) dan nama room, lalu Host / Gabung. Relay menerima `&max=2..20` dari host (game mengirimnya otomatis).
 
-Cara kerja: tiap pemain mengendalikan dan menghitung kerusakan tank-nya sendiri secara lokal, jadi kontrol terasa tanpa jeda. Host menjalankan AI musuh, gelombang, dan semua kehancuran dunia (dikirim sebagai id blok; generator dunia deterministik). Tembakan klien diteruskan ke host dan dihitung di sana; tembakan yang mengenai tank klien diteruskan ke klien itu dan dihitung terhadap armornya sendiri. Pemain yang hancur muncul lagi setelah 10 detik. Pemain bisa bergabung di tengah permainan (dunia yang sudah hancur ikut disinkronkan). Jika host keluar, sesi berakhir.
+Cara kerja: tiap pemain mengendalikan dan menghitung kerusakan tank-nya sendiri secara lokal, jadi kontrol terasa tanpa jeda. Host menjalankan AI musuh, gelombang, dan semua kehancuran dunia (dikirim sebagai id blok; generator dunia deterministik). Tembakan klien diteruskan ke host dan dihitung di sana; tembakan yang mengenai tank klien diteruskan ke klien itu dan dihitung terhadap armornya sendiri. Di co-op, pemain yang hancur muncul lagi setelah 10 detik. Pemain bisa bergabung di tengah permainan (dunia yang sudah hancur ikut disinkronkan). Jika host keluar, sesi berakhir.
 
-Belum ada: multiplayer lewat internet (butuh server + matchmaking), PvP, dan pemulihan koneksi otomatis.
+Belum ada: multiplayer lewat internet (butuh server + matchmaking) dan pemulihan koneksi otomatis. Dengan banyak pemain, host mengirim pembaruan 10 kali/detik (bukan 20) bila ada lebih dari 8 klien; HP host yang lemah bisa menjadi batas.
 
 ## Kontrol
 
@@ -126,5 +130,5 @@ Di sight penembak, tekan LASER untuk mengukur jarak. Komputer tembak akan menaik
 ## Pengujian yang sudah dilakukan
 
 - Logika headless di Node.js (`tests/t1.js`–`t8_drivetrain.js`, memakai three@0.160.0 asli di `node_modules` folder induk): pembangkitan dunia, pemisahan model, drivetrain (0–32 km/j, kecepatan puncak, mundur, idle), belok, stabilizer, jembatan, sungai, duel penetrasi, AI, runtuhan bangunan & jembatan. `tests/smoke.js` masih memakai pengganti Three.js lama (`tests/three-stub`) yang tidak mendukung grafis baru; pemeriksaan `main.js` sekarang dilakukan di browser.
-- Browser (Chromium headless, renderer perangkat lunak): render kota/desa, kehancuran bangunan dengan puing permanen, HUD Kustom (seret, ukuran, sembunyikan, simpan), suara track (AudioWorklet), dan co-op dua halaman lewat relay: bergabung, sinkron posisi, tembakan, kehancuran dunia, hit diteruskan, mati & respawn, gelombang musuh, host keluar.
-- Belum diuji: co-op LAN di HP Android sungguhan (kode Kotlin hanya dikompilasi di CI) dan performa di HP sungguhan.
+- Browser (Chromium headless, renderer perangkat lunak): render kota/desa, kehancuran bangunan dengan puing permanen, HUD Kustom (seret, ukuran, sembunyikan, simpan), suara track (AudioWorklet), pengaturan **Partikel bangunan** (Mati: 0 serpihan, Sedikit: ±1/4, Penuh), co-op dua halaman lewat relay (bergabung, sinkron posisi, tembakan, kehancuran dunia, hit diteruskan, mati & respawn, gelombang musuh, host keluar), dan PvP empat halaman (pembagian tim, pemain ke-4 ditolak saat maks 3, tembakan kawan diabaikan, tembakan lawan diteruskan, skor & feed kill, respawn di pangkalan, akhir match menang/kalah).
+- Belum diuji: room besar (10–20 pemain) sungguhan, multiplayer LAN di HP Android sungguhan (kode Kotlin hanya dikompilasi di CI) dan performa di HP sungguhan.

@@ -147,6 +147,7 @@ export class Ballistics {
         if (p.type === 'SMOKE') { g.fx.smokeScreen(pt); p.alive = false; return null; }
         const co = g.coop;
         if (co && co.client) { g.fx.sparks(pt, p.type === 'MG' ? 2 : 6, d.clone().negate()); p.alive = false; return null; } // the host resolves hits
+        if (co && co.friendly(p.owner, tk)) { g.fx.sparks(pt, 3, d.clone().negate()); p.alive = false; return null; }
         if (co && co.host && tk.remote) { co.forwardHit(tk, p, pt, d, hit.first); g.fx.sparks(pt, p.type === 'MG' ? 2 : 6, d.clone().negate()); p.alive = false; return null; }
         const pb = p.pen; const res = tk.shellHit(p, p.pos.clone(), d.clone(), hit.first); p.penLoss = (p.penLoss || 0) + Math.max(0, pb - p.pen);
         if (res.report.result !== 'Meleset') tk.lastHitBy = p.owner;
@@ -169,6 +170,7 @@ export class Ballistics {
     const co = this.game.coop; if (co && co.client) return;
     for (const tk of this.game.tanks) {
       if (tk === except || !tk.alive) continue;
+      if (co && co.friendly(p.owner, tk)) continue;
       if (co && co.host && tk.remote) { if (tk.root.position.distanceTo(pt) < A.blast + 3) co.forwardBlast(tk, p, pt); continue; }
       const c = tk.root.position; const d = c.distanceTo(pt);
       if (d < A.blast + 3) {

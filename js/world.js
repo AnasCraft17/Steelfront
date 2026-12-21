@@ -439,9 +439,10 @@ export class World {
   // debris colour: material colour x building tint, a bit darker (broken faces are dirtier than the facade)
   blockColor(b) { const c = new THREE.Color(MATS[b.mat].col), t = b.tint || [1, 1, 1]; return c.setRGB(c.r * t[0] * 0.6, c.g * t[1] * 0.6, c.b * t[2] * 0.6); }
   hideDecor(b) {
-    const l = this.decorOf.get(b); if (!l) return;
+    const l = this.decorOf.get(b); if (!l) return; const bd = this.gfx.bdebris ?? 2;
     for (const d of l) {
       if (d.idx < 0 || d.gone) continue; d.gone = true; const im = this.dIMs[d.type]; im.setMatrixAt(d.idx, ZERO); im.instanceMatrix.needsUpdate = true;
+      if (bd === 0) continue;
       if (d.type === 'glass') { // shattered pane: glints + a few shards that stay on the ground
         for (let i = 0; i < this.fx.n(6); i++) this.fx.glow.emit(d.x, d.y, d.z, (Math.random() - .5) * 5, Math.random() * 3, (Math.random() - .5) * 5, 0.12, 0.8, 0.9, 1, 0.9, 0.5 + Math.random() * 0.5, 0, 0.5, 9.8);
         for (let i = 0; i < 2; i++) this.spawnDebris(d.x, d.y, d.z, (Math.random() - .5) * 3, Math.random() * 2, (Math.random() - .5) * 3, 0.25, 0.02, 0.2, 0x2a3a44, 30, true);
@@ -454,10 +455,11 @@ export class World {
     b.alive = false;
     const im = this.im[b.rmat]; im.setMatrixAt(b.inst, ZERO); im.instanceMatrix.needsUpdate = true;
     this.hideDecor(b);
-    const M = MATS[b.mat], bc = this.blockColor(b);
-    if (burst) {
+    const M = MATS[b.mat], bc = this.blockColor(b), bd = this.gfx.bdebris ?? 2;
+    if (burst && bd === 0) this.fx.dust(new THREE.Vector3(b.x, b.y, b.z), M.dust, 2, 2, 1.5, 1); // 'Mati': only a small puff
+    else if (burst) {
       // chunks fly off and settle as permanent rubble; a low heap stays where the block stood
-      const n = Math.max(2, Math.round(5 * Math.min(2, this.gfx.debris / 150)));
+      const n = bd === 1 ? 1 : Math.max(2, Math.round(5 * Math.min(2, this.gfx.debris / 150)));
       for (let i = 0; i < n; i++) {
         const sz = 0.18 + Math.random() * 0.4;
         this.spawnDebris(b.x + (Math.random() - .5) * b.hx * 2, b.y + (Math.random() - .5) * b.hy * 2, b.z + (Math.random() - .5) * b.hz * 2,
@@ -465,11 +467,11 @@ export class World {
           sz, sz * (0.5 + Math.random() * 0.5), sz * (0.7 + Math.random() * 0.5), bc, 0, true);
       }
       const gy = this.groundAt(b.x, b.z, b.y);
-      if (!b.floor && b.y - b.hy - gy < 12) for (let i = 0; i < 2; i++) { const w = Math.min(1.6, Math.max(b.hx, b.hz) * 1.6) * (0.6 + Math.random() * 0.4);
+      if (!b.floor && b.y - b.hy - gy < 12) for (let i = 0; i < (bd === 1 ? 1 : 2); i++) { const w = Math.min(1.6, Math.max(b.hx, b.hz) * 1.6) * (0.6 + Math.random() * 0.4);
         this.addRubble(b.x + (Math.random() - .5) * 1.2 + (dir ? dir.x : 0) * 0.8, gy + 0.08, b.z + (Math.random() - .5) * 1.2 + (dir ? dir.z : 0) * 0.8, w, w * 0.32, w * (0.7 + Math.random() * 0.4), bc.clone().multiplyScalar(0.8 + Math.random() * 0.2)); }
       // chips and a slow, lingering dust cloud
-      for (let i = 0; i < this.fx.n(10); i++) { const v = 4 + Math.random() * 9; this.fx.smoke.emit(b.x, b.y, b.z, (dir ? dir.x * v : 0) + (Math.random() - .5) * v, Math.random() * v * 0.8, (dir ? dir.z * v : 0) + (Math.random() - .5) * v, 0.18 + Math.random() * 0.15, M.dust[0] * 0.7, M.dust[1] * 0.7, M.dust[2] * 0.7, 1, 0.9 + Math.random() * 0.8, 0, 0.3, 9.8); }
-      this.fx.debrisDust(new THREE.Vector3(b.x, b.y, b.z), M.dust, 1);
+      if (bd === 2) for (let i = 0; i < this.fx.n(10); i++) { const v = 4 + Math.random() * 9; this.fx.smoke.emit(b.x, b.y, b.z, (dir ? dir.x * v : 0) + (Math.random() - .5) * v, Math.random() * v * 0.8, (dir ? dir.z * v : 0) + (Math.random() - .5) * v, 0.18 + Math.random() * 0.15, M.dust[0] * 0.7, M.dust[1] * 0.7, M.dust[2] * 0.7, 1, 0.9 + Math.random() * 0.8, 0, 0.3, 9.8); }
+      this.fx.debrisDust(new THREE.Vector3(b.x, b.y, b.z), M.dust, bd === 1 ? 0.4 : 1);
     }
     if (b.bld) this.dirty.add(b.bld);
   }
@@ -508,6 +510,9 @@ export class World {
     b.alive = false;
     const im = this.im[b.rmat]; im.setMatrixAt(b.inst, ZERO); im.instanceMatrix.needsUpdate = true;
     this.hideDecor(b);
+    const bd = this.gfx.bdebris ?? 2;
+    if (bd === 0) return; // 'Mati': the block simply disappears
+    if (bd === 1 && Math.random() < 0.5) { const gy = this.groundAt(b.x, b.z, b.y); if (Math.random() < 0.5) this.addRubble(b.x, gy + 0.1, b.z, b.hx * 1.6, 0.4, b.hz * 1.6, this.blockColor(b)); return; }
     // the block itself falls as a rigid body
     this.spawnDebris(b.x, b.y, b.z, (Math.random() - .5) * 2, -1, (Math.random() - .5) * 2, b.hx * 2, b.hy * 2, b.hz * 2, this.blockColor(b), 0, true, true);
     if (Math.random() < 0.35) this.fx.debrisDust(new THREE.Vector3(b.x, b.y, b.z), MATS[b.mat].dust, 0.7);

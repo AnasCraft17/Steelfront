@@ -2,11 +2,11 @@
 const KEY = 'steelfront.v1';
 
 export const PRESETS = {
-  'Very Low': { pixel: 0.6, shadows: 0, view: 450, particles: 0.3, debris: 40, texture: 0, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0 },
-  'Low':      { pixel: 0.75, shadows: 0, view: 650, particles: 0.5, debris: 80, texture: 1, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0 },
-  'Medium':   { pixel: 1.0, shadows: 1, view: 850, particles: 0.75, debris: 150, texture: 1, reflection: 1, terrainStep: 1, aa: 0, fps: 60, grass: 1, post: 1 },
-  'High':     { pixel: 1.25, shadows: 2, view: 1100, particles: 1, debris: 250, texture: 2, reflection: 1, terrainStep: 1, aa: 1, fps: 60, grass: 2, post: 2 },
-  'Ultra':    { pixel: 1.6, shadows: 3, view: 1400, particles: 1.4, debris: 400, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 0, grass: 2, post: 3 },
+  'Very Low': { pixel: 0.6, shadows: 0, view: 450, particles: 0.3, debris: 40, texture: 0, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0, bdebris: 0 },
+  'Low':      { pixel: 0.75, shadows: 0, view: 650, particles: 0.5, debris: 80, texture: 1, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0, bdebris: 1 },
+  'Medium':   { pixel: 1.0, shadows: 1, view: 850, particles: 0.75, debris: 150, texture: 1, reflection: 1, terrainStep: 1, aa: 0, fps: 60, grass: 1, post: 1, bdebris: 2 },
+  'High':     { pixel: 1.25, shadows: 2, view: 1100, particles: 1, debris: 250, texture: 2, reflection: 1, terrainStep: 1, aa: 1, fps: 60, grass: 2, post: 2, bdebris: 2 },
+  'Ultra':    { pixel: 1.6, shadows: 3, view: 1400, particles: 1.4, debris: 400, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 0, grass: 2, post: 3, bdebris: 2 },
 };
 
 export const GFX_FIELDS = [
@@ -19,6 +19,7 @@ export const GFX_FIELDS = [
   { k: 'grass', label: 'Rumput 3D', opts: [[0, 'Mati'], [1, 'Sedang'], [2, 'Lebat']] },
   { k: 'view', label: 'Jarak pandang', opts: [[450, '450 m'], [650, '650 m'], [850, '850 m'], [1100, '1,1 km'], [1400, '1,4 km']] },
   { k: 'particles', label: 'Partikel', opts: [[0.3, 'Sangat rendah'], [0.5, 'Rendah'], [0.75, 'Sedang'], [1, 'Tinggi'], [1.4, 'Ultra']] },
+  { k: 'bdebris', label: 'Partikel bangunan (puing & debu)', opts: [[0, 'Mati'], [1, 'Sedikit'], [2, 'Penuh']] },
   { k: 'debris', label: 'Kualitas kehancuran (puing)', opts: [[40, '40'], [80, '80'], [150, '150'], [250, '250'], [400, '400']] },
   { k: 'terrainStep', label: 'Detail medan (muat ulang)', opts: [[2, 'Rendah'], [1, 'Tinggi']] },
   { k: 'fps', label: 'Batas FPS', opts: [[30, '30'], [60, '60'], [0, 'Tanpa batas']] },

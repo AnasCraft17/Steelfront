@@ -37,6 +37,7 @@ class LanNet(private val ctx: Context, private val web: WebView) {
     @Volatile private var beacon = false
     @Volatile private var listening = false
     private var lock: WifiManager.MulticastLock? = null
+    @Volatile private var maxClients = 3
 
     private fun emit(kind: String, peer: Int, text: String) {
         val js = "window.__netCb && window.__netCb(${JSONObject.quote(kind)},$peer,${JSONObject.quote(text)})"
@@ -71,17 +72,18 @@ class LanNet(private val ctx: Context, private val web: WebView) {
     @JavascriptInterface fun available(): Boolean = true
     @JavascriptInterface fun ip(): String = localIp()
 
-    /** Start hosting. Clients get ids 1, 2, ... */
+    /** Start hosting for up to [maxPlayers] players (host included). [mode] is shown to searching players. */
     @JavascriptInterface
-    fun host(name: String): Boolean {
+    fun host(name: String, maxPlayers: Int, mode: String): Boolean {
         close()
+        maxClients = (maxPlayers - 1).coerceIn(1, 19)
         return try {
             val ss = ServerSocket(); ss.reuseAddress = true; ss.bind(InetSocketAddress(PORT)); server = ss
             thread(isDaemon = true, name = "net-accept") {
                 while (!ss.isClosed) {
                     try {
                         val s = ss.accept(); s.tcpNoDelay = true
-                        if (peers.size >= 3) { s.close(); continue }
+                        if (peers.size >= maxClients) { s.close(); continue }
                         val id = nextId.getAndIncrement(); peers[id] = s; outs[id] = s.getOutputStream()
                         emit("join", id, s.inetAddress.hostAddress ?: ""); reader(id, s)
                     } catch (_: Exception) { break }
@@ -92,7 +94,7 @@ class LanNet(private val ctx: Context, private val web: WebView) {
                 try {
                     DatagramSocket().use { ds ->
                         ds.broadcast = true
-                        val msg = "$MAGIC|${name.replace("|", " ")}|$PORT".toByteArray()
+                        val msg = "$MAGIC|${name.replace("|", " ")}|$PORT|${mode.replace("|", " ")}|$maxPlayers".toByteArray()
                         while (beacon) {
                             try { ds.send(DatagramPacket(msg, msg.size, InetAddress.getByName("255.255.255.255"), DISCO)) } catch (_: Exception) {}
                             Thread.sleep(1000)
@@ -120,7 +122,7 @@ class LanNet(private val ctx: Context, private val web: WebView) {
                             val p = DatagramPacket(buf, buf.size); ds.receive(p)
                             val parts = String(p.data, 0, p.length, Charsets.UTF_8).split("|")
                             val ip = p.address.hostAddress ?: continue
-                            if (parts.size >= 2 && parts[0] == MAGIC && seen.add(ip)) emit("found", 0, "$ip|${parts[1]}")
+                            if (parts.size >= 2 && parts[0] == MAGIC && seen.add(ip)) emit("found", 0, "$ip|${parts[1]}|${parts.getOrElse(3) { "coop" }}|${parts.getOrElse(4) { "4" }}")
                         } catch (_: java.net.SocketTimeoutException) {}
                     }
                 }

@@ -2,7 +2,7 @@
 // Steel Front co-op relay for browsers (no dependencies). Phones on the same Wi-Fi use the built-in LAN mode
 // instead; this relay is for playing from a PC browser or testing.
 //   node tools/coop-relay.mjs [port=47800]
-// Clients connect to ws://<this-pc>:<port>/?room=<name>&role=host|client.
+// Clients connect to ws://<this-pc>:<port>/?room=<name>&role=host|client (host may add &max=2..20 players).
 // Everything the relay sends is an envelope {k:'open'|'join'|'leave'|'msg'|'error', p:peerId, d:text}.
 // The host sends {to: peerId | -1, d: text}; a client sends plain text (it goes to the host).
 import http from 'http'; import crypto from 'crypto';
@@ -46,7 +46,8 @@ srv.on('upgrade', (req, sock) => {
   const u = new URL(req.url, 'http://x'), room = (u.searchParams.get('room') || 'default').slice(0, 32), role = u.searchParams.get('role');
   if (role === 'host') {
     const old = rooms.get(room); if (old && old.host && !old.host.destroyed) { send(sock, { k: 'error', p: 0, d: 'Room sudah dipakai host lain' }); return sock.end(); }
-    const R = { host: sock, clients: new Map(), next: 1 }; rooms.set(room, R);
+    const max = Math.max(2, Math.min(20, +u.searchParams.get('max') || 4));
+    const R = { host: sock, clients: new Map(), next: 1, max }; rooms.set(room, R);
     send(sock, { k: 'open', p: 0, d: room });
     attach(sock, t => { let m; try { m = JSON.parse(t); } catch { return; }
       const env = JSON.stringify({ k: 'msg', p: 0, d: m.d });
@@ -55,7 +56,7 @@ srv.on('upgrade', (req, sock) => {
     console.log('host opened room', room);
   } else {
     const R = rooms.get(room); if (!R || !R.host || R.host.destroyed) { send(sock, { k: 'error', p: 0, d: 'Room tidak ditemukan' }); return sock.end(); }
-    if (R.clients.size >= 3) { send(sock, { k: 'error', p: 0, d: 'Room penuh' }); return sock.end(); }
+    if (R.clients.size >= R.max - 1) { send(sock, { k: 'error', p: 0, d: `Room penuh (${R.max} pemain)` }); return sock.end(); }
     const id = R.next++; R.clients.set(id, sock);
     send(sock, { k: 'open', p: 0, d: room }); send(R.host, { k: 'join', p: id, d: req.socket.remoteAddress || '' });
     attach(sock, t => send(R.host, { k: 'msg', p: id, d: t }), () => { R.clients.delete(id); send(R.host, { k: 'leave', p: id, d: '' }); });
