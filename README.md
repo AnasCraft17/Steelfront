@@ -136,6 +136,10 @@ Di sight penembak, tekan LASER untuk mengukur jarak. Komputer tembak akan menaik
 - Browser (Chromium headless, renderer perangkat lunak): render kota/desa, kehancuran bangunan dengan puing permanen, HUD Kustom (seret, ukuran, sembunyikan, simpan), suara track (AudioWorklet), pengaturan **Partikel bangunan** (Mati: 0 serpihan, Sedikit: ±1/4, Penuh), co-op dua halaman lewat relay (bergabung, sinkron posisi, tembakan, kehancuran dunia, hit diteruskan, mati & respawn, gelombang musuh, host keluar), dan PvP empat halaman (pembagian tim, pemain ke-4 ditolak saat maks 3, tembakan kawan diabaikan, tembakan lawan diteruskan, skor & feed kill, respawn di pangkalan, akhir match menang/kalah).
 - Belum diuji: room besar (10–20 pemain) sungguhan, multiplayer LAN di HP Android sungguhan (kode Kotlin hanya dikompilasi di CI) dan performa di HP sungguhan.
 
+## Update APK
+
+APK dari CI ditandatangani dengan satu kunci debug tetap (`android/debug.keystore`, sandi standar debug Android `android`) dan `versionCode` naik tiap build (100 + nomor run CI). Jadi APK baru langsung terpasang sebagai **update** di atas versi lama, data/pengaturan tetap. Pengecualian sekali saja: APK lama dari sebelum perubahan ini memakai kunci acak, jadi versi itu harus di-uninstall dulu satu kali. Kunci ini hanya untuk build debug/uji coba; rilis Play Store tetap memakai `keystore.properties` sendiri.
+
 ## Bekas tembakan & texture
 
 - Bekas tembakan (decal) diproyeksikan ke permukaan mesh tank yang benar-benar kena (raycast ke model lalu `DecalGeometry`), jadi mengikuti bentuk tank, bukan cakram hitam melayang. Jenis: tembus (foto lubang peluru + bara yang meredup), tidak tembus (goresan/penyok), HE (jelaga hangus lebar). Maks 60 per tank.

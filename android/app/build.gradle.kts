@@ -12,11 +12,21 @@ android {
         applicationId = "com.steelfront.tank"
         minSdk = 26            // Android 8.0: WebGL2 + ES modules in System WebView
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        // grows with every CI build so a newly installed APK is always an update of the previous one
+        val build = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
+        versionCode = 100 + build
+        versionName = "0.1.$build"
     }
 
     signingConfigs {
+        // one fixed debug key kept in the repo: every CI build gets the same signature, so Android
+        // installs a new APK as an update instead of refusing it as a conflicting package
+        getByName("debug") {
+            storeFile = rootProject.file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         // Fill keystore.properties (see README) for a release build
         create("release") {
             val f = rootProject.file("keystore.properties")
@@ -31,6 +41,7 @@ android {
     }
 
     buildTypes {
+        debug { signingConfig = signingConfigs.getByName("debug") }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
