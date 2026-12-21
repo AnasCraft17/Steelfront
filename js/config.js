@@ -24,7 +24,7 @@ export const GFX_FIELDS = [
   { k: 'terrainStep', label: 'Detail medan (muat ulang)', opts: [[2, 'Rendah'], [1, 'Tinggi']] },
   { k: 'fps', label: 'Batas FPS', opts: [[30, '30'], [60, '60'], [0, 'Tanpa batas']] },
   { k: 'cull', label: 'Sembunyikan objek di luar layar', opts: [[1, 'Aktif'], [0, 'Mati (untuk perbandingan)']], debug: true },
-  { k: 'cullviz', label: 'Debug culling (peta render + statistik)', opts: [[0, 'Mati'], [1, 'Tampilkan']], debug: true },
+  { k: 'cullviz', label: 'Debug culling (tampilan render + statistik)', opts: [[0, 'Mati'], [1, 'Peta 2D'], [2, '3D (frustum + objek tersembunyi)']], debug: true },
 ];
 
 const defaults = () => ({

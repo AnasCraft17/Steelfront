@@ -809,10 +809,10 @@ class Game {
     if (this.running) { this.hud.update(dt); $('tbObj').textContent = this.objective ? this.objective() : ''; }
     if (this.grass) this.grass.update(dt, this.camera, this.vcull);
     if (this.water.material.userData.scroll) { const t = this.water.material.userData.scroll; t.offset.x = (t.offset.x + dt * 0.012) % 1; t.offset.y = (t.offset.y + dt * 0.007) % 1; }
-    const viz = this.cviz || (this.cviz = new CullViz(this)); const vOn = CFG.gfx.cullviz === 1 && this.running && !this.paused; if (vOn !== viz.on) viz.setOn(vOn);
+    const viz = this.cviz || (this.cviz = new CullViz(this)); const vOn = CFG.gfx.cullviz >= 1 && this.running && !this.paused; if (vOn !== viz.on) viz.setOn(vOn); viz.mode = CFG.gfx.cullviz | 0;
     viz.begin(this.renderer);
     if (!(this.post && this.post.render(dt, this.night))) this.renderer.render(this.scene, this.camera);
-    viz.end(this.renderer); viz.draw();
+    viz.end(this.renderer); viz.render3D(this.renderer, this.scene, this.camera); viz.draw();
   }
   // hide everything that is neither on screen nor throwing a shadow onto it (see cull.js); hidden objects
   // keep simulating and reappear the frame they come into view

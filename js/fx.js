@@ -11,7 +11,9 @@ function softSprite() {
 }
 
 const VS = `attribute float size; attribute vec4 rgba; varying vec4 vC; uniform float scale;
-void main(){ vC=rgba; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=size*scale/max(0.1,-mv.z); gl_Position=projectionMatrix*mv; }`;
+void main(){ vC=rgba; vec4 mv=modelViewMatrix*vec4(position,1.0); float d=-mv.z;
+  // a puff right at the lens would become a screen-sized square: fade it out over the last few metres and cap the size
+  vC.a*=smoothstep(1.0,4.0,d); gl_PointSize=min(size*scale/max(0.1,d), scale*0.9); gl_Position=projectionMatrix*mv; }`;
 const FS = `uniform sampler2D map; varying vec4 vC; void main(){ vec4 t=texture2D(map,gl_PointCoord); gl_FragColor=vec4(vC.rgb,vC.a*t.a); if(gl_FragColor.a<0.01) discard; }`;
 
 class PointPool {
