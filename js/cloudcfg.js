@@ -3,5 +3,5 @@
 export const CLOUD = {
   apiKey: 'AIzaSyAN1WKOYIpP_9i0tmQFAjAtSMmyCB3V0Zo',          // Firebase console → Project settings → General → Web API key
   projectId: 'steelfront17',       // Firebase project ID, e.g. 'steelfront-12345'
-  googleClientId: '',    // Web client ID (…apps.googleusercontent.com) from Authentication → Sign-in method → Google
+  googleClientId: '170899483499-vkv1staoh33rr0at0vlvbqddece89vv8.apps.googleusercontent.com',  // Web client ID (…apps.googleusercontent.com) from Authentication → Sign-in method → Google
 };
