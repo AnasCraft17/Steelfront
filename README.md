@@ -1,5 +1,9 @@
 # Steel Front — Simulator Tempur Tank M1 Abrams
 
+**⬇ Unduh APK Android (selalu versi terbaru):** https://anascraft17.github.io/Steelfront/download.html  
+Link file langsung: https://github.com/AnasCraft17/Steelfront/releases/download/apk-latest/SteelFront.apk  
+Main di browser: https://anascraft17.github.io/Steelfront/
+
 Game 3D tank berbasis web (Three.js r160, JavaScript modular tanpa build step) yang bisa dibungkus menjadi APK Android lewat proyek `android/`.
 
 ## Status jujur fitur
