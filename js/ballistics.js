@@ -104,10 +104,10 @@ export class Ballistics {
         if (p.type === 'MG') { g.fx.dust(pt, s.dust, 1, 0.6, 1, 0.3); p.alive = false; return null; }
         if (p.type === 'SMOKE') { g.fx.smokeScreen(pt); g.audio.noise(pt, { dur: 1.2, f0: 900, f1: 300, vol: 0.5 }); p.alive = false; return null; }
         if (A.kind === 'KE' && graze < 9 && p.ricochets < 2) { // skip off the ground
-          g.fx.dust(pt, s.dust, g.fx.n(8), 2.5, 3, 2); g.audio.ricochet(pt);
+          g.fx.dust(pt, s.dust, g.fx.n(8), 2.5, 3, 2); g.audio.ricochet(pt, true);
           return { ricochet: { pos: pt.clone().addScaledVector(nrm, 0.2), dir: d.clone().reflect(nrm).normalize() } };
         }
-        if (A.kind === 'KE') { g.fx.dust(pt, s.dust, g.fx.n(14), 3, 6, 2); g.audio.noise(pt, { dur: 0.6, f0: 900, f1: 80, vol: 0.7 }); }
+        if (A.kind === 'KE') { g.fx.dust(pt, s.dust, g.fx.n(14), 3, 6, 2); g.audio.ground(pt); }
         else { g.fx.explosion(pt, A.kind === 'HE' ? 1.3 : 0.8, s.dust); g.audio.explosion(pt, A.kind === 'HE' ? 1 : 0.7); g.world.explode(pt, A.blast, A.bpow); this.blastTanks(pt, A, p); }
         p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Tanah', type: p.type });
         return null;

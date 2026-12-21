@@ -95,13 +95,18 @@ export class FX {
     const L = this.lights.reduce((a, b) => (a.t > b.t ? b : a)); // dimmest
     L.l.position.copy(pos); L.l.color.setHex(color); L.l.intensity = intensity; L.t = dur; L.d = dur; L.base = intensity;
   }
-  muzzle(pos, dir, big = true) {
+  muzzle(pos, dir, big = true, aim = false) { // aim: own shot seen through the sight -> brief, thin smoke
     const s = big ? 1 : 0.25;
     for (let i = 0; i < this.n(big ? 22 : 3); i++) {
       const sp = (0.3 + Math.random()) * 30 * s;
       this.glow.emit(pos.x, pos.y, pos.z, dir.x * sp + (Math.random() - .5) * 8 * s, dir.y * sp + (Math.random() - .5) * 8 * s, dir.z * sp + (Math.random() - .5) * 8 * s, (2 + Math.random() * 3) * s, 1, 0.65, 0.25, 1, 0.12 + Math.random() * 0.08, 6 * s, 6);
     }
     if (big) {
+      if (aim) { // only a short, thin puff that clears in well under a second
+        for (let i = 0; i < this.n(6); i++) { const ang = Math.random() * Math.PI * 2, sp = 6 + Math.random() * 6;
+          this.smoke.emit(pos.x, pos.y, pos.z, dir.x * sp + Math.cos(ang) * 5, dir.y * sp + Math.random(), dir.z * sp + Math.sin(ang) * 5, 0.8 + Math.random() * 0.6, 0.78, 0.76, 0.73, 0.25, 0.5 + Math.random() * 0.3, 2.5, 2.5, -0.2); }
+        this.flash(pos, 60, 0.1); return;
+      }
       for (let i = 0; i < this.n(26); i++) {
         const sp = Math.random() * 14; const ang = Math.random() * Math.PI * 2;
         this.smoke.emit(pos.x, pos.y, pos.z, dir.x * sp + Math.cos(ang) * 4, dir.y * sp + Math.random() * 2, dir.z * sp + Math.sin(ang) * 4, 2 + Math.random() * 2, 0.75, 0.73, 0.7, 0.55, 2.5 + Math.random() * 2, 2.5, 1.4, -0.2);

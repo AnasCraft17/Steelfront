@@ -1,9 +1,14 @@
-// 3D audio: user-supplied SFX (engine, tracks, cannon, machine gun) plus synthesised
-// impacts, ricochets, explosions, turret motors and ambience. Sound travels at 343 m/s.
+// 3D audio: user-supplied SFX (engine, turret, cannon, machine gun), recorded CC0 one-shots
+// (armour hits, ricochets, explosions, debris, reload) and a synthesised track/ambience layer. Sound travels at 343 m/s.
 import * as THREE from 'three';
 import { S } from './config.js';
 
 const FILES = { engine: 'assets/audio/engine_loop.wav', motor: 'assets/audio/turret_loop.wav', track: 'assets/audio/track_loop.mp3', cannon: 'assets/audio/cannon.mp3', mg: 'assets/audio/mg_short.mp3', mgBurst: 'assets/audio/mg_burst.mp3' };
+// recorded CC0 one-shots (assets/audio/sfx, see README credits): group -> variation count
+const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5, rock: 5, pebble: 6, wood: 4, splash: 3, metal_fall: 4, gear: 2,
+  breech_open: 0, breech_lever: 0, shell_slide: 0, shell_seat: 0, breech_close: 0 };
+for (const [k, n] of Object.entries(SFX)) { if (!n) FILES[k] = `assets/audio/sfx/${k}.ogg`; else for (let i = 1; i <= n; i++) FILES[k + '_' + i] = `assets/audio/sfx/${k}_${i}.ogg`; }
+const rnd = (a, b) => a + Math.random() * (b - a);
 
 export class Audio {
   constructor() { this.ctx = null; this.buf = {}; this.ready = false; this.interior = false; this.loops = new Map(); }
@@ -86,30 +91,72 @@ export class Audio {
     if (own) this.noise(null, { dur: 1.4, f0: 220, f1: 30, vol: 0.9, own: true }); // recoil rumble in hull
   }
   mg(pos, own) { this.play('mg', pos, { vol: own ? 0.55 : 0.8, rate: 0.95 + Math.random() * 0.1, ref: 25, own }); }
+  // random variation of a recorded group; returns false when nothing is loaded (synth fallback)
+  sfx(group, pos, o = {}) {
+    const n = SFX[group]; let name = group;
+    if (n) { const last = this['_l' + group]; let i; do i = 1 + Math.floor(Math.random() * n); while (n > 1 && i === last); this['_l' + group] = i; name = group + '_' + i; }
+    if (!this.ready || !this.buf[name]) return false;
+    const r = o.rate || 1; this.play(name, pos, { ...o, rate: r * rnd(0.94, 1.06) }); return true;
+  }
   explosion(pos, size = 1) {
+    const big = size >= 1.5, ref = 30 * Math.max(0.6, size);
+    if (this.sfx('expl', pos, { vol: Math.min(2, 0.9 + size * 0.45), rate: big ? 0.72 : size < 0.7 ? 1.08 : 0.9, ref })) {
+      this.sfx('boom_low', pos, { vol: Math.min(2, 0.7 + size * 0.5), rate: big ? 0.8 : 1, ref: ref * 1.4 });
+      if (size >= 0.8) this.sfx('pebble', pos, { vol: 0.35, ref: 15, delay: true }); // debris rain
+      return;
+    }
     this.noise(pos, { dur: 1.6 * size, f0: 1800, f1: 40, vol: 1.2, ref: 30 * size });
     this.noise(pos, { dur: 3.2 * size, f0: 300, f1: 25, vol: 0.9, ref: 40 * size, attack: 0.02 });
   }
-  impact(pos, pen) { // metal hit
+  // shell striking armour: heavy dull steel collision pitched down for a thick plate, a ringing
+  // clang layer and a low body thump; a penetration adds a muffled internal blast
+  impact(pos, pen, k = 1) {
+    if (this.sfx('hit_heavy', pos, { vol: 1.3 * k, rate: rnd(0.62, 0.78), ref: 30 })) {
+      this.sfx('hit_clang', pos, { vol: pen ? 0.45 : 0.8, rate: rnd(0.55, 0.7), ref: 25 });
+      this.sfx('thump', pos, { vol: 1.1, rate: 0.8, ref: 35 });
+      if (pen) this.sfx('boom_low', pos, { vol: 0.9, rate: 1.2, ref: 30 });
+      return;
+    }
     this.tone(pos, { freqs: [180, 377, 611, 1240], dur: pen ? 0.5 : 1.0, vol: 0.4, type: 'triangle', sweep: 0.92, ref: 25 });
     this.noise(pos, { dur: 0.35, f0: 6000, f1: 400, vol: 0.8, type: 'bandpass', q: 0.6, ref: 25 });
   }
-  ricochet(pos) {
+  // light clank for loose parts / tank-to-tank bumps
+  clank(pos, vol = 0.7) { if (!this.sfx('metal_fall', pos, { vol, rate: rnd(0.6, 0.8), ref: 18 })) this.impact(pos, false); }
+  // shell burying itself in soil
+  ground(pos) { if (!this.sfx('thump', pos, { vol: 1, rate: 0.7, ref: 25 })) this.noise(pos, { dur: 0.6, f0: 900, f1: 80, vol: 0.7 }); else this.sfx('pebble', pos, { vol: 0.45, rate: 0.8, ref: 18 }); }
+  ricochet(pos, ground = false) {
+    if (ground && this.sfx('thump', pos, { vol: 0.8, rate: 0.85, ref: 25 })) { this.sfx('pebble', pos, { vol: 0.5, ref: 18 }); this.noise(pos, { dur: 0.6, f0: 3500, f1: 500, vol: 0.4, type: 'bandpass', q: 1.2, ref: 25 }); return; }
+    if (this.sfx('hit_heavy', pos, { vol: 0.9, rate: rnd(0.8, 0.95), ref: 25 })) {
+      this.sfx('ric', pos, { vol: 0.75, rate: rnd(0.75, 0.95), ref: 25 });
+      this.noise(pos, { dur: 0.45, f0: 5000, f1: 900, vol: 0.35, type: 'bandpass', q: 1.2, ref: 25 }); // deflected shell whoosh
+      return;
+    }
     this.tone(pos, { freqs: [2400], dur: 0.7, vol: 0.25, type: 'sine', sweep: 0.35, ref: 25 });
     this.noise(pos, { dur: 0.2, f0: 7000, f1: 2000, vol: 0.6, type: 'bandpass', q: 1, ref: 25 });
   }
   crumble(pos, mat = 'concrete') {
-    const f = mat === 'wood' ? 1600 : mat === 'brick' ? 900 : 700;
+    const wood = mat === 'wood';
+    if (this.sfx(wood ? 'wood' : 'rock', pos, { vol: 1.1, rate: wood ? 0.8 : 0.75, ref: 25 })) {
+      if (!wood) this.sfx('thump', pos, { vol: 0.6, rate: 0.7, ref: 25 });
+      for (let i = 0; i < 3; i++) setTimeout(() => this.sfx(wood ? 'wood' : 'pebble', pos, { vol: 0.4, rate: rnd(0.8, 1), ref: 18 }), 150 + i * 170 + Math.random() * 120);
+      return;
+    }
+    const f = wood ? 1600 : mat === 'brick' ? 900 : 700;
     this.noise(pos, { dur: 1.8, f0: f, f1: 80, vol: 0.9, attack: 0.03, ref: 25 });
     for (let i = 0; i < 4; i++) setTimeout(() => this.noise(pos, { dur: 0.25, f0: f * 2, f1: 200, vol: 0.4, type: 'bandpass', q: 0.8, ref: 20 }), 80 + i * 140 + Math.random() * 100);
   }
-  splash(pos) { this.noise(pos, { dur: 0.9, f0: 2400, f1: 300, vol: 0.7, type: 'bandpass', q: 0.4, ref: 20 }); }
-  reload(stage) { // 0 = open breech, 1 = shell in, 2 = close
+  splash(pos) { if (!this.sfx('splash', pos, { vol: 1, rate: 0.75, ref: 20 })) this.noise(pos, { dur: 0.9, f0: 2400, f1: 300, vol: 0.7, type: 'bandpass', q: 0.4, ref: 20 }); }
+  // loader cycle heard inside the turret: 0 = breech lever + block drops, 1 = round slides in and seats, 2 = breech slams shut
+  reload(stage) {
+    const o = (v, r = 1) => ({ vol: v, rate: r * rnd(0.97, 1.03), own: true });
+    if (stage === 0 && this.buf.breech_open) { this.play('breech_lever', null, o(0.5, 0.8)); setTimeout(() => this.play('breech_open', null, o(0.7, 0.7)), 180); return; }
+    if (stage === 1 && this.buf.shell_slide) { this.play('shell_slide', null, o(0.55, 0.85)); setTimeout(() => this.play('shell_seat', null, o(0.8, 0.7)), 620); return; }
+    if (stage === 2 && this.buf.breech_close) { this.play('breech_close', null, o(0.9, 0.65)); this.sfx('thump', null, o(0.5, 0.9)); return; }
     if (stage === 0) this.tone(null, { freqs: [140, 290, 515], dur: 0.25, vol: 0.25, type: 'square', sweep: 0.8, own: true });
     if (stage === 1) { this.noise(null, { dur: 0.4, f0: 1500, f1: 300, vol: 0.4, type: 'bandpass', own: true }); }
     if (stage === 2) this.tone(null, { freqs: [95, 210, 430, 990], dur: 0.45, vol: 0.4, type: 'triangle', sweep: 0.9, own: true });
   }
-  gearShift() { this.tone(null, { freqs: [70, 150], dur: 0.18, vol: 0.25, type: 'square', sweep: 0.6, own: true }); this.noise(null, { dur: 0.3, f0: 3000, f1: 1000, vol: 0.15, type: 'highpass', own: true }); }
+  gearShift() { if (!this.sfx('gear', null, { vol: 0.35, rate: 0.6, own: true })) { this.tone(null, { freqs: [70, 150], dur: 0.18, vol: 0.25, type: 'square', sweep: 0.6, own: true }); this.noise(null, { dur: 0.3, f0: 3000, f1: 1000, vol: 0.15, type: 'highpass', own: true }); } }
   click() { this.tone(null, { freqs: [1200], dur: 0.05, vol: 0.12, type: 'square', own: true }); }
   alarm() { this.tone(null, { freqs: [880, 660], dur: 0.35, vol: 0.18, type: 'square', own: true }); }
   // ---------- loops (engine / tracks / turret motor / ambience) ----------

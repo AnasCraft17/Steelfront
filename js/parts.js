@@ -50,7 +50,7 @@ export class LooseParts {
       const gy = W.groundAt(o.position.x, o.position.z, o.position.y + 1) + (p.small ? 0.08 : 0.18); // panel centre above the ground when lying flat
       if (o.position.y < gy) {
         o.position.y = gy;
-        if (p.v.y < -2.5) { p.v.multiplyScalar(0.35); p.v.y = -p.v.y * 0.3; p.w.multiplyScalar(0.4); this.game.audio.impact && this.game.audio.impact(o.position, false); }
+        if (p.v.y < -2.5) { p.v.multiplyScalar(0.35); p.v.y = -p.v.y * 0.3; p.w.multiplyScalar(0.4); this.game.audio.clank && this.game.audio.clank(o.position, 0.6); }
         else { // settle flat-ish on the ground
           p.v.set(0, 0, 0); p.w.set(0, 0, 0); p.rest = true;
           // lie on its broad face with the painted outer side up (the model's skirt faces are single-sided)

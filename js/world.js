@@ -549,7 +549,7 @@ export class World {
     const axis = new THREE.Vector3(dir.z, 0, -dir.x);
     this.falling.push({ g, axis, ang: 0, vel: 0.3, t: 0 });
     if (this.falling.length > 50) { const f = this.falling.shift(); this.group.remove(f.g); }
-    this.audio.noise(new THREE.Vector3(t.x, t.y + 2, t.z), { dur: 1.2, f0: 1200, f1: 200, vol: 0.5, type: 'bandpass', q: 0.5 });
+    this.audio.crumble(new THREE.Vector3(t.x, t.y + 2, t.z), 'wood');
   }
   breakFence(f, dir) {
     if (!f.alive) return; f.alive = false; this.fenceIM.setMatrixAt(f.idx, ZERO); this.fenceIM.instanceMatrix.needsUpdate = true;

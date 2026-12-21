@@ -646,7 +646,12 @@ class Game {
     this.pxPerMil = innerHeight / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2)) * 0.001;
     // gun aim point on screen
     cam.updateMatrixWorld();
-    const gd = P.gunDirWorld(), mz = P.muzzleWorld(), gpt = mz.clone().addScaledVector(gd, 1500).project(cam);
+    let gd = P.gunDirWorld(), base = P.muzzleWorld();
+    if (v === 'gunner') { // aim mode: take out the superelevation so the circle shows where the round goes, seen from the sight
+      const yw = Math.atan2(gd.x, gd.z), pt = Math.asin(THREE.MathUtils.clamp(gd.y, -1, 1)) - this.superFor(P);
+      gd = new THREE.Vector3(Math.sin(yw) * Math.cos(pt), Math.sin(pt), Math.cos(yw) * Math.cos(pt)); base = cam.position.clone();
+    }
+    const gpt = base.clone().addScaledVector(gd, 1500).project(cam);
     this.gunPointScreen = gpt.z < 1 ? { x: (gpt.x + 1) / 2 * innerWidth, y: (1 - gpt.y) / 2 * innerHeight } : null;
     // thermal sight at night
     const th = this.night && v === 'gunner'; if (th !== this.thermal) { this.thermal = th; this.renderer.domElement.style.filter = th ? 'grayscale(1) brightness(2.6) contrast(1.4)' : ''; }
@@ -824,7 +829,7 @@ class Game {
         const ka = a.puppet ? 0 : b.puppet ? 2 : 1, kb = b.puppet ? 0 : a.puppet ? 2 : 1;
         a.pos.x -= nx * pen * ka; a.pos.z -= nz * pen * ka; b.pos.x += nx * pen * kb; b.pos.z += nz * pen * kb;
         for (const [t, s] of [[a, 1], [b, -1]]) { const into = (t.forward.x * nx + t.forward.z * nz) * s; if (t.v * into > 0) { t.vL *= 0.5; t.vR *= 0.5; } }
-        const rel = Math.abs(a.v) + Math.abs(b.v); if (rel > 4) { a.shake(0.4); b.shake(0.4); this.audio.impact(a.pos.clone().add(b.pos).multiplyScalar(0.5).setY(a.y + 1), false); }
+        const rel = Math.abs(a.v) + Math.abs(b.v); if (rel > 4) { a.shake(0.4); b.shake(0.4); this.audio.impact(a.pos.clone().add(b.pos).multiplyScalar(0.5).setY(a.y + 1), false, Math.min(1, rel / 12)); }
       }
     }
   }

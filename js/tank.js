@@ -497,7 +497,7 @@ export class Tank {
     const gap = this.y - a;
     if (gap > 0.25) { this.airborne = true; this.yv -= G * dt; }
     else {
-      if (this.airborne && this.yv < -3) { this.shake(Math.min(1, -this.yv / 8)); if (this.isPlayer) this.game.audio.noise(null, { dur: 0.5, f0: 200, f1: 40, vol: 0.8, own: true }); }
+      if (this.airborne && this.yv < -3) { this.shake(Math.min(1, -this.yv / 8)); if (this.isPlayer && !this.game.audio.sfx('thump', null, { vol: 0.9, rate: 0.6, own: true })) this.game.audio.noise(null, { dur: 0.5, f0: 200, f1: 40, vol: 0.8, own: true }); }
       this.airborne = false;
       const k = 120, cdamp = 16; this.yv += (k * (a - this.y) - cdamp * this.yv) * dt;
       if (this.y < a - 0.3) { this.y = a - 0.3; this.yv = Math.max(this.yv, 0); }
@@ -593,10 +593,11 @@ export class Tank {
     const vel = dir.clone().multiplyScalar(A.v0).addScaledVector(this.forward, this.v);
     this.game.ballistics.spawn(this, type, mz, vel);
     this.recoilImpulse();
-    this.game.fx.muzzle(mz, dir, true);
+    const aim = this.isPlayer && this.game.view === 'gunner'; // looking through the sight: keep the view clear
+    this.game.fx.muzzle(mz, dir, true, aim);
     // ground blast
     const g = new THREE.Vector3(mz.x, this.game.world.groundAt(mz.x, mz.z, mz.y), mz.z);
-    this.game.fx.dust(g, SURF[this.game.world.T.surfaceAt(g.x, g.z)].dust, this.game.fx.n(10), 4, 2, 6);
+    if (!aim) this.game.fx.dust(g, SURF[this.game.world.T.surfaceAt(g.x, g.z)].dust, this.game.fx.n(10), 4, 2, 6);
     this.game.audio.cannon(mz, this.isPlayer && this.game.isOwnView());
     if (this.isPlayer) { this.shake(0.6); this.game.stats.shots++; }
     this.startReload();
@@ -624,6 +625,7 @@ export class Tank {
       else if (t < 0.09) this.recoil = L; // buffer holds briefly
       else { const u = Math.min(1, (t - 0.09) / 0.75); this.recoil = L * (1 - u * u * (3 - 2 * u)); } // smooth counter-recoil
     } else this.recoil = 0;
+    if (this.wispT > 0 && this.isPlayer && this.game.view === 'gunner') this.wispT = 0; // no lingering bore smoke in front of the sight
     if (this.wispT > 0) {
       this.wispT -= dt; this.wispAcc = (this.wispAcc || 0) + dt;
       if (this.wispAcc > 0.09) {
@@ -891,7 +893,7 @@ export class Tank {
     this.root.updateMatrixWorld(true);
     const p = this.body.localToWorld(new THREE.Vector3(side === 'L' ? TRACK_X : -TRACK_X, 0.4, 3.2));
     for (let i = 0; i < 8; i++) this.game.world.spawnDebris(p.x, p.y, p.z, (Math.random() - .5) * 6, 2 + Math.random() * 3, (Math.random() - .5) * 6, 0.6, 0.12, 0.35, 0x2a2a28, 12);
-    if (!quiet) { this.game.audio.noise && this.game.audio.noise(p, { dur: 0.5, f0: 1800, f1: 300, vol: 0.9 }); if (this.isPlayer) this.game.msg('Track ' + (side === 'L' ? 'kiri' : 'kanan') + ' putus', 3); }
+    if (!quiet) { this.game.audio.impact(p, false); this.game.audio.clank(p, 0.9); if (this.isPlayer) this.game.msg('Track ' + (side === 'L' ? 'kiri' : 'kanan') + ' putus', 3); }
     this.repairT = 0;
   }
   restoreTrack(side) { const t = this.tracks[side]; if (!t.g) { t.g = this.makeTrack(side); t.off = 0; t.U.uTr.value.fill(0); } }
@@ -1002,7 +1004,7 @@ export class Tank {
       ft.v.y -= G * dt; ft.obj.position.addScaledVector(ft.v, dt);
       const wl = ft.w.length(); if (wl > 0) ft.obj.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(ft.w.clone().divideScalar(wl), wl * dt));
       const gy = this.game.world.groundAt(ft.obj.position.x, ft.obj.position.z, ft.obj.position.y) - 1.0;
-      if (ft.obj.position.y < gy) { ft.obj.position.y = gy; if (ft.v.y < -3) { ft.v.multiplyScalar(0.3); ft.v.y = -ft.v.y * 0.3; ft.w.multiplyScalar(0.4); this.game.audio.noise(ft.obj.position, { dur: 0.8, f0: 400, f1: 60, vol: 1 }); } else ft.rest = true; }
+      if (ft.obj.position.y < gy) { ft.obj.position.y = gy; if (ft.v.y < -3) { ft.v.multiplyScalar(0.3); ft.v.y = -ft.v.y * 0.3; ft.w.multiplyScalar(0.4); this.game.audio.clank(ft.obj.position, 1); } else ft.rest = true; }
     }
   }
   effects(dt, surf, depth) {

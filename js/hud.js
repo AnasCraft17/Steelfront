@@ -150,6 +150,19 @@ export class HUD {
     c.fillStyle = '#fff'; c.font = '700 20px Barlow Condensed'; c.textAlign = 'center'; c.textBaseline = 'middle';
     const n = yaw + Math.PI; c.fillText('U', H + Math.sin(n) * (H - 14), H - Math.cos(n) * (H - 14));
   }
+  gunCircle(c, gp, r, ready, relF, label) {
+    const g = this.g;
+    const x = gp.x * r, y = gp.y * r, R = 11 * r;
+    c.lineCap = 'round';
+    // gun circle: thin ring + reload sweep; four short ticks
+    c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 3 * r; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
+    c.strokeStyle = ready ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.35)'; c.lineWidth = 1.3 * r; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
+    if (!ready) { c.strokeStyle = '#ffb347'; c.lineWidth = 2 * r; c.beginPath(); c.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + relF * Math.PI * 2); c.stroke(); }
+    c.strokeStyle = ready ? '#fff' : 'rgba(255,255,255,.6)'; c.lineWidth = 1.3 * r; c.beginPath();
+    for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1]]) { c.moveTo(x + ax * (R + 3 * r), y + ay * (R + 3 * r)); c.lineTo(x + ax * (R + 9 * r), y + ay * (R + 9 * r)); }
+    c.stroke(); c.lineCap = 'butt';
+    if (label && g.lasedRange) { c.font = `600 ${12 * r}px "Barlow Condensed"`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.shadowColor = '#000'; c.shadowBlur = 3 * r; c.fillText(g.lasedRange + ' m', x + R + 12 * r, y); c.shadowBlur = 0; }
+  }
   drawSight() {
     const g = this.g, P = g.player, c = this.cx, W = this.cv.width, H = this.cv.height, r = this.r;
     c.clearRect(0, 0, W, H);
@@ -163,20 +176,11 @@ export class HUD {
       const cx = W / 2, cy = H * g.aimScreenY;
       // camera aim point: tiny dot
       c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(cx, cy, 1.6 * r, 0, 7); c.fill();
-      if (gp) {
-        const x = gp.x * r, y = gp.y * r, R = 11 * r;
-        c.lineCap = 'round';
-        // gun circle: thin ring + reload sweep; four short ticks
-        c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 3 * r; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
-        c.strokeStyle = ready ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.35)'; c.lineWidth = 1.3 * r; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
-        if (!ready) { c.strokeStyle = '#ffb347'; c.lineWidth = 2 * r; c.beginPath(); c.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + relF * Math.PI * 2); c.stroke(); }
-        c.strokeStyle = ready ? '#fff' : 'rgba(255,255,255,.6)'; c.lineWidth = 1.3 * r; c.beginPath();
-        for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1]]) { c.moveTo(x + ax * (R + 3 * r), y + ay * (R + 3 * r)); c.lineTo(x + ax * (R + 9 * r), y + ay * (R + 9 * r)); }
-        c.stroke(); c.lineCap = 'butt';
-        if (g.lasedRange) { c.font = `600 ${12 * r}px "Barlow Condensed"`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.shadowColor = '#000'; c.shadowBlur = 3 * r; c.fillText(g.lasedRange + ' m', x + R + 12 * r, y); c.shadowBlur = 0; }
-      }
+      if (gp) this.gunCircle(c, gp, r, ready, relF, true);
     }
     if (view === 'gunner') this.gunnerSight(c, W, H, r, ready, relF);
+    // aim mode too: where the barrel really points (the turret lags the sight while traversing) + reload sweep
+    if (view === 'gunner' && gp) this.gunCircle(c, gp, r, ready, relF, false);
     if (view === 'driver') this.driverPanel(c, W, H, r);
     if (view === 'commander') this.commanderFrame(c, W, H, r);
     if (view === 'loader') this.loaderPanel(c, W, H, r, relF);
