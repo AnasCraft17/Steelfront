@@ -186,22 +186,44 @@ export class HUD {
     if (view === 'loader') this.loaderPanel(c, W, H, r, relF);
   }
   gunnerSight(c, W, H, r, ready, relF) {
-    const g = this.g, P = g.player, accent = '#ff3b2f';
-    // eyepiece mask
-    const R = Math.min(W, H) * 0.47, cx = W / 2, cy = H / 2;
-    c.fillStyle = '#000'; c.beginPath(); c.rect(0, 0, W, H); c.ellipse(cx, cy, R * 1.25, R, 0, 0, Math.PI * 2, true); c.fill('evenodd');
-    // reticle (M1-style broken cross with central dot and range ladder)
-    c.strokeStyle = accent; c.fillStyle = accent; c.lineWidth = 1.6 * r;
-    const gap = 9 * r, len = R * 0.9;
-    c.beginPath();
-    c.moveTo(cx - len, cy); c.lineTo(cx - gap * 3, cy); c.moveTo(cx + gap * 3, cy); c.lineTo(cx + len, cy);
-    c.moveTo(cx, cy + gap * 3); c.lineTo(cx, cy + len); c.moveTo(cx, cy - gap * 3); c.lineTo(cx, cy - len * 0.4);
-    c.stroke();
-    c.beginPath(); c.arc(cx, cy, 1.8 * r, 0, 7); c.fill();
-    c.beginPath(); c.moveTo(cx - gap * 2.2, cy - gap * 2.2); c.lineTo(cx - gap, cy - gap); c.moveTo(cx + gap * 2.2, cy - gap * 2.2); c.lineTo(cx + gap, cy - gap); c.moveTo(cx - gap * 2.2, cy + gap * 2.2); c.lineTo(cx - gap, cy + gap); c.moveTo(cx + gap * 2.2, cy + gap * 2.2); c.lineTo(cx + gap, cy + gap); c.stroke();
-    // horizontal mil ticks
-    const mil = g.pxPerMil * r;
-    for (let i = 1; i <= 8; i++) for (const s of [1, -1]) { const x = cx + s * (gap * 3 + i * mil * 2); if (Math.abs(x - cx) > len) continue; c.beginPath(); c.moveTo(x, cy - (i % 2 ? 4 : 8) * r); c.lineTo(x, cy); c.stroke(); }
+    const g = this.g, P = g.player;
+    // eyepiece vignette: clear centre, edges and corners fall off smoothly to black (no hard ring)
+    const R = Math.min(W, H) * 0.47, cx = W / 2, cy = H / 2, ax = W / H;
+    c.save(); c.translate(cx, cy); c.scale(ax, 1);
+    const vg = c.createRadialGradient(0, 0, H * 0.24, 0, 0, H * 0.6);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.3, 'rgba(0,0,0,0.2)'); vg.addColorStop(0.65, 'rgba(0,0,0,0.7)'); vg.addColorStop(1, 'rgba(0,0,0,0.98)');
+    c.fillStyle = vg; c.fillRect(-W / (2 * ax), -H / 2, W / ax, H); c.restore();
+    // reticle in the style of a NATO MBT primary sight: etched black in the day channel (illuminated in
+    // thermal), heavy outer posts on left/right/bottom, thin centre lines broken around a small aiming dot,
+    // and a mil scale for lead (short tick = 2 mil, long tick = 10 mil)
+    const ink = g.thermal ? '#ff4a2a' : '#0b0b0b', halo = g.thermal ? 'rgba(0,0,0,.35)' : 'rgba(235,235,225,.28)';
+    const mil = g.pxPerMil * r, gap = Math.max(6 * r, mil * 2.2), inner = R * 0.48, outer = R * 1.02;
+    const strokeAll = (draw) => { for (const [col, w] of [[halo, 1], [ink, 0]]) { c.strokeStyle = col; c.fillStyle = col; draw(w); } };
+    const step = mil * 2 >= 6 * r ? 2 : 5, numStep = mil * 10 >= 30 * r ? 10 : 20; // keep ticks readable at low zoom
+    c.lineCap = 'butt';
+    strokeAll(w => {
+      // heavy posts
+      c.lineWidth = 4.5 * r + w * 2; c.beginPath();
+      c.moveTo(cx - outer * 1.35, cy); c.lineTo(cx - inner, cy); c.moveTo(cx + inner, cy); c.lineTo(cx + outer * 1.35, cy);
+      c.moveTo(cx, cy + inner); c.lineTo(cx, cy + outer); c.stroke();
+      // thin lines towards the centre
+      c.lineWidth = 1.2 * r + w * 2; c.beginPath();
+      c.moveTo(cx - inner, cy); c.lineTo(cx - gap, cy); c.moveTo(cx + gap, cy); c.lineTo(cx + inner, cy);
+      c.moveTo(cx, cy + gap); c.lineTo(cx, cy + inner); c.moveTo(cx, cy - gap); c.lineTo(cx, cy - inner * 0.55);
+      // mil scale on the horizontal line
+      for (let m = step; m * mil < inner - 2 * r; m += step) for (const sg of [1, -1]) {
+        const x = cx + sg * m * mil, h = (m % 10 ? 3.5 : 8) * r; if (Math.abs(x - cx) < gap) continue;
+        c.moveTo(x, cy - h); c.lineTo(x, cy + (m % 10 ? 0 : h * 0.5));
+      }
+      // holdover marks below the aiming point (every 2 mil)
+      for (let m = step; m * mil < inner - 2 * r; m += step) { if (m * mil < gap) continue; const hw = (m % 10 ? 2.5 : 6) * r; c.moveTo(cx - hw, cy + m * mil); c.lineTo(cx + hw, cy + m * mil); }
+      c.stroke();
+      c.beginPath(); c.arc(cx, cy, 1.4 * r + w, 0, 7); c.fill();
+    });
+    // 10-mil numerals
+    c.fillStyle = ink; c.font = `600 ${10 * r}px "Barlow Condensed",monospace`; c.textAlign = 'center'; c.textBaseline = 'bottom';
+    for (let m = numStep; m * mil < inner - 8 * r; m += numStep) { c.fillText(String(m), cx + m * mil, cy - 9 * r); c.fillText(String(m), cx - m * mil, cy - 9 * r); }
+    const accent = '#ff3b2f'; c.fillStyle = accent; c.strokeStyle = accent;
     // data block
     c.font = `600 ${16 * r}px "Barlow Condensed",monospace`; c.textBaseline = 'alphabetic';
     const L = cx - R * 1.05, B = cy + R * 0.86;
