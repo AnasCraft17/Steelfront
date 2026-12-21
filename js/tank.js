@@ -323,8 +323,10 @@ export function prepareModel(gltf) {
         key = 'track' + (tri.x > 0 ? 'L' : 'R'); // dark track pads & guide teeth that the model keeps in the body mesh
       } else if (tri.y > 1.45 && tri.y <= 1.6 && Math.abs(tri.x) < 1.3 && Math.hypot(tri.x - TURRET_PIVOT.x, tri.z - TURRET_PIVOT.z) < 1.35) {
         key = 'turret'; // the turret's bearing ring hangs 0.3 m above the hull roof: it belongs to the turret
-      } else if (tri.y > 1.6 && triMaxY(pos, t) <= 1.705 && tri.z < 1.5) {
-        key = 'hull'; // the hull roof slab and engine deck grilles (y 1.58..1.70) are hull, not turret: they must not turn with it
+      } else if (tri.y > 1.6 && (tri.z < 1.5 ? triMaxY(pos, t) <= 1.705 : tri.z < 2.25 && triMaxY(pos, t) <= 1.76)) {
+        // the hull roof slab and engine deck grilles (y 1.58..1.70), and in front of the turret the driver's hatch,
+        // periscopes and the front deck plates (below the turret's floor at y 1.78) are hull, not turret: they must not turn with it
+        key = 'hull';
       } else if (tri.y > 1.6) {
         if (tri.z > 2.25 && Math.abs(tri.x) < 0.55 && tri.y < 2.5) key = tri.z > 2.85 ? 'barrel' : 'mantlet';
         else key = 'turret';

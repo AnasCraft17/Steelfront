@@ -2,6 +2,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 13, title: 'Perbaikan dek depan hull', items: [
+    'Bagian hull di depan turret (pelat dek depan, palka dan periskop pengemudi) tidak lagi ikut berputar bersama turret.',
+  ] },
   { id: 12, title: 'Catatan update otomatis', items: [
     'Setelah update terpasang, game otomatis menampilkan daftar perubahan yang belum pernah Anda lihat.',
     'Riwayat semua update bisa dibuka kapan saja lewat tombol "Catatan update" di menu utama.',
