@@ -17,6 +17,7 @@ const ERR = {
   USER_DISABLED: 'Akun ini dinonaktifkan.',
   TOO_MANY_ATTEMPTS_TRY_LATER: 'Terlalu banyak percobaan. Coba lagi nanti.',
   OPERATION_NOT_ALLOWED: 'Metode login ini belum diaktifkan di Firebase.',
+  CONFIGURATION_NOT_FOUND: 'Login belum diaktifkan di Firebase (Authentication → Get started).',
   TOKEN_EXPIRED: 'Sesi berakhir, silakan masuk lagi.',
   INVALID_REFRESH_TOKEN: 'Sesi berakhir, silakan masuk lagi.',
   PERMISSION_DENIED: 'Server menolak akses (cek aturan Firestore, lihat README).',
