@@ -617,9 +617,10 @@ class Game {
     if (!r || !r.result) return;
     if (r.target) { this.stats.hits++; if (r.result === 'Tembus') this.stats.pens++; }
     const col = r.result === 'Tembus' ? '#7dff8a' : r.result.startsWith('Ricochet') ? '#ffd24a' : r.target ? '#ff8a6a' : '#cfd6cc';
-    let t = r.result.toUpperCase();
-    if (r.target) t += ` · ${r.zone}` + (r.eff ? ` · ${Math.round(r.eff)} mm efektif vs ${Math.round(r.pen)} mm · ${Math.round(r.angle)}°` : '');
-    if (r.modules && r.modules.length) t += ' · ' + r.modules.slice(0, 3).join(', ');
+    // short and small (top of the screen, out of the line of sight): result + at most two damaged modules
+    if (!r.target && r.result !== 'Tembus') return; // misses (ground, air, buildings) are not reported
+    let t = r.result.startsWith('Ricochet') ? 'Ricochet' : r.result === 'Tembus' ? 'Tembus' : r.result;
+    if (r.modules && r.modules.length) t += ' · ' + r.modules.slice(0, 2).join(', ') + (r.modules.length > 2 ? ' +' + (r.modules.length - 2) : '');
     this.hud.hit(t, col);
   }
   playerHit(r, from) {

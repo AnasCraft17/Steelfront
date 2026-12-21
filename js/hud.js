@@ -65,8 +65,8 @@ export class HUD {
   msg(text, t = 2.5) { this.msgEl.textContent = text; this.msgT = t; }
   hit(text, color) {
     const d = document.createElement('div'); d.textContent = text; d.style.color = color || '#fff';
-    this.log.prepend(d); while (this.log.children.length > 4) this.log.lastChild.remove();
-    setTimeout(() => d.remove(), 3300);
+    this.log.prepend(d); while (this.log.children.length > 2) this.log.lastChild.remove();
+    setTimeout(() => d.remove(), 2700);
   }
   drawCrack() {
     const g = this.crack.getContext('2d'), W = this.crack.width, H = this.crack.height;

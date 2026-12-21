@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 14, title: 'Keterangan hit lebih simpel', items: [
+    'Keterangan saat mengenai musuh kini singkat dan kecil, misalnya "Tembus · Mesin, Transmisi" atau "Ricochet".',
+    'Posisinya dipindah ke atas layar (di bawah judul misi), jadi tidak menghalangi pandangan dan bidikan.',
+    'Tembakan yang meleset (kena tanah/bangunan) tidak lagi ditampilkan.',
+  ] },
   { id: 13, title: 'Perbaikan dek depan hull', items: [
     'Bagian hull di depan turret (pelat dek depan, palka dan periskop pengemudi) tidak lagi ikut berputar bersama turret.',
   ] },
