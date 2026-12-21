@@ -9,9 +9,9 @@ const TURRET_PIVOT = new THREE.Vector3(0, 1.6, -0.3);
 const GUN_PIVOT = new THREE.Vector3(0, 2.02, 2.15);
 const MUZZLE = new THREE.Vector3(0, 2.02, 7.55);
 const STATIONS = [
-  { z: -3.5, y: 0.84, r: 0, road: false }, { z: -2.6, y: 0.42, r: 0.45, road: true }, { z: -1.75, y: 0.42, r: 0.45, road: true },
+  { z: -3.5, y: 0.84, r: 0, rr: 0.42, road: false }, { z: -2.6, y: 0.42, r: 0.45, road: true }, { z: -1.75, y: 0.42, r: 0.45, road: true },
   { z: -0.88, y: 0.42, r: 0.45, road: true }, { z: 0.0, y: 0.42, r: 0.45, road: true }, { z: 0.87, y: 0.42, r: 0.45, road: true },
-  { z: 1.75, y: 0.42, r: 0.45, road: true }, { z: 2.62, y: 0.42, r: 0.45, road: true }, { z: 3.62, y: 0.85, r: 0, road: false },
+  { z: 1.75, y: 0.42, r: 0.45, road: true }, { z: 2.62, y: 0.42, r: 0.45, road: true }, { z: 3.62, y: 0.85, r: 0, rr: 0.4, road: false },
 ];
 const TRACK_X = 1.5;                   // model units
 const GEARS = [-8.0, -3.6, 0, 3.2, 7.0, 12.0, 19.5]; // top speed per gear (m/s): R2 R1 N F1 F2 F3 F4
@@ -94,6 +94,25 @@ const MODULES = [
 ];
 export const SKIRT_IDS = skirtPlates().map(p => p.id);
 const REPAIR_TIME = 8;
+// track belt: the lower run (and the bottom of the wraps) is pushed up/down with the road wheel under it,
+// interpolated along the hull between wheel stations and fading out towards the top run
+const ST_Z = STATIONS.map(s => s.z.toFixed(3)).join(', ');
+function beltShader(mat, U) {
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uTr = U.uTr;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
+uniform float uTr[${STATIONS.length}];
+const float stZ[${STATIONS.length}] = float[](${ST_Z});`).replace('#include <begin_vertex>', `#include <begin_vertex>
+{
+  float tr = 0.0; float z = position.z;
+  for (int i = 0; i < ${STATIONS.length - 1}; i++) {
+    if (z >= stZ[i] && z <= stZ[i + 1]) tr = mix(uTr[i], uTr[i + 1], (z - stZ[i]) / (stZ[i + 1] - stZ[i]));
+  }
+  transformed.y += tr * (1.0 - smoothstep(0.12, 0.55, position.y));
+}`);
+  };
+  mat.customProgramCacheKey = () => 'belt';
+}
 // fragments of a skirt panel's geometry: triangles grouped into a 3 (along) x 2 (high) grid by their centre
 const fragCache = new WeakMap();
 function fragmentGeos(src, z0) {
@@ -144,6 +163,8 @@ export function prepareModel(gltf) {
             if (Math.hypot(tri.y - st.y, tri.z - st.z) < st.r) { key = 'wheel' + side + s; break; }
           }
         }
+        // the rest of the wheel mesh is the drive sprocket (rear) and idler (front): they turn and stay on the hull
+        if (key === 'track' + side && mi === 8) key = 'wheel' + side + (tri.z < 0 ? 0 : STATIONS.length - 1);
       } else if (Math.abs(tri.x) > 1.74 && tri.y > 0.3 && tri.y < 1.58 && skirtTri(pos, t)) {
         key = 'skirt' + (tri.x > 0 ? 'L' : 'R') + skirtSeg(tri.z); // side-skirt panel that can be blown off
       } else if (tri.y > 1.6) {
@@ -167,7 +188,11 @@ export function prepareModel(gltf) {
       if (key === 'trackL' && !trackUV && g.attributes.uv) trackUV = estimateTrackUV(g);
     }
   });
-  for (const [k, bb] of Object.entries(wheelBounds)) { const c = bb.getCenter(new THREE.Vector3()); parts[k].pivot = c; }
+  for (const [k, bb] of Object.entries(wheelBounds)) {
+    const c = bb.getCenter(new THREE.Vector3()), st = STATIONS[+k.slice(6)];
+    if (st && !st.r) c.set(c.x, st.y, st.z); // sprocket / idler: spin about the station axle, not the bounds centre
+    parts[k].pivot = c;
+  }
   return { parts, trackUV };
 }
 function estimateTrackUV(g) {
@@ -217,11 +242,13 @@ export class Tank {
     this.tracks = {};
     this.makeTrack = side => {
       const g = mk('track' + side, this.body);
-      if (g) g.traverse(o => { if (o.isMesh && o.material.map) { o.material = o.material.clone(); o.material.map = o.material.map.clone(); o.material.map.needsUpdate = true; this.mats.push({ m: o.material, mi: 5, base: o.material.color.clone() }); } });
+      const U = { uTr: { value: new Float32Array(STATIONS.length) } };
+      if (g) g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); if (o.material.map) { o.material.map = o.material.map.clone(); o.material.map.needsUpdate = true; } beltShader(o.material, U); this.mats.push({ m: o.material, mi: 5, base: o.material.color.clone() }); } });
+      if (this.tracks[side]) this.tracks[side].U = U; else this._U = U;
       if (g && this.camo && this.tracks[side]) this.applyCamo(this.camo);
       return g;
     };
-    for (const side of ['L', 'R']) this.tracks[side] = { g: this.makeTrack(side), off: 0 };
+    for (const side of ['L', 'R']) { const g = this.makeTrack(side); this.tracks[side] = { g, off: 0, U: this._U }; }
     this.skirts = {};
     for (const id of SKIRT_IDS) this.skirts[id] = { g: mk(id, this.body), hp: 100, gone: false };
     // road wheels, sprocket & idler: individual pivots for rotation and per-wheel suspension travel
@@ -230,7 +257,7 @@ export class Tank {
       const key = 'wheel' + side + s; const P = model.parts[key]; if (!P) continue;
       const pivot = new THREE.Group(); pivot.position.copy(P.pivot); this.body.add(pivot);
       const inner = mk(key, pivot); inner.position.copy(P.pivot).negate();
-      this.wheels.push({ side, s, pivot, rest: P.pivot.clone(), r: STATIONS[s].r, road: STATIONS[s].road, travel: 0, ang: 0 });
+      this.wheels.push({ side, s, pivot, rest: P.pivot.clone(), r: STATIONS[s].r || STATIONS[s].rr, road: STATIONS[s].road, travel: 0, ang: 0 });
     }
     // turret & gun
     this.turret = new THREE.Group(); this.turret.position.copy(TURRET_PIVOT); this.body.add(this.turret);
@@ -501,11 +528,12 @@ export class Tank {
       if (wh.road) {
         const gy = this.wheelGround[wh.s * 2 + (wh.side === 'L' ? 0 : 1)];
         p.set(wh.rest.x, 0, wh.rest.z).applyMatrix4(this.body.matrixWorld); p.y = gy; p.applyMatrix4(inv);
-        travel = Math.max(-0.05, Math.min(0.07, p.y - (wh.rest.y - wh.r))); // wheels stay inside the track run
+        travel = Math.max(-0.1, Math.min(0.22, p.y - (wh.rest.y - wh.r))); // the lower track run follows (see beltShader)
       }
       wh.travel += (travel - wh.travel) * 0.5;
       wh.pivot.position.y = wh.rest.y + wh.travel;
       wh.pivot.rotation.x = wh.ang;
+      if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = wh.travel; }
     }
     // scroll the track textures
     if (this.trackUV) for (const side of ['L', 'R']) {
@@ -866,7 +894,7 @@ export class Tank {
     if (!quiet) { this.game.audio.noise && this.game.audio.noise(p, { dur: 0.5, f0: 1800, f1: 300, vol: 0.9 }); if (this.isPlayer) this.game.msg('Track ' + (side === 'L' ? 'kiri' : 'kanan') + ' putus', 3); }
     this.repairT = 0;
   }
-  restoreTrack(side) { const t = this.tracks[side]; if (!t.g) { t.g = this.makeTrack(side); t.off = 0; } }
+  restoreTrack(side) { const t = this.tracks[side]; if (!t.g) { t.g = this.makeTrack(side); t.off = 0; t.U.uTr.value.fill(0); } }
   damageSkirt(id, dmg, report, dir, from) {
     const s = this.skirts[id]; if (!s || s.gone || dmg <= 0) return;
     s.hp -= dmg; if (s.hp > 0) return;
