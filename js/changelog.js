@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 18, title: 'Semak kamuflase lebih realistis', items: [
+    'Bentuk semak diganti: gumpalan daun di tengah dengan 16–20 dahan potongan yang menjulur ke segala arah dan melengkung ke bawah, seperti dahan asli yang diletakkan di atas tank.',
+    'Tekstur dari foto asli ranting cemara dan daun (CC0, ambientCG).',
+  ] },
   { id: 17, title: 'Semak kamuflase', items: [
     'Garasi › Semak kamuflase: pasang semak di mana saja pada badan atau turret tank (ketuk untuk memasang, seret untuk memindah), atur ukuran, putaran dan bentuk; maksimal 24 semak.',
     'Semak membuat AI lebih sulit melihat tank Anda; sisi yang tertutup semak dan menghadap AI tidak terlihat sama sekali selama tank diam dan tidak menembak.',

@@ -28,10 +28,11 @@ function leafTexture() {
     g.beginPath(); g.ellipse(0, 0, l, w, 0, 0, Math.PI * 2); g.fill();
     g.strokeStyle = 'rgba(20,30,10,.5)'; g.lineWidth = 0.8; g.stroke(); g.restore();
   }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+  const at = document.createElement('canvas'); at.width = at.height = 2 * S; const ag = at.getContext('2d'); for (let i = 0; i < 4; i++) ag.drawImage(c, (i % 2) * S, (i >> 1) * S);
+  const t = new THREE.CanvasTexture(at); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
-// the leaf texture is baked from CC0 photo leaf sets (ambientCG LeafSet005 / LeafSet019: spruce twigs + leaves);
+// the leaf atlas is baked from CC0 photo leaf sets (ambientCG LeafSet019 spruce twigs, LeafSet005 / LeafSet013 leaves);
 // the procedural canvas above stands in until it has loaded, or if it fails to load
 export function bushMaterial() {
   if (MAT) return MAT;
@@ -41,21 +42,46 @@ export function bushMaterial() {
 }
 
 // a clump of leaf cards around the origin, base at y = 0, radius ~0.6 m, height ~0.8 m (before scaling)
+// Atlas cells (assets/tex/bush.webp, 2x2): 0 spruce branch, 1 leafy twig, 2 round clump, 3 spruce + leaves.
+// Branch cells run from the base (left edge) to the tip (right edge).
+const CELL = [[0, 0.5], [0.5, 0.5], [0, 0], [0.5, 0]]; // u0, v0 of each cell (v up)
+// A bush like real cut camouflage: a dense clump of foliage in the middle and 16-20 cut branches that
+// stick out from it in all directions, each a 3-segment strip that droops towards its tip and lies at its
+// own roll angle (mostly flat, some on edge), so the outline is ragged instead of a ball.
 function bushGeometry(v) {
   if (GEOS[v]) return GEOS[v];
   let seed = 101 + v * 977; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const pos = [], uv = [], nor = [], idx = []; const q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), n = new THREE.Vector3();
-  const N = 13;
-  for (let i = 0; i < N; i++) {
-    const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * 0.42, h = 0.05 + rnd() * 0.4;
-    const cx = Math.cos(a) * r, cz = Math.sin(a) * r, w = 0.55 + rnd() * 0.45, ht = 0.5 + rnd() * 0.4;
-    e.set((rnd() - 0.5) * 0.9, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.9 + Math.sign(cx || 1) * r * 0.6); q.setFromEuler(e);
-    const base = pos.length / 3;
-    for (const [u, vv] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
-      p.set((u - 0.5) * w, (vv - 0.35) * ht, 0).applyQuaternion(q); pos.push(cx + p.x, h + p.y, cz + p.z); uv.push(u, vv);
-      n.set(cx, 0.6, cz).normalize(); nor.push(n.x, n.y, n.z); // normals point out of the clump: soft, even lighting
+  const pos = [], uv = [], nor = [], idx = [];
+  const P = new THREE.Vector3(), T = new THREE.Vector3(), D = new THREE.Vector3(), H = new THREE.Vector3(), SD = new THREE.Vector3(), N = new THREE.Vector3(), UPv = new THREE.Vector3(0, 1, 0);
+  const vert = (p, u, vv, n) => { pos.push(p.x, p.y, p.z); uv.push(u, vv); nor.push(n.x, n.y, n.z); };
+  // core: three crossed upright clump cards and one lying on top
+  for (let k = 0; k < 6; k++) {
+    const [u0, v0] = CELL[2], w = 0.8 + rnd() * 0.3, top = k >= 4, ang = k * Math.PI / 4 + rnd() * 0.3, b0 = pos.length / 3;
+    const ax = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang)), up = top ? new THREE.Vector3(-Math.sin(ang), 0, Math.cos(ang)) : UPv.clone();
+    const c = new THREE.Vector3((rnd() - 0.5) * 0.2, top ? 0.42 + (k - 4) * 0.12 : 0.32, (rnd() - 0.5) * 0.2);
+    for (const [su, sv] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.copy(c).addScaledVector(ax, (su - 0.5) * w).addScaledVector(up, (sv - 0.5) * w * (top ? 1 : 0.8)); N.set(P.x, 0.8, P.z).normalize(); vert(P, u0 + su * 0.5, v0 + sv * 0.5, N); }
+    idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
+  }
+  // cut branches
+  const NB = 16 + Math.floor(rnd() * 5);
+  for (let i = 0; i < NB; i++) {
+    const [u0, v0] = CELL[[0, 1, 3, 0, 3][Math.floor(rnd() * 5)]];
+    const inner = i % 2 === 1; // every other branch is a shorter one closer in, to fill the bush
+    const az = (i / NB) * Math.PI * 2 * 2 + (rnd() - 0.5) * 0.7, len = (inner ? 0.5 : 0.8) + rnd() * 0.55, w = 0.55 + rnd() * 0.3;
+    let pitch = -0.15 + rnd() * 0.75; const droop = 0.18 + rnd() * 0.3;
+    const roll = rnd() < 0.7 ? (rnd() - 0.5) * 1.0 : (rnd() < 0.5 ? 1 : -1) * (1.0 + rnd() * 0.5);
+    D.set(Math.sin(az), 0, Math.cos(az)); H.set(Math.cos(az), 0, -Math.sin(az));
+    SD.copy(H).multiplyScalar(Math.cos(roll)).addScaledVector(UPv, Math.sin(roll)); // width direction of the strip
+    P.set((rnd() - 0.5) * 0.25, 0.15 + rnd() * 0.3, (rnd() - 0.5) * 0.25);
+    const b0 = pos.length / 3, SEG = 3;
+    for (let k = 0; k <= SEG; k++) {
+      T.copy(D).multiplyScalar(Math.cos(pitch)).addScaledVector(UPv, Math.sin(pitch));
+      N.crossVectors(T, SD).normalize(); if (N.y < 0) N.negate(); N.lerp(new THREE.Vector3(D.x * 0.4, 0.7, D.z * 0.4), 0.5).normalize();
+      const u = u0 + 0.5 * k / SEG, half = w * 0.5 * (1 - 0.25 * k / SEG);
+      vert(P.clone().addScaledVector(SD, -half), u, v0, N); vert(P.clone().addScaledVector(SD, half), u, v0 + 0.5, N);
+      if (k < SEG) { P.addScaledVector(T, len / SEG); pitch -= droop; }
     }
-    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    for (let k = 0; k < SEG; k++) { const a0 = b0 + k * 2; idx.push(a0, a0 + 2, a0 + 3, a0, a0 + 3, a0 + 1); }
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
