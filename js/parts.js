@@ -30,11 +30,18 @@ export class LooseParts {
     while (this.list.length > MAX) { const q = this.list.shift(); g.scene.remove(q.obj); }
     return p;
   }
+  // a body with its own animation (e.g. an unrolling track): strip.obj is in world space, strip.update(dt) -> finished
+  addCustom(strip) {
+    this.game.scene.add(strip.obj);
+    this.list.push({ obj: strip.obj, custom: strip, rest: false, t: 0 });
+    while (this.list.length > MAX) { const q = this.list.shift(); this.game.scene.remove(q.obj); }
+  }
   update(dt) {
     const W = this.game.world;
     for (const p of this.list) {
       if (p.rest) continue;
       p.t += dt; const o = p.obj;
+      if (p.custom) { if (p.custom.update(dt)) p.rest = true; continue; }
       if (p.flatten) {
         const k = Math.min(1, p.t / 0.45), e = k * k;
         o.scale.y = p.sy * (1 - (1 - p.flatten) * e);

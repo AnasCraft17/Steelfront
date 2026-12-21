@@ -34,6 +34,23 @@ const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a
 // strokes drawn with wrap-around so the texture tiles
 function wrapDraw(g, s, fn) { for (const dx of [-s, 0, s]) for (const dy of [-s, 0, s]) { g.save(); g.translate(dx, dy); fn(g); g.restore(); } }
 
+// draw a photo into a texture canvas, scaled to it, with each colour channel's mean matched to what was there
+function meanRGB(g, s) { const d = g.getImageData(0, 0, s, s).data, m = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) { m[0] += d[i]; m[1] += d[i + 1]; m[2] += d[i + 2]; } const n = d.length / 4; return m.map(v => v / n); }
+function photoInto(c, url, done) {
+  if (typeof Image === 'undefined') return;
+  const img = new Image();
+  img.onload = () => {
+    const s = c.width, g = c.getContext('2d', { willReadFrequently: true }), want = meanRGB(g, s);
+    g.drawImage(img, 0, 0, s, s);
+    const im = g.getImageData(0, 0, s, s), d = im.data, have = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) { have[0] += d[i]; have[1] += d[i + 1]; have[2] += d[i + 2]; }
+    const k = have.map((v, i) => want[i] / Math.max(1, v / (d.length / 4)));
+    for (let i = 0; i < d.length; i += 4) { d[i] = Math.min(255, d[i] * k[0]); d[i + 1] = Math.min(255, d[i + 1] * k[1]); d[i + 2] = Math.min(255, d[i + 2] * k[2]); }
+    g.putImageData(im, 0, 0); done();
+  };
+  img.src = url;
+}
+
 // ---------------------------------------------------------------- surface textures
 const TEX = {};
 export function surfaceTextures(q) {
@@ -80,6 +97,9 @@ export function surfaceTextures(q) {
   // fine bump noise shared by all surfaces
   const bump = paint(s, (u, v) => { const l = (tfbm(u * 32, v * 32, 32, 3) * 0.6 + rnd() * 0.4) * 255; return [l, l, l]; });
   const a = q >= 2 ? 8 : 4;
+  // real CC0 photo textures (ambientCG, see README) replace the procedural ones once loaded; their average colour
+  // is matched to the procedural texture so the map's colour balance and the vertex tints stay the same
+  for (const [name, c] of [['grass', grass], ['soil', soil], ['asphalt', asphalt], ['rock', rock], ['concrete', concrete]]) photoInto(c, 'assets/tex/' + name + '.jpg', () => TEX[key] && TEX[key][name] && (TEX[key][name].needsUpdate = true));
   return (TEX[key] = { grass: toTex(grass, true, a), soil: toTex(soil, true, a), asphalt: toTex(asphalt, true, a), rock: toTex(rock, true, a), concrete: toTex(concrete, true, a), bump: toTex(bump, false, a),
     macro: toTex(paint(128, (u, v) => { const l = tfbm(u * 4, v * 4, 4, 5) * 255; return [l, l, l]; }), false, 1) });
 }
@@ -344,6 +364,7 @@ export function facadeTextures(q) {
   const sand = paint(s, (u, v) => { const row = Math.floor(v * 8), fx = (u * 4 + (row % 2) * 0.5) % 1, fy = (v * 8) % 1; const edge = Math.min(fx, 1 - fx) * 2, ey = Math.min(fy, 1 - fy) * 2; const k = Math.min(1, edge * 4) * Math.min(1, ey * 5); const n = tfbm(u * 16, v * 16, 16, 3); const l = (110 + n * 40) * (0.5 + 0.5 * k); return [l * 1.15, l * 1.02, l * 0.72].map(clamp255); });
   const wood = paint(s, (u, v) => { const g = Math.sin((u * 40 + tfbm(u * 3, v * 8, 3, 3) * 6) * Math.PI) * 0.5 + 0.5; const pl = (u * 6) % 1 < 0.03 ? 0.5 : 1; const l = (90 + g * 40) * pl; return [l * 1.1, l * 0.78, l * 0.5].map(clamp255); });
   const a = q >= 2 ? 8 : 4;
+  for (const [name, c] of [['brick', brick], ['plaster', plaster], ['roof', tiles], ['steel', steel], ['wood', wood]]) photoInto(c, 'assets/tex/' + name + '.jpg', () => TEX[key] && TEX[key][name] && (TEX[key][name].needsUpdate = true));
   return (TEX[key] = { brick: toTex(brick, true, a), plaster: toTex(plaster, true, a), concrete: toTex(conc, true, a), roof: toTex(tiles, true, a), steel: toTex(steel, true, a), sandbag: toTex(sand, true, a), wood: toTex(wood, true, a), bridge: toTex(conc, true, a) });
 }
 

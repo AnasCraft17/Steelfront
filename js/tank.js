@@ -1,6 +1,7 @@
 // Tank: model splitting (hull / turret / mantlet / barrel / wheels / tracks), vehicle physics,
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
 import * as THREE from 'three';
+import { unrollTrack } from './trackstrip.js';
 import { SURF, WATER_Y } from './terrain.js';
 import { rayAABB } from './world.js';
 
@@ -14,6 +15,7 @@ const STATIONS = [
   { z: 1.75, y: 0.42, r: 0.45, road: true }, { z: 2.62, y: 0.42, r: 0.45, road: true }, { z: 3.62, y: 0.85, r: 0, rr: 0.4, road: false },
 ];
 const TRACK_X = 1.5;                   // model units
+const TRACK_TOP = 0.025;               // inner (wheel-side) face of the lower track run in the model
 const GEARS = [-8.0, -3.6, 0, 3.2, 7.0, 12.0, 19.5]; // top speed per gear (m/s): R2 R1 N F1 F2 F3 F4
 export const GEAR_NAMES = ['R2', 'R1', 'N', '1', '2', '3', '4'];
 const G = 9.81;
@@ -37,9 +39,11 @@ export const AMMO = {
 };
 export const AMMO_ORDER = ['APFSDS', 'HEAT', 'HE', 'SMOKE'];
 
-// side skirts: SKIRT_SEG detachable panels per side (model z from SKIRT_Z0 to -SKIRT_Z0)
-const SKIRT_SEG = 4, SKIRT_Z0 = -3.95, SKIRT_LEN = 7.9 / SKIRT_SEG;
-function skirtSeg(z) { return Math.max(0, Math.min(SKIRT_SEG - 1, Math.floor((z - SKIRT_Z0) / SKIRT_LEN))); }
+// side skirts: one detachable box per panel of the model, split at its black panel seams (model z units)
+const SKIRT_B = [-4.05, -3.40, -2.55, -1.70, -0.85, 0, 0.85, 1.70, 2.55, 4.0];
+const SKIRT_SEG = SKIRT_B.length - 1;
+function skirtSeg(z) { let i = 0; while (i < SKIRT_SEG - 1 && z >= SKIRT_B[i + 1]) i++; return i; }
+const skirtZ = i => [SKIRT_B[i], SKIRT_B[i + 1]];
 // a triangle joins a skirt panel only if all its corners are on the skirt and inside one panel's length
 // (long triangles spanning panels or reaching into the hull stay on the hull, else they would stretch when a panel flies off)
 function skirtTri(pos, t) {
@@ -47,16 +51,56 @@ function skirtTri(pos, t) {
   for (let k = 0; k < 3; k++) {
     const x = pos.getX(t * 3 + k), y = pos.getY(t * 3 + k), z = pos.getZ(t * 3 + k);
     if (Math.abs(x) < 1.68 || y < 0.25 || y > 1.62) return false;
-    const sgm = skirtSeg(z), edge = (z - SKIRT_Z0) / SKIRT_LEN - sgm; // tolerate corners right on a panel border
-    const sg = edge < 0.04 && sgm > 0 && seg === sgm - 1 ? sgm - 1 : edge > 0.96 && seg === sgm + 1 ? sgm + 1 : sgm;
+    const sgm = skirtSeg(z), [za, zb] = skirtZ(sgm); // tolerate corners right on a panel border (seam strips)
+    const sg = z - za < 0.05 && sgm > 0 && seg === sgm - 1 ? sgm - 1 : zb - z < 0.05 && seg === sgm + 1 ? sgm + 1 : sgm;
     if (seg >= 0 && sg !== seg) return false; seg = sg;
   }
   return true;
 }
+// cut triangles on the side skirts at the panel seams (planes z = SKIRT_B[i]) so each panel owns whole faces;
+// a long face spanning several panels would otherwise stay stuck to the hull when its panel flies off
+// seam planes (axis 2 = z)
+const SKIRT_CUTS = [...SKIRT_B.slice(1, -1).map(z => [2, z])];
+function splitSkirtSeams(src) {
+  const pos = src.attributes.position, n = pos.count / 3, names = Object.keys(src.attributes);
+  const A = names.map(k => src.attributes[k]), out = names.map(() => []);
+  const vert = i => A.map(a => { const v = []; for (let c = 0; c < a.itemSize; c++) v.push(a.array[i * a.itemSize + c]); return v; });
+  const lerpV = (p, q, t) => p.map((a, j) => a.map((x, c) => x + (q[j][c] - x) * t));
+  const zi = names.indexOf('position');
+  const emit = tri => { for (const v of tri) v.forEach((a, j) => out[j].push(...a)); };
+  let changed = false;
+  for (let t = 0; t < n; t++) {
+    let x0 = Infinity, y0 = Infinity, y1 = -Infinity;
+    for (let k = 0; k < 3; k++) { x0 = Math.min(x0, Math.abs(pos.getX(t * 3 + k))); y0 = Math.min(y0, pos.getY(t * 3 + k)); y1 = Math.max(y1, pos.getY(t * 3 + k)); }
+    let tris = [[vert(t * 3), vert(t * 3 + 1), vert(t * 3 + 2)]];
+    if (x0 > 1.68 && y0 > 0.25 && y1 < 1.62) for (const [ax, zc] of SKIRT_CUTS) {
+      const next = [];
+      for (const tr of tris) {
+        const d = tr.map(v => v[zi][ax] - zc);
+        if ((d[0] > 1e-4 || d[1] > 1e-4 || d[2] > 1e-4) && (d[0] < -1e-4 || d[1] < -1e-4 || d[2] < -1e-4)) {
+          changed = true;
+          // Sutherland-Hodgman against both half-spaces, then fan-triangulate each polygon
+          for (const sgn of [1, -1]) {
+            const poly = [];
+            for (let k = 0; k < 3; k++) { const a = tr[k], b = tr[(k + 1) % 3], da = d[k] * sgn, db = d[(k + 1) % 3] * sgn;
+              if (da >= 0) poly.push(a); if ((da >= 0) !== (db >= 0)) poly.push(lerpV(a, b, da / (da - db))); }
+            for (let k = 1; k + 1 < poly.length; k++) next.push([poly[0], poly[k], poly[k + 1]]);
+          }
+        } else next.push(tr);
+      }
+      tris = next;
+    }
+    for (const tr of tris) emit(tr);
+  }
+  if (!changed) return src;
+  const g = new THREE.BufferGeometry();
+  names.forEach((k, j) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(out[j]), A[j].itemSize)));
+  return g;
+}
 function skirtPlates() {
   const out = [];
   for (const side of ['L', 'R']) for (let i = 0; i < SKIRT_SEG; i++) {
-    const z0 = SKIRT_Z0 + i * SKIRT_LEN, z1 = z0 + SKIRT_LEN, x = side === 'L' ? [1.72, 1.96] : [-1.96, -1.72];
+    const [z0, z1] = skirtZ(i), x = side === 'L' ? [1.72, 1.96] : [-1.96, -1.72];
     out.push({ id: 'skirt' + side + i, part: 'hull', min: [x[0], 0.55, z0], max: [x[1], 1.5, z1], t: { f: 70, b: 70, s: 75, u: 70, d: 70 }, type: 'spaced', skirt: true, zone: 'Pelindung samping ' + (side === 'L' ? 'kiri' : 'kanan') });
   }
   return out;
@@ -115,12 +159,13 @@ const float stZ[${STATIONS.length}] = float[](${ST_Z});`).replace('#include <beg
 }
 // fragments of a skirt panel's geometry: triangles grouped into a 3 (along) x 2 (high) grid by their centre
 const fragCache = new WeakMap();
-function fragmentGeos(src, z0) {
+function fragmentGeos(src, z0, len) {
+  const cols = len > 1.2 ? 3 : 2;
   if (fragCache.has(src)) return fragCache.get(src);
   const p = src.attributes.position, n = p.count / 3, buckets = new Map();
   for (let t = 0; t < n; t++) {
     let y = 0, z = 0; for (let k = 0; k < 3; k++) { y += p.getY(t * 3 + k) / 3; z += p.getZ(t * 3 + k) / 3; }
-    const cz = Math.max(0, Math.min(2, Math.floor((z - z0) / (SKIRT_LEN / 3)))), cy = y > 0.95 ? 1 : 0, cell = cz * 2 + cy;
+    const cz = Math.max(0, Math.min(cols - 1, Math.floor((z - z0) / (len / cols)))), cy = y > 0.95 ? 1 : 0, cell = cz * 2 + cy;
     (buckets.get(cell) || buckets.set(cell, []).get(cell)).push(t);
   }
   const out = [];
@@ -144,7 +189,8 @@ export function prepareModel(gltf) {
   const wheelBounds = {};
   let trackUV = null;
   meshes.forEach((mesh, mi) => {
-    const src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    let src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    if (mi !== 5 && mi !== 8) src = splitSkirtSeams(src);
     const pos = src.attributes.position, n = pos.count / 3;
     const buckets = {};
     const isRunGear = mi === 5 || mi === 8;
@@ -164,7 +210,12 @@ export function prepareModel(gltf) {
           }
         }
         // the rest of the wheel mesh is the drive sprocket (rear) and idler (front): they turn and stay on the hull
-        if (key === 'track' + side && mi === 8) key = 'wheel' + side + (tri.z < 0 ? 0 : STATIONS.length - 1);
+        // (only within reach of the axle: stray bits of rims / rollers elsewhere stay fixed to the hull instead
+        // of swinging around the sprocket axle)
+        if (key === 'track' + side && mi === 8) {
+          const s = tri.z < 0 ? 0 : STATIONS.length - 1, st = STATIONS[s];
+          key = Math.hypot(tri.y - st.y, tri.z - st.z) < st.rr + 0.18 ? 'wheel' + side + s : 'hull';
+        }
       } else if (Math.abs(tri.x) > 1.74 && tri.y > 0.3 && tri.y < 1.58 && skirtTri(pos, t)) {
         key = 'skirt' + (tri.x > 0 ? 'L' : 'R') + skirtSeg(tri.z); // side-skirt panel that can be blown off
       } else if (tri.y > 1.6) {
@@ -191,7 +242,7 @@ export function prepareModel(gltf) {
   for (const [k, bb] of Object.entries(wheelBounds)) {
     const c = bb.getCenter(new THREE.Vector3()), st = STATIONS[+k.slice(6)];
     if (st && !st.r) c.set(c.x, st.y, st.z); // sprocket / idler: spin about the station axle, not the bounds centre
-    parts[k].pivot = c;
+    parts[k].pivot = c; parts[k].minY = bb.min.y; parts[k].rad = (bb.max.y - bb.min.y) / 2;
   }
   return { parts, trackUV };
 }
@@ -257,7 +308,10 @@ export class Tank {
       const key = 'wheel' + side + s; const P = model.parts[key]; if (!P) continue;
       const pivot = new THREE.Group(); pivot.position.copy(P.pivot); this.body.add(pivot);
       const inner = mk(key, pivot); inner.position.copy(P.pivot).negate();
-      this.wheels.push({ side, s, pivot, rest: P.pivot.clone(), r: STATIONS[s].r || STATIONS[s].rr, road: STATIONS[s].road, travel: 0, ang: 0 });
+      // road wheels are lowered onto the inner face of the track pads (the model leaves a ~4 cm gap) and spin
+      // with their real radius; sprocket / idler spin at their pitch radius
+      const road = STATIONS[s].road;
+      this.wheels.push({ side, s, pivot, rest: P.pivot.clone(), r: STATIONS[s].r || STATIONS[s].rr, spinR: road ? Math.max(0.3, P.rad) : STATIONS[s].rr, seat: road ? Math.min(0, TRACK_TOP - P.minY) : 0, road, travel: 0, ang: 0 });
     }
     // turret & gun
     this.turret = new THREE.Group(); this.turret.position.copy(TURRET_PIVOT); this.body.add(this.turret);
@@ -523,7 +577,7 @@ export class Tank {
     // per-wheel suspension travel & rotation
     const inv = this.body.matrixWorld.clone().invert(), p = new THREE.Vector3();
     for (const wh of this.wheels) {
-      wh.ang += (wh.side === 'L' ? this.vL : this.vR) * (1 / 60) / (wh.r * S) * (this.game.dtLast ? this.game.dtLast * 60 : 1);
+      wh.ang += (wh.side === 'L' ? this.vL : this.vR) * (1 / 60) / (wh.spinR * S) * (this.game.dtLast ? this.game.dtLast * 60 : 1);
       let travel = 0;
       if (wh.road) {
         const gy = this.wheelGround[wh.s * 2 + (wh.side === 'L' ? 0 : 1)];
@@ -531,7 +585,7 @@ export class Tank {
         travel = Math.max(-0.1, Math.min(0.22, p.y - (wh.rest.y - wh.r))); // the lower track run follows (see beltShader)
       }
       wh.travel += (travel - wh.travel) * 0.5;
-      wh.pivot.position.y = wh.rest.y + wh.travel;
+      wh.pivot.position.y = wh.rest.y + wh.travel + wh.seat;
       wh.pivot.rotation.x = wh.ang;
       if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = wh.travel; }
     }
@@ -696,13 +750,15 @@ export class Tank {
     for (let i = 0; i < hits.length && i < 6; i++) {
       const h = hits[i]; if (h.t < t0 - 1e-3) continue;
       const pl = h.plate; const point = p0.clone().addScaledVector(dir, h.t);
+      if (i === 0) this._hitZ = this.root.worldToLocal(point.clone()).z; // where a snapped track breaks
       const cos = Math.max(0.05, -dir.dot(h.nW));
       const angle = THREE.MathUtils.radToDeg(Math.acos(Math.min(1, cos)));
       let thick = pl.t[h.face] * (pl.type === 'main' ? 1 + this.upg.armor * 0.04 : 1);
       const eff = thick / cos;
       report.zone = pl.zone + (pl.id === 'hull' || pl.id === 'turret' ? ' ' + ({ f: 'depan', b: 'belakang', s: 'samping', u: 'atas', d: 'bawah' })[h.face] : ''); report.angle = angle; report.eff = eff; report.pen = proj.pen;
       // decal on the struck part
-      if (proj.type !== 'MG') this.addDecal(pl.part, point, h.nW, proj.type === 'HE' ? 0.55 : 0.28, false);
+      // mark on the first visible surface along the shot (armour boxes are only the damage model)
+      if (proj.type !== 'MG' && i === 0) this.addDecal(point, dir, proj.type === 'HE' ? 1.1 : A.kind === 'CE' ? 0.42 : 0.34, A.kind === 'HE' ? 'he' : 'hit', false, 3);
       if (proj.type === 'SMOKE') { report.result = 'Asap'; return { stop: true, point, report }; }
       // ricochet check (HE never ricochets: it detonates)
       if (A.kind !== 'HE' && angle > A.ric - (proj.pen > eff * 1.5 ? 0 : 2)) {
@@ -735,7 +791,7 @@ export class Tank {
       if (proj.pen >= eff) {
         report.result = 'Tembus';
         this.game.audio.impact(point, true);
-        this.addDecal(pl.part, point, h.nW, 0.3, true);
+        if (A.kind !== 'HE') this.addDecal(point, dir, A.kind === 'CE' ? 0.55 : 0.45, 'pen', true, 0.8);
         this.penetrate(proj, A, point, dir, proj.pen - eff, report);
         if (A.kind === 'HE') this.detonateOutside(proj, point, A, null);
         if (A.kind === 'CE') this.game.fx.explosion(point, 0.6);
@@ -886,13 +942,18 @@ export class Tank {
   }
   breakTrack(side, quiet) {
     const t = this.tracks[side];
-    if (t.g) { // the snapped track slides off the wheels and stays on the ground, flattened
+    if (t.g) { // the snapped track opens at the break and unrolls into a straight strip on the ground
       const g = t.g; t.g = null;
-      this.game.parts && this.game.parts.detach(g, { v: new THREE.Vector3(0, 0, 0), flatten: 0.12, side: (side === 'L' ? 1 : -1) * 0.35, owner: this });
+      const bz = this._hitZ != null ? this._hitZ : (Math.random() - 0.5) * 4;
+      let strip = null;
+      try { strip = unrollTrack(g, this.root, this.game.world, bz, {}); } catch (e) { strip = null; }
+      g.parent && g.parent.remove(g);
+      if (strip && this.game.parts) this.game.parts.addCustom(strip);
+      else if (this.game.parts) { this.body.add(g); this.game.parts.detach(g, { v: new THREE.Vector3(0, 0, 0), flatten: 0.12, side: (side === 'L' ? 1 : -1) * 0.35, owner: this }); }
     }
     this.root.updateMatrixWorld(true);
     const p = this.body.localToWorld(new THREE.Vector3(side === 'L' ? TRACK_X : -TRACK_X, 0.4, 3.2));
-    for (let i = 0; i < 8; i++) this.game.world.spawnDebris(p.x, p.y, p.z, (Math.random() - .5) * 6, 2 + Math.random() * 3, (Math.random() - .5) * 6, 0.6, 0.12, 0.35, 0x2a2a28, 12);
+    for (let i = 0; i < 6; i++) this.game.world.spawnDebris(p.x, p.y, p.z, (Math.random() - .5) * 5, 1.5 + Math.random() * 2.5, (Math.random() - .5) * 5, 0.22, 0.06, 0.14, 0x2a2a28, 12); // a few loose links and pins
     if (!quiet) { this.game.audio.impact(p, false); this.game.audio.clank(p, 0.9); if (this.isPlayer) this.game.msg('Track ' + (side === 'L' ? 'kiri' : 'kanan') + ' putus', 3); }
     this.repairT = 0;
   }
@@ -911,11 +972,11 @@ export class Tank {
     this.root.updateMatrixWorld(true);
     const sideSign = id[5] === 'L' ? 1 : -1, seg = +id[6];
     const out = new THREE.Vector3(sideSign, 0, 0).transformDirection(this.body.matrixWorld);
-    const z0 = SKIRT_Z0 + seg * SKIRT_LEN;
+    const [z0, z1] = skirtZ(seg), len = z1 - z0;
     const frags = new Map(); // cell -> group of fragment meshes
     for (const mesh of grp.children) {
       if (!mesh.isMesh) continue;
-      for (const [cell, geo] of fragmentGeos(mesh.geometry, z0)) {
+      for (const [cell, geo] of fragmentGeos(mesh.geometry, z0, len)) {
         let fg = frags.get(cell); if (!fg) { fg = new THREE.Group(); frags.set(cell, fg); this.body.add(fg); }
         fg.add(new THREE.Mesh(geo, mesh.material));
       }
@@ -928,7 +989,7 @@ export class Tank {
       this.game.parts && this.game.parts.detach(fg, { v, w: new THREE.Vector3((Math.random() - .5) * 12, (Math.random() - .5) * 8, (Math.random() - .5) * 12), out: sideSign, small: true });
     }
     // small torn bits in the panel's colour
-    const c = this.body.localToWorld(new THREE.Vector3(sideSign * 1.85, 1.0, z0 + SKIRT_LEN / 2));
+    const c = this.body.localToWorld(new THREE.Vector3(sideSign * 1.85, 1.0, z0 + len / 2));
     const m0 = grp.children.find(o => o.isMesh), pc = m0 ? m0.material.color : new THREE.Color(0.7, 0.62, 0.45);
     const tint = new THREE.Color(pc.r * 0.85, pc.g * 0.85, pc.b * 0.85).getHex();
     for (let i = 0; i < 10; i++) this.game.world.spawnDebris(c.x, c.y, c.z, out.x * (3 + Math.random() * 6) + (Math.random() - .5) * 4, 2 + Math.random() * 4, out.z * (3 + Math.random() * 6) + (Math.random() - .5) * 4, 0.35, 0.06, 0.25, tint, 14);
@@ -963,10 +1024,16 @@ export class Tank {
     if (!this.fire) this.game.fx.fire(this.body, new THREE.Vector3(0, 2.2, -1), 60, 1.6);
     this.game.onTankDestroyed && this.game.onTankDestroyed(this, reason);
   }
-  addDecal(part, point, nW, size, burn) {
-    const fr = this.frames[part] || this.body;
-    const m = this.game.fx.decal(fr, point, nW, size, burn);
-    this.decals.push(m); if (this.decals.length > 60) { const o = this.decals.shift(); o.parent && o.parent.remove(o); }
+  // find the tank mesh the shot actually strikes (ray along the shot, starting `back` metres before the armour
+  // hit) and project the decal onto it; nothing is drawn where the shot only passes through a gap
+  addDecal(point, dir, size, kind, burn, back = 2) {
+    const meshes = []; this.root.traverse(o => { if (o.isMesh && o.visible && !o.userData.decal && !o.material.transparent) meshes.push(o); });
+    const rc = this._rc || (this._rc = new THREE.Raycaster()); rc.set(point.clone().addScaledVector(dir, -back), dir); rc.near = 0; rc.far = back + 1.5;
+    this.root.updateMatrixWorld(true);
+    const hit = rc.intersectObjects(meshes, false)[0]; if (!hit || !hit.face) return;
+    const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld); if (n.dot(dir) > 0) n.negate();
+    const m = this.game.fx.decal(hit.object, hit.point, n.lerp(dir.clone().negate(), 0.35).normalize(), size, kind, burn); if (!m) return;
+    this.decals.push(m); if (this.decals.length > 60) { const o = this.decals.shift(); o.parent && o.parent.remove(o); o.geometry.dispose(); }
   }
   shake(a) { if (this.isPlayer) this.game.camShake = Math.max(this.game.camShake || 0, a); }
   damageUpdate(dt) {

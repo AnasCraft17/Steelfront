@@ -1,6 +1,43 @@
 // Visual effects: pooled GPU point particles, flashes, tracers, decals.
 import * as THREE from 'three';
 import { puffSprite } from './gfx.js';
+import { DecalGeometry } from 'three/addons/geometries/DecalGeometry.js';
+
+// ---- impact decal textures (canvas, generated once). Alpha carries the shape; all three wrap the hit mesh.
+function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function blot(g, r, cx, cy, rad, n, col, jit) { // irregular soft blob
+  for (let i = 0; i < n; i++) { const a = r() * 6.283, d = r() * rad * jit, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d, rr = rad * (0.35 + r() * 0.5);
+    const gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); }
+}
+function decalTex(kind, seed) {
+  const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), r = rng(seed * 7919 + 13), m = N / 2;
+  if (kind === 'he') { // HE blast: patchy soot splash, scorched centre, no hole
+    blot(g, r, m, m, N * 0.3, 26, 'rgba(18,16,14,0.38)', 0.9);
+    blot(g, r, m, m, N * 0.16, 10, 'rgba(8,7,6,0.6)', 0.6);
+    for (let i = 0; i < 30; i++) { const a = r() * 6.283, d = N * (0.1 + r() * 0.36); g.fillStyle = `rgba(160,150,135,${0.25 + r() * 0.35})`; g.beginPath(); g.arc(m + Math.cos(a) * d, m + Math.sin(a) * d, 0.8 + r() * 1.8, 0, 7); g.fill(); } // fragment pits
+  } else {
+    // soot ring and radial scorch streaks
+    blot(g, r, m, m, N * 0.26, 14, 'rgba(20,18,15,0.32)', 0.5);
+    g.strokeStyle = 'rgba(25,22,18,0.35)'; g.lineCap = 'round';
+    for (let i = 0; i < 18; i++) { const a = r() * 6.283, l = N * (0.18 + r() * 0.24); g.lineWidth = 1 + r() * 2.5; g.beginPath(); g.moveTo(m + Math.cos(a) * N * 0.08, m + Math.sin(a) * N * 0.08); g.lineTo(m + Math.cos(a) * l, m + Math.sin(a) * l); g.stroke(); }
+    // bright scraped bare steel around the impact
+    const sc = g.createRadialGradient(m, m, N * 0.04, m, m, N * 0.17); sc.addColorStop(0, 'rgba(190,188,180,0.95)'); sc.addColorStop(0.6, 'rgba(150,146,138,0.7)'); sc.addColorStop(1, 'rgba(120,115,105,0)');
+    g.fillStyle = sc; g.beginPath(); for (let i = 0; i <= 20; i++) { const a = i / 20 * 6.283, rr = N * (0.13 + r() * 0.05); g[i ? 'lineTo' : 'moveTo'](m + Math.cos(a) * rr, m + Math.sin(a) * rr); } g.fill();
+    if (kind === 'pen') { // the hole: jagged black core with a darker burnt lip
+      g.fillStyle = 'rgba(40,30,22,0.95)'; g.beginPath(); for (let i = 0; i <= 16; i++) { const a = i / 16 * 6.283, rr = N * (0.085 + r() * 0.02); g[i ? 'lineTo' : 'moveTo'](m + Math.cos(a) * rr, m + Math.sin(a) * rr); } g.fill();
+      g.fillStyle = 'rgba(2,2,2,1)'; g.beginPath(); for (let i = 0; i <= 16; i++) { const a = i / 16 * 6.283, rr = N * (0.058 + r() * 0.016); g[i ? 'lineTo' : 'moveTo'](m + Math.cos(a) * rr, m + Math.sin(a) * rr); } g.fill();
+    } else { // dent / gouge: shaded crater without a hole
+      const d = g.createRadialGradient(m - N * 0.015, m - N * 0.015, 0, m, m, N * 0.07); d.addColorStop(0, 'rgba(70,66,60,0.9)'); d.addColorStop(0.7, 'rgba(120,116,108,0.85)'); d.addColorStop(1, 'rgba(210,206,198,0.8)');
+      g.fillStyle = d; g.beginPath(); g.arc(m, m, N * 0.07, 0, 7); g.fill();
+    }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+function glowTex() {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,240,200,1)'); gr.addColorStop(0.18, 'rgba(255,150,40,0.9)'); gr.addColorStop(0.45, 'rgba(200,60,10,0.35)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+}
 
 function softSprite() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -84,9 +121,12 @@ export class FX {
     this.tracers = [];
     const tg = new THREE.CylinderGeometry(0.05, 0.05, 1, 5, 1, true); tg.rotateX(Math.PI / 2);
     this.tracerGeo = tg;
-    this.decalGeo = new THREE.CircleGeometry(1, 12);
-    this.decalMat = new THREE.MeshBasicMaterial({ color: 0x0b0a08, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 });
-    this.burnMat = new THREE.MeshBasicMaterial({ color: 0xff7a20, transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, blending: THREE.AdditiveBlending });
+    // impact decals: 3 variants of each kind, lit like the hull so they sit in the same light
+    const dm = map => new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, roughness: 0.75, metalness: 0.25 });
+    this.decalMats = {}; for (const k of ['hit', 'pen', 'he']) this.decalMats[k] = [0, 1, 2].map(i => dm(decalTex(k, i + (k === 'pen' ? 10 : k === 'he' ? 20 : 0))));
+    // penetration holes: a real CC0 bullet-hole photo decal (OpenGameArt, see README) once it has loaded
+    if (typeof window !== 'undefined' && typeof Image !== 'undefined') new THREE.TextureLoader().load('assets/tex/bullethole.png', t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; for (const m of this.decalMats.pen) { m.map = t; m.needsUpdate = true; } }, undefined, () => {});
+    this.burnMat = new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, blending: THREE.AdditiveBlending });
     this.burns = [];
     this.fires = []; // persistent emitters
   }
@@ -197,20 +237,21 @@ export class FX {
     m.scale.set(w, w, len); this.scene.add(m); return m;
   }
   removeTracer(m) { this.scene.remove(m); m.material.dispose(); }
-  decal(parent, worldPos, worldNormal, size, burn = false) {
-    const local = parent.worldToLocal(worldPos.clone());
-    const m = new THREE.Mesh(this.decalGeo, this.decalMat);
-    const wq = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), worldNormal);
-    const pq = parent.getWorldQuaternion(new THREE.Quaternion()).invert();
-    m.quaternion.copy(pq.multiply(wq));
-    const ps = parent.getWorldScale(new THREE.Vector3()).x;
-    m.position.copy(local).addScaledVector(new THREE.Vector3(0, 0, 1).applyQuaternion(m.quaternion), 0.02 / ps);
-    m.scale.setScalar(size / ps);
-    parent.add(m);
+  // projected decal: wraps the actual surface of `mesh` (plate edges, wheel rims, turret curves) and is
+  // parented to that mesh so it follows wheels, turret, gun and panels that fall off. kind: hit | pen | he
+  decal(mesh, worldPos, worldNormal, size, kind = 'hit', burn = false) {
+    const o = this._dh || (this._dh = new THREE.Object3D());
+    o.position.copy(worldPos); o.lookAt(worldPos.clone().add(worldNormal)); o.rotateZ(Math.random() * Math.PI * 2);
+    mesh.updateMatrixWorld(true);
+    let geo;
+    try { geo = new DecalGeometry(mesh, worldPos, o.rotation, new THREE.Vector3(size, size, Math.max(0.35, size))); } catch (e) { return null; }
+    if (!geo.attributes.position || geo.attributes.position.count === 0) { geo.dispose(); return null; }
+    geo.applyMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert()); // into the mesh's own space
+    const mats = this.decalMats[kind] || this.decalMats.hit;
+    const m = new THREE.Mesh(geo, mats[Math.floor(Math.random() * mats.length)]); m.userData.decal = true; m.renderOrder = 1; m.receiveShadow = true;
+    mesh.add(m);
     if (burn) {
-      const b = new THREE.Mesh(this.decalGeo, this.burnMat.clone());
-      b.position.copy(m.position); b.quaternion.copy(m.quaternion); b.scale.setScalar(size * 0.6 / ps);
-      parent.add(b); this.burns.push({ m: b, t: 0 });
+      const b = new THREE.Mesh(geo, this.burnMat.clone()); b.userData.decal = true; b.renderOrder = 2; b.scale.setScalar(1); mesh.add(b); this.burns.push({ m: b, t: 0 });
     }
     return m;
   }
