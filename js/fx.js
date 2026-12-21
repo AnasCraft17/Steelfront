@@ -1,5 +1,6 @@
 // Visual effects: pooled GPU point particles, flashes, tracers, decals.
 import * as THREE from 'three';
+import { puffSprite } from './gfx.js';
 
 function softSprite() {
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -72,7 +73,7 @@ class PointPool {
 export class FX {
   constructor(scene, quality) {
     this.scene = scene; this.q = quality;
-    const tex = softSprite();
+    const tex = puffSprite();
     this.smoke = new PointPool(scene, Math.round(2600 * quality), false, tex);
     this.glow = new PointPool(scene, Math.round(1400 * quality), true, tex);
     this.wind = new THREE.Vector3(1.2, 0, 0.6);
@@ -138,6 +139,16 @@ export class FX {
   dust(pos, col, n = 1, size = 2, up = 1.5, spread = 1.2) {
     for (let i = 0; i < n; i++) this.smoke.emit(pos.x + (Math.random() - .5) * spread, pos.y, pos.z + (Math.random() - .5) * spread, (Math.random() - .5) * 2, Math.random() * up, (Math.random() - .5) * 2, size * (0.6 + Math.random() * 0.6), col[0], col[1], col[2], 0.38, 1.6 + Math.random() * 1.6, size * 0.9, 1.2, 0, 0.15);
   }
+  // heavy, slow dust from crumbling masonry: large puffs that billow out and hang for several seconds
+  debrisDust(pos, col, k = 1) {
+    // shared budget so a whole building coming down doesn't flood the screen with overdraw
+    const want = Math.max(1, Math.round(this.n(6 * k))); const n = Math.min(want, Math.floor(this.dustBudget ?? 40)); if (n <= 0) return; this.dustBudget = (this.dustBudget ?? 40) - n;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 1 + Math.random() * 3;
+      this.smoke.emit(pos.x + (Math.random() - .5) * 2, pos.y + (Math.random() - .5) * 1.5, pos.z + (Math.random() - .5) * 2, Math.cos(a) * sp, Math.random() * 1.2, Math.sin(a) * sp,
+        2.5 + Math.random() * 2.5, col[0] * (0.9 + Math.random() * 0.15), col[1] * (0.9 + Math.random() * 0.15), col[2] * (0.9 + Math.random() * 0.15), 0.5, 6 + Math.random() * 5, 1.1, 0.9, 0.12, 0.3);
+    }
+  }
   exhaust(pos, dir, load) {
     this.smoke.emit(pos.x, pos.y, pos.z, dir.x * 3 + (Math.random() - .5), 0.6 + Math.random(), dir.z * 3 + (Math.random() - .5), 0.7, 0.2, 0.2, 0.2, 0.12 + load * 0.2, 1.2 + Math.random(), 1.6, 1.5, -0.2, 0.1);
   }
@@ -178,6 +189,7 @@ export class FX {
     return m;
   }
   update(dt, camPos) {
+    this.dustBudget = Math.min(40, (this.dustBudget ?? 40) + dt * 30);
     for (const L of this.lights) if (L.t > 0) { L.t -= dt; L.l.intensity = Math.max(0, L.base * L.t / L.d); }
     for (let i = this.burns.length - 1; i >= 0; i--) { const b = this.burns[i]; b.t += dt; b.m.material.opacity = Math.max(0, 1 - b.t / 4); if (b.t > 4) { b.m.parent && b.m.parent.remove(b.m); b.m.material.dispose(); this.burns.splice(i, 1); } }
     const tmp = new THREE.Vector3();

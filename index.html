@@ -87,9 +87,24 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 
 <div id="scrMP" class="screen hidden">
   <button class="back" data-go="scrMain">← Kembali</button>
-  <h2>Multiplayer</h2>
-  <div class="warnbox"><b>Belum tersedia di versi ini.</b> Versi ini berjalan sebagai halaman web di dalam Claude. Halaman ini diblokir dari koneksi jaringan apa pun (WebSocket, WebRTC, fetch ke server lain), jadi multiplayer LAN maupun online tidak bisa berjalan di sini. Saya tidak membuat multiplayer palsu dengan bot.</div>
-  <p class="note">Arsitektur yang disiapkan di kode: semua input tank sudah dipisah dari simulasi (<code>tank.input</code>) dan state tank bisa diserialisasi (<code>tank.serialize()</code>), sehingga bisa dipasang ke server otoritatif. Panduan multiplayer di README source project menjelaskan langkah dan biayanya.</p>
+  <h2>Co-op</h2>
+  <p class="note" style="max-width:640px">Main bersama (2–4 pemain) melawan gelombang tank musuh. Host menjalankan musuh dan kehancuran dunia; pemain lain bisa bergabung kapan saja.</p>
+  <div class="grid2">
+    <div class="card" id="mpLan"><h3>LAN · Wi-Fi / hotspot yang sama</h3>
+      <p class="note" id="mpLanNote">Semua HP harus di jaringan Wi-Fi yang sama, atau salah satu menyalakan hotspot.</p>
+      <button class="mbtn pri" id="mpLanHost" style="width:100%">Buat room (host)</button>
+      <button class="mbtn" id="mpLanFind" style="width:100%;margin-top:8px">Cari room di jaringan</button>
+      <div id="mpFound" style="margin-top:8px;display:grid;gap:6px"></div>
+      <div class="row" style="margin-top:8px"><input id="mpLanIp" placeholder="IP host, mis. 192.168.43.1" style="flex:1;min-width:0"><button class="mbtn" id="mpLanJoin">Gabung</button></div>
+    </div>
+    <div class="card"><h3>Relay · browser / PC</h3>
+      <p class="note">Jalankan <code>node tools/coop-relay.mjs</code> di satu PC, lalu semua pemain memakai alamat PC itu.</p>
+      <div class="row"><label for="mpRelay">Alamat relay</label><input id="mpRelay" placeholder="192.168.1.10:47800" style="flex:1;min-width:0"></div>
+      <div class="row"><label for="mpRoom">Nama room</label><input id="mpRoom" value="steelfront" style="flex:1;min-width:0"></div>
+      <div class="row" style="gap:8px"><button class="mbtn pri" id="mpRelayHost" style="flex:1">Host</button><button class="mbtn" id="mpRelayJoin" style="flex:1">Gabung</button></div>
+    </div>
+  </div>
+  <p id="mpStatus" class="note" style="margin-top:10px;color:var(--acc)"></p>
 </div>
 
 <div id="scrAccount" class="screen hidden">
@@ -119,7 +134,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
       <div class="row"><label for="sBtn">Ukuran tombol</label><input type="range" id="sBtn" min="0.7" max="1.4" step="0.05"></div>
       <div class="row"><label for="chkInvert">Balik sumbu vertikal</label><input type="checkbox" id="chkInvert" style="width:24px;height:24px"></div>
       <div class="row"><label for="selGear">Transmisi</label><select id="selGear"><option value="auto">Otomatis</option><option value="manual">Manual</option></select></div>
-      <button class="mbtn" id="btnLayout" style="margin-top:10px;width:100%">Atur tata letak tombol</button>
+      <button class="mbtn" id="btnLayout" style="margin-top:10px;width:100%">HUD Kustom (posisi, ukuran, opasitas)</button>
       <h3 style="margin-top:14px">Gamepad</h3>
       <p id="padStatus">Tidak ada gamepad terdeteksi. Tekan tombol di controller untuk menyambungkan.</p>
       <div id="padRows"></div>
@@ -172,40 +187,49 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 </div>
 
 <style>
-/* HUD in the style of War Thunder Mobile: minimap top-left, objective top-centre, camera keys top-right,
-   stick bottom-left, fire cluster bottom-right, shell selector + consumables bottom-centre */
-#hud{position:fixed;inset:0;z-index:10;pointer-events:none;font-family:"Barlow Condensed",sans-serif}
+/* Minimal battle HUD: no panels, thin outlines, translucent controls, readouts with text shadow only.
+   Layout: minimap top-left, objective top-centre, camera keys top-right, stick bottom-left,
+   fire cluster bottom-right, telemetry + shell bar + consumables bottom-centre. */
+#hud{position:fixed;inset:0;z-index:10;pointer-events:none;font-family:"Barlow Condensed",sans-serif;--sh:0 1px 2px #000,0 0 6px rgba(0,0,0,.55)}
 #sight{position:absolute;inset:0;width:100%;height:100%}
-#topbar{position:absolute;top:max(6px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.45);padding:3px 12px;border-radius:4px;font-size:15px;white-space:nowrap;max-width:44vw;overflow:hidden}
+#topbar{position:absolute;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;gap:14px;align-items:baseline;font-size:15px;letter-spacing:.02em;white-space:nowrap;max-width:46vw;overflow:hidden;text-shadow:var(--sh)}
+#tbMode{color:rgba(255,255,255,.7);font-weight:600;text-transform:uppercase;font-size:12px;letter-spacing:.08em}
+#tbObj{font-weight:700}
 #tbObj:empty{display:none}
-#msg{position:absolute;top:20%;left:50%;transform:translateX(-50%);font-size:clamp(18px,3.4vw,30px);font-weight:700;text-shadow:0 2px 6px #000;text-align:center;white-space:nowrap}
-#hitlog{position:absolute;left:50%;top:56%;transform:translateX(-50%);text-align:center;font-size:17px;text-shadow:0 1px 4px #000;white-space:nowrap}
+#msg{position:absolute;top:24%;left:50%;transform:translateX(-50%);font-size:clamp(15px,2.6vw,22px);font-weight:600;text-shadow:var(--sh);text-align:center;white-space:nowrap;letter-spacing:.02em}
+#hitlog{position:absolute;left:50%;top:57%;transform:translateX(-50%);text-align:center;font-size:14px;font-weight:600;text-shadow:var(--sh);white-space:nowrap;line-height:1.25}
 #hitlog div{animation:fade 3.2s forwards}
 @keyframes fade{0%,70%{opacity:1}100%{opacity:0}}
-#minimap{position:absolute;left:calc(max(8px,env(safe-area-inset-left)) + 50px);top:max(6px,env(safe-area-inset-top));width:118px;height:118px;border-radius:6px;border:1px solid rgba(255,255,255,.35);background:rgba(0,0,0,.35)}
-#stat{position:absolute;left:max(10px,env(safe-area-inset-left));bottom:calc(max(8px,env(safe-area-inset-bottom)) + 176px);font-size:15px;background:rgba(0,0,0,.4);padding:3px 9px;border-radius:4px;line-height:1.25;white-space:nowrap}
+#minimap{position:absolute;left:calc(max(8px,env(safe-area-inset-left)) + 42px);top:max(8px,env(safe-area-inset-top));width:118px;height:118px;border-radius:4px;border:1px solid rgba(255,255,255,.28);background:rgba(0,0,0,.2)}
+#tele{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(max(6px,env(safe-area-inset-bottom)) + 52px);display:flex;gap:14px;align-items:baseline;font-size:14px;font-weight:600;text-shadow:var(--sh);white-space:nowrap}
+#tele b{font-size:22px;font-weight:700}
+#tele small{font-size:11px;color:rgba(255,255,255,.7);font-weight:600;margin-left:2px}
+#tele .warn{color:#ff7a50}
+#tele .acc{color:#d9f26a}
 #crack{position:absolute;inset:0;pointer-events:none;opacity:0}
 #ctl{position:fixed;inset:0;z-index:13;pointer-events:none;font-family:"Barlow Condensed",sans-serif}
 #ctl>*{pointer-events:auto}
-#pauseBtn{position:absolute;left:max(8px,env(safe-area-inset-left));top:max(6px,env(safe-area-inset-top));width:44px;height:44px;border-radius:6px;background:rgba(0,0,0,.5);border:1px solid rgba(255,255,255,.3);font:700 18px "Barlow Condensed"}
-#bottomBar{position:absolute;left:50%;transform:translateX(-50%);bottom:max(6px,env(safe-area-inset-bottom));display:flex;gap:5px;align-items:flex-end}
-#dmg{width:56px;height:88px;background:rgba(0,0,0,.35);border-radius:5px}
-.shell{position:relative;width:58px;height:62px;border-radius:6px;background:rgba(10,14,12,.6);border:2px solid rgba(255,255,255,.25);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 0 3px;overflow:hidden;touch-action:none}
-.shell svg{position:absolute;top:5px;left:50%;transform:translateX(-50%)}
-.shell b{font-size:13px;line-height:1}.shell small{font-size:12px;line-height:1.1;color:#cfd6cc}
-.shell.sel{border-color:#c8e64a}.shell.loaded::after{content:"";position:absolute;inset:auto 0 0 0;height:3px;background:#6fd38a}
-.shell i{position:absolute;left:0;bottom:0;height:3px;background:#ffb347}
-.shell.empty{opacity:.4}
-.cons{width:50px;height:50px;border-radius:50%;background:rgba(10,14,12,.6);border:2px solid rgba(255,255,255,.25);color:#fff;font:700 11px "Barlow Condensed";display:grid;place-items:center;line-height:1;position:relative;margin-left:6px;touch-action:none}
-.cons em{position:absolute;right:-3px;bottom:-3px;font-style:normal;background:#c8e64a;color:#111;border-radius:8px;padding:0 5px;font-size:12px}
+#pauseBtn{position:absolute;left:max(8px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top));width:34px;height:34px;border-radius:4px;background:rgba(0,0,0,.28);border:1px solid rgba(255,255,255,.25);font:700 14px "Barlow Condensed";color:rgba(255,255,255,.85)}
+#bottomBar{position:absolute;left:50%;transform:translateX(-50%);bottom:max(6px,env(safe-area-inset-bottom));display:flex;gap:4px;align-items:flex-end}
+#dmg{width:30px;height:46px;margin-right:4px;opacity:.9}
+.shell{position:relative;width:54px;height:42px;border-radius:3px;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.2);color:#fff;display:grid;grid-template-columns:14px 1fr;align-items:center;padding:0 4px 0 3px;overflow:hidden;touch-action:none;text-align:right}
+.shell svg{grid-row:1/3;width:10px;height:28px;justify-self:center}
+.shell b{font-size:11px;line-height:1;font-weight:600;color:rgba(255,255,255,.75);align-self:end}
+.shell small{font-size:16px;line-height:1.05;font-weight:700;align-self:start}
+.shell.sel{border-color:#d9f26a;box-shadow:inset 0 -2px 0 #d9f26a}
+.shell.loaded::before{content:"";position:absolute;right:3px;top:3px;width:5px;height:5px;border-radius:50%;background:#6fd38a}
+.shell i{position:absolute;left:0;bottom:0;height:2px;background:#ffb347}
+.shell.empty{opacity:.35}
+.cons{width:42px;height:42px;border-radius:3px;background:rgba(0,0,0,.32);border:1px solid rgba(255,255,255,.2);color:#fff;font:700 9px "Barlow Condensed";display:grid;place-items:center;line-height:1;position:relative;margin-left:4px;touch-action:none;letter-spacing:.03em}
+.cons em{position:absolute;right:2px;top:2px;font-style:normal;color:#d9f26a;font-size:11px}
 .cons.alert{border-color:#ff6a3d;animation:pulse 0.8s infinite alternate}
-@keyframes pulse{to{background:rgba(255,106,61,.5)}}
+@keyframes pulse{to{background:rgba(255,106,61,.45)}}
 </style>
 <div id="hud" class="hidden">
   <canvas id="sight"></canvas>
   <canvas id="crack"></canvas>
   <div id="topbar"><span id="tbMode"></span><span id="tbObj"></span></div>
-  <div id="stat"></div>
+  <div id="tele"></div>
   <canvas id="minimap" width="236" height="236"></canvas>
   <div id="msg"></div>
   <div id="hitlog"></div>
@@ -213,18 +237,33 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 
 <style>
 #touch{position:fixed;inset:0;z-index:12;pointer-events:none}
-#touch .tb{position:absolute;pointer-events:auto;width:calc(var(--sz,58px)*var(--bs,1));height:calc(var(--sz,58px)*var(--bs,1));border-radius:50%;background:rgba(10,14,12,.5);border:2px solid rgba(232,237,230,.35);color:#fff;font:700 calc(12px*var(--bs,1)) "Barlow Condensed",sans-serif;display:grid;place-items:center;text-align:center;line-height:1.05;touch-action:none;white-space:pre-line;padding:0}
-#touch .tb.big{border:3px solid rgba(255,255,255,.75);background:rgba(160,40,20,.55);font-size:calc(17px*var(--bs,1))}
-#touch .tb.sq{border-radius:8px}
-#touch .tb.on{background:rgba(200,230,74,.55);color:#111}
+#touch .tb{position:absolute;pointer-events:auto;width:calc(var(--sz,58px)*var(--bs,1));height:calc(var(--sz,58px)*var(--bs,1));border-radius:50%;background:rgba(0,0,0,.26);border:1px solid rgba(255,255,255,.3);color:rgba(255,255,255,.92);font:700 calc(11px*var(--bs,1)) "Barlow Condensed",sans-serif;letter-spacing:.04em;display:grid;place-items:center;text-align:center;line-height:1.05;touch-action:none;white-space:pre-line;padding:0;text-shadow:0 1px 2px #000}
+#touch .tb.big{border:2px solid rgba(255,90,60,.85);background:rgba(120,20,10,.32);font-size:calc(15px*var(--bs,1))}
+#touch .tb.sq{border-radius:4px;font-size:calc(10px*var(--bs,1))}
+#touch .tb.on{background:rgba(217,242,106,.5);color:#111;text-shadow:none}
 #joy{position:absolute;left:0;bottom:0;width:40%;height:60%;pointer-events:auto;touch-action:none}
 #aim{position:absolute;right:0;top:0;width:60%;height:100%;pointer-events:auto;touch-action:none}
-#joyBase{position:absolute;width:132px;height:132px;border-radius:50%;border:2px solid rgba(255,255,255,.35);background:rgba(0,0,0,.22)}
-#joyBase::before{content:"";position:absolute;inset:14px;border-radius:50%;border:1px dashed rgba(255,255,255,.18)}
-#joyKnob{position:absolute;width:58px;height:58px;border-radius:50%;background:rgba(232,237,230,.6);left:37px;top:37px}
-#touch.edit .tb{outline:2px dashed var(--acc)}
+#joyBase{position:absolute;width:132px;height:132px;border-radius:50%;border:1px solid rgba(255,255,255,.28);background:rgba(0,0,0,.14)}
+#joyBase::before{content:"";position:absolute;inset:14px;border-radius:50%;border:1px dashed rgba(255,255,255,.12)}
+#joyKnob{position:absolute;width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.38);border:1px solid rgba(255,255,255,.5);left:40px;top:40px}
 #editBar{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:30;background:var(--panel);padding:8px 12px;border-radius:6px;display:flex;gap:8px;align-items:center}
-#editBar button{min-height:40px;padding:4px 12px;background:#141c17;border:1px solid var(--line);border-radius:5px}
+#editBar{flex-wrap:wrap;justify-content:center;max-width:96vw;font:600 14px "Barlow Condensed",sans-serif}
+#editBar button{min-height:36px;padding:4px 12px;background:#141c17;border:1px solid var(--line);border-radius:5px}
+#editBar button.pri{background:var(--acc);color:#111;border-color:var(--acc)}
+#editBar button:disabled,#editBar input:disabled{opacity:.4}
+#editBar label{display:flex;align-items:center;gap:4px;color:var(--dim)}
+#editBar input[type=range]{width:90px}
+#heName{min-width:110px;color:var(--acc)}
+/* HUD Kustom */
+.hid{visibility:hidden!important}
+#hud.editshow,#ctl.editshow{display:block!important}
+#hud.editshow{z-index:14}
+.hudedit #aim,.hudedit #joy{pointer-events:none}
+.hudedit .hed{pointer-events:auto!important;outline:2px dashed rgba(217,242,106,.85);outline-offset:2px;cursor:move;touch-action:none}
+.hudedit .hed.hsel{outline:2px solid #fff;box-shadow:0 0 0 4px rgba(217,242,106,.35)}
+.hudedit .hed.hid{visibility:visible!important;opacity:.28!important}
+.hudedit #tele:empty::before{content:"0 km/j  ·  N  ·  rpm  ·  N·m";font-size:14px}
+.hudedit #topbar:empty::before{content:"MODE · MISI"}
 </style>
 <div id="touch" class="hidden">
   <div id="aim"></div>
@@ -232,9 +271,9 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 </div>
 <div id="ctl" class="hidden">
   <button id="pauseBtn" aria-label="Jeda">II</button>
-  <div id="bottomBar"><canvas id="dmg" width="112" height="176"></canvas><div id="shells" style="display:flex;gap:5px"></div><button class="cons" id="btnExt">PEMADAM<em id="extN">2</em></button></div>
+  <div id="bottomBar"><canvas id="dmg" width="60" height="92"></canvas><div id="shells" style="display:flex;gap:5px"></div><button class="cons" id="btnExt">PEMADAM<em id="extN">2</em></button></div>
 </div>
-<div id="editBar" class="hidden">Seret tombol ke posisi baru <button id="editReset">Reset</button><button id="editDone">Selesai</button></div>
+<div id="editBar" class="hidden"></div>
 
 <style>
 #pause{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.6);display:grid;place-items:center}
@@ -244,6 +283,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 <div id="pause" class="hidden"><div class="menu">
   <h2 style="margin:0 0 6px;font:700 30px 'Barlow Condensed'">Jeda</h2>
   <button class="mbtn pri" id="pResume">Lanjut</button>
+  <button class="mbtn" id="pHud">HUD Kustom</button>
   <button class="mbtn" id="pSettings">Pengaturan</button>
   <button class="mbtn" id="pRestart">Ulangi</button>
   <button class="mbtn" id="pQuit">Keluar ke menu</button>

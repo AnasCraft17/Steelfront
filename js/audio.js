@@ -29,6 +29,8 @@ export class Audio {
       } catch (e) { console.warn('audio', k, e); }
       onProgress && onProgress(++n / keys.length);
     }));
+    // procedural track synth; the mp3 loop stays as fallback where AudioWorklet is missing
+    try { if (c.audioWorklet) { await c.audioWorklet.addModule(new URL('./tracksynth.worklet.js', import.meta.url)); this.synth = true; } } catch (e) { console.warn('track synth unavailable', e); }
     this.ready = true;
   }
   resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); }
@@ -118,20 +120,29 @@ export class Audio {
     let src;
     if (name === 'motor') { src = c.createOscillator(); src.type = 'sawtooth'; src.frequency.value = 90; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; src.connect(f); f.connect(g); }
     else if (name === 'wind' || name === 'rain') { src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true; const f = c.createBiquadFilter(); f.type = name === 'rain' ? 'highpass' : 'lowpass'; f.frequency.value = name === 'rain' ? 1800 : 380; src.connect(f); f.connect(g); }
+    else if (name === 'track' && this.synth) { src = new AudioWorkletNode(c, 'track-synth', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { seed: 1 + this.loops.size * 7 + Math.floor(Math.random() * 1000) } }); src.connect(g); }
     else { src = c.createBufferSource(); src.buffer = this.buf[name]; src.loop = true; src.connect(g); if (!this.buf[name]) return null; }
     let p = null;
     if (pos) { p = this.panner(pos, 25); g.connect(p); p.connect(this.world); }
     else g.connect(id.startsWith('own') ? this.own : this.master);
-    src.start(0, name === 'engine' || name === 'track' ? Math.random() * 3 : 0);
-    L = { src, g, p, name }; this.loops.set(id, L); return L;
+    if (src.start) src.start(0, name === 'engine' || name === 'track' ? Math.random() * 3 : 0);
+    L = { src, g, p, name, synth: src.parameters ? src : null }; this.loops.set(id, L); return L;
   }
   setLoop(id, vol, rate, pos) {
     const L = this.loops.get(id); if (!L) return; const t = this.ctx.currentTime;
     L.g.gain.setTargetAtTime(vol, t, 0.05);
-    if (rate != null) { if (L.src.playbackRate) L.src.playbackRate.setTargetAtTime(rate, t, 0.05); else L.src.frequency.setTargetAtTime(rate, t, 0.05); }
+    if (rate != null && !L.synth) { if (L.src.playbackRate) L.src.playbackRate.setTargetAtTime(rate, t, 0.05); else L.src.frequency.setTargetAtTime(rate, t, 0.05); }
     if (pos && L.p) { if (L.p.positionX) { L.p.positionX.setTargetAtTime(pos.x, t, 0.03); L.p.positionY.setTargetAtTime(pos.y, t, 0.03); L.p.positionZ.setTargetAtTime(pos.z, t, 0.03); } else L.p.setPosition(pos.x, pos.y, pos.z); }
   }
-  stopLoop(id) { const L = this.loops.get(id); if (!L) return; try { L.src.stop(); } catch (e) { /* already stopped */ } L.g.disconnect(); this.loops.delete(id); }
+  stopLoop(id) { const L = this.loops.get(id); if (!L) return; try { L.src.stop ? L.src.stop() : L.src.disconnect(); } catch (e) { /* already stopped */ } L.g.disconnect(); this.loops.delete(id); }
+  // track loop: synth parameters (speed m/s, load 0-1, surface hardness 0-1, skid 0-1) or mp3 fallback (rate)
+  setTrack(id, v, load, hard, skid, vol, pos) {
+    const L = this.loops.get(id); if (!L) return;
+    if (!L.synth) { this.setLoop(id, Math.min(1, v / 7) * vol, 0.6 + v / 18, pos); return; }
+    const t = this.ctx.currentTime, P = L.synth.parameters;
+    P.get('speed').setValueAtTime(v, t); P.get('load').setValueAtTime(load, t); P.get('hard').setValueAtTime(hard, t); P.get('skid').setValueAtTime(skid, t);
+    this.setLoop(id, Math.min(1, v / 0.8) * vol, null, pos);
+  }
   stopAll() { for (const id of [...this.loops.keys()]) this.stopLoop(id); }
   // ---------- user music ----------
   setMusicFile(file) {

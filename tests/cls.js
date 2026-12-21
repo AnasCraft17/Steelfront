@@ -1,5 +1,5 @@
 import { loadGLB } from './glb.js';
-import { prepareModel } from '../tankgame/js/tank.js';
+import { prepareModel } from '../js/tank.js';
 import fs from 'fs';
 const m = prepareModel(loadGLB('/mnt/user-data/uploads/7e1c04fc-21_Tank_M1_Abrams.glb'));
 const out = {};

@@ -10,7 +10,7 @@ export class HUD {
     this.cv = document.getElementById('sight'); this.cx = this.cv.getContext('2d');
     this.dmg = document.getElementById('dmg').getContext('2d');
     this.mm = document.getElementById('minimap').getContext('2d');
-    this.stat = document.getElementById('stat'); this.msgEl = document.getElementById('msg'); this.log = document.getElementById('hitlog');
+    this.tele = document.getElementById('tele'); this.msgEl = document.getElementById('msg'); this.log = document.getElementById('hitlog');
     this.crack = document.getElementById('crack');
     this.msgT = 0; this.resize(); addEventListener('resize', () => this.resize());
     this.statT = 0;
@@ -19,10 +19,10 @@ export class HUD {
     const box = document.getElementById('shells'); this.shellEls = {};
     for (const k of AMMO_ORDER) {
       const b = document.createElement('button'); b.className = 'shell';
-      b.innerHTML = `<svg width="14" height="34" viewBox="0 0 14 34"><path d="M7 1 C10 6 11 9 11 12 V33 H3 V12 C3 9 4 6 7 1Z" fill="${col[k]}" stroke="#111" stroke-width="1"/><rect x="2" y="27" width="10" height="6" fill="#b08a3c"/></svg><b></b><small></small><i></i>`;
+      b.innerHTML = `<svg viewBox="0 0 14 34"><path d="M7 1 C10 6 11 9 11 12 V33 H3 V12 C3 9 4 6 7 1Z" fill="${col[k]}" stroke="#111" stroke-width="1"/><rect x="2" y="27" width="10" height="6" fill="#b08a3c"/></svg><b></b><small></small><i></i>`;
       b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.selectShell(k); });
       box.appendChild(b); this.shellEls[k] = b;
-      b.querySelector('b').textContent = AMMO[k].name.replace('APFSDS', 'AP');
+      b.querySelector('b').textContent = { APFSDS: 'AP', HEAT: 'HEAT', HE: 'HE', SMOKE: 'ASAP' }[k];
     }
     const ext = document.getElementById('btnExt');
     ext.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.input.press('ext'); });
@@ -39,7 +39,7 @@ export class HUD {
     }
     document.getElementById('extN').textContent = P.extinguishers;
     document.getElementById('btnExt').classList.toggle('alert', !!P.fire);
-    const mg = this.g.input.btnEls && this.g.input.btnEls.mg; if (mg) mg.textContent = 'MG\n' + P.mgAmmo + (P.mgHeat > 0.7 ? '\nPANAS' : '');
+    const mg = this.g.input.btnEls && this.g.input.btnEls.mg; if (mg) { const t = 'MG\n' + P.mgAmmo + (P.mgHeat > 0.7 ? '\nPANAS' : ''); if (mg.textContent !== t) mg.textContent = t; }
   }
   resize() {
     const r = Math.min(2, devicePixelRatio || 1);
@@ -80,19 +80,23 @@ export class HUD {
     if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) this.msgEl.textContent = ''; }
     this.drawSight();
     this.statT -= dt;
-    if (this.statT <= 0) { this.statT = 0.12; this.drawStatus(); this.drawDamage(); this.drawMinimap(); }
+    if (this.statT <= 0) { this.statT = 0.1; this.drawStatus(); this.drawDamage(); }
+    this.drawMinimap(dt); // every frame: smooth movement and rotation
     this.crack.style.opacity = g.view === 'gunner' && P.modules.optics.hp <= 0 ? 1 : 0;
   }
   drawStatus() {
     const P = this.g.player;
-    const sp = Math.abs(P.speedKmh()).toFixed(0);
-    this.stat.innerHTML = `<b style="font-size:20px">${sp}</b> km/j · ${GEAR_NAMES[P.gear]}${P.manual ? ' M' : ''} · ` +
-      (P.engineOn ? Math.round(P.rpm * 3000) + ' rpm' : P.startT > 0 ? 'menyalakan…' : '<span style="color:#ff6a3d">mesin mati</span>') +
-      (this.g.lasedRange ? ` · <span style="color:#c8e64a">${this.g.lasedRange} m</span>` : '');
+    const sp = Math.abs(P.speedKmh());
+    const rpm = P.engineOn ? Math.round(P.rpm * 3000) : 0;
+    const eng = P.engineOn ? `${rpm}<small>rpm</small>` : P.startT > 0 ? 'menyalakan…' : '<span class="warn">MESIN MATI</span>';
+    const trq = P.engineOn ? `${Math.round(P.engTorque).toLocaleString('id-ID')}<small>N·m</small>` : '—';
+    const html = `<span><b>${sp.toFixed(0)}</b><small>km/j</small></span><span>${GEAR_NAMES[P.gear]}${P.manual ? '<small>M</small>' : ''}</span><span>${eng}</span><span title="Torsi mesin">${trq}</span>` +
+      (this.g.lasedRange ? `<span class="acc">${this.g.lasedRange}<small>m</small></span>` : '');
+    if (html !== this._tele) { this._tele = html; this.tele.innerHTML = html; }
     this.drawShells();
   }
   drawDamage() {
-    const P = this.g.player, c = this.dmg; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 112, 176); c.setTransform(0.8, 0, 0, 0.8, 0, 0);
+    const P = this.g.player, c = this.dmg; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 60, 92); c.setTransform(0.43, 0, 0, 0.43, 0, 0);
     // top-down silhouette: model x -> canvas x (left side of tank on the left), z forward = up
     const sx = x => 70 - x * 26, sz = z => 110 - z * 24;
     const col = m => m.hp <= 0 ? '#e0402a' : m.hp < 50 ? '#e8b43a' : '#5fcf7d';
@@ -112,27 +116,32 @@ export class HUD {
       else { const w = Math.abs(M.max[0] - M.min[0]) * 26, h = Math.abs(M.max[2] - M.min[2]) * 24; c.globalAlpha = 0.55; c.fillRect(sx(x) - w / 2, sz(z) - h / 2, w, h); c.globalAlpha = 1; }
     }
     c.fillStyle = col(P.modules.optics); c.fillRect(sx(-0.85) - 4, sz(0.4) - 4, 8, 8);
-    if (P.fire) { c.fillStyle = '#ff6a1d'; c.font = '700 13px Barlow Condensed'; c.fillText('API!', 70, 12); }
-    if (!P.alive) { c.fillStyle = '#e0402a'; c.font = '700 14px Barlow Condensed'; c.fillText('HANCUR', 70, 210); }
+    if (P.fire) { c.fillStyle = '#ff6a1d'; c.font = '700 30px Barlow Condensed'; c.fillText('API', 70, 18); }
+    if (!P.alive) { c.fillStyle = '#e0402a'; c.font = '700 30px Barlow Condensed'; c.fillText('X', 70, 200); }
   }
-  drawMinimap() {
+  drawMinimap(dt = 0) {
     const c = this.mm, P = this.g.player; if (!this.mapImg) return;
     const S = 236, H = S / 2, scale = S / 700; // 700 m across
+    // smooth heading: follow the camera yaw with a short critically-damped lag so rotation never jumps
+    const yawT = this.g.camYaw; if (this.mmYaw === undefined) this.mmYaw = yawT;
+    let dy = yawT - this.mmYaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
+    this.mmYaw += dy * Math.min(1, dt * 14);
+    const yaw = this.mmYaw;
     c.save(); c.clearRect(0, 0, S, S); c.beginPath(); c.rect(0, 0, S, S); c.clip();
-    const yaw = this.g.camYaw; // rotate so the view direction is up
     c.translate(H, H); c.rotate(yaw + Math.PI);
-    const px = (P.pos.x + HALF) / CELL, pz = (P.pos.z + HALF) / CELL, k = scale * CELL;
-    c.globalAlpha = 0.9; c.imageSmoothingEnabled = false; c.drawImage(this.mapImg, -px * k, -pz * k, N * k, N * k); c.globalAlpha = 1;
+    const px = (P.root.position.x + HALF) / CELL, pz = (P.root.position.z + HALF) / CELL, k = scale * CELL; // render position (sub-metre, interpolated)
+    c.globalAlpha = 0.85; c.imageSmoothingEnabled = true; c.drawImage(this.mapImg, -px * k, -pz * k, N * k, N * k); c.globalAlpha = 1;
     for (const t of this.g.tanks) {
       if (t === P) continue; if (t.team !== P.team && !this.g.spotted.has(t)) continue;
-      const x = (t.pos.x - P.pos.x) * scale, z = (t.pos.z - P.pos.z) * scale;
+      const x = (t.root.position.x - P.root.position.x) * scale, z = (t.root.position.z - P.root.position.z) * scale;
       c.fillStyle = !t.alive ? '#555' : t.team === P.team ? '#5fb7ff' : '#ff4a3a'; c.beginPath(); c.arc(x, z, 6, 0, 7); c.fill();
+      if (t.team === P.team && t.alive) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
     }
     c.restore();
     // view cone, hull arrow, gun line
     c.save(); c.translate(H, H);
-    c.fillStyle = 'rgba(255,255,255,.12)'; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, H, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5); c.fill();
-    c.rotate(yaw - P.yaw); c.fillStyle = '#c8e64a'; c.beginPath(); c.moveTo(0, -12); c.lineTo(8, 10); c.lineTo(-8, 10); c.closePath(); c.fill(); c.restore();
+    c.fillStyle = 'rgba(255,255,255,.1)'; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, H, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5); c.fill();
+    c.rotate(yaw - P.yaw); c.fillStyle = '#d9f26a'; c.beginPath(); c.moveTo(0, -12); c.lineTo(8, 10); c.lineTo(-8, 10); c.closePath(); c.fill(); c.restore();
     c.save(); c.translate(H, H); c.rotate(yaw - P.yaw - P.turretYaw); c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -30); c.stroke(); c.restore();
     c.fillStyle = '#fff'; c.font = '700 20px Barlow Condensed'; c.textAlign = 'center'; c.textBaseline = 'middle';
     const n = yaw + Math.PI; c.fillText('U', H + Math.sin(n) * (H - 14), H - Math.cos(n) * (H - 14));
@@ -147,13 +156,20 @@ export class HUD {
     const ready = P.loaded && P.canFire();
     const relF = P.loaded ? 1 : P.reloadT > 0 ? 1 - P.reloadT / P.reloadDuration() : 0;
     if (view === 'third' || view === 'free' || view === 'commander') {
-      c.strokeStyle = 'rgba(255,255,255,.8)'; c.lineWidth = 1.5 * r;
       const cx = W / 2, cy = H * g.aimScreenY;
-      c.beginPath(); c.arc(cx, cy, 3 * r, 0, 7); c.stroke();
+      // camera aim point: tiny dot
+      c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(cx, cy, 1.6 * r, 0, 7); c.fill();
       if (gp) {
-        c.strokeStyle = ready ? accent : 'rgba(255,170,80,.9)'; c.lineWidth = 2 * r;
-        c.beginPath(); c.arc(gp.x * r, gp.y * r, 14 * r, -Math.PI / 2, -Math.PI / 2 + relF * Math.PI * 2); c.stroke();
-        c.beginPath(); c.moveTo(gp.x * r - 22 * r, gp.y * r); c.lineTo(gp.x * r - 8 * r, gp.y * r); c.moveTo(gp.x * r + 8 * r, gp.y * r); c.lineTo(gp.x * r + 22 * r, gp.y * r); c.stroke();
+        const x = gp.x * r, y = gp.y * r, R = 11 * r;
+        c.lineCap = 'round';
+        // gun circle: thin ring + reload sweep; four short ticks
+        c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 3 * r; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
+        c.strokeStyle = ready ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.35)'; c.lineWidth = 1.3 * r; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
+        if (!ready) { c.strokeStyle = '#ffb347'; c.lineWidth = 2 * r; c.beginPath(); c.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + relF * Math.PI * 2); c.stroke(); }
+        c.strokeStyle = ready ? '#fff' : 'rgba(255,255,255,.6)'; c.lineWidth = 1.3 * r; c.beginPath();
+        for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1]]) { c.moveTo(x + ax * (R + 3 * r), y + ay * (R + 3 * r)); c.lineTo(x + ax * (R + 9 * r), y + ay * (R + 9 * r)); }
+        c.stroke(); c.lineCap = 'butt';
+        if (g.lasedRange) { c.font = `600 ${12 * r}px "Barlow Condensed"`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.shadowColor = '#000'; c.shadowBlur = 3 * r; c.fillText(g.lasedRange + ' m', x + R + 12 * r, y); c.shadowBlur = 0; }
       }
     }
     if (view === 'gunner') this.gunnerSight(c, W, H, r, ready, relF);
@@ -221,7 +237,7 @@ export class HUD {
     gauge(W * 0.3, H * 0.84, gr, Math.abs(P.speedKmh()), 80, 'KM/J', Math.abs(P.speedKmh()).toFixed(0));
     gauge(W * 0.7, H * 0.84, gr, P.rpm * 3000, 3200, 'RPM', Math.round(P.rpm * 3000), 0.9);
     gauge(W * 0.14, H * 0.88, gr * 0.6, 100 - (P.fire ? 60 : 0) - (100 - P.modules.fuelL.hp) * 0.3, 100, 'BBM', '');
-    gauge(W * 0.86, H * 0.88, gr * 0.6, 60 + P.rpm * 25 + (P.fire ? 40 : 0), 130, 'SUHU', '', 0.8);
+    gauge(W * 0.86, H * 0.88, gr * 0.6, P.engTorque, 8200, 'N·m', Math.round(P.engTorque / 100) / 10 + 'k');
     // gear indicator
     c.fillStyle = '#0b0d0a'; c.fillRect(W * 0.47, H * 0.74, W * 0.06, H * 0.08);
     c.fillStyle = '#7dff8a'; c.font = `700 ${26 * r}px "Barlow Condensed"`; c.textAlign = 'center'; c.textBaseline = 'middle';

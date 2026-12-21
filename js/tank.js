@@ -17,6 +17,16 @@ const TRACK_X = 1.5;                   // model units
 const GEARS = [-8.0, -3.6, 0, 3.2, 7.0, 12.0, 19.5]; // top speed per gear (m/s): R2 R1 N F1 F2 F3 F4
 export const GEAR_NAMES = ['R2', 'R1', 'N', '1', '2', '3', '4'];
 const G = 9.81;
+// drivetrain constants (model values tuned to published M1A2 figures: 1.12 MW, ~68 km/h, 60 % gradient)
+const RPM_MAX = 3000;            // turbine output shaft at full power
+const RPM_IDLE = 0.3, RPM_STALL = 0.62;
+const T_STALL = 8200;            // N·m at zero output speed; falls linearly with speed (free-turbine behaviour)
+export function turbineTorque(n) { return T_STALL * (1 - 0.58 * Math.min(1.05, Math.max(0, n))); }
+const TC_STALL = 1.9, TC_COUPLE = 0.85; // torque converter: multiplication at stall, coupling point
+const SPROCKET_R = 0.32;         // m, drive sprocket pitch radius
+const DRIVE_EFF = 0.74;          // converter + gearbox + final drive losses
+const GP_IDLE = 0.12, SPOOL_UP = 1.1, SPOOL_DOWN = 0.35;
+export { RPM_MAX };
 
 export const AMMO = {
   APFSDS: { name: 'APFSDS', full: 'APFSDS M829A2 (energi kinetik)', v0: 1650, drag: 3.7e-5, pen: d => Math.max(400, 720 - d * 0.06), ric: 77, kind: 'KE', spall: 14, cone: 0.22, blast: 0, bpow: 0, col: 0xffd38a },
@@ -185,7 +195,7 @@ export class Tank {
     this.y = 0; this.yv = 0; this.pitch = 0; this.pv = 0; this.roll = 0; this.rv = 0; this.airborne = false;
     this.turretYaw = 0; this.gunElev = 0; this.turretRate = 0; this.elevRate = 0;
     this.aimYaw = this.yaw; this.aimPitch = 0;
-    this.gear = 2; this.shiftT = 0; this.rpm = 0.3; this.engineOn = true; this.startT = 0; this.manual = false;
+    this.gear = 2; this.shiftT = 0; this.rpm = 0.3; this.gp = GP_IDLE; this.engTorque = 0; this.sprocketTorque = 0; this.tractive = 0; this.tcRatio = 1; this.engineOn = true; this.startT = 0; this.manual = false;
     this.mass = 62000 * (1 + this.upg.armor * 0.025);
     this.input = { throttle: 0, steer: 0, brake: false, fire: false, mg: false };
     this.alive = true; this.knocked = false; this.catastrophic = false;
@@ -245,7 +255,7 @@ export class Tank {
   update(dt) {
     const world = this.game.world, T = world.T, inp = this.input;
     if (this.startT > 0) { this.startT -= dt; this.rpm = Math.min(0.35, this.rpm + dt * 0.2); if (this.startT <= 0) this.engineOn = true; }
-    const surfIdx = T.surfaceAt(this.pos.x, this.pos.z), surf = SURF[surfIdx];
+    const surfIdx = T.surfaceAt(this.pos.x, this.pos.z), surf = SURF[surfIdx]; this.surfIdx = surfIdx;
     const m = this.mass, W = m * G;
     const fwd = this.forward;
     const groundC = world.groundAt(this.pos.x, this.pos.z, this.y);
@@ -265,25 +275,35 @@ export class Tank {
       const r = top ? Math.abs(v / top) : 0;
       if (this.shiftT <= 0) {
         if (this.gear >= 3 && r > 0.93 && this.gear < 6 && thr > 0.3) this.shift(1);
-        else if (this.gear > 3 && r < 0.42) this.shift(-1);
+        else if (this.gear > 3 && r < Math.abs(GEARS[this.gear - 1] / top) * 0.78) this.shift(-1);
         else if (this.gear === 1 && r > 0.93 && thr < -0.3) this.shift(-1);
         else if (this.gear === 0 && r < 0.4) this.shift(1);
       }
     }
     if (this.shiftT > 0) this.shiftT -= dt;
     const gTop = GEARS[this.gear] || GEARS[3];
-    const P = 1.1e6 * this.powerFactor();
+    const P = this.powerFactor();
     const dir = Math.sign(GEARS[this.gear] || 1);
-    // available tractive force at the sprockets
+    // ---- drivetrain: AGT1500-like turbine -> torque converter -> X1100 gearbox -> final drive -> sprocket
+    const thrMag = this.gear === 2 ? Math.abs(thr) : (this.manual ? Math.abs(thr) : dir > 0 ? Math.max(0, thr) : Math.max(0, -thr));
+    // gas-producer spool: a turbine answers the throttle with a lag (faster when backing off)
+    const gpWant = this.engineOn && P > 0 ? Math.max(GP_IDLE, thrMag) : 0;
+    this.gp += (gpWant - this.gp) * Math.min(1, dt / (gpWant > this.gp ? SPOOL_UP : SPOOL_DOWN));
+    const nDrive = this.gear === 2 ? 0 : Math.abs(this.v / gTop);          // gearbox input speed / max output speed
+    const stallN = RPM_IDLE + this.gp * (RPM_STALL - RPM_IDLE);           // speed the converter lets the engine reach
+    const inGear = this.gear !== 2;
+    const nEng = this.engineOn ? (inGear ? Math.max(nDrive, stallN) : stallN) : 0;
+    const sr = nEng > 0 ? Math.min(1, nDrive / nEng) : 0;                   // converter speed ratio
+    const tr = 1 + (TC_STALL - 1) * Math.max(0, 1 - sr / TC_COUPLE);        // converter torque multiplication
+    this.engTorque = this.engineOn ? turbineTorque(nEng) * this.gp * P : 0; // N·m at the turbine output shaft
     let F = 0;
-    if (P > 0 && this.shiftT <= 0) {
-      const vm = Math.max(Math.abs(this.v), 1.0);
-      const eff = 0.62; // drivetrain efficiency (turbine + hydrokinetic transmission)
-      F = Math.min(P * eff / vm, P * eff / Math.max(1.0, Math.abs(gTop) * 0.85));
-      if (Math.abs(this.v) > Math.abs(gTop) * 1.02 && this.gear !== 2) F = 0;
+    if (inGear && P > 0) {
+      const ratio = (RPM_MAX * Math.PI / 30) * SPROCKET_R / Math.abs(gTop); // overall reduction for this gear
+      F = this.engTorque * tr * ratio * DRIVE_EFF / SPROCKET_R * (this.shiftT > 0 ? 0.45 : 1); // powershift: torque dip, no full interruption
+      if (nDrive > 1.02) F = 0;                                             // governor
     }
-    let drive = this.gear === 2 ? 0 : (dir > 0 ? Math.max(0, thr) : Math.max(0, -thr));
-    if (this.manual && this.gear !== 2) drive = Math.abs(thr);
+    this.sprocketTorque = F * SPROCKET_R; this.tractive = F; this.tcRatio = tr;
+    const drive = this.gear === 2 ? 0 : thrMag > 0.02 ? 1 : 0; // force already scales with throttle via the gas producer
     // drive force (both tracks) + regenerative steering that commands a track speed difference
     const brokenL = this.modules.trackL.hp <= 0, brokenR = this.modules.trackR.hp <= 0;
     let FL = brokenL ? 0 : F * 0.5 * dir * drive, FR = brokenR ? 0 : F * 0.5 * dir * drive;
@@ -294,7 +314,7 @@ export class Tank {
     const mut = 0.55 * surf.mu / (1 + Math.abs(this.v) / 14);
     const Fs = mut * W * Lc / 4 / B; // Bekker turning resistance, as an equivalent track force
     const diff = this.vL - this.vR;
-    if (P > 0 && !brokenL && !brokenR) {
+    if (P > 0 && this.engineOn && !brokenL && !brokenR) {
       const want = steer * maxDiff * (dir < 0 && drive > 0 ? 1 : 1);
       const cap = Fs + 0.18 * W;
       const Fst = THREE.MathUtils.clamp((want - diff) * m * 8, -cap, cap);
@@ -342,11 +362,8 @@ export class Tank {
     this.vs -= this.vs * Math.min(1, 6 * dt);
     const r = this.right;
     this.pos.addScaledVector(fwd, this.v * dt).addScaledVector(r, this.vs * dt);
-    // engine rpm
-    const rr = gTop ? Math.min(1.05, Math.abs(this.v / gTop)) : 0;
-    const idle = this.engineOn ? 0.3 : 0;
-    const target = this.engineOn ? Math.max(idle, this.gear === 2 || this.shiftT > 0 ? idle + Math.abs(thr) * 0.55 + Math.abs(steer) * 0.25 : Math.max(rr, idle + (this.slip > 0 ? 0.5 : 0))) : 0;
-    this.rpm += (target - this.rpm) * Math.min(1, dt * (this.engineOn ? 6 : 1.5));
+    // engine rpm follows the turbine output speed with a little inertia
+    this.rpm += (nEng - this.rpm) * Math.min(1, dt * (this.engineOn ? 5 : 1.5));
     this.collide(dt);
     this.suspension(dt);
     this.turretUpdate(dt);

@@ -22,7 +22,7 @@ const THREE = await import('three');
 
 const loadGLB = (await import('./glb.js')).loadGLB;
 globalThis.__fakeGLTF = () => loadGLB('/mnt/user-data/uploads/7e1c04fc-21_Tank_M1_Abrams.glb');
-await import('../tankgame/js/main.js');
+await import('../js/main.js');
 const g = globalThis.__game;
 for (let i = 0; i < 200 && !g.renderer?.loop; i++) await new Promise(r => setTimeout(r, 50));
 const R = g.renderer; let t = 1000; const run = (n) => { for (let i = 0; i < n; i++) { t += 16.7; R.loop(t); } };

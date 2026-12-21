@@ -5,12 +5,12 @@ const ctxStub = new Proxy({}, { get: (t, k) => k === 'createImageData' ? (w, h) 
 globalThis.document = { createElement: () => ({ getContext: () => ctxStub, width: 0, height: 0 }) };
 Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'node', getGamepads: () => [] }, configurable: true });
 globalThis.localStorage = { getItem: () => null, setItem() {} };
-const { Terrain, riverX, WATER_Y, BRIDGE, FORD } = await import('../tankgame/js/terrain.js');
-const { World } = await import('../tankgame/js/world.js');
-const { FX } = await import('../tankgame/js/fx.js');
-const { Tank, prepareModel, AMMO } = await import('../tankgame/js/tank.js');
-const { Ballistics } = await import('../tankgame/js/ballistics.js');
-const { AI } = await import('../tankgame/js/ai.js');
+const { Terrain, riverX, WATER_Y, BRIDGE, FORD } = await import('../js/terrain.js');
+const { World } = await import('../js/world.js');
+const { FX } = await import('../js/fx.js');
+const { Tank, prepareModel, AMMO } = await import('../js/tank.js');
+const { Ballistics } = await import('../js/ballistics.js');
+const { AI } = await import('../js/ai.js');
 
 // --- GLB -> fake gltf ---
 function loadGLB(path) {

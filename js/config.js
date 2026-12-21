@@ -2,11 +2,11 @@
 const KEY = 'steelfront.v1';
 
 export const PRESETS = {
-  'Very Low': { pixel: 0.6, shadows: 0, view: 450, particles: 0.3, debris: 40, texture: 0, reflection: 0, terrainStep: 2, aa: 0, fps: 30 },
-  'Low':      { pixel: 0.75, shadows: 0, view: 650, particles: 0.5, debris: 80, texture: 1, reflection: 0, terrainStep: 2, aa: 0, fps: 30 },
-  'Medium':   { pixel: 1.0, shadows: 1, view: 850, particles: 0.75, debris: 150, texture: 1, reflection: 1, terrainStep: 1, aa: 0, fps: 60 },
-  'High':     { pixel: 1.25, shadows: 2, view: 1100, particles: 1, debris: 250, texture: 2, reflection: 1, terrainStep: 1, aa: 1, fps: 60 },
-  'Ultra':    { pixel: 1.6, shadows: 3, view: 1400, particles: 1.4, debris: 400, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 0 },
+  'Very Low': { pixel: 0.6, shadows: 0, view: 450, particles: 0.3, debris: 40, texture: 0, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0 },
+  'Low':      { pixel: 0.75, shadows: 0, view: 650, particles: 0.5, debris: 80, texture: 1, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0 },
+  'Medium':   { pixel: 1.0, shadows: 1, view: 850, particles: 0.75, debris: 150, texture: 1, reflection: 1, terrainStep: 1, aa: 0, fps: 60, grass: 1, post: 1 },
+  'High':     { pixel: 1.25, shadows: 2, view: 1100, particles: 1, debris: 250, texture: 2, reflection: 1, terrainStep: 1, aa: 1, fps: 60, grass: 2, post: 2 },
+  'Ultra':    { pixel: 1.6, shadows: 3, view: 1400, particles: 1.4, debris: 400, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 0, grass: 2, post: 3 },
 };
 
 export const GFX_FIELDS = [
@@ -15,6 +15,8 @@ export const GFX_FIELDS = [
   { k: 'shadows', label: 'Bayangan', opts: [[0, 'Mati'], [1, 'Rendah'], [2, 'Tinggi'], [3, 'Ultra']] },
   { k: 'aa', label: 'Anti-aliasing (muat ulang)', opts: [[0, 'Mati'], [1, 'MSAA']] },
   { k: 'reflection', label: 'Refleksi', opts: [[0, 'Mati'], [1, 'Langit'], [2, 'Langit + air']] },
+  { k: 'post', label: 'Pasca-proses', opts: [[0, 'Mati'], [1, 'Ringan (warna)'], [2, 'Penuh (bloom + SMAA)'], [3, 'Ultra (+ oklusi ambien)']] },
+  { k: 'grass', label: 'Rumput 3D', opts: [[0, 'Mati'], [1, 'Sedang'], [2, 'Lebat']] },
   { k: 'view', label: 'Jarak pandang', opts: [[450, '450 m'], [650, '650 m'], [850, '850 m'], [1100, '1,1 km'], [1400, '1,4 km']] },
   { k: 'particles', label: 'Partikel', opts: [[0.3, 'Sangat rendah'], [0.5, 'Rendah'], [0.75, 'Sedang'], [1, 'Tinggi'], [1.4, 'Ultra']] },
   { k: 'debris', label: 'Kualitas kehancuran (puing)', opts: [[40, '40'], [80, '80'], [150, '150'], [250, '250'], [400, '400']] },
@@ -27,7 +29,7 @@ const defaults = () => ({
   gfx: { ...PRESETS[guessPreset()] },
   sens: 1, btnScale: 1, invert: false, gearMode: 'auto',
   vol: 0.8, music: 0.4,
-  layout: {}, layoutWT: {},
+  layout: {}, layoutWT: {}, hud: {}, hudOpacity: 1,
   pad: { fire: 7, zoom: 6, mg: 5, ammo: 4, cam: 0, brake: 1, reload: 2, view: 3, pause: 9, ext: 8, gearUp: 12, gearDown: 13 },
   profile: { name: 'Tamu', xp: 0, kills: 0, deaths: 0, shots: 0, hits: 0, matches: 0, wins: 0, best: 0 },
   camo: 'desert',

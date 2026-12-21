@@ -87,13 +87,13 @@ export class Group extends Object3D {} export class Scene extends Object3D {}
 export class Mesh extends Object3D { constructor(g, m) { super(); this.geometry = g; this.material = m; this.isMesh = true; } }
 export class Points extends Mesh {} export class LineSegments extends Mesh {}
 export class InstancedMesh extends Mesh { constructor(g, m, n) { super(g, m); this.count = n; this.instanceMatrix = { needsUpdate: false }; this.instanceColor = null; } setMatrixAt() {} setColorAt() { this.instanceColor = this.instanceColor || { needsUpdate: false }; } computeBoundingSphere() {} }
-export class BufferAttribute { constructor(a, s, n) { this.array = a; this.itemSize = s; this.normalized = !!n; this.count = a.length / s; } setUsage() { return this; }
+export class BufferAttribute { constructor(a, s, n) { this.array = a; this.itemSize = s; this.normalized = !!n; this.count = a.length / s; } setUsage() { return this; } setXYZ(i, x, y, z) { const k = i * this.itemSize; this.array[k] = x; this.array[k + 1] = y; this.array[k + 2] = z; return this; } setX(i, v) { this.array[i * this.itemSize] = v; return this; } setY(i, v) { this.array[i * this.itemSize + 1] = v; return this; } setZ(i, v) { this.array[i * this.itemSize + 2] = v; return this; } setXY(i, x, y) { const k = i * this.itemSize; this.array[k] = x; this.array[k + 1] = y; return this; } setXYZW(i, x, y, z, w) { const k = i * this.itemSize; this.array[k] = x; this.array[k + 1] = y; this.array[k + 2] = z; this.array[k + 3] = w; return this; }
   getX(i) { return this.array[i * this.itemSize]; } getY(i) { return this.array[i * this.itemSize + 1]; } getZ(i) { return this.array[i * this.itemSize + 2]; } getW(i) { return this.array[i * this.itemSize + 3]; } }
 export class Box3 { constructor() { this.min = new Vector3(1e9, 1e9, 1e9); this.max = new Vector3(-1e9, -1e9, -1e9); } union(b) { for (const k of 'xyz') { this.min[k] = Math.min(this.min[k], b.min[k]); this.max[k] = Math.max(this.max[k], b.max[k]); } return this; } getCenter(v) { return v.set((this.min.x + this.max.x) / 2, (this.min.y + this.max.y) / 2, (this.min.z + this.max.z) / 2); } }
 export class BufferGeometry { constructor() { this.attributes = {}; this.index = null; } setAttribute(n, a) { this.attributes[n] = a; return this; } setIndex(i) { this.index = i; } setDrawRange() {} computeVertexNormals() {} rotateX() { return this; } rotateZ() { return this; } translate() { return this; }
   computeBoundingBox() { const p = this.attributes.position; const b = new Box3(); for (let i = 0; i < p.count; i++) for (const [k, f] of [['x', 'getX'], ['y', 'getY'], ['z', 'getZ']]) { const v = p[f](i); b.min[k] = Math.min(b.min[k], v); b.max[k] = Math.max(b.max[k], v); } this.boundingBox = b; }
   toNonIndexed() { if (!this.index) return this; const g = new BufferGeometry(); const idx = this.index.array; for (const [n, a] of Object.entries(this.attributes)) { const s = a.itemSize, out = new Float32Array(idx.length * s); for (let i = 0; i < idx.length; i++) for (let c = 0; c < s; c++) out[i * s + c] = a.array[idx[i] * s + c] * (a.normalized ? 1 / 65535 : 1); g.setAttribute(n, new BufferAttribute(out, s)); } return g; } }
-const geo = () => class extends BufferGeometry {};
+const geo = () => class extends BufferGeometry { constructor() { super(); this.attributes.position = new BufferAttribute(new Float32Array(9), 3); this.attributes.normal = new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0]), 3); this.attributes.uv = new BufferAttribute(new Float32Array(6), 2); } };
 export const BoxGeometry = geo(), CylinderGeometry = geo(), ConeGeometry = geo(), IcosahedronGeometry = geo(), CircleGeometry = geo(), PlaneGeometry = geo(), RingGeometry = geo(), EdgesGeometry = geo();
 class Mat { constructor(o = {}) { Object.assign(this, o); this.color = new Color(o.color ?? 0xffffff); this.uniforms = o.uniforms; } clone() { const m = new this.constructor(); Object.assign(m, this); m.color = this.color.clone(); return m; } dispose() {} }
 export class MeshStandardMaterial extends Mat {} export class MeshBasicMaterial extends Mat {} export class ShaderMaterial extends Mat {} export class LineBasicMaterial extends Mat {}
@@ -108,3 +108,15 @@ export class WebGLRenderer { constructor(o) { this.domElement = o.canvas; this.s
 export class PMREMGenerator { fromScene() { return { texture: {}, dispose() {} }; } }
 export const UniformsUtils = { clone: u => JSON.parse(JSON.stringify(u, (k, v) => v)) };
 export const ACESFilmicToneMapping = 4, PCFSoftShadowMap = 2;
+// --- additions for gfx.js / new world rendering (logic tests only) ---
+Quaternion.prototype.identity = function () { return this.set(0, 0, 0, 1); };
+export const DodecahedronGeometry = geo();
+export class InstancedBufferGeometry extends BufferGeometry {}
+export class InstancedBufferAttribute extends BufferAttribute {}
+export class MeshLambertMaterial extends Mat {}
+export class DataTexture { constructor(d, w, h) { this.image = { data: d, width: w, height: h }; this.offset = { x: 0, y: 0, set() {} }; this.repeat = { set() {} }; } }
+export class WebGLRenderTarget { constructor() { this.texture = {}; } setSize() {} dispose() {} }
+export const DataUtils = { toHalfFloat: v => v, fromHalfFloat: v => v };
+export const DoubleSide = 2, ClampToEdgeWrapping = 1001, HalfFloatType = 1016, FloatType = 1015, LinearFilter = 1006, LinearMipmapLinearFilter = 1008, RGBAFormat = 1023, UnsignedByteType = 1009;
+BufferGeometry.prototype.addGroup = function () {}; BufferGeometry.prototype.clearGroups = function () {}; BufferGeometry.prototype.scale = function () { return this; }; BufferGeometry.prototype.rotateY = BufferGeometry.prototype.rotateY || function () { return this; }; BufferGeometry.prototype.dispose = function () {};
+BufferGeometry.prototype.translate = BufferGeometry.prototype.translate || function () { return this; };

@@ -14,6 +14,7 @@ export class Ballistics {
     const p = { owner, type, pos: pos.clone(), vel: vel.clone(), start: pos.clone(), life: 0, traveled: 0, pen: 0, alive: true, hitTanks: new Set(), ricochets: 0 };
     if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? 6 : 16, type === 'MG' ? 0.6 : 1.6);
     this.list.push(p);
+    const co = this.game.coop; if (co && co.active && !co._spawning) co.onSpawnProjectile(owner, type, pos, vel, tracer);
     return p;
   }
   update(dt) {
@@ -144,12 +145,16 @@ export class Ballistics {
       case 'tank': {
         const tk = hit.obj; p.hitTanks.add(tk);
         if (p.type === 'SMOKE') { g.fx.smokeScreen(pt); p.alive = false; return null; }
+        const co = g.coop;
+        if (co && co.client) { g.fx.sparks(pt, p.type === 'MG' ? 2 : 6, d.clone().negate()); p.alive = false; return null; } // the host resolves hits
+        if (co && co.host && tk.remote) { co.forwardHit(tk, p, pt, d, hit.first); g.fx.sparks(pt, p.type === 'MG' ? 2 : 6, d.clone().negate()); p.alive = false; return null; }
         const pb = p.pen; const res = tk.shellHit(p, p.pos.clone(), d.clone(), hit.first); p.penLoss = (p.penLoss || 0) + Math.max(0, pb - p.pen);
         if (res.report.result !== 'Meleset') tk.lastHitBy = p.owner;
         if (res.report.result === 'Meleset' && !res.stop && !res.ricochet) return { continueFrom: pt.clone().addScaledVector(d, 0.3) };
         if (p.type !== 'MG' || !res.silent) {
           if (shooterIsPlayer && p.type !== 'MG') g.hitReport(res.report);
           if (tk.isPlayer && p.type !== 'MG') g.playerHit(res.report, p.owner);
+          if (!shooterIsPlayer && p.owner && p.owner.remote && p.type !== 'MG' && co) co.sendReport(p.owner, res.report);
         }
         if (res.ricochet) { p.hitTanks.delete(tk); return res; }
         if (res.stop) { p.alive = false; if (A.kind === 'HE') this.blastTanks(pt, A, p, tk); return null; }
@@ -161,13 +166,15 @@ export class Ballistics {
   // HE / HEAT blast near tanks damages their external modules even without a direct hit
   blastTanks(pt, A, p, except) {
     if (!A.blast) return;
+    const co = this.game.coop; if (co && co.client) return;
     for (const tk of this.game.tanks) {
       if (tk === except || !tk.alive) continue;
+      if (co && co.host && tk.remote) { if (tk.root.position.distanceTo(pt) < A.blast + 3) co.forwardBlast(tk, p, pt); continue; }
       const c = tk.root.position; const d = c.distanceTo(pt);
       if (d < A.blast + 3) {
         const rep = { target: tk, type: p.type, zone: 'Ledakan dekat', result: 'Kerusakan ledakan', modules: [] };
         tk.detonateOutside(p, pt, A, rep);
-        if (rep.modules.length) { if (p.owner && p.owner.isPlayer) this.game.hitReport(rep); if (tk.isPlayer) this.game.playerHit(rep, p.owner); }
+        if (rep.modules.length) { if (p.owner && p.owner.isPlayer) this.game.hitReport(rep); if (tk.isPlayer) this.game.playerHit(rep, p.owner); if (p.owner && p.owner.remote && co) co.sendReport(p.owner, rep); }
       }
     }
   }

@@ -9,9 +9,15 @@ import { FX } from './fx.js';
 import { Audio } from './audio.js';
 import { Tank, prepareModel, AMMO, AMMO_ORDER, CAMOS, PLATES, MODULES, S as MS, wrap } from './tank.js';
 import { Ballistics } from './ballistics.js';
+import { HudEditor } from './hudedit.js';
+import { Coop, AndroidLan, WsRelay } from './net.js';
+// how hard each surface (SURF order) sounds under the tracks: grass, asphalt, sand, mud, rock, concrete, water
+const HARD = [0.3, 1, 0.15, 0, 0.75, 1, 0];
 import { AI } from './ai.js';
 import { Input, PAD_ACTIONS } from './input.js';
 import { HUD } from './hud.js';
+import { Grass, PostFX, terrainDataTexture } from './gfx.js';
+import { N as TN } from './terrain.js';
 
 const $ = id => document.getElementById(id);
 const bootBar = $('bootBar'), bootMsg = $('bootMsg');
@@ -33,6 +39,8 @@ const MODES = [
   { id: 'combat', name: 'Misi tempur', desc: 'Pertempuran cepat: empat tank musuh menyerang dari arah acak.' },
   { id: 'survival', name: 'Bertahan hidup', desc: 'Gelombang musuh tanpa akhir, makin banyak tiap gelombang.' },
   { id: 'campaign', name: 'Kampanye', desc: '3 misi berurutan: Desa sunyi, Pertahankan pangkalan, Serbu kota.' },
+  { id: 'coop', name: 'Co-op', desc: '', hidden: true },
+  { id: 'coopc', name: 'Co-op', desc: '', hidden: true },
 ];
 
 class Game {
@@ -65,6 +73,9 @@ class Game {
     this.terrain = new Terrain();
     this.terrainMesh = this.terrain.buildMesh(CFG.gfx.terrainStep, CFG.gfx.texture); this.scene.add(this.terrainMesh);
     this.water = makeWater(CFG.gfx.reflection >= 2); this.scene.add(this.water);
+    this.terrainData = terrainDataTexture(this.terrain, TN, 0);
+    this.post = new PostFX(this.renderer, this.scene, this.camera);
+    this.applyGfx();
     progress(0.35, 'Membangun kota, desa, jembatan…'); await nextFrame();
     this.fx = new FX(this.scene, CFG.gfx.particles);
     this.audio = new Audio();
@@ -79,6 +90,8 @@ class Game {
     await this.audio.init(f => progress(0.78 + f * 0.15));
     this.ballistics = new Ballistics(this);
     this.input = new Input(canvas);
+    this.hudEdit = new HudEditor(this.input);
+    this.coop = new Coop(this);
     this.hud = new HUD(this); this.hud.buildMinimap(this.terrain);
     this.coarse = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
     this.rain = this.makeRain();
@@ -105,9 +118,13 @@ class Game {
       if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
     }
     this.camera.far = g.view + 500; this.camera.updateProjectionMatrix();
+    if (this.world) this.world.gfx = g;
     if (this.scene && this.scene.fog) this.updateFog();
     if (this.water) { this.water.material.roughness = g.reflection >= 2 ? 0.08 : 0.4; this.water.material.metalness = g.reflection >= 2 ? 0.6 : 0.1; }
     if (this.fx) this.fx.q = g.particles;
+    if (this.terrainData && (!this.grass || this.grass.q !== g.grass)) { if (this.grass) this.grass.dispose(); this.grass = g.grass > 0 ? new Grass(this.scene, this.terrainData, this.world, HALF, g.grass) : null; if (this.grass) this.grass.q = g.grass; }
+    if (this.post && this.post.level !== g.post) this.post.setLevel(g.post);
+    else if (this.post) this.post.build && this.post.ready && this.post.build();
     this.scene && this.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
     this.envDirty = true;
   }
@@ -115,6 +132,7 @@ class Game {
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
     this.input && this.input.layoutButtons();
+    this.post && this.post.resize();
   }
   // ---------------------------------------------------------------- environment
   setTime(h) {
@@ -125,7 +143,7 @@ class Game {
     this.sunDir = new THREE.Vector3().setFromSphericalCoords(1, phi, theta);
     const u = this.sky.material.uniforms;
     const over = this.weather === 'overcast' || this.weather === 'rain', fog = this.weather === 'fog';
-    u.turbidity.value = over ? 12 : fog ? 9 : 5; u.rayleigh.value = over ? 3.5 : 1.6; u.mieCoefficient.value = over ? 0.02 : 0.005; u.mieDirectionalG.value = 0.8;
+    u.turbidity.value = over ? 12 : fog ? 9 : 2.6; u.rayleigh.value = over ? 3.5 : 1.25; u.mieCoefficient.value = over ? 0.02 : 0.004; u.mieDirectionalG.value = 0.8;
     const night = elev < -4;
     const moon = night ? new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(40), theta + Math.PI) : null;
     u.sunPosition.value.copy(night ? new THREE.Vector3(0, -0.2, -1) : this.sunDir);
@@ -134,20 +152,20 @@ class Game {
     this.lightDir = lightDir;
     this.sun.color.setHSL(0.09, night ? 0.3 : 0.6 - dayK * 0.4, night ? 0.75 : 0.55 + dayK * 0.4);
     if (night) this.sun.color.setRGB(0.55, 0.65, 0.9);
-    this.sun.intensity = night ? 0.35 : (0.4 + dayK * 2.8) * (over ? 0.35 : fog ? 0.5 : 1);
-    this.hemi.intensity = night ? 0.12 : (0.25 + dayK * 0.75) * (over ? 1.1 : 1);
+    this.sun.intensity = night ? 0.35 : (0.4 + dayK * 3.4) * (over ? 0.35 : fog ? 0.5 : 1);
+    this.hemi.intensity = night ? 0.12 : (0.22 + dayK * 0.5) * (over ? 1.5 : 1);
     this.hemi.color.setHSL(night ? 0.6 : 0.15, night ? 0.4 : 0.12, night ? 0.25 : 0.72);
     this.renderer.toneMappingExposure = night ? 0.9 : 0.5;
     this.night = night;
     this.sky.visible = !night;
-    const fc = night ? new THREE.Color(0x070b14) : new THREE.Color().setHSL(0.58, over ? 0.05 : 0.25, over ? 0.6 : fog ? 0.72 : 0.68 - (1 - dayK) * 0.3);
+    const fc = night ? new THREE.Color(0x070b14) : new THREE.Color().setHSL(0.57, over ? 0.05 : 0.32, over ? 0.6 : fog ? 0.72 : 0.7 - (1 - dayK) * 0.3);
     if (!night && elev < 10) fc.lerp(new THREE.Color(0xd09060), 0.35 * (1 - elev / 10));
     this.scene.fog.color.copy(fc); this.scene.background = night ? fc : null;
     this.updateFog();
     this.envDirty = true;
   }
   updateFog() {
-    const base = 1.25 / CFG.gfx.view;
+    const base = 0.95 / CFG.gfx.view;
     this.scene.fog.density = this.weather === 'fog' ? Math.max(base, 0.011) : this.weather === 'rain' ? Math.max(base, 0.004) : this.weather === 'overcast' ? base * 1.3 : base;
   }
   setWeather(w) {
@@ -173,7 +191,7 @@ class Game {
   // ---------------------------------------------------------------- UI
   initUI() {
     document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { this.audio.resume(); this.audio.click(); const t = b.dataset.go; if (t === 'garage') this.openGarage(); else this.showScreen(t); }));
-    $('modeCards').innerHTML = MODES.map(m => `<button class="card mbtn" style="flex-direction:column;align-items:flex-start;gap:4px;min-height:96px" data-mode="${m.id}"><span style="font-size:22px">${m.name}</span><small>${m.desc}</small></button>`).join('');
+    $('modeCards').innerHTML = MODES.filter(m => !m.hidden).map(m => `<button class="card mbtn" style="flex-direction:column;align-items:flex-start;gap:4px;min-height:96px" data-mode="${m.id}"><span style="font-size:22px">${m.name}</span><small>${m.desc}</small></button>`).join('');
     $('modeCards').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { this.audio.resume(); this.startMode(b.dataset.mode); });
     // settings
     const pc = $('presetChips');
@@ -189,8 +207,13 @@ class Game {
     $('chkInvert').checked = CFG.invert; $('chkInvert').onchange = e => { CFG.invert = e.target.checked; save(); };
     $('selGear').value = CFG.gearMode; $('selGear').onchange = e => { CFG.gearMode = e.target.value; save(); if (this.player) this.player.manual = CFG.gearMode === 'manual'; this.input.setGearButtons(CFG.gearMode === 'manual'); };
     $('musFile').onchange = e => { const f = e.target.files[0]; if (f) { this.audio.resume(); this.audio.setMusicFile(f); $('musName').textContent = 'Diputar: ' + f.name; } };
-    $('btnLayout').onclick = () => { this.layoutReturn = true; this.hideScreens(); this.input.setTouchVisible(true); this.input.setEditing(true); };
-    this.input.onEditDone = () => { if (this.layoutReturn) { this.layoutReturn = false; this.input.setTouchVisible(this.running && this.coarse); this.showScreen('scrSettings'); } };
+    // HUD Kustom: from settings returns to settings, from the pause menu returns to the (still paused) game
+    $('btnLayout').onclick = () => { this.layoutReturn = 'settings'; this.hideScreens(); this.input.setTouchVisible(true); this.hudEdit.setEditing(true); };
+    $('pHud').onclick = () => { this.layoutReturn = 'pause'; $('pause').classList.add('hidden'); this.input.setTouchVisible(true); this.hudEdit.setEditing(true); };
+    this.hudEdit.onDone = () => {
+      const r = this.layoutReturn; this.layoutReturn = false; this.input.setTouchVisible(this.running && this.coarse);
+      if (r === 'settings') this.showScreen('scrSettings'); else if (r === 'pause' && this.paused) $('pause').classList.remove('hidden');
+    };
     const drawPad = () => {
       $('padRows').innerHTML = PAD_ACTIONS.map(([a, l]) => `<div class="row"><label>${l}</label><button class="chip" data-a="${a}">${this.input.rebind === a ? 'Tekan tombol…' : 'Tombol ' + CFG.pad[a]}</button></div>`).join('');
       $('padRows').querySelectorAll('[data-a]').forEach(b => b.onclick = () => { this.input.rebind = b.dataset.a; drawPad(); });
@@ -215,6 +238,7 @@ class Game {
     $('selTime').value = '13'; $('selWeather').value = 'clear';
     // pause
     $('pauseBtn').onclick = () => this.setPaused(true);
+    this.bindCoopUI();
     $('pResume').onclick = () => this.setPaused(false);
     $('pRestart').onclick = () => { this.setPaused(false); this.startMode(this.mode, this.missionIdx); };
     $('pQuit').onclick = () => { this.setPaused(false); this.endGame(); };
@@ -277,6 +301,8 @@ class Game {
     if (mode === 'campaign') { missionIdx = Math.min(missionIdx, MISSIONS.length - 1); this.missionIdx = missionIdx; const M = MISSIONS[missionIdx]; hour = M.time; weather = M.weather;
       if (!this.briefed) { this.briefed = true; $('briefTitle').textContent = `Misi ${missionIdx + 1}: ${M.name}`; $('briefText').textContent = M.text; $('briefGo').onclick = () => this.startMode('campaign', missionIdx); this.showScreen('scrBrief'); return; }
     }
+    const CI = mode === 'coopc' ? this._coopInit : null; // client: time, weather and spawn come from the host
+    if (CI) { hour = CI.hour; weather = CI.weather; this.diff = CI.diff; this.cycle = false; }
     this.briefed = false; this.waveDefs = null;
     this.setWeather(weather); this.setTime(hour);
     this.clearTanks();
@@ -284,7 +310,8 @@ class Game {
     let ps = [60, 40, 0];
     if (mode === 'training') ps = [330, 520, -Math.PI / 2];
     if (mode === 'combat') { const a = Math.random() * Math.PI * 2; ps = [Math.cos(a) * 380, Math.sin(a) * 380, a + Math.PI]; }
-    if (mode === 'survival') ps = [-40, 260, Math.PI];
+    if (mode === 'survival' || mode === 'coop') ps = [-40, 260, Math.PI];
+    if (CI) ps = [CI.x, CI.z, CI.yaw];
     if (mode === 'campaign') ps = MISSIONS[missionIdx].player;
     const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, upg: CFG.upg, load: CFG.load, name: CFG.profile.name });
     P.manual = CFG.gearMode === 'manual'; this.player = P;
@@ -297,7 +324,9 @@ class Game {
       const a = Math.atan2(ps[1], ps[0]);
       for (let i = 0; i < 4; i++) { const b = a + Math.PI + (i - 1.5) * 0.35; this.addEnemy(Math.cos(b) * 420, Math.sin(b) * 420, b + Math.PI); }
       this.objective = () => `Musuh tersisa: ${this.enemiesAlive()}`;
-    } else if (mode === 'survival') { this.waveT = 3; this.objective = () => `Gelombang ${this.wave} · musuh ${this.enemiesAlive()} · kill ${this.stats.kills}`; }
+    } else if (mode === 'coop') { this.waveT = 6; this.objective = () => `Co-op · gelombang ${this.wave} · musuh ${this.enemiesAlive()} · pemain ${1 + this.coop.peers.size}`; }
+    else if (mode === 'coopc') { this.wave = CI.wave || 0; this.objective = () => this.coop.objective || 'Co-op'; }
+    else if (mode === 'survival') { this.waveT = 3; this.objective = () => `Gelombang ${this.wave} · musuh ${this.enemiesAlive()} · kill ${this.stats.kills}`; }
     else if (mode === 'campaign') {
       const M = MISSIONS[missionIdx];
       if (M.enemies) for (const [x, z, y, amb] of M.enemies) this.addEnemy(x, z, y, amb ? { passive: true, home: new THREE.Vector3(x, 0, z) } : {});
@@ -311,6 +340,35 @@ class Game {
     this.msg(mode === 'training' ? 'Masuk sight (SIGHT/Shift), tekan LASER (L), lalu TEMBAK' : 'Siap tempur', 4);
     this.audio.loop('own-engine', 'engine'); this.audio.loop('own-track', 'track'); this.audio.loop('own-motor', 'motor');
   }
+  // ---------------------------------------------------------------- co-op menu
+  bindCoopUI() {
+    const st = t => { $('mpStatus').textContent = t; }; this.coop.status = st;
+    const lan = AndroidLan.available();
+    $('mpLanHost').disabled = $('mpLanFind').disabled = $('mpLanJoin').disabled = !lan;
+    if (!lan) $('mpLanNote').textContent = 'LAN langsung hanya tersedia di aplikasi Android. Di browser gunakan relay.';
+    $('mpRelay').value = localStorage.getItem('steelfront.relay') || (location.hostname && location.hostname !== 'appassets.androidplatform.net' ? location.hostname + ':47800' : '');
+    const hostGame = () => { this.audio.resume(); this.startMode('coop'); };
+    $('mpLanHost').onclick = () => {
+      const T = new AndroidLan(); hostGame();
+      this.coop.onHostOpen = ip => this.msg('Room co-op dibuka · IP ' + (ip || T.ip()), 6);
+      this.coop.startHost(T, CFG.profile.name);
+    };
+    $('mpLanFind').onclick = () => {
+      const T = new AndroidLan(); $('mpFound').innerHTML = ''; st('Mencari room…');
+      T.on = (k, p, d) => {
+        if (k === 'found') { const [ip, name] = d.split('|'); const b = document.createElement('button'); b.className = 'mbtn'; b.textContent = `Gabung ${name} (${ip})`; b.onclick = () => this.joinCoop(new AndroidLan(), ip); $('mpFound').appendChild(b); }
+        if (k === 'discoverDone') st($('mpFound').children.length ? 'Pilih room' : 'Tidak ada room ditemukan. Pastikan host sudah membuat room, atau masukkan IP.');
+        if (k === 'error') st(d);
+      };
+      T.discover(4000);
+    };
+    $('mpLanJoin').onclick = () => { const ip = $('mpLanIp').value.trim(); if (ip) this.joinCoop(new AndroidLan(), ip); };
+    const relay = () => { const a = $('mpRelay').value.trim(); localStorage.setItem('steelfront.relay', a); return a; };
+    $('mpRelayHost').onclick = () => { const a = relay(); if (!a) return st('Isi alamat relay'); hostGame(); this.coop.onHostOpen = () => this.msg('Room co-op dibuka di relay ' + a, 5); this.coop.startHost(new WsRelay(), a, $('mpRoom').value.trim()); };
+    $('mpRelayJoin').onclick = () => { const a = relay(); if (!a) return st('Isi alamat relay'); this.joinCoop(new WsRelay(), a, $('mpRoom').value.trim()); };
+  }
+  joinCoop(T, ...args) { this.audio.resume(); this.coop.startClient(T, ...args); }
+  startCoopClient(m) { this._coopInit = m; this.startMode('coopc'); this._coopInit = null; }
   selectShell(k) {
     const P = this.player; if (!P || !this.running) return;
     if (P.selAmmo === k) { P.manualReload(); this.msg('Isi ulang: ' + AMMO[k].name, 1.4); }
@@ -337,27 +395,29 @@ class Game {
       this.msg('Tank Anda hancur — ' + reason, 4);
       CFG.profile.deaths++; save();
       if (this.mode === 'training' || this.mode === 'free') this.respawnT = 5;
+      else if (this.mode === 'coop' || this.mode === 'coopc') { this.respawnT = 10; this.msg('Tank Anda hancur — tank baru dalam 10 detik', 4); }
       else setTimeout(() => this.finish(false), 3500);
     } else {
+      if (killer && killer.remote && this.coop.host && t.team === 1) this.coop.sendKill(killer, reason);
       if (killer === this.player) { this.stats.kills++; this.hud.hit(`MUSUH DIHANCURKAN · ${reason}`, '#c8e64a'); }
       if (this.mode === 'training') setTimeout(() => { const i = this.tanks.indexOf(t); if (i >= 0 && this.running && this.mode === 'training') { const x = t.pos.x, z = t.pos.z; t.dispose(); this.tanks.splice(i, 1); this.ais = this.ais.filter(a => a.t !== t); this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }); } }, 6000);
     }
   }
   checkObjectives(dt) {
-    if (this.ended) return;
+    if (this.ended || this.mode === 'coopc') return;
     const P = this.player;
     if (this.mode === 'combat' || (this.mode === 'campaign' && !this.waveDefs)) {
       if (this.enemiesAlive() === 0 && P.alive) { this.ended = true; this.msg('Misi berhasil', 3); setTimeout(() => this.finish(true), 2500); }
     }
-    if (this.mode === 'survival' || (this.mode === 'campaign' && this.waveDefs)) {
+    if (this.mode === 'survival' || this.mode === 'coop' || (this.mode === 'campaign' && this.waveDefs)) {
       if (this.enemiesAlive() === 0 && P.alive) {
         this.waveT -= dt;
         if (this.waveT <= 0) {
           if (this.mode === 'campaign' && this.wave >= this.waveDefs.length) { this.ended = true; this.waveDefs = null; this.msg('Pangkalan berhasil dipertahankan', 3); setTimeout(() => this.finish(true), 2500); return; }
           this.wave++; this.waveT = 8;
           if (this.mode === 'campaign') this.spawnWave(0, this.waveDefs[this.wave - 1]);
-          else { this.spawnWave(1 + this.wave, null); for (const k of AMMO_ORDER) P.ammo[k] += 4; P.extinguishers = Math.max(P.extinguishers, 1); for (const k of ['trackL', 'trackR', 'engine']) P.modules[k].hp = Math.max(P.modules[k].hp, 60); }
-          this.msg(`Gelombang ${this.wave}`, 3);
+          else { this.spawnWave(1 + this.wave + (this.mode === 'coop' ? this.coop.peers.size : 0), null); for (const k of AMMO_ORDER) P.ammo[k] += 4; P.extinguishers = Math.max(P.extinguishers, 1); for (const k of ['trackL', 'trackR', 'engine']) P.modules[k].hp = Math.max(P.modules[k].hp, 60); }
+          this.msg(`Gelombang ${this.wave}`, 3); if (this.mode === 'coop') this.coop.send(-1, { t: 'wave', n: this.wave });
         }
       }
     }
@@ -383,6 +443,7 @@ class Game {
     this.showScreen('scrEnd');
   }
   endGame() {
+    if (this.coop.active) { this.coop.stop(); this.clearTanks(); }
     this.running = false; this.paused = false; $('hud').classList.add('hidden'); $('ctl').classList.add('hidden'); this.input.setTouchVisible(false); this.input.enabled = false;
     document.exitPointerLock && document.exitPointerLock();
     this.renderer.domElement.style.filter = '';
@@ -559,7 +620,7 @@ class Game {
     if (P && this.running) {
       const inside = A.interior;
       A.setLoop('own-engine', P.engineOn || P.startT > 0 ? (0.25 + P.rpm * 0.45) * (inside ? 1.3 : 1) : 0, 0.55 + P.rpm * 0.85);
-      A.setLoop('own-track', Math.min(1, Math.abs(P.v) / 7) * 0.55, 0.6 + Math.abs(P.v) / 18);
+      A.setTrack('own-track', Math.abs(P.v), Math.abs(P.input.throttle || 0), HARD[P.surfIdx ?? 0], Math.min(1, Math.abs(P.yawRate) * 1.5 + P.slip), inside ? 0.75 : 0.6);
       A.setLoop('own-motor', Math.min(1, Math.abs(P.turretRate) * 2.5 + Math.abs(P.elevRate) * 3) * 0.06, 70 + Math.abs(P.turretRate) * 120);
     }
     for (const t of this.tanks) {
@@ -569,7 +630,7 @@ class Game {
       if (d < 380 && (t.engineOn || Math.abs(t.v) > 0.3)) {
         if (!A.loops.has(ide)) { A.loop(ide, 'engine', t.root.position); A.loop(idt, 'track', t.root.position); }
         A.setLoop(ide, 0.6 + t.rpm * 0.5, 0.55 + t.rpm * 0.85, t.root.position);
-        A.setLoop(idt, Math.min(1, Math.abs(t.v) / 7) * 0.9, 0.6 + Math.abs(t.v) / 18, t.root.position);
+        A.setTrack(idt, Math.abs(t.v), Math.abs(t.input.throttle || 0), HARD[t.surfIdx ?? 0], Math.min(1, Math.abs(t.yawRate) * 1.5 + t.slip), 0.9, t.root.position);
       } else if (A.loops.has(ide)) { A.stopLoop(ide); A.stopLoop(idt); }
     }
   }
@@ -657,20 +718,22 @@ class Game {
     this.fps = this.fps ? this.fps * 0.95 + (1 / Math.max(el, 1e-3)) * 0.05 : 60;
     if (this.inGarage) { this.renderGarage(dt); return; }
     this.handleInput(dt);
-    const simDt = this.paused ? 0 : dt;
+    const simDt = this.paused && !this.coop.active ? 0 : dt; // a co-op session keeps running behind the pause menu
     if (simDt > 0) {
       if (this.cycle && this.running) { this.hour += simDt / 60 * 0.5; this.setTimeThrottled(); }
       for (const ai of this.ais) ai.update(simDt);
       // physics sub-steps
       const steps = Math.max(1, Math.ceil(simDt / (1 / 60))); const h = simDt / steps;
-      for (let s = 0; s < steps; s++) { for (const t of this.tanks) t.update(h); this.tankCollisions(); }
+      for (let s = 0; s < steps; s++) { for (const t of this.tanks) if (!t.puppet) t.update(h); this.tankCollisions(); }
       this.ballistics.update(simDt);
       this.world.update(simDt);
+      this.coop.update(simDt);
       this.fx.update(simDt, this.camera.position);
       if (this.running) { this.checkObjectives(simDt); this.updateSpotting(simDt); if (this.respawnT > 0) { this.respawnT -= simDt; if (this.respawnT <= 0) this.respawnPlayer(); } }
       if (!this.running && this.menuTank) { this.menuTank.input.throttle = 0; }
     }
     this.updateCamera(dt);
+    this.world.cull(this.camera.position);
     // shadow camera follows the view
     const focus = this.player ? this.player.root.position : this.menuTank.root.position;
     this.sun.position.copy(focus).addScaledVector(this.lightDir, 400); this.sun.target.position.copy(focus);
@@ -680,7 +743,9 @@ class Game {
     this.updateEnv();
     this.updateAudio();
     if (this.running) { this.hud.update(dt); $('tbObj').textContent = this.objective ? this.objective() : ''; }
-    this.renderer.render(this.scene, this.camera);
+    if (this.grass) this.grass.update(dt, this.camera);
+    if (this.water.material.userData.scroll) { const t = this.water.material.userData.scroll; t.offset.x = (t.offset.x + dt * 0.012) % 1; t.offset.y = (t.offset.y + dt * 0.007) % 1; }
+    if (!(this.post && this.post.render(dt, this.night))) this.renderer.render(this.scene, this.camera);
   }
   setTimeThrottled() { if (!this._tt || Math.abs(this._tt - this.hour) > 0.05) { this._tt = this.hour; this.setTime(this.hour); } }
   updateRain(dt) {
@@ -698,7 +763,9 @@ class Game {
       const a = T[i], b = T[j]; const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z; const d = Math.hypot(dx, dz), R = 6.4;
       if (d < R && d > 0.01) {
         const nx = dx / d, nz = dz / d, pen = (R - d) / 2;
-        a.pos.x -= nx * pen; a.pos.z -= nz * pen; b.pos.x += nx * pen; b.pos.z += nz * pen;
+        if (a.puppet && b.puppet) continue;
+        const ka = a.puppet ? 0 : b.puppet ? 2 : 1, kb = b.puppet ? 0 : a.puppet ? 2 : 1;
+        a.pos.x -= nx * pen * ka; a.pos.z -= nz * pen * ka; b.pos.x += nx * pen * kb; b.pos.z += nz * pen * kb;
         for (const [t, s] of [[a, 1], [b, -1]]) { const into = (t.forward.x * nx + t.forward.z * nz) * s; if (t.v * into > 0) { t.vL *= 0.5; t.vR *= 0.5; } }
         const rel = Math.abs(a.v) + Math.abs(b.v); if (rel > 4) { a.shake(0.4); b.shake(0.4); this.audio.impact(a.pos.clone().add(b.pos).multiplyScalar(0.5).setY(a.y + 1), false); }
       }
@@ -721,6 +788,7 @@ class Game {
     P.dispose(); this.tanks.splice(this.tanks.indexOf(P), 1);
     const np = this.spawnTank({ team: 0, x: x + 20, z: z + 20, yaw, player: true, camo: CFG.camo, upg: CFG.upg, load: CFG.load, name: CFG.profile.name });
     np.manual = CFG.gearMode === 'manual'; this.player = np; this.view = 'third'; this.audio.setInterior(false); this.msg('Tank baru siap', 2);
+    if (this.coop.client) this.coop.send(0, { t: 'respawn', x: np.pos.x, z: np.pos.z, yaw: np.yaw });
   }
 }
 

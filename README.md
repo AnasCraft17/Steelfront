@@ -7,21 +7,21 @@ Game 3D tank berbasis web (Three.js r160, JavaScript modular tanpa build step) y
 | Area | Status | Catatan |
 |---|---|---|
 | Model M1 Abrams asli (GLB Anda) | Berfungsi | Mesh tunggal dipecah saat runtime menjadi hull, turret, mantlet, laras, 18 roda/sprocket/idler, track kiri & kanan. Tekstur & warna vertex asli dipertahankan. |
-| Fisika kendaraan | Berfungsi | Massa 62 t, mesin 1.100 kW, transmisi 4 maju + 2 mundur (otomatis/manual), gaya traksi per track, hambatan gulir per jenis permukaan, gaya gravitasi di lereng, hambatan belok Bekker, steering regeneratif (pivot ±40°/s), rem, suspensi pegas-peredam per roda (14 titik sampling), pitch/roll akibat percepatan & belokan, tenggelam jika air > 1,6 m. |
+| Fisika kendaraan | Berfungsi | Massa 62 t, turbin gas dengan kurva torsi (8.200 N·m saat stall), lag spool, torque converter, transmisi powershift (otomatis/manual), torsi sprocket → gaya traksi; HUD menampilkan km/j, gigi, rpm dan torsi mesin. 0–32 km/j ±6,5 s, kecepatan puncak ±65 km/j. Transmisi gaya traksi per track, hambatan gulir per jenis permukaan, gaya gravitasi di lereng, hambatan belok Bekker, steering regeneratif (pivot ±40°/s), rem, suspensi pegas-peredam per roda (14 titik sampling), pitch/roll akibat percepatan & belokan, tenggelam jika air > 1,6 m. |
 | Turret & meriam | Berfungsi | Turret 360° 40°/s, elevasi −9° s/d +20°, stabilizer (bisa rusak), recoil laras, fire control: superelevasi otomatis dari laser rangefinder. |
 | Balistik | Berfungsi | Gravitasi + drag kuadratik, waktu terbang nyata (APFSDS ±1,26 s ke 2 km), tracer, pantulan dari tanah. |
 | Armor & penetrasi | Berfungsi | 14 pelat (ketebalan per sisi, pelat miring, armor berjarak/skirt), ricochet berdasar sudut, HEAT dilemahkan armor berjarak, HE meledak di luar, spall ke modul internal. |
 | Kerusakan modular | Berfungsi | 12 modul internal + 4 eksternal: kru (4), mesin, transmisi, 2 tangki BBM, amunisi lambung, rak bustle dengan panel blow-off, sungsang, penggerak turret, optik, laras, track kiri/kanan. Track putus, laras bengkok, turret terlempar saat amunisi meledak, kebakaran + pemadam, pergantian kru, perbaikan track darurat. Tidak ada HP tunggal. |
-| Lingkungan hancur | Berfungsi | ±12.000 blok struktural dengan analisis tumpuan (runtuh bertahap), jembatan bisa runtuh, pohon tumbang, pagar, mobil sipil & tangki BBM meledak, puing rigid-body dengan pool. |
-| Tata letak kontrol | Berfungsi | Gaya War Thunder Mobile: minimap kiri atas, tombol kamera kanan atas, stik tetap kiri bawah, TEMBAK + MG + SIGHT + LASER kanan bawah, pemilih peluru + pemadam di tengah bawah. Tombol tetap bisa dipindah. |
+| Lingkungan hancur | Berfungsi | ±14.000 blok struktural dengan analisis tumpuan (runtuh bertahap). Bangunan bertekstur (bata, plester, beton) dengan jendela kaca, kusen, pintu, lantai antar tingkat, atap pelana genteng + cerobong, atau atap datar dengan parapet, AC dan tangki air. Puing berbentuk bongkahan tidak hilang: setelah jatuh menjadi reruntuhan permanen di tanah; bagian dinding besar pecah saat menghantam tanah; debu tebal yang bertahan beberapa detik. Jembatan bisa runtuh, pohon tumbang, pagar, mobil & tangki BBM meledak. |
+| HUD | Berfungsi | Minimalis gaya War Thunder: teks tanpa panel, minimap halus (berputar mulus tiap frame), telemetri kecepatan/gigi/rpm/torsi, crosshair dengan busur isi ulang. **HUD Kustom** (menu Jeda dan Pengaturan): seret elemen mana pun (tombol, joystick, minimap, telemetri, bar amunisi, judul misi, tombol jeda), ubah ukuran & opasitas, sembunyikan, opasitas global, reset. |
 | Kamera & interior | Berfungsi (interior 2D) | Orang ketiga, sight penembak (3x/10x, thermal malam), komandan, pengemudi (panel instrumen, setir T-bar), pengisi (rak amunisi), kamera bebas. Model GLB tidak memiliki interior 3D, jadi interior digambar sebagai panel 2D. |
-| Audio | Berfungsi | SFX Anda: mesin diesel (loop, pitch mengikuti RPM), track, meriam (dari .aiff), senapan mesin. Disintesis: ledakan, benturan logam, ricochet, isi ulang, motor turret, angin, hujan. Audio 3D + delay kecepatan suara + filter interior. |
-| Mode | Berfungsi | Latihan, Jelajah bebas, Misi tempur, Bertahan hidup, Kampanye 3 misi. |
-| Grafis | Berfungsi | Preset Very Low–Ultra + 10 pengaturan individual, batas FPS. |
+| Audio | Berfungsi | Suara track prosedural (AudioWorklet): dentang tiap mata rantai (0,19 m) dengan resonansi logam, gemuruh roda, kerikil di tanah lunak, decit saat belok; berbeda di aspal/beton vs tanah/lumpur; mp3 lama sebagai cadangan. SFX Anda: mesin (loop, pitch mengikuti RPM), meriam (dari .aiff), senapan mesin. Disintesis: ledakan, benturan logam, ricochet, isi ulang, motor turret, angin, hujan. Audio 3D + delay kecepatan suara + filter interior. |
+| Mode | Berfungsi | Latihan, Jelajah bebas, Misi tempur, Bertahan hidup, Kampanye 3 misi, Co-op. |
+| Grafis | Berfungsi | Medan dengan splat tekstur (rumput, tanah, aspal, beton, batu) + variasi makro, rumput 3D GPU, pohon pinus & daun bergoyang angin, air dengan normal map bergerak, langit/kabut yang disetel ulang, pasca-proses (color grading, bloom, SMAA, oklusi ambien di Ultra). Culling: blok, dekorasi, pohon, pagar dan medan dibagi per sel/ubin sehingga yang di luar pandangan kamera atau di luar jarak pandang tidak digambar; rumput di belakang kamera tidak digambar. Preset Very Low–Ultra + 12 pengaturan individual, batas FPS. |
 | Kontrol | Berfungsi | Joystick sentuh, pad bidik, 14 tombol yang bisa dipindah, sensitivitas, keyboard+mouse, gamepad dengan remap. |
-| Multiplayer LAN & online | **Belum** | Lihat bagian Multiplayer. Tidak ada multiplayer palsu. |
+| Co-op LAN | Berfungsi (diuji di browser) | 2–4 pemain melawan gelombang musuh. Di Android: Wi-Fi/hotspot yang sama, room ditemukan otomatis (UDP broadcast) atau lewat IP. Di browser: lewat relay `tools/coop-relay.mjs`. Lihat bagian Co-op. Online lewat internet (server/matchmaking) belum ada. |
 | Login Google | **Kode siap, belum diuji** | Jembatan Play Games Services v2 ada di `MainActivity.kt`; butuh konfigurasi Play Console Anda. |
-| APK | **Belum di-build** | Lingkungan pengembangan saya tidak memiliki Android SDK dan tidak punya akses internet untuk mengunduhnya. Proyek Gradle disiapkan; ikuti panduan di bawah. |
+| APK | Di-build otomatis | GitHub Actions membangun APK di setiap push dan menaruhnya di rilis `apk-latest`. |
 
 Lagu "Black Out Days" (Phantogram) yang Anda kirim **tidak** dimasukkan ke game karena berhak cipta; gunakan menu Pengaturan → Musik latar untuk memutar file musik dari perangkat sendiri.
 
@@ -39,6 +39,11 @@ js/fx.js              partikel GPU, kilatan, tracer, decal
 js/audio.js           audio 3D
 js/input.js           sentuh, keyboard/mouse, gamepad
 js/hud.js             sight, panel interior, diagram kerusakan, minimap
+js/hudedit.js         editor HUD Kustom
+js/gfx.js             tekstur prosedural, material medan, rumput, pohon, air, pasca-proses, culling per sel
+js/net.js             co-op: transport LAN Android / relay WebSocket, sinkronisasi host-klien
+js/tracksynth.worklet.js  sintesis suara track
+tools/coop-relay.mjs  relay co-op untuk browser/PC (Node.js, tanpa dependensi)
 assets/               model GLB (juga versi base64 .js untuk hosting web) dan audio
 android/              proyek Android (WebView + Play Games)
 tools/prepare_android.sh
@@ -95,21 +100,20 @@ Catatan: ganti `game_services_project_id` di `res/values/games.xml` sebelum buil
 
 Akun tamu tetap tersedia dan bekerja offline.
 
-## Multiplayer — yang dibutuhkan
+## Co-op
 
-Belum diimplementasikan. Versi web di dalam Claude diblokir dari semua koneksi jaringan, sehingga tidak bisa diuji di sini.
+Menu utama → **Multiplayer**.
 
-Yang sudah disiapkan di kode: input tank terpisah dari simulasi (`tank.input`), simulasi berlangsung dengan langkah tetap 60 Hz, dan `tank.serialize()` menghasilkan snapshot ringkas.
+- **Android (LAN)**: semua HP di Wi-Fi yang sama, atau satu HP menyalakan hotspot dan yang lain tersambung ke hotspot itu. Satu pemain menekan **Buat room (host)**; pemain lain menekan **Cari room di jaringan** lalu **Gabung**, atau mengetik IP host (ditampilkan di layar host saat room dibuka). Port: TCP 47800, UDP 47801.
+- **Browser / PC**: jalankan `node tools/coop-relay.mjs` di satu PC, buka game, isi alamat relay (mis. `192.168.1.10:47800`) dan nama room, lalu Host / Gabung.
 
-Rencana yang realistis:
+Cara kerja: tiap pemain mengendalikan dan menghitung kerusakan tank-nya sendiri secara lokal, jadi kontrol terasa tanpa jeda. Host menjalankan AI musuh, gelombang, dan semua kehancuran dunia (dikirim sebagai id blok; generator dunia deterministik). Tembakan klien diteruskan ke host dan dihitung di sana; tembakan yang mengenai tank klien diteruskan ke klien itu dan dihitung terhadap armornya sendiri. Pemain yang hancur muncul lagi setelah 10 detik. Pemain bisa bergabung di tengah permainan (dunia yang sudah hancur ikut disinkronkan). Jika host keluar, sesi berakhir.
 
-- **LAN / hotspot Wi-Fi**: satu HP menjadi host otoritatif. Penemuan room lewat UDP broadcast/NSD di sisi Kotlin (`NsdManager`), transport lewat WebSocket server kecil di host (misal Ktor/Java-WebSocket di dalam APK), diteruskan ke JS lewat jembatan seperti `Bridge`. Host menjalankan fisika, balistik, kerusakan, dan kehancuran blok. Klien mengirim input dan menerima snapshot 20–30 Hz (posisi, sudut turret, modul) plus event (tembakan, blok hancur dengan id blok). World generator bersifat deterministik (seed tetap), jadi hanya id blok yang perlu dikirim.
-- **Online**: server Node.js otoritatif yang menjalankan modul `tank.js`/`ballistics.js`/`world.js` yang sama (tanpa render). Bisa memakai Colyseus untuk room, matchmaking, private/public room, dan reconnect. Hosting VPS 2 vCPU ±US$10–20/bulan untuk puluhan room kecil. Leaderboard & statistik dengan Postgres atau Firebase. Identitas dari ID Play Games yang diverifikasi di server (server-side access code).
-- Split-screen tidak disarankan di HP karena render ganda memotong FPS kira-kira setengah.
+Belum ada: multiplayer lewat internet (butuh server + matchmaking), PvP, dan pemulihan koneksi otomatis.
 
 ## Kontrol
 
-Sentuh (gaya War Thunder Mobile): stik kiri bawah untuk jalan, geser bagian kanan layar untuk membidik, TEMBAK besar di kanan bawah dengan MG, SIGHT, ZOOM, LASER di sekitarnya, REM dekat stik. Tengah bawah: diagram kerusakan, 4 slot peluru (ketuk = pilih peluru berikut, ketuk lagi = isi ulang dengan peluru itu) dan PEMADAM. Kanan atas: KAMERA, INTERIOR, MESIN. Tata letak bisa diatur di Pengaturan.
+Sentuh (gaya War Thunder Mobile): stik kiri bawah untuk jalan, geser bagian kanan layar untuk membidik, TEMBAK besar di kanan bawah dengan MG, SIGHT, ZOOM, LASER di sekitarnya, REM dekat stik. Tengah bawah: diagram kerusakan, 4 slot peluru (ketuk = pilih peluru berikut, ketuk lagi = isi ulang dengan peluru itu) dan PEMADAM. Kanan atas: KAMERA, INTERIOR, MESIN. Semua elemen HUD bisa diatur lewat **HUD Kustom** (menu Jeda atau Pengaturan).
 
 Keyboard: W/S gas, A/D belok, Spasi rem, mouse/panah bidik, klik kiri tembak, klik kanan/Shift sight, 1–4 amunisi, Q ganti amunisi, R isi ulang, L laser, Z zoom, C kamera, V interior, M senapan mesin, F mesin, G/T gigi (mode manual), X pemadam, Esc jeda.
 
@@ -121,4 +125,6 @@ Di sight penembak, tekan LASER untuk mengukur jarak. Komputer tembak akan menaik
 
 ## Pengujian yang sudah dilakukan
 
-Simulasi dijalankan headless di Node.js dengan pengganti Three.js yang akurat secara matematika: pembangkitan medan & dunia, pemisahan model, akselerasi (0–32 km/j ±7 s), belok pivot dan belok sambil jalan, stabilizer, jembatan, sungai (tenggelam), jalur dangkal, duel penetrasi di berbagai sudut dan jenis amunisi, AI vs pemain, runtuhan bangunan dan jembatan, serta seluruh mode lewat `main.js` dengan DOM palsu tanpa exception. Render WebGL nyata dan audio belum diuji di sesi ini.
+- Logika headless di Node.js (`tests/t1.js`–`t8_drivetrain.js`, memakai three@0.160.0 asli di `node_modules` folder induk): pembangkitan dunia, pemisahan model, drivetrain (0–32 km/j, kecepatan puncak, mundur, idle), belok, stabilizer, jembatan, sungai, duel penetrasi, AI, runtuhan bangunan & jembatan. `tests/smoke.js` masih memakai pengganti Three.js lama (`tests/three-stub`) yang tidak mendukung grafis baru; pemeriksaan `main.js` sekarang dilakukan di browser.
+- Browser (Chromium headless, renderer perangkat lunak): render kota/desa, kehancuran bangunan dengan puing permanen, HUD Kustom (seret, ukuran, sembunyikan, simpan), suara track (AudioWorklet), dan co-op dua halaman lewat relay: bergabung, sinkron posisi, tembakan, kehancuran dunia, hit diteruskan, mati & respawn, gelombang musuh, host keluar.
+- Belum diuji: co-op LAN di HP Android sungguhan (kode Kotlin hanya dikompilasi di CI) dan performa di HP sungguhan.

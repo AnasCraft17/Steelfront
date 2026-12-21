@@ -1,0 +1,325 @@
+// Co-op multiplayer.
+// Transports: Android LAN (window.AndroidNet: TCP + UDP discovery, same Wi-Fi/hotspot) or a WebSocket relay
+// (tools/coop-relay.mjs) for browsers. Both deliver (kind, peer, text) events: open/join/leave/msg/error/found.
+//
+// Authority ("favour the victim"): every player simulates and damages their own tank locally. The host owns the
+// AI tanks, waves and all world destruction. A client's shells are cosmetic on the client and real on the host;
+// hits from the host's shells on a client's tank are forwarded to that client and resolved there.
+import * as THREE from 'three';
+import { AMMO } from './tank.js';
+import { S as CFG } from './config.js';
+
+const SNAP_HZ = 15;
+const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
+
+// ---------------------------------------------------------------- transports
+export class AndroidLan {
+  static available() { try { return !!(window.AndroidNet && window.AndroidNet.available()); } catch (e) { return false; } }
+  constructor() { this.on = () => {}; window.__netCb = (k, p, d) => this.on(k, p, d); }
+  host(name) { window.AndroidNet.host(name || 'Host'); }
+  join(ip) { window.AndroidNet.join(ip); }
+  discover(ms = 4000) { window.AndroidNet.discover(ms); }
+  ip() { try { return window.AndroidNet.ip(); } catch (e) { return ''; } }
+  send(peer, text) { window.AndroidNet.send(peer, text); }
+  close() { try { window.AndroidNet.close(); } catch (e) { /* ignore */ } }
+}
+export class WsRelay {
+  constructor() { this.on = () => {}; this.ws = null; }
+  _open(url) {
+    const ws = this.ws = new WebSocket(url);
+    ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } this.on(m.k, m.p, m.d); };
+    ws.onclose = () => { if (this.ws === ws) this.on('leave', 0, 'relay'); };
+    ws.onerror = () => this.on('error', 0, 'Tidak bisa terhubung ke relay ' + url);
+  }
+  url(addr, room, role) { const a = addr.includes('://') ? addr : 'ws://' + addr + (addr.includes(':') ? '' : ':47800'); return `${a}/?room=${encodeURIComponent(room || 'steelfront')}&role=${role}`; }
+  host(addr, room) { this.role = 'host'; this._open(this.url(addr, room, 'host')); }
+  join(addr, room) { this.role = 'client'; this._open(this.url(addr, room, 'client')); }
+  send(peer, text) { if (!this.ws || this.ws.readyState !== 1) return; this.ws.send(this.role === 'host' ? JSON.stringify({ to: peer, d: text }) : text); }
+  close() { const ws = this.ws; this.ws = null; try { ws && ws.close(); } catch (e) { /* ignore */ } }
+}
+
+// ---------------------------------------------------------------- co-op session
+export class Coop {
+  constructor(game) {
+    this.g = game; this.role = null; this.t = null;
+    this.peers = new Map();      // host: peerId -> { tank, name, hello }
+    this.byId = new Map();       // client: host tank id -> local puppet
+    this.events = []; this.log = []; this.sendT = 0; this.status = () => {};
+  }
+  get host() { return this.role === 'host'; }
+  get client() { return this.role === 'client'; }
+  get active() { return !!this.role; }
+
+  // ------------- session control
+  startHost(transport, ...args) {
+    this.stop(); this.role = 'host'; this.t = transport; transport.on = (k, p, d) => this.onNet(k, p, d);
+    this.hookWorld(); transport.host(...args);
+  }
+  startClient(transport, ...args) {
+    this.stop(); this.role = 'client'; this.t = transport; transport.on = (k, p, d) => this.onNet(k, p, d);
+    transport.join(...args); this.status('Menghubungkan…');
+  }
+  stop() {
+    if (this.t) { try { this.t.send(-1, JSON.stringify({ t: 'bye' })); } catch (e) { /* ignore */ } this.t.close(); }
+    this.unhookWorld();
+    this.t = null; this.role = null; this.peers.clear(); this.byId.clear(); this.events = []; this.log = []; this.myId = null;
+  }
+  send(peer, obj) { if (this.t) this.t.send(peer, JSON.stringify(obj)); }
+
+  onNet(kind, peer, text) {
+    const g = this.g;
+    if (kind === 'error') { this.status('Galat: ' + text); g.msg && g.msg('Jaringan: ' + text, 3); return; }
+    if (kind === 'found') { this.onFound && this.onFound(text); return; }
+    if (kind === 'discoverDone') { this.onDiscoverDone && this.onDiscoverDone(); return; }
+    if (this.host) {
+      if (kind === 'open') { this.status('Room dibuka' + (text ? ' · ' + text : '') + ' — menunggu pemain'); this.onHostOpen && this.onHostOpen(text); }
+      else if (kind === 'join') { this.peers.set(peer, { tank: null, name: 'Pemain ' + peer }); }
+      else if (kind === 'leave') this.dropPeer(peer);
+      else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.hostMsg(peer, m); }
+    } else if (this.client) {
+      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, upg: CFG.upg, load: CFG.load }); }
+      else if (kind === 'leave') { this.status('Terputus dari host'); const was = g.running && g.mode === 'coopc'; this.stop(); if (was) { g.msg('Host keluar — sesi co-op berakhir', 4); setTimeout(() => g.endGame(), 2500); } }
+      else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.clientMsg(m); }
+    }
+  }
+
+  // ================================================================ HOST
+  hostMsg(peer, m) {
+    const g = this.g, P = this.peers.get(peer) || { tank: null }; this.peers.set(peer, P);
+    switch (m.t) {
+      case 'hello': {
+        P.name = String(m.name || 'Pemain').slice(0, 20); P.hello = m;
+        if (!g.running || g.mode !== 'coop') { this.send(peer, { t: 'deny', why: 'Host belum memulai sesi co-op' }); return; }
+        const base = g.player ? g.player.pos : new THREE.Vector3(60, 0, 40);
+        const sp = g.findLand(base.x + 14 * Math.cos(peer), base.z + 14 * Math.sin(peer)); const yaw = g.player ? g.player.yaw : 0;
+        this.spawnPuppet(peer, sp.x, sp.z, yaw);
+        this.send(peer, { t: 'welcome', you: P.tank.id, x: sp.x, z: sp.z, yaw, hour: g.hour, weather: g.weather, diff: g.diff, wave: g.wave, log: this.log });
+        this.sendRoster(); g.msg(P.name + ' bergabung', 3);
+        break;
+      }
+      case 'st': { const t = P.tank; if (t) this.applyPose(t, m.k, true); if (t && m.k[11] & 1 && !t.alive) { /* respawned without notice */ } if (t && !(m.k[11] & 1) && t.alive) this.puppetDie(t, m.k[11] & 4, true, m.why); break; }
+      case 'fire': { const t = P.tank; if (!t) return; const pos = new THREE.Vector3(m.p[0], m.p[1], m.p[2]), vel = new THREE.Vector3(m.v[0], m.v[1], m.v[2]);
+        g.ballistics.spawn(t, m.type, pos, vel, m.tr !== 0);
+        if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false); } else if (m.tr) g.audio.mg(pos, false);
+        break; }
+      case 'w': this.hostWorldReq(m); break;
+      case 'respawn': { if (P.tank) this.removeTank(P.tank); this.spawnPuppet(peer, m.x, m.z, m.yaw); this.send(peer, { t: 'you', id: P.tank.id }); this.sendRoster(); break; }
+      case 'bye': this.dropPeer(peer); break;
+    }
+  }
+  spawnPuppet(peer, x, z, yaw) {
+    const g = this.g, P = this.peers.get(peer), h = P.hello || {};
+    const t = g.spawnTank({ team: 0, x, z, yaw, camo: h.camo || 'nato', upg: h.upg, load: h.load, name: P.name });
+    t.puppet = true; t.remote = peer; t.manual = true; t.engineOn = true; P.tank = t;
+    t.net = { x, y: t.y, z, yaw, at: performance.now() };
+    return t;
+  }
+  removeTank(t) { const g = this.g; const i = g.tanks.indexOf(t); if (i >= 0) g.tanks.splice(i, 1); t.dispose(); for (const id of ['eng' + t.id, 'trk' + t.id]) g.audio.stopLoop(id); }
+  dropPeer(peer) {
+    const P = this.peers.get(peer); if (!P) return; this.peers.delete(peer);
+    if (P.tank) { this.removeTank(P.tank); this.sendRoster(); }
+    this.g.msg((P.name || 'Pemain') + ' keluar', 3);
+  }
+  sendRoster() {
+    const l = this.g.tanks.map(t => [t.id, t.team, t.camo || 'nato', t.name || '']);
+    for (const [peer, P] of this.peers) if (P.tank) this.send(peer, { t: 'roster', you: P.tank.id, l });
+  }
+  // a client's tank drove into something: the host decides
+  hostWorldReq(m) {
+    const W = this.g.world, d = m.d ? new THREE.Vector3(m.d[0], 0, m.d[1]) : null;
+    if (m.op === 'b') { const b = W.blocks[m.i]; if (b && b.alive) W.damageBlock(b, m.dmg || 1e6, d); W.flush(); }
+    else if (m.op === 't') { const t = W.trees[m.i]; if (t && t.alive) W.fellTree(t, d || new THREE.Vector3(1, 0, 0)); }
+    else if (m.op === 'f') { const f = W.fences[m.i]; if (f && f.alive) W.breakFence(f, d || new THREE.Vector3(1, 0, 0)); }
+    else if (m.op === 'v') { const o = W.cars[m.i]; if (o && o.alive) W.blowCar(o, !!m.c); }
+  }
+  // host world: record every structural change so clients (and late joiners) replay it
+  hookWorld() {
+    const W = this.g.world; if (W._netHooked) return; W._netHooked = true;
+    const wrap = (name, ev) => { const f = W[name]; W['_orig_' + name] = f; W[name] = function (...a) { const r = f.apply(this, a); if (W._netHooked && W._netRec) { const e = ev(...a); if (e) W._netRec(e); } return r; }; };
+    W._netRec = e => { this.events.push(e); if (this.log.length < 6000) this.log.push(e); };
+    const dd = d => d ? [r2(d.x), r2(d.z)] : [0, 0];
+    wrap('removeBlock', (b, dir, burst) => ['b', b.id, ...dd(dir), burst ? 1 : 0]);
+    wrap('collapse', b => ['c', b.id]);
+    wrap('fellTree', (t, dir) => ['t', W.trees.indexOf(t), ...dd(dir)]);
+    wrap('breakFence', (f, dir) => ['f', W.fences.indexOf(f), ...dd(dir)]);
+    wrap('blowCar', (o, crushed) => ['v', W.cars.indexOf(o), crushed ? 1 : 0]);
+    // removeBlock/fellTree... are only recorded when they actually change state
+    for (const n of ['removeBlock', 'collapse']) { const f = W[n]; W[n] = function (b, ...a) { if (!b.alive) return; return f.call(this, b, ...a); }; }
+    for (const n of ['fellTree', 'breakFence', 'blowCar']) { const f = W[n]; W[n] = function (o, ...a) { if (!o.alive) return; return f.call(this, o, ...a); }; }
+  }
+  unhookWorld() {
+    const W = this.g.world; if (!W) return;
+    if (W._netHooked) { for (const n of ['removeBlock', 'collapse', 'fellTree', 'breakFence', 'blowCar']) if (W['_orig_' + n]) { W[n] = W['_orig_' + n]; delete W['_orig_' + n]; } W._netHooked = false; W._netRec = null; }
+    if (W._netClient) { for (const n of Object.keys(W._netSaved)) W[n] = W._netSaved[n]; W._netClient = false; W._netSaved = null; }
+    const B = this.g.ballistics; if (B && B._netWrapped) { B.update = B._netWrapped; B._netWrapped = null; }
+  }
+  // hooks called from ballistics / main on the host
+  forwardHit(tk, proj, pos, dir, first) {
+    const P = this.peers.get(tk.remote); if (!P) return;
+    this.send(tk.remote, { t: 'hit', type: proj.type, pen: proj.pen, p: [r2(pos.x), r2(pos.y), r2(pos.z)], d: [r3(dir.x), r3(dir.y), r3(dir.z)], o: proj.owner ? proj.owner.id : 0, pl: first && first.plate ? first.plate.id : null });
+  }
+  forwardBlast(tk, proj, pt) { this.send(tk.remote, { t: 'blast', type: proj.type, p: [r2(pt.x), r2(pt.y), r2(pt.z)], o: proj.owner ? proj.owner.id : 0 }); }
+  sendReport(owner, rep) { const r = { ...rep }; delete r.target; this.send(owner.remote, { t: 'rep', r }); }
+  sendKill(owner, reason) { this.send(owner.remote, { t: 'kill', reason }); }
+  onSpawnProjectile(owner, type, pos, vel, tracer) {
+    if (this.host) { if (owner) this.events.push(['s', owner.id, type, r2(pos.x), r2(pos.y), r2(pos.z), r2(vel.x), r2(vel.y), r2(vel.z), tracer ? 1 : 0]); }
+    else if (this.client && owner && owner === this.g.player) this.send(0, { t: 'fire', type, p: [r2(pos.x), r2(pos.y), r2(pos.z)], v: [r2(vel.x), r2(vel.y), r2(vel.z)], tr: tracer ? 1 : 0 });
+  }
+
+  // ================================================================ CLIENT
+  clientMsg(m) {
+    const g = this.g;
+    switch (m.t) {
+      case 'deny': this.status(m.why); g.msg && g.msg(m.why, 3); this.stop(); break;
+      case 'welcome': {
+        this.myId = m.you; this.status('Bergabung');
+        g.startCoopClient(m);
+        this.hookClientWorld();
+        this.applyEvents(m.log || [], true);
+        break;
+      }
+      case 'you': this.myId = m.id; break;
+      case 'roster': this.myId = m.you; this.syncRoster(m.l); break;
+      case 'snap': this.clientSnap(m); break;
+      case 'hit': {
+        const P = g.player; if (!P || !P.alive) return;
+        const pos = new THREE.Vector3(...m.p), dir = new THREE.Vector3(...m.d);
+        const proj = { type: m.type, pen: m.pen, owner: this.byId.get(m.o) || null, hitTanks: new Set() };
+        // resolve against our own armour; start the ray slightly before the impact point
+        const p0 = pos.clone().addScaledVector(dir, -1.5), hits = P.raycastPlates(p0, dir, 6);
+        if (!hits.length) return;
+        const res = P.shellHit(proj, p0, dir, hits[0]); if (res.report.result !== 'Meleset') P.lastHitBy = proj.owner;
+        if (m.type !== 'MG' || !res.silent) g.playerHit(res.report, proj.owner);
+        break;
+      }
+      case 'blast': { const P = g.player; if (!P || !P.alive) return; const A = AMMO[m.type]; const pt = new THREE.Vector3(...m.p);
+        const rep = { target: P, type: m.type, zone: 'Ledakan dekat', result: 'Kerusakan ledakan', modules: [] };
+        P.detonateOutside({ type: m.type, pen: A.pen || 0, owner: this.byId.get(m.o) || null }, pt, A, rep); if (rep.modules.length) g.playerHit(rep, null); break; }
+      case 'rep': g.hitReport({ ...m.r, target: true }); break;
+      case 'kill': g.stats.kills++; g.hud.hit(`MUSUH DIHANCURKAN · ${m.reason}`, '#c8e64a'); break;
+      case 'wave': { const P = g.player; if (P && P.alive) { for (const k in P.ammo) P.ammo[k] += 4; P.extinguishers = Math.max(P.extinguishers, 1); } g.msg(`Gelombang ${m.n}`, 3); break; }
+      case 'bye': this.onNet('leave', 0, 'host'); break;
+    }
+  }
+  // client world: structural changes only come from the host
+  hookClientWorld() {
+    const W = this.g.world; if (W._netClient) return; W._netClient = true; W._netSaved = {};
+    const keep = n => { W._netSaved[n] = W[n]; };
+    for (const n of ['damageBlock', 'explode', 'removeBlock', 'collapse', 'fellTree', 'breakFence', 'blowCar', 'flush']) keep(n);
+    const S = W._netSaved, last = new Map();
+    // throttled: a tank pressing into a wall calls this every frame; damage is summed per request
+    const req = (op, i, d, extra = {}) => { const key = op + i, now = performance.now(), L = last.get(key);
+      if (L && now - L.t < 120) { if (extra.dmg) L.dmg += extra.dmg; return; }
+      const dmg = (L && now - L.t < 400 ? L.dmg : 0) + (extra.dmg || 0); last.set(key, { t: now, dmg: 0 });
+      this.send(0, { t: 'w', op, i, d: d ? [r2(d.x), r2(d.z)] : null, ...extra, ...(extra.dmg !== undefined ? { dmg } : {}) }); };
+    // shells are cosmetic on a client: impacts must not ask the host for anything
+    const B = this.g.ballistics; if (!B._netWrapped) { const u = B.update.bind(B); B.update = dt => { this._shellCtx = true; try { u(dt); } finally { this._shellCtx = false; } }; B._netWrapped = u; }
+    // our own tank pushing into things asks the host; shells are cosmetic here
+    W.damageBlock = (b, dmg, dir) => { if (b.alive && this.g.player && dmg > 0 && !this._shellCtx) req('b', b.id, dir, { dmg }); return false; };
+    W.explode = () => 0; W.flush = () => { W.dirty && W.dirty.clear(); };
+    W.removeBlock = (b, dir) => { if (b.alive && !this._shellCtx) req('b', b.id, dir); };
+    W.collapse = () => {};
+    W.fellTree = (t, dir) => { if (t.alive && !this._shellCtx) req('t', W.trees.indexOf(t), dir); };
+    W.breakFence = (f, dir) => { if (f.alive && !this._shellCtx) req('f', W.fences.indexOf(f), dir); };
+    W.blowCar = (o, c) => { if (o.alive && !this._shellCtx) req('v', W.cars.indexOf(o), null, { c: c ? 1 : 0 }); };
+    this.apply = { S, W };
+  }
+  applyEvents(list, quiet) {
+    const g = this.g, W = g.world, S = W._netSaved; if (!S) return;
+    for (const e of list) {
+      const k = e[0];
+      if (k === 's') { if (quiet || e[1] === this.myId) continue; this.cosmeticShot(e); continue; }
+      const dir = new THREE.Vector3(e[2] || 0, 0.3, e[3] || 0); if (dir.lengthSq() < 0.1) dir.set(1, 0.3, 0); dir.normalize();
+      if (k === 'b') { const b = W.blocks[e[1]]; if (b && b.alive) { S.removeBlock.call(W, b, dir, !quiet && e[4] === 1); W.dirty && W.dirty.clear(); } }
+      else if (k === 'c') { const b = W.blocks[e[1]]; if (b && b.alive) { if (quiet) S.removeBlock.call(W, b, null, false); else S.collapse.call(W, b); W.dirty && W.dirty.clear(); } }
+      else if (k === 't') { const t = W.trees[e[1]]; if (t && t.alive) S.fellTree.call(W, t, dir); }
+      else if (k === 'f') { const f = W.fences[e[1]]; if (f && f.alive) S.breakFence.call(W, f, dir); }
+      else if (k === 'v') { const o = W.cars[e[1]]; if (o && o.alive) S.blowCar.call(W, o, !!e[2]); }
+    }
+  }
+  cosmeticShot(e) {
+    const g = this.g, owner = this.byId.get(e[1]) || null, type = e[2];
+    const pos = new THREE.Vector3(e[3], e[4], e[5]), vel = new THREE.Vector3(e[6], e[7], e[8]);
+    this._spawning = true; g.ballistics.spawn(owner, type, pos, vel, e[9] === 1); this._spawning = false;
+    if (type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false); if (owner) owner.recoil = 0.55; }
+    else if (e[9] === 1) g.audio.mg(pos, false);
+  }
+  syncRoster(list) {
+    const g = this.g, ids = new Set();
+    for (const [id, team, camo, name] of list) {
+      if (id === this.myId) continue; ids.add(id);
+      if (this.byId.has(id)) continue;
+      const t = g.spawnTank({ team, x: 0, z: 0, yaw: 0, camo: team === 1 ? 'enemy' : camo, name, load: { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } });
+      t.puppet = true; t.netId = id; t.engineOn = true; t.net = null; t.root.visible = false; this.byId.set(id, t);
+    }
+    for (const [id, t] of this.byId) if (!ids.has(id)) { this.byId.delete(id); this.removeTank(t); }
+  }
+  clientSnap(m) {
+    const g = this.g;
+    if (m.o !== undefined) this.objective = m.o;
+    if (m.wv !== undefined) g.wave = m.wv;
+    for (const k of m.k) {
+      const t = this.byId.get(k[0]); if (!t) continue;
+      this.applyPose(t, k.slice(1), false);
+      const fl = k[12];
+      if (!(fl & 1) && t.alive) this.puppetDie(t, fl & 4, false);
+      if (t.root.visible === false && t.net) { t.root.visible = true; t.pos.set(t.net.x, 0, t.net.z); t.y = t.net.y; t.yaw = t.net.yaw; }
+    }
+    if (m.e && m.e.length) this.applyEvents(m.e, false);
+  }
+
+  // ================================================================ shared
+  applyPose(t, k, fromClient) {
+    // k: [x,y,z,yaw,pitch,roll,turretYaw,gunElev,vL,vR,rpm,flags]
+    t.net = { x: k[0], y: k[1], z: k[2], yaw: k[3], pitch: k[4], roll: k[5], ty: k[6], ge: k[7], at: performance.now() };
+    t.vL = k[8]; t.vR = k[9]; t.v = (k[8] + k[9]) / 2; t.rpm = k[10]; t.engineOn = !!(k[11] & 8);
+    t.netFire = !!(k[11] & 2);
+    if (t.puppetFresh === undefined) { t.puppetFresh = false; t.pos.set(k[0], 0, k[2]); t.y = k[1]; t.yaw = k[3]; t.turretYaw = k[6]; t.gunElev = k[7]; }
+  }
+  poseOf(t) {
+    const fl = (t.alive ? 1 : 0) | (t.fire ? 2 : 0) | (t.catastrophic ? 4 : 0) | (t.engineOn ? 8 : 0);
+    return [r2(t.pos.x), r2(t.y), r2(t.pos.z), r3(t.yaw), r3(t.pitch), r3(t.roll), r3(t.turretYaw), r3(t.gunElev), r2(t.vL), r2(t.vR), r2(t.rpm), fl];
+  }
+  // destroyed puppet: same look as knockOut, without scoring/game-over logic on this machine
+  puppetDie(t, catastrophic, onHost, why) {
+    if (!t.alive) return;
+    if (onHost) { // the host must also run its normal kill logic (AI retargeting, objectives)
+      t.knockOut(why || 'Dihancurkan'); if (catastrophic) t.detachTurret(); return;
+    }
+    t.alive = false; t.knocked = true; t.engineOn = false;
+    for (const e of t.mats) e.m.color.multiplyScalar(0.28);
+    this.g.fx.fire(t.body, new THREE.Vector3(0, 2.2, -1), 60, 1.6);
+    if (catastrophic) { this.g.fx.explosion(t.root.position.clone().add(new THREE.Vector3(0, 2, 0)), 3.5); this.g.audio.explosion(t.root.position, 2.5); t.detachTurret(); }
+  }
+  // per frame (after the simulation step)
+  update(dt) {
+    if (!this.role) return;
+    const g = this.g;
+    // puppets: ease toward the latest network pose, extrapolating with their speed
+    for (const t of g.tanks) {
+      if (!t.puppet || !t.net) continue;
+      const n = t.net, age = Math.min(0.25, (performance.now() - n.at) / 1000), f = Math.min(1, dt * 14);
+      const fx = Math.sin(n.yaw), fz = Math.cos(n.yaw);
+      const tx = n.x + fx * t.v * age, tz = n.z + fz * t.v * age;
+      t.pos.x += (tx - t.pos.x) * f; t.pos.z += (tz - t.pos.z) * f; t.y += (n.y - t.y) * f;
+      const ang = (a, b) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * f; };
+      t.yaw = ang(t.yaw, n.yaw); t.turretYaw = ang(t.turretYaw, n.ty);
+      t.pitch += (n.pitch - t.pitch) * f; t.roll += (n.roll - t.roll) * f; t.gunElev += (n.ge - t.gunElev) * f;
+      if (t.recoil > 0) t.recoil = Math.max(0, t.recoil - dt * 1.2);
+      if (t.alive || !t.flyingTurret) t.sync();
+      if (this.host && t.damageUpdate && !t.alive) t.damageUpdate(dt); // flying turret physics
+      if (!t.alive && t.flyingTurret && t.damageUpdate) t.damageUpdate(dt);
+    }
+    this.sendT -= dt; if (this.sendT > 0) return; this.sendT = 1 / SNAP_HZ;
+    if (this.host) {
+      if (!this.peers.size) { this.events.length = 0; return; }
+      const sig = g.tanks.map(t => t.id).join(','); if (sig !== this.sig) { this.sig = sig; this.sendRoster(); } // new waves, respawns
+      const k = g.tanks.map(t => [t.id, ...this.poseOf(t)]);
+      const msg = { t: 'snap', k, e: this.events, wv: g.wave, o: g.objective ? g.objective() : '' };
+      this.events = [];
+      this.send(-1, msg);
+    } else if (this.client && g.player && g.running) {
+      this.send(0, { t: 'st', k: this.poseOf(g.player), why: g.player.knockReason });
+    }
+  }
+}

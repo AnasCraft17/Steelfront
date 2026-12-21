@@ -2,6 +2,7 @@
 // civilian vehicles, fuel tanks, a bridge, and a pooled rigid-body debris system.
 import * as THREE from 'three';
 import { AREAS, BRIDGE, HALF, riverX, roadDist, fbm, WATER_Y } from './terrain.js';
+import { pineGeometry, leafGeometry, trunkGeometry, foliageMaterial, facadeTextures, worldMappedMaterial, wedgeGeometry, chunkGeometry, CellIM } from './gfx.js';
 
 export const MATS = {
   concrete: { col: 0x8b8b86, hp: 340, dust: [0.62, 0.61, 0.58], snd: 'concrete' },
@@ -13,6 +14,11 @@ export const MATS = {
   steel:    { col: 0x5e656a, hp: 450, dust: [0.40, 0.40, 0.40], snd: 'concrete' },
   bridge:   { col: 0x9a978e, hp: 380, dust: [0.62, 0.61, 0.58], snd: 'concrete' },
 };
+// facade texture + world-space scale (texture repeats per metre) per render material
+const RENDER = { concrete: ['concrete', [0.5, 0.5], 0.9], brick: ['brick', [0.5, 1.0], 0.92], plaster: ['plaster', [0.33, 0.33], 0.95], roof: ['roof', [0.5, 0.6], 0.8],
+  sandbag: ['sandbag', [0.5, 1.0], 1], wood: ['wood', [0.5, 0.5], 0.9], steel: ['steel', [0.25, 0.25], 0.55], bridge: ['bridge', [0.33, 0.33], 0.9] };
+const PLASTER_TINTS = [[1, 1, 1], [1, 0.95, 0.84], [0.96, 0.9, 0.76], [0.9, 0.93, 0.96], [1, 0.9, 0.8], [0.93, 0.96, 0.88]];
+const ROOF_SLOPE = Math.tan(32 * Math.PI / 180);
 const C = 1.5;           // structural cell size
 const HC = 8;            // spatial hash cell (m)
 const hkey = (ix, iz) => (ix + 512) * 2048 + (iz + 512);
@@ -23,7 +29,7 @@ const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147
 export class World {
   constructor(scene, terrain, fx, audio, gfx) {
     this.scene = scene; this.T = terrain; this.fx = fx; this.audio = audio; this.gfx = gfx;
-    this.blocks = []; this.buildings = []; this.hash = new Map(); this.phash = new Map();
+    this.blocks = []; this.buildings = []; this.hash = new Map(); this.phash = new Map(); this.decor = []; this.decorOf = new Map();
     this.trees = []; this.fences = []; this.cars = []; this.falling = [];
     this.group = new THREE.Group(); scene.add(this.group);
     seed = 1337;
@@ -34,7 +40,7 @@ export class World {
   // ---------------- generation ----------------
   generate() {
     const T = this.T;
-    const dense = this.gfx.pixel >= 1 || this.gfx.debris >= 150;
+    const dense = true; // layout must not depend on graphics settings (co-op peers share block ids)
     // City
     const step = dense ? 42 : 56;
     for (let x = -176; x <= 176; x += step) for (let z = -176; z <= 176; z += step) {
@@ -115,19 +121,29 @@ export class World {
   }
   newBuilding(limitWall = 3, limitSlab = 5) { const B = { cells: new Map(), blocks: [], limitWall, limitSlab, id: this.buildings.length }; this.buildings.push(B); return B; }
   cell(B, b, i, j, k) { b.bld = B; b.gi = i; b.gj = j; b.gk = k; B.cells.set(`${i},${j},${k}`, b); B.blocks.push(b); this.addBlock(b); }
+  // decorative instance owned by a block: hidden when that block is destroyed
+  addDecor(type, owner, x, y, z, sx, sy, sz, rotY = 0, color = null) {
+    if (!owner) return;
+    const d = { type, owner, x, y, z, sx, sy, sz, rotY, color, idx: -1 };
+    this.decor.push(d); let l = this.decorOf.get(owner); if (!l) this.decorOf.set(owner, l = []); l.push(d);
+  }
   addBuilding(cx, cz, nx, nz, floors, mat, roofMat) {
     const T = this.T; let gy = 1e9;
     for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) gy = Math.min(gy, T.heightAt(cx + dx * nx * C / 2, cz + dz * nz * C / 2));
     gy -= 0.3;
     const B = this.newBuilding(); B.kind = 'house';
+    const tv = 0.9 + rnd() * 0.18;
+    B.tint = mat === 'plaster' ? PLASTER_TINTS[Math.floor(rnd() * PLASTER_TINTS.length)] : mat === 'brick' ? [tv, tv * (0.96 + rnd() * 0.06), tv * (0.94 + rnd() * 0.08)] : [tv, tv, tv * (0.97 + rnd() * 0.05)];
+    const pitched = roofMat === 'roof';
     const x0 = cx - nx * C / 2, z0 = cz - nz * C / 2, Tw = 0.45, rows = floors * 2;
     const door = Math.floor(nx / 2);
+    const windows = [];
     for (let j = 0; j < rows; j++) for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
       const edgeX = i === 0 || i === nx - 1, edgeZ = k === 0 || k === nz - 1;
       if (!edgeX && !edgeZ) continue;
       const along = edgeZ && !edgeX ? i : k;
       const corner = edgeX && edgeZ;
-      if (!corner && j % 2 === 1 && along % 3 === 1) continue;                // windows
+      if (!corner && j % 2 === 1 && along % 3 === 1) { windows.push([i, j, k, edgeZ]); continue; } // window opening
       if (k === 0 && i === door && j < 2) continue;                          // front door
       let x = x0 + (i + 0.5) * C, z = z0 + (k + 0.5) * C, hx = C / 2, hz = C / 2;
       if (!corner) {
@@ -136,8 +152,67 @@ export class World {
       }
       this.cell(B, { x, y: gy + (j + 0.5) * C, z, hx, hy: C / 2, hz, mat, slab: false }, i, j, k);
     }
-    for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++)
-      this.cell(B, { x: x0 + (i + 0.5) * C, y: gy + rows * C + 0.17, z: z0 + (k + 0.5) * C, hx: C / 2, hy: 0.17, hz: C / 2, mat: roofMat, slab: true }, i, rows, k);
+    // glazing: dark reflective pane, white frame bar and a sill, all owned by the block under the opening
+    const frameCol = mat === 'plaster' ? 0xe8e4da : mat === 'brick' ? 0xd8d2c4 : 0x3a3d40;
+    for (const [i, j, k, edgeZ] of windows) {
+      const owner = B.cells.get(`${i},${j - 1},${k}`); if (!owner) continue;
+      const y = gy + (j + 0.5) * C;
+      let x = x0 + (i + 0.5) * C, z = z0 + (k + 0.5) * C;
+      if (edgeZ) { z = k === 0 ? z0 + Tw / 2 : z0 + nz * C - Tw / 2; const out = k === 0 ? -1 : 1;
+        this.addDecor('glass', owner, x, y + 0.05, z, C * 0.86, C * 0.82, 0.04);
+        this.addDecor('frame', owner, x, y + 0.05, z + out * 0.03, 0.07, C * 0.82, 0.06, 0, frameCol);
+        this.addDecor('frame', owner, x, y - C * 0.43, z + out * 0.16, C * 0.96, 0.08, 0.3, 0, frameCol);
+      } else { x = i === 0 ? x0 + Tw / 2 : x0 + nx * C - Tw / 2; const out = i === 0 ? -1 : 1;
+        this.addDecor('glass', owner, x, y + 0.05, z, 0.04, C * 0.82, C * 0.86);
+        this.addDecor('frame', owner, x + out * 0.03, y + 0.05, z, 0.06, C * 0.82, 0.07, 0, frameCol);
+        this.addDecor('frame', owner, x + out * 0.16, y - C * 0.43, z, 0.3, 0.08, C * 0.96, 0, frameCol);
+      }
+    }
+    { const lintel = B.cells.get(`${door},2,0`) || B.cells.get(`${door + 1},0,0`);
+      this.addDecor('door', lintel, x0 + (door + 0.5) * C, gy + C * 0.95, z0 + Tw / 2, C * 0.8, C * 1.9, 0.06, 0, mat === 'concrete' || mat === 'steel' ? 0x4a5054 : 0x5b3a24); }
+    // intermediate floors (so a breached building shows storeys and pancakes when it falls)
+    if (floors >= 2 && nx <= 9 && nz <= 9) {
+      const fm = pitched ? 'wood' : 'concrete';
+      for (let f = 1; f < floors; f++) for (let i = 1; i < nx - 1; i++) for (let k = 1; k < nz - 1; k++)
+        this.cell(B, { x: x0 + (i + 0.5) * C, y: gy + f * 2 * C + 0.12, z: z0 + (k + 0.5) * C, hx: C / 2, hy: 0.12, hz: C / 2, mat: fm, slab: true, floor: true, hpMul: fm === 'wood' ? 4 : 1 }, i, f * 2, k);
+    }
+    const top = gy + rows * C;
+    if (pitched) {
+      // gable roof: ridge along the longer side; each roof cell = solid box (attic/gable wall) + tiled wedge on top
+      const ridgeX = nx >= nz, na = ridgeX ? nx : nz, nb = ridgeX ? nz : nx;
+      for (let a = 0; a < na; a++) for (let b = 0; b < nb; b++) {
+        const i = ridgeX ? a : b, k = ridgeX ? b : a;
+        const e = Math.min(b, nb - 1 - b), peak = nb % 2 === 1 && b === (nb - 1) / 2;
+        const h0 = e * C * ROOF_SLOPE, dh = (peak ? C / 2 : C) * ROOF_SLOPE;
+        const x = x0 + (i + 0.5) * C, z = z0 + (k + 0.5) * C;
+        const blk = { x, y: top + (h0 + dh) / 2, z, hx: C / 2, hy: (h0 + dh) / 2, hz: C / 2, mat: 'roof', rmat: mat, slab: true, vis: { y: top + h0 / 2, hy: h0 / 2 } };
+        this.cell(B, blk, i, rows, k);
+        const rising = b < (nb - 1) / 2;
+        const rot = peak ? (ridgeX ? 0 : Math.PI / 2) : ridgeX ? (rising ? 0 : Math.PI) : (rising ? Math.PI / 2 : -Math.PI / 2);
+        const over = (a === 0 || a === na - 1) ? 0.25 : 0; // small overhang at the gable ends
+        const sAlong = C + over, sAcross = C + (e === 0 && !peak ? 0.0 : 0);
+        const ox = ridgeX ? (a === 0 ? -over / 2 : a === na - 1 ? over / 2 : 0) : 0, oz = !ridgeX ? (a === 0 ? -over / 2 : a === na - 1 ? over / 2 : 0) : 0;
+        this.addDecor((peak ? 'peak:' : 'wedge:') + mat, blk, x + ox, top + h0 + dh / 2, z + oz, sAlong, dh, sAcross, rot); // local x = along ridge
+      }
+      if (rnd() < 0.7) { const cb = B.cells.get(`${Math.floor(nx / 3)},${rows},${Math.floor(nz / 2)}`); if (cb) this.addDecor('chimney', cb, cb.x, top + (Math.floor(nb / 2)) * C * ROOF_SLOPE + 0.4, cb.z, 0.55, 1.6, 0.55); }
+    } else {
+      for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++)
+        this.cell(B, { x: x0 + (i + 0.5) * C, y: top + 0.17, z: z0 + (k + 0.5) * C, hx: C / 2, hy: 0.17, hz: C / 2, mat: roofMat, slab: true }, i, rows, k);
+      // parapet around the flat roof
+      for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+        const edgeX = i === 0 || i === nx - 1, edgeZ = k === 0 || k === nz - 1; if (!edgeX && !edgeZ) continue;
+        let x = x0 + (i + 0.5) * C, z = z0 + (k + 0.5) * C, hx = C / 2, hz = C / 2;
+        if (!(edgeX && edgeZ)) { if (edgeZ) { hz = 0.12; z = k === 0 ? z0 + 0.12 : z0 + nz * C - 0.12; } else { hx = 0.12; x = i === 0 ? x0 + 0.12 : x0 + nx * C - 0.12; } }
+        this.cell(B, { x, y: top + 0.34 + 0.4, z, hx, hy: 0.4, hz, mat, slab: true, parapet: true }, i, rows + 1, k);
+      }
+      // rooftop plant: AC units, water tank, stair hut
+      const nUnits = 1 + Math.floor(rnd() * 3);
+      for (let u = 0; u < nUnits; u++) { const i = 1 + Math.floor(rnd() * Math.max(1, nx - 2)), k = 1 + Math.floor(rnd() * Math.max(1, nz - 2)); const o = B.cells.get(`${i},${rows},${k}`); if (!o) continue;
+        const r = rnd(); if (r < 0.5) this.addDecor('ac', o, o.x, top + 0.34 + 0.45, o.z, 1.1, 0.9, 0.8, rnd() < 0.5 ? 0 : Math.PI / 2);
+        else if (r < 0.8) this.addDecor('tank', o, o.x, top + 0.34 + 0.9, o.z, 1.2, 1.8, 1.2);
+        else this.addDecor('hut', o, o.x, top + 0.34 + 1.2, o.z, 1.4, 2.4, 1.4, 0, 0xffffff); }
+    }
+    for (const b of B.blocks) b.tint = B.tint;
     return B;
   }
   addSandbagPit(cx, cz, ang) {
@@ -215,47 +290,89 @@ export class World {
   // ---------------- meshes ----------------
   buildMeshes() {
     const geo = new THREE.BoxGeometry(1, 1, 1);
-    this.im = {};
-    const counts = {}; for (const b of this.blocks) counts[b.mat] = (counts[b.mat] || 0) + 1;
+    this.im = {}; this.mats = {};
+    const FT = facadeTextures(this.gfx.texture);
+    const matFor = k => this.mats[k] || (this.mats[k] = worldMappedMaterial(FT[RENDER[k][0]], RENDER[k][1], { roughness: RENDER[k][2], metalness: k === 'steel' ? 0.4 : 0 }));
+    const counts = {}; for (const b of this.blocks) { b.rmat = b.rmat || b.mat; counts[b.rmat] = (counts[b.rmat] || 0) + 1; }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
     for (const k of Object.keys(counts)) {
-      const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: k === 'steel' ? 0.55 : 0.92, metalness: k === 'steel' ? 0.45 : 0 });
-      const im = new THREE.InstancedMesh(geo, mat, counts[k]); im.castShadow = true; im.receiveShadow = true;
-      im.count = 0; this.im[k] = im; this.group.add(im);
+      const im = new CellIM(geo, matFor(k), 64, () => this.gfx.view + 60); im.castShadow = true; im.receiveShadow = true;
+      this.im[k] = im; this.group.add(im);
     }
+    for (const b of this.blocks) b.inst = this.im[b.rmat].alloc(b.x, b.z);
+    for (const im of Object.values(this.im)) im.build();
     for (const b of this.blocks) {
-      const im = this.im[b.mat]; b.inst = im.count++;
-      m4.compose(p.set(b.x, b.y, b.z), q, s.set(b.hx * 2, b.hy * 2, b.hz * 2)); im.setMatrixAt(b.inst, m4);
-      const base = new THREE.Color(MATS[b.mat].col); const v = 0.88 + Math.random() * 0.2;
-      c.setRGB(base.r * v, base.g * v, base.b * v); im.setColorAt(b.inst, c);
+      const im = this.im[b.rmat];
+      const vy = b.vis ? b.vis.y : b.y, vhy = b.vis ? b.vis.hy : b.hy;
+      m4.compose(p.set(b.x, vy, b.z), q.identity(), s.set(b.hx * 2, Math.max(1e-4, vhy * 2), b.hz * 2)); im.setMatrixAt(b.inst, m4);
+      const t = b.tint || [1, 1, 1], v = 0.93 + Math.random() * 0.1;
+      c.setRGB(t[0] * v, t[1] * v, t[2] * v); im.setColorAt(b.inst, c);
     }
     for (const im of Object.values(this.im)) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); }
+    // decor (glass, frames, doors, gable roof wedges, rooftop plant)
+    const dcount = {}; for (const d of this.decor) dcount[d.type] = (dcount[d.type] || 0) + 1;
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x1c262c, roughness: 0.06, metalness: 0.85, envMapIntensity: 1.4 });
+    const plain = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75 });
+    const metal = new THREE.MeshStandardMaterial({ color: 0x9aa0a4, roughness: 0.45, metalness: 0.6 });
+    const cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 14), wedge = wedgeGeometry(false), peak = wedgeGeometry(true);
+    this.dIMs = {};
+    for (const [type, n] of Object.entries(dcount)) {
+      let g = geo, m = plain;
+      if (type === 'glass') m = glassMat;
+      else if (type === 'ac' || type === 'tank') { m = metal; if (type === 'tank') g = cyl; }
+      else if (type === 'chimney') m = matFor('brick');
+      else if (type === 'hut') m = matFor('concrete');
+      else if (type.startsWith('wedge:') || type.startsWith('peak:')) { g = type.startsWith('peak:') ? peak : wedge; m = [matFor('roof'), matFor(type.split(':')[1])]; }
+      // small details (glass, frames, rooftop plant) are not drawn far away; roofs follow the view distance
+      const far = type.startsWith('wedge:') || type.startsWith('peak:') || type === 'chimney' ? () => this.gfx.view + 60 : () => Math.min(this.gfx.view, 320);
+      const im = new CellIM(g, m, 64, far); im.castShadow = type !== 'glass' && type !== 'frame'; im.receiveShadow = true;
+      this.dIMs[type] = im; this.group.add(im);
+    }
+    for (const d of this.decor) d.idx = this.dIMs[d.type].alloc(d.x, d.z);
+    for (const im of Object.values(this.dIMs)) im.build();
+    for (const d of this.decor) {
+      const im = this.dIMs[d.type];
+      m4.compose(p.set(d.x, d.y, d.z), q.setFromAxisAngle(UP, d.rotY), s.set(d.sx, d.sy, d.sz)); im.setMatrixAt(d.idx, m4);
+      const t = d.type.startsWith('wedge:') || d.type.startsWith('peak:') ? (d.owner.tint || [1, 1, 1]) : null;
+      if (d.color !== null) c.setHex(d.color); else if (t) c.setRGB(t[0], t[1], t[2]); else c.setRGB(1, 1, 1);
+      im.setColorAt(d.idx, c);
+    }
+    for (const im of Object.values(this.dIMs)) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); }
     // trees
     const nt = this.trees.length;
-    const trunkG = new THREE.CylinderGeometry(0.18, 0.3, 1, 6); trunkG.translate(0, 0.5, 0);
-    const pineG = new THREE.ConeGeometry(1, 1, 7); pineG.translate(0, 0.5, 0);
-    const leafG = new THREE.IcosahedronGeometry(1, 1);
-    this.trunkIM = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: 0x4a3524, roughness: 1 }), nt);
-    this.pineIM = new THREE.InstancedMesh(pineG, new THREE.MeshStandardMaterial({ color: 0x2c4a22, roughness: 0.95, flatShading: true }), nt);
-    this.leafIM = new THREE.InstancedMesh(leafG, new THREE.MeshStandardMaterial({ color: 0x3f5f27, roughness: 0.95, flatShading: true }), nt);
+    this.windT = { value: 0 };
+    const fol = foliageMaterial(this.windT);
+    const tfar = () => Math.min(this.gfx.view, 700) + 40;
+    this.trunkIM = new CellIM(trunkGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 96, () => Math.min(tfar(), 450));
+    this.pineIM = new CellIM(pineGeometry(), fol, 96, tfar);
+    this.leafIM = new CellIM(leafGeometry(), fol, 96, tfar);
+    // each crown mesh only holds its own kind of tree (no zero-scale placeholders being vertex-shaded)
+    for (const t of this.trees) { t.idx = this.trunkIM.alloc(t.x, t.z); t.cidx = (t.type === 'pine' ? this.pineIM : this.leafIM).alloc(t.x, t.z); }
+    for (const im of [this.trunkIM, this.pineIM, this.leafIM]) im.build();
+    // per-tree colour variation
+    const tc = new THREE.Color();
+    for (const t of this.trees) { const v = 0.8 + rnd() * 0.4, y = rnd() * 0.15; tc.setRGB(v * (1 + y), v * (1 + y * 0.6), v * (1 - y * 0.5)); (t.type === 'pine' ? this.pineIM : this.leafIM).setColorAt(t.cidx, tc); }
     for (const im of [this.trunkIM, this.pineIM, this.leafIM]) { im.castShadow = true; im.receiveShadow = false; this.group.add(im); }
     this.trunkIM.receiveShadow = true;
     for (const t of this.trees) this.setTree(t, true);
     for (const im of [this.trunkIM, this.pineIM, this.leafIM]) { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); }
     // fences
     const fg = new THREE.BoxGeometry(1, 1, 1); fg.translate(0, 0.5, 0);
-    this.fenceIM = new THREE.InstancedMesh(fg, new THREE.MeshStandardMaterial({ color: 0x7a5a38, roughness: 1 }), Math.max(1, this.fences.length));
+    this.fenceIM = new CellIM(fg, new THREE.MeshStandardMaterial({ color: 0x7a5a38, roughness: 1 }), 64, () => Math.min(this.gfx.view, 350));
     this.fenceIM.castShadow = true; this.group.add(this.fenceIM);
+    for (const f of this.fences) f.idx = this.fenceIM.alloc(f.x, f.z); this.fenceIM.build();
     for (const f of this.fences) { m4.compose(p.set(f.x, f.y, f.z), q.setFromAxisAngle(UP, f.rot), s.set(0.12, f.h, f.len)); this.fenceIM.setMatrixAt(f.idx, m4); }
     this.fenceIM.instanceMatrix.needsUpdate = true; this.fenceIM.computeBoundingSphere();
   }
+  // per-frame: hide instance cells past their draw distance (frustum culling of cells is done by three.js)
+  cull(cam) { for (const im of [...Object.values(this.im), ...Object.values(this.dIMs), this.trunkIM, this.pineIM, this.leafIM, this.fenceIM]) im.cull(cam); }
   setTree(t, alive) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(UP, t.rot), s = new THREE.Vector3(), p = new THREE.Vector3();
     const k = alive ? 1 : 0;
     const trunkH = t.type === 'pine' ? t.h * 0.35 : t.h * 0.45;
     m4.compose(p.set(t.x, t.y - 0.2, t.z), q, s.set(k, trunkH * k + 1e-4, k)); this.trunkIM.setMatrixAt(t.idx, m4);
-    if (t.type === 'pine') { m4.compose(p.set(t.x, t.y + t.h * 0.22, t.z), q, s.set(t.h * 0.24 * k, t.h * 0.8 * k + 1e-4, t.h * 0.24 * k)); this.pineIM.setMatrixAt(t.idx, m4); this.leafIM.setMatrixAt(t.idx, ZERO); }
-    else { m4.compose(p.set(t.x, t.y + t.h * 0.62, t.z), q, s.set(t.h * 0.33 * k, t.h * 0.3 * k + 1e-4, t.h * 0.33 * k)); this.leafIM.setMatrixAt(t.idx, m4); this.pineIM.setMatrixAt(t.idx, ZERO); }
+    if (t.type === 'pine') { m4.compose(p.set(t.x, t.y + t.h * 0.22, t.z), q, s.set(t.h * 0.24 * k, t.h * 0.8 * k + 1e-4, t.h * 0.24 * k)); this.pineIM.setMatrixAt(t.cidx, m4); }
+    else { m4.compose(p.set(t.x, t.y + t.h * 0.62, t.z), q, s.set(t.h * 0.33 * k, t.h * 0.3 * k + 1e-4, t.h * 0.33 * k)); this.leafIM.setMatrixAt(t.cidx, m4); }
     if (!alive) { this.trunkIM.instanceMatrix.needsUpdate = this.pineIM.instanceMatrix.needsUpdate = this.leafIM.instanceMatrix.needsUpdate = true; }
   }
   // ---------------- queries ----------------
@@ -319,19 +436,40 @@ export class World {
     this.removeBlock(b, dir, true);
     return true;
   }
+  // debris colour: material colour x building tint, a bit darker (broken faces are dirtier than the facade)
+  blockColor(b) { const c = new THREE.Color(MATS[b.mat].col), t = b.tint || [1, 1, 1]; return c.setRGB(c.r * t[0] * 0.6, c.g * t[1] * 0.6, c.b * t[2] * 0.6); }
+  hideDecor(b) {
+    const l = this.decorOf.get(b); if (!l) return;
+    for (const d of l) {
+      if (d.idx < 0 || d.gone) continue; d.gone = true; const im = this.dIMs[d.type]; im.setMatrixAt(d.idx, ZERO); im.instanceMatrix.needsUpdate = true;
+      if (d.type === 'glass') { // shattered pane: glints + a few shards that stay on the ground
+        for (let i = 0; i < this.fx.n(6); i++) this.fx.glow.emit(d.x, d.y, d.z, (Math.random() - .5) * 5, Math.random() * 3, (Math.random() - .5) * 5, 0.12, 0.8, 0.9, 1, 0.9, 0.5 + Math.random() * 0.5, 0, 0.5, 9.8);
+        for (let i = 0; i < 2; i++) this.spawnDebris(d.x, d.y, d.z, (Math.random() - .5) * 3, Math.random() * 2, (Math.random() - .5) * 3, 0.25, 0.02, 0.2, 0x2a3a44, 30, true);
+      } else if (d.type.startsWith('wedge') || d.type.startsWith('peak')) {
+        for (let i = 0; i < 2; i++) this.spawnDebris(d.x + (Math.random() - .5) * d.sx * 0.6, d.y, d.z + (Math.random() - .5) * d.sz * 0.6, (Math.random() - .5) * 3, 1 + Math.random() * 2, (Math.random() - .5) * 3, 0.5, 0.12, 0.4, MATS.roof.col, 30, true);
+      }
+    }
+  }
   removeBlock(b, dir, burst) {
     b.alive = false;
-    const im = this.im[b.mat]; im.setMatrixAt(b.inst, ZERO); im.instanceMatrix.needsUpdate = true;
-    const M = MATS[b.mat];
+    const im = this.im[b.rmat]; im.setMatrixAt(b.inst, ZERO); im.instanceMatrix.needsUpdate = true;
+    this.hideDecor(b);
+    const M = MATS[b.mat], bc = this.blockColor(b);
     if (burst) {
-      const n = Math.max(1, Math.round(3 * this.gfx.debris / 150));
+      // chunks fly off and settle as permanent rubble; a low heap stays where the block stood
+      const n = Math.max(2, Math.round(5 * Math.min(2, this.gfx.debris / 150)));
       for (let i = 0; i < n; i++) {
-        const sz = 0.2 + Math.random() * 0.45;
+        const sz = 0.18 + Math.random() * 0.4;
         this.spawnDebris(b.x + (Math.random() - .5) * b.hx * 2, b.y + (Math.random() - .5) * b.hy * 2, b.z + (Math.random() - .5) * b.hz * 2,
-          (dir ? dir.x * 8 : 0) + (Math.random() - .5) * 9, 3 + Math.random() * 7, (dir ? dir.z * 8 : 0) + (Math.random() - .5) * 9,
-          sz, sz * (0.5 + Math.random() * 0.5), sz, M.col);
+          (dir ? dir.x * 4.5 : 0) + (Math.random() - .5) * 5, 1 + Math.random() * 4.5, (dir ? dir.z * 4.5 : 0) + (Math.random() - .5) * 5,
+          sz, sz * (0.5 + Math.random() * 0.5), sz * (0.7 + Math.random() * 0.5), bc, 0, true);
       }
-      this.fx.dust(new THREE.Vector3(b.x, b.y, b.z), M.dust, this.fx.n(3), 3, 2, 1.5);
+      const gy = this.groundAt(b.x, b.z, b.y);
+      if (!b.floor && b.y - b.hy - gy < 12) for (let i = 0; i < 2; i++) { const w = Math.min(1.6, Math.max(b.hx, b.hz) * 1.6) * (0.6 + Math.random() * 0.4);
+        this.addRubble(b.x + (Math.random() - .5) * 1.2 + (dir ? dir.x : 0) * 0.8, gy + 0.08, b.z + (Math.random() - .5) * 1.2 + (dir ? dir.z : 0) * 0.8, w, w * 0.32, w * (0.7 + Math.random() * 0.4), bc.clone().multiplyScalar(0.8 + Math.random() * 0.2)); }
+      // chips and a slow, lingering dust cloud
+      for (let i = 0; i < this.fx.n(10); i++) { const v = 4 + Math.random() * 9; this.fx.smoke.emit(b.x, b.y, b.z, (dir ? dir.x * v : 0) + (Math.random() - .5) * v, Math.random() * v * 0.8, (dir ? dir.z * v : 0) + (Math.random() - .5) * v, 0.18 + Math.random() * 0.15, M.dust[0] * 0.7, M.dust[1] * 0.7, M.dust[2] * 0.7, 1, 0.9 + Math.random() * 0.8, 0, 0.3, 9.8); }
+      this.fx.debrisDust(new THREE.Vector3(b.x, b.y, b.z), M.dust, 1);
     }
     if (b.bld) this.dirty.add(b.bld);
   }
@@ -368,10 +506,11 @@ export class World {
   }
   collapse(b) {
     b.alive = false;
-    const im = this.im[b.mat]; im.setMatrixAt(b.inst, ZERO); im.instanceMatrix.needsUpdate = true;
+    const im = this.im[b.rmat]; im.setMatrixAt(b.inst, ZERO); im.instanceMatrix.needsUpdate = true;
+    this.hideDecor(b);
     // the block itself falls as a rigid body
-    this.spawnDebris(b.x, b.y, b.z, (Math.random() - .5) * 2, -1, (Math.random() - .5) * 2, b.hx * 2, b.hy * 2, b.hz * 2, MATS[b.mat].col, 9);
-    if (Math.random() < 0.5) this.fx.dust(new THREE.Vector3(b.x, b.y, b.z), MATS[b.mat].dust, 1, 4, 1.5, 2);
+    this.spawnDebris(b.x, b.y, b.z, (Math.random() - .5) * 2, -1, (Math.random() - .5) * 2, b.hx * 2, b.hy * 2, b.hz * 2, this.blockColor(b), 0, true, true);
+    if (Math.random() < 0.35) this.fx.debrisDust(new THREE.Vector3(b.x, b.y, b.z), MATS[b.mat].dust, 0.7);
   }
   // explosion at pos: blast radius r, strength for blocks
   explode(pos, r, power, dir) {
@@ -409,7 +548,7 @@ export class World {
   }
   breakFence(f, dir) {
     if (!f.alive) return; f.alive = false; this.fenceIM.setMatrixAt(f.idx, ZERO); this.fenceIM.instanceMatrix.needsUpdate = true;
-    for (let i = 0; i < 2; i++) this.spawnDebris(f.x, f.y + 0.6, f.z, dir.x * 5 + (Math.random() - .5) * 3, 2 + Math.random() * 3, dir.z * 5 + (Math.random() - .5) * 3, 0.12, 0.8, f.len * 0.5, MATS.wood.col, 6);
+    for (let i = 0; i < 2; i++) this.spawnDebris(f.x, f.y + 0.6, f.z, dir.x * 5 + (Math.random() - .5) * 3, 2 + Math.random() * 3, dir.z * 5 + (Math.random() - .5) * 3, 0.12, 0.8, f.len * 0.5, MATS.wood.col, 0, true);
   }
   blowCar(o, crushed = false) {
     if (!o.alive) return; o.alive = false;
@@ -420,7 +559,7 @@ export class World {
     if (crushed) o.g.scale.y = 0.45;
     else { o.g.position.y += big ? 0 : 0.6; o.g.rotation.z = (Math.random() - .5) * 0.5; o.g.rotation.x = (Math.random() - .5) * 0.4; setTimeout(() => { o.g.position.y = o.y; }, 260); }
     this.fx.fire(null, p, big ? 40 : 14, big ? 4 : 1.3);
-    for (let i = 0; i < (big ? 10 : 4); i++) this.spawnDebris(p.x, p.y, p.z, (Math.random() - .5) * 18, 6 + Math.random() * 10, (Math.random() - .5) * 18, 0.4 + Math.random() * 0.6, 0.1 + Math.random() * 0.3, 0.3 + Math.random() * 0.6, 0x2a2624, 8);
+    for (let i = 0; i < (big ? 10 : 4); i++) this.spawnDebris(p.x, p.y, p.z, (Math.random() - .5) * 18, 6 + Math.random() * 10, (Math.random() - .5) * 18, 0.4 + Math.random() * 0.6, 0.1 + Math.random() * 0.3, 0.3 + Math.random() * 0.6, 0x2a2624, 0, true);
     if (big) this.explode(p, 14, 400);
     o.dead = true;
     if (this.onPropDestroyed) this.onPropDestroyed(o);
@@ -449,21 +588,44 @@ export class World {
   // ---------------- debris ----------------
   initDebris(n) {
     this.dmax = n;
-    const geo = new THREE.BoxGeometry(1, 1, 1);
-    this.dIM = new THREE.InstancedMesh(geo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), n);
+    const chunk = chunkGeometry();
+    this.dIM = new THREE.InstancedMesh(chunk, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92 }), n);
     this.dIM.castShadow = true; this.dIM.receiveShadow = true; this.dIM.frustumCulled = false;
     for (let i = 0; i < n; i++) { this.dIM.setMatrixAt(i, ZERO); this.dIM.setColorAt(i, new THREE.Color(1, 1, 1)); }
     this.scene.add(this.dIM);
-    this.deb = []; for (let i = 0; i < n; i++) this.deb.push({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), s: new THREE.Vector3(), life: 0, ttl: 0, sleep: 0 });
-    this.dnext = 0; this.dirty = new Set();
+    this.deb = []; for (let i = 0; i < n; i++) this.deb.push({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), s: new THREE.Vector3(), c: new THREE.Color(), life: 0, ttl: 0, sleep: 0, persist: false, big: false, born: 0 });
+    this.dnext = 0; this.dirty = new Set(); this.dserial = 0;
+    // settled rubble is static and permanent (ring buffer large enough that old pieces are far away when reused)
+    this.rmax = Math.max(1500, n * 12);
+    this.rIM = new THREE.InstancedMesh(chunk, this.dIM.material, this.rmax);
+    this.rIM.castShadow = true; this.rIM.receiveShadow = true; this.rIM.frustumCulled = false; this.rIM.count = 0;
+    this.rIM.setColorAt(0, new THREE.Color(1, 1, 1));
+    this.scene.add(this.rIM); this.rnext = 0;
   }
-  spawnDebris(x, y, z, vx, vy, vz, sx, sy, sz, col, ttl = 7) {
-    const i = this.dnext; this.dnext = (this.dnext + 1) % this.dmax;
+  addRubble(x, y, z, sx, sy, sz, col, q) {
+    const i = this.rnext; this.rnext = (this.rnext + 1) % this.rmax; if (this.rIM.count < this.rmax) this.rIM.count = Math.max(this.rIM.count, i + 1);
+    const m4 = new THREE.Matrix4(); const qq = q || new THREE.Quaternion().setFromAxisAngle(UP, Math.random() * 6.28);
+    m4.compose(new THREE.Vector3(x, y, z), qq, new THREE.Vector3(sx, sy, sz)); this.rIM.setMatrixAt(i, m4);
+    const c = col && col.isColor ? col : new THREE.Color(col).multiplyScalar(0.75 + Math.random() * 0.3); this.rIM.setColorAt(i, c);
+    this.rIM.instanceMatrix.needsUpdate = true; this.rIM.instanceColor.needsUpdate = true;
+  }
+  settle(i) { // dynamic piece -> permanent rubble
+    const d = this.deb[i]; d.on = false; this.dIM.setMatrixAt(i, ZERO);
+    if (d.persist) this.addRubble(d.p.x, d.p.y, d.p.z, d.s.x, d.s.y, d.s.z, d.c.clone(), d.q.clone());
+  }
+  spawnDebris(x, y, z, vx, vy, vz, sx, sy, sz, col, ttl = 7, persist = false, big = false) {
+    // free slot first; if the pool is full the oldest piece is frozen in place as rubble (it never just vanishes)
+    let i = -1;
+    for (let k = 0; k < this.dmax; k++) { const j = (this.dnext + k) % this.dmax; if (!this.deb[j].on) { i = j; break; } }
+    if (i < 0) { let old = 0, ob = Infinity; for (let k = 0; k < this.dmax; k++) if (this.deb[k].born < ob) { ob = this.deb[k].born; old = k; } const o = this.deb[old]; o.p.y = Math.max(o.p.y, this.groundAt(o.p.x, o.p.z, o.p.y) + Math.min(o.s.x, o.s.y, o.s.z) * 0.4); this.settle(old); i = old; }
+    this.dnext = (i + 1) % this.dmax;
     const d = this.deb[i]; d.on = true; d.p.set(x, y, z); d.v.set(vx, vy, vz); d.q.set(Math.random(), Math.random(), Math.random(), Math.random()).normalize();
-    d.w.set((Math.random() - .5) * 8, (Math.random() - .5) * 8, (Math.random() - .5) * 8); d.s.set(sx, sy, sz); d.life = 0; d.ttl = ttl + Math.random() * 3; d.sleep = 0;
-    const c = new THREE.Color(col).multiplyScalar(0.8 + Math.random() * 0.3); this.dIM.setColorAt(i, c); this.dIM.instanceColor.needsUpdate = true;
+    d.w.set((Math.random() - .5) * 8, (Math.random() - .5) * 8, (Math.random() - .5) * 8); d.s.set(sx, sy, sz); d.life = 0; d.ttl = persist ? 1e9 : ttl + Math.random() * 3; d.sleep = 0;
+    d.persist = persist; d.big = big; d.born = ++this.dserial;
+    (col && col.isColor ? d.c.copy(col) : d.c.set(col)).multiplyScalar(0.8 + Math.random() * 0.3); this.dIM.setColorAt(i, d.c); this.dIM.instanceColor.needsUpdate = true;
   }
   update(dt) {
+    if (this.windT) this.windT.value += dt;
     // falling trees
     for (const f of this.falling) {
       if (f.ang < Math.PI / 2 - 0.05) { f.vel += 2.2 * Math.sin(f.ang + 0.15) * dt * 2; f.ang = Math.min(Math.PI / 2 - 0.05, f.ang + f.vel * dt); f.g.quaternion.setFromAxisAngle(f.axis, f.ang); }
@@ -475,20 +637,26 @@ export class World {
       const d = this.deb[i]; if (!d.on) continue; any = true;
       d.life += dt;
       if (d.life > d.ttl) { d.on = false; this.dIM.setMatrixAt(i, ZERO); continue; }
-      if (d.sleep < 1) {
-        d.v.y -= 9.81 * dt;
-        d.p.addScaledVector(d.v, dt);
-        const half = Math.min(d.s.x, d.s.y, d.s.z) * 0.5;
-        const gy = Math.max(this.groundAt(d.p.x, d.p.z, d.p.y), d.p.y < WATER_Y ? -50 : -1e9);
-        if (d.p.y - half < gy) {
-          d.p.y = gy + half;
-          if (d.v.y < -2) { d.v.y *= -0.25; d.v.x *= 0.6; d.v.z *= 0.6; d.w.multiplyScalar(0.6); }
-          else { d.v.y = 0; d.v.x *= 1 - 6 * dt; d.v.z *= 1 - 6 * dt; d.w.multiplyScalar(1 - 6 * dt); if (d.v.lengthSq() < 0.05) d.sleep += dt * 2; }
+      d.v.y -= 9.81 * dt;
+      d.p.addScaledVector(d.v, dt);
+      const half = Math.min(d.s.x, d.s.y, d.s.z) * 0.45;
+      const gy = Math.max(this.groundAt(d.p.x, d.p.z, d.p.y), d.p.y < WATER_Y ? -50 : -1e9);
+      if (d.p.y - half < gy) {
+        d.p.y = gy + half;
+        if (d.big && d.v.y < -3) { // a falling wall section breaks apart on impact
+          d.big = false; const n = 3 + Math.floor(Math.random() * 3), base = d.c.clone();
+          for (let k = 0; k < n; k++) { const f = 0.45 + Math.random() * 0.25; this.spawnDebris(d.p.x + (Math.random() - .5) * d.s.x, d.p.y + 0.3, d.p.z + (Math.random() - .5) * d.s.z, (Math.random() - .5) * 4, 1 + Math.random() * 2.5, (Math.random() - .5) * 4, d.s.x * f, d.s.y * f * 0.7, d.s.z * f, base, 0, true); }
+          if (Math.random() < 0.5) this.fx.debrisDust(d.p.clone(), [base.r * 1.2, base.g * 1.2, base.b * 1.2], 0.6);
+          this.settle(i); d.p.y = gy; this.addRubble(d.p.x, gy + d.s.y * 0.12, d.p.z, d.s.x * 0.8, d.s.y * 0.3, d.s.z * 0.8, base.clone());
+          continue;
         }
-        const wl = d.w.length();
-        if (wl > 1e-3) { dq.setFromAxisAngle(s.copy(d.w).divideScalar(wl), wl * dt); d.q.premultiply(dq); }
+        if (d.v.y < -2) { d.v.y *= -0.25; d.v.x *= 0.6; d.v.z *= 0.6; d.w.multiplyScalar(0.6); }
+        else { d.v.y = 0; d.v.x *= 1 - 6 * dt; d.v.z *= 1 - 6 * dt; d.w.multiplyScalar(1 - 6 * dt); if (d.v.lengthSq() < 0.05) d.sleep += dt * 2; }
       }
-      const fade = d.ttl - d.life < 1.5 ? Math.max(0.01, (d.ttl - d.life) / 1.5) : 1;
+      if (d.sleep >= 1 || d.life > 25) { if (d.persist) { this.settle(i); continue; } d.v.set(0, 0, 0); d.w.set(0, 0, 0); }
+      const wl = d.w.length();
+      if (wl > 1e-3) { dq.setFromAxisAngle(s.copy(d.w).divideScalar(wl), wl * dt); d.q.premultiply(dq); }
+      const fade = !d.persist && d.ttl - d.life < 1.5 ? Math.max(0.01, (d.ttl - d.life) / 1.5) : 1;
       m4.compose(d.p, d.q, s.copy(d.s).multiplyScalar(fade)); this.dIM.setMatrixAt(i, m4);
     }
     if (any) this.dIM.instanceMatrix.needsUpdate = true;

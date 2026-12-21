@@ -22,6 +22,7 @@ import com.google.android.gms.games.PlayGamesSdk
 class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
     private var gamesReady = false
+    private var net: LanNet? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -42,6 +43,8 @@ class MainActivity : AppCompatActivity() {
                 loader.shouldInterceptRequest(r.url)
         }
         if (gamesReady) web.addJavascriptInterface(Bridge(), "Android")
+        // LAN co-op (same Wi-Fi / hotspot): window.AndroidNet
+        net = LanNet(this, web).also { web.addJavascriptInterface(it, "AndroidNet") }
         setContentView(web)
         hideSystemUi()
         web.loadUrl("https://appassets.androidplatform.net/www/index.html")
@@ -56,6 +59,7 @@ class MainActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideSystemUi() }
     override fun onPause() { web.onPause(); super.onPause() }
     override fun onResume() { super.onResume(); web.onResume() }
+    override fun onDestroy() { net?.close(); super.onDestroy() }
 
     inner class Bridge {
         /** Starts Play Games sign-in; result is sent back to JS as window.onGoogleSignIn({ok, id, name}). */

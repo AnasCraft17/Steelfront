@@ -1,5 +1,6 @@
 // Procedural battlefield: heightfield, surface types, roads, river, biomes.
 import * as THREE from 'three';
+import { terrainMaterial, waterMaterial } from './gfx.js';
 
 export const WORLD = 1600;          // metres, square map
 export const HALF = WORLD / 2;
@@ -150,57 +151,52 @@ export class Terrain {
   buildMesh(step, texQ) {
     const n = Math.floor((N - 1) / step) + 1;
     const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2);
+    const splat = new Float32Array(n * n * 4), paved = new Float32Array(n * n);
+    // per-surface: splat channel (grass / soil / paved / rock), tint, concrete flag
+    const SPL = [[0, [1, 1, 1], 0], [2, [1, 1, 1], 0], [1, [1.32, 1.18, 0.98], 0], [1, [0.62, 0.52, 0.42], 0], [3, [1, 1, 1], 0], [2, [1, 1, 1], 1], [1, [0.5, 0.45, 0.38], 0]];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const gi = i * step, gj = j * step, k = j * n + i, gk = gj * N + gi;
       const x = -HALF + gi * CELL, z = -HALF + gj * CELL;
       pos[k * 3] = x; pos[k * 3 + 1] = this.h[gk]; pos[k * 3 + 2] = z;
-      // blend neighbouring surface colours for soft edges
-      let r = 0, g = 0, b = 0, cnt = 0;
+      // blend neighbouring surfaces for soft edges
+      let r = 0, g = 0, b = 0, cnt = 0; const w = [0, 0, 0, 0]; let pv = 0, pc = 0;
       for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
         const ii = Math.min(N - 1, Math.max(0, gi + di)), jj = Math.min(N - 1, Math.max(0, gj + dj));
-        const c = SURF[this.s[jj * N + ii]].col; r += c[0]; g += c[1]; b += c[2]; cnt++;
+        const [ch, tint, conc] = SPL[this.s[jj * N + ii]]; w[ch] += 1; r += tint[0]; g += tint[1]; b += tint[2]; cnt++;
+        if (ch === 2) { pv += conc; pc++; }
       }
-      const nz = 0.82 + fbm(x / 9, z / 9, 2) * 0.36;
-      const forest = (z < -250 && x < 250) ? 0.85 : 1;
-      col[k * 3] = r / cnt * nz * forest; col[k * 3 + 1] = g / cnt * nz; col[k * 3 + 2] = b / cnt * nz * forest;
+      const nz = 0.88 + fbm(x / 9, z / 9, 2) * 0.24;
+      const forest = (z < -250 && x < 250) ? 0.82 : 1;
+      col[k * 3] = r / cnt * nz * forest; col[k * 3 + 1] = g / cnt * nz * (forest < 1 ? 0.92 : 1); col[k * 3 + 2] = b / cnt * nz * forest;
+      for (let c = 0; c < 4; c++) splat[k * 4 + c] = w[c] / cnt;
+      paved[k] = pc ? pv / pc : 0;
       uv[k * 2] = x / 6; uv[k * 2 + 1] = z / 6;
     }
-    const idx = new Uint32Array((n - 1) * (n - 1) * 6); let p = 0;
-    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
-      const a = j * n + i, b = a + 1, c = a + n, d = c + 1;
-      idx[p++] = a; idx[p++] = c; idx[p++] = b; idx[p++] = b; idx[p++] = c; idx[p++] = d;
+    // split into square tiles that share the vertex buffers: three.js frustum-culls each tile separately,
+    // so ground behind or beside the camera is not drawn
+    const TS = Math.max(8, Math.round(32 / step)), shared = {
+      position: new THREE.BufferAttribute(pos, 3), color: new THREE.BufferAttribute(col, 3), uv: new THREE.BufferAttribute(uv, 2),
+      splat: new THREE.BufferAttribute(splat, 4), paved: new THREE.BufferAttribute(paved, 1) };
+    // normals once for the whole grid (seamless between tiles)
+    { const full = new THREE.BufferGeometry(); full.setAttribute('position', shared.position); const all = new Uint32Array((n - 1) * (n - 1) * 6); let q = 0;
+      for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; all[q++] = a; all[q++] = c; all[q++] = b; all[q++] = b; all[q++] = c; all[q++] = d; }
+      full.setIndex(new THREE.BufferAttribute(all, 1)); full.computeVertexNormals(); shared.normal = full.attributes.normal; }
+    const mat = terrainMaterial(texQ), group = new THREE.Group(); group.name = 'terrain'; group.material = mat;
+    for (let tj = 0; tj < n - 1; tj += TS) for (let ti = 0; ti < n - 1; ti += TS) {
+      const j1 = Math.min(n - 1, tj + TS), i1 = Math.min(n - 1, ti + TS);
+      const ix = new Uint32Array((j1 - tj) * (i1 - ti) * 6); let q = 0; const bb = new THREE.Box3();
+      for (let j = tj; j < j1; j++) for (let i = ti; i < i1; i++) { const a = j * n + i, b = a + 1, c = a + n, d = c + 1; ix[q++] = a; ix[q++] = c; ix[q++] = b; ix[q++] = b; ix[q++] = c; ix[q++] = d; }
+      const v = new THREE.Vector3(); for (let j = tj; j <= j1; j++) for (let i = ti; i <= i1; i++) { const k = (j * n + i) * 3; bb.expandByPoint(v.set(pos[k], pos[k + 1], pos[k + 2])); }
+      const g = new THREE.BufferGeometry(); for (const [k, at] of Object.entries(shared)) g.setAttribute(k, at);
+      g.setIndex(new THREE.BufferAttribute(ix, 1)); g.boundingBox = bb; g.boundingSphere = bb.getBoundingSphere(new THREE.Sphere());
+      const m = new THREE.Mesh(g, mat); m.receiveShadow = true; m.name = 'terrainTile'; group.add(m);
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-    geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    geo.computeVertexNormals();
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0, map: detailTexture(texQ), envMapIntensity: 0.25 });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.receiveShadow = true;
-    mesh.name = 'terrain';
-    return mesh;
+    return group;
   }
-}
-
-function detailTexture(q) {
-  const s = [128, 256, 512][q] || 256;
-  const c = document.createElement('canvas'); c.width = c.height = s;
-  const g = c.getContext('2d'); const im = g.createImageData(s, s);
-  for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
-    const v = 200 + (fbm(x / s * 16, y / s * 16, 4) - 0.5) * 90 + (Math.random() - 0.5) * 26;
-    const o = (y * s + x) * 4; im.data[o] = im.data[o + 1] = im.data[o + 2] = Math.max(0, Math.min(255, v)); im.data[o + 3] = 255;
-  }
-  g.putImageData(im, 0, 0);
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = q >= 2 ? 8 : q === 1 ? 4 : 1;
-  return t;
 }
 
 export function makeWater(reflect) {
   const geo = new THREE.PlaneGeometry(WORLD, WORLD, 1, 1); geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshStandardMaterial({ color: 0x2c4a4c, roughness: reflect ? 0.08 : 0.4, metalness: reflect ? 0.6 : 0.1, transparent: true, opacity: 0.82 });
-  const m = new THREE.Mesh(geo, mat); m.position.y = WATER_Y; m.name = 'water';
+  const m = new THREE.Mesh(geo, waterMaterial(reflect)); m.position.y = WATER_Y; m.name = 'water';
   return m;
 }

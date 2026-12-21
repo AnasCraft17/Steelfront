@@ -12,7 +12,7 @@ TMP="$(mktemp -d)"
 ( cd "$TMP" && npm pack three@0.160.0 >/dev/null && tar -xzf three-0.160.0.tgz )
 mkdir -p "$WWW/vendor/three/build" "$WWW/vendor/three/examples/jsm"
 cp "$TMP/package/build/three.module.js" "$WWW/vendor/three/build/"
-cp -r "$TMP/package/examples/jsm/loaders" "$TMP/package/examples/jsm/objects" "$TMP/package/examples/jsm/utils" "$WWW/vendor/three/examples/jsm/"
+for d in loaders objects utils postprocessing shaders math; do cp -r "$TMP/package/examples/jsm/$d" "$WWW/vendor/three/examples/jsm/"; done
 cp "$TMP/package/LICENSE" "$WWW/vendor/three/LICENSE"
 rm -rf "$TMP"
 # point the import map at the local copy

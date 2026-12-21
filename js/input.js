@@ -1,18 +1,18 @@
 // Unified input: touch (joystick, aim pad, customisable buttons), keyboard + mouse, Bluetooth/USB gamepads.
 import { S, save } from './config.js';
 
-export const BUTTONS = [ // War Thunder Mobile-style placement (fractions of the screen)
-  { id: 'fire', label: 'TEMBAK', big: true, sz: 92, x: 0.885, y: 0.75 },
-  { id: 'mg', label: 'MG', hold: true, sz: 58, x: 0.765, y: 0.83 },
-  { id: 'sight', label: 'SIGHT', sz: 58, x: 0.93, y: 0.49 },
-  { id: 'zoom', label: 'ZOOM', sz: 50, x: 0.83, y: 0.55 },
-  { id: 'lase', label: 'LASER', sz: 50, x: 0.735, y: 0.63 },
-  { id: 'brake', label: 'REM', hold: true, sz: 54, x: 0.31, y: 0.84 },
-  { id: 'gearDown', label: 'GIGI −', sq: true, sz: 46, x: 0.29, y: 0.62 },
-  { id: 'gearUp', label: 'GIGI +', sq: true, sz: 46, x: 0.355, y: 0.62 },
-  { id: 'cam', label: 'KAMERA', sq: true, sz: 46, x: 0.80, y: 0.085 },
-  { id: 'view', label: 'INTERIOR', sq: true, sz: 46, x: 0.865, y: 0.085 },
-  { id: 'engine', label: 'MESIN', sq: true, sz: 46, x: 0.93, y: 0.085 },
+export const BUTTONS = [ // mobile tank-game placement (fractions of the screen); sizes kept small so the view stays clear
+  { id: 'fire', label: 'TEMBAK', big: true, sz: 80, x: 0.895, y: 0.76 },
+  { id: 'mg', label: 'MG', hold: true, sz: 48, x: 0.775, y: 0.86 },
+  { id: 'sight', label: 'SIGHT', sz: 48, x: 0.94, y: 0.5 },
+  { id: 'zoom', label: 'ZOOM', sz: 42, x: 0.845, y: 0.56 },
+  { id: 'lase', label: 'LASER', sz: 42, x: 0.755, y: 0.64 },
+  { id: 'brake', label: 'REM', hold: true, sz: 44, x: 0.30, y: 0.86 },
+  { id: 'gearDown', label: 'GIGI −', sq: true, sz: 40, x: 0.28, y: 0.64 },
+  { id: 'gearUp', label: 'GIGI +', sq: true, sz: 40, x: 0.34, y: 0.64 },
+  { id: 'cam', label: 'KAMERA', sq: true, sz: 40, x: 0.83, y: 0.07 },
+  { id: 'view', label: 'INTERIOR', sq: true, sz: 40, x: 0.89, y: 0.07 },
+  { id: 'engine', label: 'MESIN', sq: true, sz: 40, x: 0.95, y: 0.07 },
 ];
 export const PAD_ACTIONS = [
   ['fire', 'Tembak'], ['zoom', 'Zoom / sight'], ['mg', 'Senapan mesin'], ['ammo', 'Ganti amunisi'], ['cam', 'Kamera'], ['brake', 'Rem'],
@@ -44,7 +44,7 @@ export class Input {
       root.appendChild(el); this.btnEls[b.id] = el;
       el.addEventListener('pointerdown', e => {
         e.preventDefault(); e.stopPropagation(); this.touchUsed = true;
-        if (this.editing) { this.startDrag(el, b, e); return; }
+        if (this.editing) return; // the HUD editor handles touches while editing
         el.setPointerCapture(e.pointerId);
         if (b.hold) { this.held[b.id] = true; el.classList.add('on'); } else this.press(b.id);
       });
@@ -56,8 +56,11 @@ export class Input {
     // joystick: fixed base (War Thunder style); a touch far from it re-centres the stick there
     const joy = document.getElementById('joy'), base = document.getElementById('joyBase'), knob = document.getElementById('joyKnob');
     let jid = null, ox = 0, oy = 0;
-    const home = () => { const r = joy.getBoundingClientRect(); return { x: Math.min(r.width * 0.42, 40 + 66 + 30), y: r.height - 66 - 24 }; };
-    const place = (x, y) => { ox = x; oy = y; base.style.left = (x - 66) + 'px'; base.style.top = (y - 66) + 'px'; };
+    const jc = () => (S.hud && S.hud.joy) || {};
+    const home = () => { const r = joy.getBoundingClientRect(), c = jc();
+      if (c.x !== undefined) return { x: c.x * innerWidth - r.left, y: c.y * innerHeight - r.top };
+      return { x: Math.min(r.width * 0.42, 40 + 66 + 30), y: r.height - 66 - 18 }; };
+    const place = (x, y) => { ox = x; oy = y; const k = jc().s || 1; base.style.left = (x - 66) + 'px'; base.style.top = (y - 66) + 'px'; base.style.scale = k !== 1 ? String(k) : ''; };
     this.resetStick = () => { const h = home(); place(h.x, h.y); knob.style.transform = ''; };
     this.resetStick(); addEventListener('resize', () => jid === null && this.resetStick());
     joy.addEventListener('pointerdown', e => {
@@ -68,9 +71,9 @@ export class Input {
     });
     const move = e => {
       if (e.pointerId !== jid) return; const r = joy.getBoundingClientRect();
-      let dx = e.clientX - r.left - ox, dy = e.clientY - r.top - oy; const L = Math.hypot(dx, dy), M = 56;
+      let dx = e.clientX - r.left - ox, dy = e.clientY - r.top - oy; const k = jc().s || 1, L = Math.hypot(dx, dy), M = 56 * k;
       if (L > M) { dx *= M / L; dy *= M / L; }
-      knob.style.transform = `translate(${dx}px,${dy}px)`;
+      knob.style.transform = `translate(${dx / k}px,${dy / k}px)`;
       this.drive.x = dx / M; this.drive.y = -dy / M;
       if (Math.abs(this.drive.x) < 0.12) this.drive.x = 0; if (Math.abs(this.drive.y) < 0.12) this.drive.y = 0;
     };
@@ -86,30 +89,17 @@ export class Input {
     });
     const aend = e => ptrs.delete(e.pointerId);
     aim.addEventListener('pointerup', aend); aim.addEventListener('pointercancel', aend);
-    // edit bar
-    document.getElementById('editDone').onclick = () => this.setEditing(false);
-    document.getElementById('editReset').onclick = () => { S.layoutWT = {}; save(); this.layoutButtons(); };
   }
   layoutButtons() {
     const W = innerWidth, H = innerHeight;
     document.getElementById('touch').style.setProperty('--bs', S.btnScale);
     for (const b of BUTTONS) {
       const el = this.btnEls[b.id], p = S.layoutWT[b.id] || b;
-      const size = (b.sz || 58) * S.btnScale;
+      const k = (S.hud && S.hud[b.id] && S.hud[b.id].s) || 1, size = (b.sz || 58) * S.btnScale * k;
+      el.style.setProperty('--sz', (b.sz || 58) * k + 'px');
       el.style.left = Math.max(4, Math.min(W - size - 4, p.x * W - size / 2)) + 'px';
       el.style.top = Math.max(4, Math.min(H - size - 4, p.y * H - size / 2)) + 'px';
     }
-  }
-  setEditing(on) {
-    this.editing = on; document.getElementById('touch').classList.toggle('edit', on);
-    document.getElementById('editBar').classList.toggle('hidden', !on);
-    if (!on) { save(); this.onEditDone && this.onEditDone(); }
-  }
-  startDrag(el, b, e) {
-    el.setPointerCapture(e.pointerId);
-    const move = ev => { S.layoutWT[b.id] = { x: ev.clientX / innerWidth, y: ev.clientY / innerHeight }; this.layoutButtons(); };
-    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); };
-    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up);
   }
   setTouchVisible(on) { document.getElementById('touch').classList.toggle('hidden', !on); if (on) requestAnimationFrame(() => { this.layoutButtons(); this.resetStick(); }); }
   setGearButtons(manual) { for (const id of ['gearUp', 'gearDown']) this.btnEls[id].style.display = manual ? '' : 'none'; }
