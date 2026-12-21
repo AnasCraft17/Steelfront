@@ -10,6 +10,7 @@ export class HUD {
     this.cv = document.getElementById('sight'); this.cx = this.cv.getContext('2d');
     this.dmg = document.getElementById('dmg').getContext('2d');
     this.mm = document.getElementById('minimap').getContext('2d');
+    this.cmp = document.getElementById('compass').getContext('2d');
     this.tele = document.getElementById('tele'); this.msgEl = document.getElementById('msg'); this.log = document.getElementById('hitlog');
     this.crack = document.getElementById('crack');
     this.msgT = 0; this.resize(); addEventListener('resize', () => this.resize());
@@ -86,6 +87,7 @@ export class HUD {
     this.statT -= dt;
     if (this.statT <= 0) { this.statT = 0.1; this.drawStatus(); this.drawDamage(); }
     this.drawMinimap(dt); // every frame: smooth movement and rotation
+    this.drawCompass();
     this.crack.style.opacity = g.view === 'gunner' && P.modules.optics.hp <= 0 ? 1 : 0;
   }
   drawStatus() {
@@ -149,6 +151,31 @@ export class HUD {
     c.save(); c.translate(H, H); c.rotate(yaw - P.yaw - P.turretYaw); c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -30); c.stroke(); c.restore();
     c.fillStyle = '#fff'; c.font = '700 20px Barlow Condensed'; c.textAlign = 'center'; c.textBaseline = 'middle';
     const n = yaw + Math.PI; c.fillText('U', H + Math.sin(n) * (H - 14), H - Math.cos(n) * (H - 14));
+  }
+  // FPS-style compass tape at the top: the camera heading in the middle, cardinal / intercardinal points
+  // (U, TL, T, TG, S, BD, B, BL) and degree marks scroll as the camera turns; a small mark shows where the gun points
+  drawCompass() {
+    const c = this.cmp, W = 600, H = 64, P = this.g.player; if (this.mmYaw === undefined) return;
+    const toDeg = y => ((180 - y * 180 / Math.PI) % 360 + 360) % 360;
+    const deg = toDeg(this.mmYaw), px = 5.2; // pixels per degree on the canvas (±57° visible)
+    c.clearRect(0, 0, W, H);
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 4;
+    const NAMES = { 0: 'U', 45: 'TL', 90: 'T', 135: 'TG', 180: 'S', 225: 'BD', 270: 'B', 315: 'BL' };
+    for (let a = Math.floor((deg - 60) / 5) * 5; a <= deg + 60; a += 5) {
+      const x = W / 2 + (a - deg) * px, v = ((a % 360) + 360) % 360, edge = Math.abs(x - W / 2) / (W / 2);
+      c.globalAlpha = Math.max(0, 1 - edge * edge) * 0.95;
+      c.fillStyle = '#fff';
+      if (NAMES[v] !== undefined) { c.font = v % 90 === 0 ? '700 30px "Barlow Condensed"' : '600 24px "Barlow Condensed"'; c.fillStyle = v === 0 ? '#ffd24a' : '#fff'; c.fillText(NAMES[v], x, 22); }
+      else if (v % 15 === 0) { c.font = '600 18px "Barlow Condensed"'; c.fillStyle = 'rgba(255,255,255,.8)'; c.fillText(String(v), x, 22); }
+      else c.fillRect(x - 1, 16, 2, 12);
+    }
+    // gun direction mark (only when it is on the tape)
+    if (P) { const gun = toDeg(P.yaw + P.turretYaw); let dd = gun - deg; while (dd > 180) dd -= 360; while (dd < -180) dd += 360;
+      if (Math.abs(dd) < 58) { c.globalAlpha = 0.9; c.fillStyle = '#d9f26a'; const x = W / 2 + dd * px; c.fillRect(x - 3, 44, 6, 6); } }
+    // centre pointer + heading readout
+    c.globalAlpha = 1; c.fillStyle = '#fff'; c.beginPath(); c.moveTo(W / 2, 40); c.lineTo(W / 2 - 7, 52); c.lineTo(W / 2 + 7, 52); c.closePath(); c.fill();
+    c.font = '700 16px "Barlow Condensed"'; c.fillText(Math.round(deg) % 360 + '°', W / 2 + 26, 49);
+    c.shadowBlur = 0;
   }
   gunCircle(c, gp, r, ready, relF, label) {
     const g = this.g;

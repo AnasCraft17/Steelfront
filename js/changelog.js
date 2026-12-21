@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 16, title: 'Kompas arah mata angin', items: [
+    'Kompas gaya game FPS di bagian atas layar: U, TL, T, TG, S, BD, B, BL dan derajat bergeser mengikuti arah kamera, dengan angka arah saat ini di tengah.',
+    'Tanda hijau kecil di kompas menunjukkan arah laras meriam.',
+    'Kompas bisa dipindah, diubah ukuran atau disembunyikan lewat HUD Kustom.',
+  ] },
   { id: 15, title: 'Suara senapan mesin baru', items: [
     'Suara senapan mesin diganti rekaman asli satu tembakan M240 (senapan mesin koaksial tank Abrams), diputar sekali per peluru.',
     'Suara langsung berhenti saat senapan mesin berhenti ditembakkan (sebelumnya sisa rentetan masih terdengar ±1,5 detik).',

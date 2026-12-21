@@ -6,6 +6,7 @@ import { BUTTONS } from './input.js';
 export const PANELS = [
   { id: 'minimap', sel: '#minimap', label: 'Peta mini' },
   { id: 'tele', sel: '#tele', label: 'Kecepatan / torsi' },
+  { id: 'compass', sel: '#compass', label: 'Kompas arah mata angin' },
   { id: 'topbar', sel: '#topbar', label: 'Mode & misi' },
   { id: 'bottomBar', sel: '#bottomBar', label: 'Amunisi & kerusakan' },
   { id: 'pauseBtn', sel: '#pauseBtn', label: 'Tombol jeda' },
