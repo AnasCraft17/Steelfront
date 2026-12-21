@@ -800,7 +800,7 @@ export class Tank {
     let disp = 0.00025 + (this.modules.barrel.hp < 50 ? 0.002 : 0) + (this.modules.turretDrive.hp <= 30 ? 0.0006 * Math.min(1, Math.abs(this.v) / 5) : 0);
     dir.x += (Math.random() - .5) * 2 * disp; dir.y += (Math.random() - .5) * 2 * disp; dir.z += (Math.random() - .5) * 2 * disp; dir.normalize();
     const vel = dir.clone().multiplyScalar(A.v0).addScaledVector(this.forward, this.v);
-    this.game.ballistics.spawn(this, type, mz, vel);
+    this.game.ballistics.spawn(this, type, mz, vel); this.lastShotT = performance.now() / 1000; // muzzle flash gives the position away
     this.recoilImpulse();
     const aim = this.isPlayer && this.game.view === 'gunner'; // looking through the sight: keep the view clear
     this.game.fx.muzzle(mz, dir, true, aim);
@@ -864,7 +864,7 @@ export class Tank {
       const dir = this.gunDirWorld();
       dir.x += (Math.random() - .5) * 0.006; dir.y += (Math.random() - .5) * 0.006; dir.z += (Math.random() - .5) * 0.006; dir.normalize();
       this.game.ballistics.spawn(this, 'MG', mz, dir.multiplyScalar(AMMO.MG.v0), this.mgAmmo % 3 === 0);
-      this.game.audio.mg(mz, this.isPlayer && this.game.isOwnView());
+      this.game.audio.mg(mz, this.isPlayer && this.game.isOwnView()); this.lastShotT = performance.now() / 1000;
       if (Math.random() < 0.5) this.game.fx.muzzle(mz, this.gunDirWorld(), false);
     }
     if (this.input.fire) { this.input.fire = false; this.fireMain(); }

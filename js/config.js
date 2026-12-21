@@ -36,6 +36,7 @@ const defaults = () => ({
   pad: { fire: 7, zoom: 6, mg: 5, ammo: 4, cam: 0, brake: 1, reload: 2, view: 3, pause: 9, ext: 8, repair: 11, gearUp: 12, gearDown: 13 },
   profile: { name: 'Tamu', xp: 0, kills: 0, deaths: 0, shots: 0, hits: 0, matches: 0, wins: 0, best: 0 },
   camo: 'desert',
+  bushes: [], // bush camouflage: { p: 'hull'|'turret', x, y, z (model coords), nx, ny, nz (surface normal), s (size), r (turn), v (variant) }
   upg: { engine: 0, armor: 0, reload: 0, optics: 0 },
   load: { APFSDS: 18, HEAT: 10, HE: 8, SMOKE: 4 },
 });

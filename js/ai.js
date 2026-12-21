@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { wrap, AMMO } from './tank.js';
 import { riverX, BRIDGE, FORD, WATER_Y, HALF } from './terrain.js';
+import { concealment } from './bush.js';
 
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
 
@@ -35,8 +36,17 @@ export class AI {
       if (best) {
         const eye = t.sightWorld(tmpA.clone()); const tp = best.root.position.clone(); tp.y += 1.6;
         const was = this.los;
-        this.los = bd < 2400 && this.hasLOS(eye, tp);
-        if (this.los) { this.lastSeen = best.pos.clone(); if (!was) this.reactT = (1.2 + Math.random() * 1.8) / this.skill; }
+        // bush camouflage: a covered side is spotted much later; a still tank that has not fired for 6 s and
+        // shows this crew a well covered side is not spotted at all (beyond 40 m)
+        const conc = concealment(best, eye), fired = performance.now() / 1000 - (best.lastShotT || -99) < 6, moving = Math.abs(best.v) > 3;
+        let range = 2400; this.hiddenBy = false;
+        if (conc > 0.02 && !fired) {
+          range = Math.max(120, 2400 * (1 - 0.85 * conc) * (moving ? 1.6 : 1));
+          if (conc >= 0.65 && !moving && bd > 40) range = 0;
+          this.hiddenBy = conc > 0.3;
+        }
+        this.los = bd < range && this.hasLOS(eye, tp);
+        if (this.los) { this.lastSeen = best.pos.clone(); if (!was) this.reactT = (1.2 + Math.random() * 1.8 + conc * 3) / this.skill; }
       }
     }
     const tgt = this.target;
@@ -44,7 +54,10 @@ export class AI {
     let throttle = 0, steer = 0;
     if (!this.static && tgt) {
       const dist = tgt.pos.distanceTo(t.pos);
-      let goal = this.los ? null : (this.lastSeen || tgt.pos);
+      // without a sighting the crew only knows where it last saw the target; a camouflaged target it has never
+      // seen is searched for around a rough guess instead of its real position
+      if (!this.searchPt || this.searchT-- <= 0) { this.searchT = 600; const a = Math.random() * 6.28, r = 150 + Math.random() * 200; this.searchPt = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r); }
+      let goal = this.los ? null : (this.lastSeen || (this.hiddenBy ? tgt.pos.clone().add(this.searchPt) : tgt.pos));
       if (this.los && dist > 1100) goal = tgt.pos;
       if (this.los && dist < 180) goal = t.pos.clone().addScaledVector(tmpA.subVectors(t.pos, tgt.pos).normalize(), 60); // back off
       if (this.passive && this.home) goal = this.home.distanceTo(t.pos) > 25 ? this.home : null;
@@ -83,6 +96,8 @@ export class AI {
     inp.throttle = throttle; inp.steer = steer; inp.brake = throttle === 0 && !steer;
     // ---------------- gunnery ----------------
     if (!tgt || this.passive) { t.aimYaw = t.yaw + t.turretYaw; return; }
+    // a camouflaged target that is not in sight: the gun points at where it was last seen, or stays put
+    if (!this.los && this.hiddenBy) { if (this.lastSeen) t.aimYaw = Math.atan2(this.lastSeen.x - t.pos.x, this.lastSeen.z - t.pos.z); else t.aimYaw = t.yaw + t.turretYaw; return; }
     const from = t.muzzleWorld(tmpA.clone());
     const to = tgt.root.position.clone(); to.y += 1.3 + (tgt.v > 2 ? 0 : 0.3);
     const dist = from.distanceTo(to);

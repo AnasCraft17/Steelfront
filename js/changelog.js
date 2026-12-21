@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 17, title: 'Semak kamuflase', items: [
+    'Garasi › Semak kamuflase: pasang semak di mana saja pada badan atau turret tank (ketuk untuk memasang, seret untuk memindah), atur ukuran, putaran dan bentuk; maksimal 24 semak.',
+    'Semak membuat AI lebih sulit melihat tank Anda; sisi yang tertutup semak dan menghadap AI tidak terlihat sama sekali selama tank diam dan tidak menembak.',
+    'AI tidak tahu posisi Anda saat tersembunyi: ia mencari di sekitar tebakan kasar atau tempat terakhir melihat Anda. Menembak membuka posisi Anda selama ±6 detik.',
+  ] },
   { id: 16, title: 'Kompas arah mata angin', items: [
     'Kompas gaya game FPS di bagian atas layar: U, TL, T, TG, S, BD, B, BL dan derajat bergeser mengikuti arah kamera, dengan angka arah saat ini di tengah.',
     'Tanda hijau kecil di kompas menunjukkan arah laras meriam.',

@@ -24,6 +24,7 @@ import { ViewCull } from './cull.js';
 import { CullViz } from './cullviz.js';
 import { N as TN } from './terrain.js';
 import { CHANGES, unseen } from './changelog.js';
+import { attachBushes, makeBush, placeBush, MAX_BUSHES } from './bush.js';
 
 const $ = id => document.getElementById(id);
 const bootBar = $('bootBar'), bootMsg = $('bootMsg');
@@ -248,6 +249,7 @@ class Game {
     $('pSettings').onclick = () => { $('pause').classList.add('hidden'); this.settingsFromPause = true; this.showScreen('scrSettings'); };
     $('setBack').addEventListener('click', e => { if (this.settingsFromPause) { e.stopImmediatePropagation(); this.settingsFromPause = false; this.hideScreens(); $('pause').classList.remove('hidden'); } }, true);
     $('garageBack').onclick = () => this.closeGarage();
+    this.bindBushUI();
     this.input.setGearButtons(CFG.gearMode === 'manual');
     // live FPS in settings
     setInterval(() => { $('fpsNow').textContent = this.fps ? this.fps.toFixed(0) : '–'; }, 500);
@@ -377,7 +379,7 @@ class Game {
   // ---------------------------------------------------------------- menu backdrop
   menuScene() {
     this.clearTanks();
-    const t = this.spawnTank({ team: 0, x: 14, z: 30, yaw: -2.4, camo: CFG.camo });
+    const t = this.spawnTank({ team: 0, x: 14, z: 30, yaw: -2.4, camo: CFG.camo, bushes: true });
     t.engineOn = true; this.menuTank = t;
     this.menuT = 0;
   }
@@ -386,6 +388,7 @@ class Game {
     const p = this.findLand(o.x, o.z);
     const t = new Tank(this, this.model, { ...o, x: p.x, z: p.z });
     t.y = this.world.groundAt(p.x, p.z, 200); t.sync();
+    if (o.player || o.bushes) attachBushes(t, CFG.bushes); // player's bushes (also the menu backdrop tank)
     this.scene.add(t.root); this.tanks.push(t);
     return t;
   }
@@ -818,25 +821,38 @@ class Game {
       this.gOverlay = new THREE.Group(); this.gTank.body.add(this.gOverlay);
       this.gCam = { yaw: 0.8, pitch: 0.3, dist: 13 };
       const cv = this.renderer.domElement; let drag = null, pinch = null; const pts = new Map();
-      cv.addEventListener('pointerdown', e => { if (!this.inGarage) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
+      cv.addEventListener('pointerdown', e => {
+        if (!this.inGarage) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+        // bush camouflage: press on a bush to select it and drag it over the tank
+        if (pts.size === 1 && (!this.gInspect || this.gInspect === 'normal')) { const m = this.bushPick(e); if (m) { this.bushSel(m.userData.bush); this.gDragBush = m.userData.bush; } }
+      });
       cv.addEventListener('pointermove', e => {
         if (!this.inGarage || !pts.has(e.pointerId)) return; const p = pts.get(e.pointerId);
+        if (this.gDragBush && pts.size === 1) { const h = this.tankPick(e); if (h) { Object.assign(this.gDragBush, h); this.bushRebuild(); } return; }
         if (pts.size === 2) { const [a, b] = [...pts.values()]; const d0 = Math.hypot(a.x - b.x, a.y - b.y); p.x = e.clientX; p.y = e.clientY; const d1 = Math.hypot(a.x - b.x, a.y - b.y); this.gCam.dist = THREE.MathUtils.clamp(this.gCam.dist * d0 / d1, 6, 22); return; }
         this.gCam.yaw -= (e.clientX - p.x) * 0.008; this.gCam.pitch = THREE.MathUtils.clamp(this.gCam.pitch + (e.clientY - p.y) * 0.005, 0.02, 1.2); p.x = e.clientX; p.y = e.clientY;
       });
-      const up = e => pts.delete(e.pointerId); cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+      const up = e => {
+        const p = pts.get(e.pointerId); pts.delete(e.pointerId);
+        if (this.gDragBush) { this.gDragBush = null; save(); return; }
+        // a tap (not a drag) while "add bush" is armed places a new bush where the tank was tapped
+        if (p && this.gBushAdd && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 8) { const h = this.tankPick(e); if (h) this.bushAdd(h); }
+      };
+      cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
       cv.addEventListener('wheel', e => { if (this.inGarage) this.gCam.dist = THREE.MathUtils.clamp(this.gCam.dist + e.deltaY * 0.01, 6, 22); }, { passive: true });
     }
     this.gTank.applyCamo(CFG.camo);
+    this.bushRebuild();
     this.drawGarage();
   }
-  closeGarage() { this.audio.bgm('menu'); this.inGarage = false; this.setInspect('normal'); $('garageUI').classList.add('hidden'); this.showScreen('scrMain'); }
+  closeGarage() { this.gBushMode = this.gBushAdd = false; this.gBushSel = null; this.audio.bgm('menu'); this.inGarage = false; this.setInspect('normal'); $('garageUI').classList.add('hidden'); this.showScreen('scrMain'); }
   drawGarage() {
     const insp = [['normal', 'Eksterior'], ['armor', 'Armor'], ['modules', 'Modul & kru'], ['interior', 'Interior (x-ray)']];
     $('inspChips').innerHTML = insp.map(([k, l]) => `<button class="chip ${this.gInspect === k || (!this.gInspect && k === 'normal') ? 'on' : ''}" data-i="${k}">${l}</button>`).join('');
     $('inspChips').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { this.setInspect(b.dataset.i); this.drawGarage(); });
     $('camoChips').innerHTML = Object.entries(CAMOS).filter(([k]) => k !== 'enemy').map(([k, c]) => `<button class="chip ${CFG.camo === k ? 'on' : ''}" data-c="${k}">${c.name}</button>`).join('');
     $('camoChips').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { CFG.camo = b.dataset.c; save(); this.gTank.applyCamo(CFG.camo); this.drawGarage(); });
+    this.drawBushUI();
     $('xpNow').textContent = CFG.profile.xp;
     const U = [['engine', 'Mesin', '+7% tenaga per level'], ['armor', 'Armor', '+4% ketebalan armor utama'], ['reload', 'Pengisian', '−0,45 s waktu isi ulang'], ['optics', 'Optik', '+2x zoom maksimum']];
     $('upgRows').innerHTML = U.map(([k, n, d]) => { const lv = CFG.upg[k], cost = 300 * (lv + 1); return `<div class="upg"><span><b>${n}</b> Lv ${lv}/3<br><small style="color:var(--dim)">${d}</small></span>${lv < 3 ? `<button data-u="${k}" ${CFG.profile.xp < cost ? 'disabled style="opacity:.5"' : ''}>${cost} XP</button>` : '<small>Maks</small>'}</div>`; }).join('');
@@ -844,6 +860,52 @@ class Game {
     const tot = AMMO_ORDER.reduce((s, k) => s + CFG.load[k], 0);
     $('loadRows').innerHTML = AMMO_ORDER.map(k => `<div class="upg"><span>${AMMO[k].full}</span><span style="display:flex;gap:6px;align-items:center"><button data-l="${k}" data-d="-1">−</button><b style="min-width:22px;text-align:center">${CFG.load[k]}</b><button data-l="${k}" data-d="1" ${tot >= 40 ? 'disabled style="opacity:.5"' : ''}>+</button></span></div>`).join('');
     $('loadRows').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { const k = b.dataset.l, d = +b.dataset.d; const n = CFG.load[k] + d; if (n < 0 || (d > 0 && tot >= 40)) return; CFG.load[k] = n; save(); this.drawGarage(); });
+  }
+  // ---------------------------------------------------------------- bush camouflage editor (garage)
+  rayFrom(e) {
+    const r = this.renderer.domElement.getBoundingClientRect(), v = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const rc = this.gRay || (this.gRay = new THREE.Raycaster()); rc.setFromCamera(v, this.camera); return rc;
+  }
+  bushPick(e) { const L = this.gTank && this.gTank.bushMeshes; if (!L || !L.length) return null; const h = this.rayFrom(e).intersectObjects(L, false)[0]; return h ? h.object : null; }
+  // where a tap lands on the tank: frame ('hull' / 'turret'), position and surface normal in model coordinates
+  tankPick(e) {
+    const T = this.gTank, list = [];
+    T.root.traverse(o => { if (o.isMesh && o.visible && !o.userData.bush && !o.userData.extra && !o.userData.decal) list.push(o); });
+    const h = this.rayFrom(e).intersectObjects(list, false)[0]; if (!h) return null;
+    let onTurret = false; for (let o = h.object; o; o = o.parent) if (o === T.turret) { onTurret = true; break; }
+    const fr = T.frames[onTurret ? 'turret' : 'hull']; fr.updateWorldMatrix(true, false);
+    const lp = fr.worldToLocal(h.point.clone());
+    const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+    const inv = new THREE.Matrix4().copy(fr.matrixWorld).invert(); n.transformDirection(inv);
+    return { p: onTurret ? 'turret' : 'hull', x: +lp.x.toFixed(3), y: +lp.y.toFixed(3), z: +lp.z.toFixed(3), nx: +n.x.toFixed(3), ny: +n.y.toFixed(3), nz: +n.z.toFixed(3) };
+  }
+  bushRebuild() {
+    if (!this.gTank) return; attachBushes(this.gTank, CFG.bushes);
+    for (const m of this.gTank.bushMeshes) m.material = m.userData.bush === this.gBushSel ? (this.gBushHi || (this.gBushHi = (() => { const k = m.material.clone(); k.emissive = new THREE.Color(0x3a4a10); return k; })())) : m.material;
+  }
+  bushAdd(h) {
+    if (CFG.bushes.length >= MAX_BUSHES) { this.gBushAdd = false; this.drawBushUI(); return; }
+    const b = { ...h, s: 1, r: +(Math.random() * 6.28).toFixed(2), v: (Math.random() * 4) | 0 };
+    CFG.bushes.push(b); this.gBushSel = b; save(); this.bushRebuild(); this.drawBushUI();
+  }
+  bushSel(b) { this.gBushSel = b; this.gBushMode = true; this.bushRebuild(); this.drawBushUI(); }
+  drawBushUI() {
+    const n = CFG.bushes.length, sel = this.gBushSel && CFG.bushes.includes(this.gBushSel) ? this.gBushSel : (this.gBushSel = null);
+    $('bushCount').textContent = `${n}/${MAX_BUSHES}`;
+    $('bushAdd').classList.toggle('on', !!this.gBushAdd); $('bushAdd').textContent = this.gBushAdd ? 'Ketuk tank untuk memasang…' : '+ Tambah semak';
+    $('bushEdit').classList.toggle('hidden', !sel); $('bushClear').disabled = !n;
+    $('bushHint').textContent = this.gBushAdd ? 'Ketuk bagian badan atau turret tank untuk memasang semak di titik itu. Ketuk tombol lagi untuk selesai.' : sel ? 'Seret semak untuk memindahkannya ke mana saja di badan atau turret. Atur ukuran dan putaran di bawah.' : n ? 'Ketuk sebuah semak untuk memilih dan memindahkannya.' : 'Semak mengurangi jarak AI melihat tank Anda. Sisi yang tertutup semak tidak terlihat sama sekali oleh AI selama tank diam dan tidak menembak.';
+    if (sel) { $('bushSize').value = sel.s; $('bushRot').value = sel.r; }
+  }
+  bindBushUI() {
+    $('bushAdd').onclick = () => { this.gBushAdd = !this.gBushAdd; this.gBushMode = this.gBushAdd || !!this.gBushSel; if (this.gBushAdd && this.gInspect && this.gInspect !== 'normal') { this.setInspect('normal'); this.drawGarage(); } this.drawBushUI(); };
+    $('bushSize').oninput = () => { if (this.gBushSel) { this.gBushSel.s = +$('bushSize').value; this.bushRebuild(); } };
+    $('bushRot').oninput = () => { if (this.gBushSel) { this.gBushSel.r = +$('bushRot').value; this.bushRebuild(); } };
+    $('bushSize').onchange = $('bushRot').onchange = () => save();
+    $('bushVar').onclick = () => { if (this.gBushSel) { this.gBushSel.v = ((this.gBushSel.v || 0) + 1) % 4; save(); this.bushRebuild(); } };
+    $('bushDel').onclick = () => { const i = CFG.bushes.indexOf(this.gBushSel); if (i >= 0) CFG.bushes.splice(i, 1); this.gBushSel = null; this.gBushMode = !!this.gBushAdd; save(); this.bushRebuild(); this.drawBushUI(); };
+    $('bushDone').onclick = () => { this.gBushSel = null; this.gBushMode = !!this.gBushAdd; this.bushRebuild(); this.drawBushUI(); };
+    $('bushClear').onclick = () => { if (!confirm('Hapus semua semak dari tank?')) return; CFG.bushes.length = 0; this.gBushSel = null; save(); this.bushRebuild(); this.drawBushUI(); };
   }
   setInspect(mode) {
     this.gInspect = mode; if (!this.gTank) return;
@@ -885,7 +947,7 @@ class Game {
     }
   }
   renderGarage(dt) {
-    const c = this.gCam, cam = this.camera; this.gTank.turretYaw = Math.sin(performance.now() / 3000) * 0.4; this.gTank.sync();
+    const c = this.gCam, cam = this.camera; this.gTank.turretYaw = this.gBushMode ? 0 : Math.sin(performance.now() / 3000) * 0.4; this.gTank.sync();
     cam.position.set(Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, 1.6 + Math.sin(c.pitch) * c.dist, Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist);
     cam.lookAt(0, 1.4, 0); cam.fov = 45; cam.updateProjectionMatrix();
     this.renderer.render(this.gScene, cam);
