@@ -18,6 +18,7 @@ import { AI } from './ai.js';
 import { Input, PAD_ACTIONS } from './input.js';
 import { HUD } from './hud.js';
 import { Grass, PostFX, terrainDataTexture } from './gfx.js';
+import { ViewCull } from './cull.js';
 import { N as TN } from './terrain.js';
 
 const $ = id => document.getElementById(id);
@@ -795,7 +796,7 @@ class Game {
       if (!this.running && this.menuTank) { this.menuTank.input.throttle = 0; }
     }
     this.updateCamera(dt);
-    this.world.cull(this.camera.position);
+    this.cullView();
     // shadow camera follows the view
     const focus = this.player ? this.player.root.position : this.menuTank.root.position;
     this.sun.position.copy(focus).addScaledVector(this.lightDir, 400); this.sun.target.position.copy(focus);
@@ -805,9 +806,24 @@ class Game {
     this.updateEnv();
     this.updateAudio();
     if (this.running) { this.hud.update(dt); $('tbObj').textContent = this.objective ? this.objective() : ''; }
-    if (this.grass) this.grass.update(dt, this.camera);
+    if (this.grass) this.grass.update(dt, this.camera, this.vcull);
     if (this.water.material.userData.scroll) { const t = this.water.material.userData.scroll; t.offset.x = (t.offset.x + dt * 0.012) % 1; t.offset.y = (t.offset.y + dt * 0.007) % 1; }
     if (!(this.post && this.post.render(dt, this.night))) this.renderer.render(this.scene, this.camera);
+  }
+  // hide everything that is neither on screen nor throwing a shadow onto it (see cull.js); hidden objects
+  // keep simulating and reappear the frame they come into view
+  cullView() {
+    const vc = this.vcull || (this.vcull = new ViewCull());
+    vc.on = CFG.gfx.cull !== false;
+    vc.update(this.camera, this.night ? null : this.lightDir, this.sun.castShadow);
+    this.world.cull(this.camera.position, vc);
+    const c = new THREE.Vector3();
+    for (const t of this.tanks) {
+      if (t === this.player || t.netHidden) continue;
+      c.copy(t.root.position); c.y += 1.5; t.root.visible = vc.sphere(c, 6.5, 3.5);
+      if (t.flyingTurret) vc.object(t.flyingTurret.obj, 3);
+    }
+    if (this.parts) for (const p of this.parts.list) vc.object(p.obj);
   }
   setTimeThrottled() { if (!this._tt || Math.abs(this._tt - this.hour) > 0.05) { this._tt = this.hour; this.setTime(this.hour); } }
   updateRain(dt) {

@@ -365,7 +365,16 @@ export class World {
     this.fenceIM.instanceMatrix.needsUpdate = true; this.fenceIM.computeBoundingSphere();
   }
   // per-frame: hide instance cells past their draw distance (frustum culling of cells is done by three.js)
-  cull(cam) { for (const im of [...Object.values(this.im), ...Object.values(this.dIMs), this.trunkIM, this.pineIM, this.leafIM, this.fenceIM]) im.cull(cam); }
+  cull(cam, vc) {
+    for (const im of [...Object.values(this.im), ...Object.values(this.dIMs), this.trunkIM, this.pineIM, this.leafIM, this.fenceIM]) im && im.cull(cam, vc);
+    if (!vc) return;
+    // settled rubble: per-cell instanced meshes
+    if (this.rCells) for (const c of this.rCells.values()) c.im.visible = c.n > 0 && vc.sphere(c.bs.center, c.bs.radius, 2);
+    // flying debris: one mesh whose bounds are refitted every frame in update()
+    if (this.dIM) this.dIM.visible = this.dLive > 0 && vc.sphere(this.dIM.boundingSphere.center, this.dIM.boundingSphere.radius);
+    // trees falling / fallen
+    for (const f of this.falling) vc.object(f.g, 9);
+  }
   setTree(t, alive) {
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(UP, t.rot), s = new THREE.Vector3(), p = new THREE.Vector3();
     const k = alive ? 1 : 0;
@@ -601,18 +610,36 @@ export class World {
     this.deb = []; for (let i = 0; i < n; i++) this.deb.push({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), s: new THREE.Vector3(), c: new THREE.Color(), life: 0, ttl: 0, sleep: 0, persist: false, big: false, born: 0 });
     this.dnext = 0; this.dirty = new Set(); this.dserial = 0;
     // settled rubble is static and permanent (ring buffer large enough that old pieces are far away when reused)
-    this.rmax = Math.max(1500, n * 12);
-    this.rIM = new THREE.InstancedMesh(chunk, this.dIM.material, this.rmax);
-    this.rIM.castShadow = true; this.rIM.receiveShadow = true; this.rIM.frustumCulled = false; this.rIM.count = 0;
-    this.rIM.setColorAt(0, new THREE.Color(1, 1, 1));
-    this.scene.add(this.rIM); this.rnext = 0;
+    // bucketed into 40 m cells (one InstancedMesh each, growing on demand) so rubble out of view is culled
+    this.rmax = Math.max(1500, n * 12); this.rChunk = chunk; this.rMat = this.dIM.material;
+    this.rCells = new Map(); this.rRef = new Array(this.rmax); this.rnext = 0; this.dLive = 0;
+    this.dIM.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); this.dIM.frustumCulled = true;
+  }
+  rubbleCell(x, z) {
+    const CS = 40, k = Math.floor(x / CS) + ',' + Math.floor(z / CS); let c = this.rCells.get(k);
+    if (!c) { c = { n: 0, cap: 0, im: null, g: [], box: new THREE.Box3(), bs: new THREE.Sphere() }; this.rCells.set(k, c); this.growCell(c, 32); }
+    return c;
+  }
+  growCell(c, cap) {
+    const im = new THREE.InstancedMesh(this.rChunk, this.rMat, cap); im.castShadow = im.receiveShadow = true; im.count = c.n; im.name = 'rubble';
+    im.setColorAt(0, new THREE.Color(1, 1, 1));
+    if (c.im) { const m = new THREE.Matrix4(), col = new THREE.Color(); for (let i = 0; i < c.n; i++) { c.im.getMatrixAt(i, m); im.setMatrixAt(i, m); c.im.getColorAt(i, col); im.setColorAt(i, col); } this.scene.remove(c.im); c.im.dispose(); }
+    im.boundingSphere = c.bs; im.frustumCulled = true; c.im = im; c.cap = cap; this.scene.add(im);
   }
   addRubble(x, y, z, sx, sy, sz, col, q) {
-    const i = this.rnext; this.rnext = (this.rnext + 1) % this.rmax; if (this.rIM.count < this.rmax) this.rIM.count = Math.max(this.rIM.count, i + 1);
+    const i = this.rnext; this.rnext = (this.rnext + 1) % this.rmax;
+    const old = this.rRef[i]; if (old) { // ring buffer wrapped: drop the oldest piece (swap-remove inside its cell)
+      const c = old.c, last = c.n - 1, m = new THREE.Matrix4(), cl = new THREE.Color();
+      if (old.l !== last) { c.im.getMatrixAt(last, m); c.im.setMatrixAt(old.l, m); c.im.getColorAt(last, cl); c.im.setColorAt(old.l, cl); const gi = c.g[last]; c.g[old.l] = gi; this.rRef[gi].l = old.l; }
+      c.g.pop(); c.n--; c.im.count = c.n; c.im.instanceMatrix.needsUpdate = true; c.im.instanceColor.needsUpdate = true;
+    }
+    const c = this.rubbleCell(x, z); if (c.n >= c.cap) this.growCell(c, c.cap * 2);
     const m4 = new THREE.Matrix4(); const qq = q || new THREE.Quaternion().setFromAxisAngle(UP, Math.random() * 6.28);
-    m4.compose(new THREE.Vector3(x, y, z), qq, new THREE.Vector3(sx, sy, sz)); this.rIM.setMatrixAt(i, m4);
-    const c = col && col.isColor ? col : new THREE.Color(col).multiplyScalar(0.75 + Math.random() * 0.3); this.rIM.setColorAt(i, c);
-    this.rIM.instanceMatrix.needsUpdate = true; this.rIM.instanceColor.needsUpdate = true;
+    m4.compose(new THREE.Vector3(x, y, z), qq, new THREE.Vector3(sx, sy, sz)); c.im.setMatrixAt(c.n, m4);
+    const cc = col && col.isColor ? col : new THREE.Color(col).multiplyScalar(0.75 + Math.random() * 0.3); c.im.setColorAt(c.n, cc);
+    const e = Math.max(sx, sy, sz); c.box.expandByPoint(new THREE.Vector3(x - e, y - e, z - e)); c.box.expandByPoint(new THREE.Vector3(x + e, y + e, z + e)); c.box.getBoundingSphere(c.bs);
+    c.g[c.n] = i; this.rRef[i] = { c, l: c.n }; c.n++; c.im.count = c.n;
+    c.im.instanceMatrix.needsUpdate = true; c.im.instanceColor.needsUpdate = true;
   }
   settle(i) { // dynamic piece -> permanent rubble
     const d = this.deb[i]; d.on = false; this.dIM.setMatrixAt(i, ZERO);
@@ -637,7 +664,7 @@ export class World {
     }
     // debris rigid bodies
     const m4 = new THREE.Matrix4(), dq = new THREE.Quaternion(), s = new THREE.Vector3();
-    let any = false;
+    let any = false, live = 0; const bx = this._dbb || (this._dbb = new THREE.Box3()); bx.makeEmpty();
     for (let i = 0; i < this.dmax; i++) {
       const d = this.deb[i]; if (!d.on) continue; any = true;
       d.life += dt;
@@ -663,8 +690,10 @@ export class World {
       if (wl > 1e-3) { dq.setFromAxisAngle(s.copy(d.w).divideScalar(wl), wl * dt); d.q.premultiply(dq); }
       const fade = !d.persist && d.ttl - d.life < 1.5 ? Math.max(0.01, (d.ttl - d.life) / 1.5) : 1;
       m4.compose(d.p, d.q, s.copy(d.s).multiplyScalar(fade)); this.dIM.setMatrixAt(i, m4);
+      live++; bx.expandByPoint(d.p);
     }
     if (any) this.dIM.instanceMatrix.needsUpdate = true;
+    this.dLive = live; if (live) { bx.getBoundingSphere(this.dIM.boundingSphere); this.dIM.boundingSphere.radius += 4; }
     // burning wrecks
     this.flush();
   }

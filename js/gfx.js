@@ -158,7 +158,18 @@ export class Grass {
     geo.setIndex(idx);
     const off = new Float32Array(n * 3);
     for (let i = 0; i < n; i++) { off[i * 3] = (rnd() * 2 - 1) * R; off[i * 3 + 1] = (rnd() * 2 - 1) * R; off[i * 3 + 2] = rnd(); }
-    geo.setAttribute('ofs', new THREE.InstancedBufferAttribute(off, 3)); geo.instanceCount = n;
+    // bucket the tufts into G x G tiles of the wrapping patch; each tile is its own draw so tiles out of view
+    // are skipped entirely (no vertex work at all)
+    const G = 6, T = 2 * R / G, buckets = Array.from({ length: G * G }, () => []);
+    for (let i = 0; i < n; i++) { const tx = Math.min(G - 1, Math.floor((off[i * 3] + R) / T)), tz = Math.min(G - 1, Math.floor((off[i * 3 + 1] + R) / T)); buckets[tz * G + tx].push(i); }
+    this.tiles = []; this.R = R;
+    buckets.forEach((b, k) => {
+      if (!b.length) return;
+      const o = new Float32Array(b.length * 3); b.forEach((i, j) => o.set(off.subarray(i * 3, i * 3 + 3), j * 3));
+      const tg = new THREE.InstancedBufferGeometry(); for (const a of ['position', 'h', 'normal']) tg.setAttribute(a, geo.getAttribute(a)); tg.setIndex(geo.index);
+      tg.setAttribute('ofs', new THREE.InstancedBufferAttribute(o, 3)); tg.instanceCount = b.length;
+      const tx = k % G, tz = Math.floor(k / G); this.tiles.push({ geo: tg, x0: -R + tx * T, x1: -R + (tx + 1) * T, z0: -R + tz * T, z1: -R + (tz + 1) * T });
+    });
     this.uniforms = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uData: { value: dataTex }, uHalf: { value: half }, uR: { value: R }, uFwd: { value: new THREE.Vector2(0, 1) }, uCosV: { value: -1 } };
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
     mat.onBeforeCompile = sh => {
@@ -185,18 +196,39 @@ vH = h; vTint = fract(ofs.z * 7.31);`)
         .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4(mix(vec3(0.10,0.13,0.04), mix(vec3(0.14,0.21,0.06), vec3(0.2,0.24,0.08), vTint), sqrt(vH)), 1.0);');
     };
     mat.customProgramCacheKey = () => 'grassTufts';
-    this.mesh = new THREE.Mesh(geo, mat); this.mesh.frustumCulled = false; this.mesh.receiveShadow = quality >= 2; this.mesh.name = 'grass';
+    this.mesh = new THREE.Group(); this.mesh.name = 'grass'; this.mat = mat;
+    for (const t of this.tiles) { t.m = new THREE.Mesh(t.geo, mat); t.m.frustumCulled = false; t.m.receiveShadow = quality >= 2; t.m.name = 'grassTile'; this.mesh.add(t.m); }
     scene.add(this.mesh);
   }
-  update(dt, cam) {
+  update(dt, cam, vc) {
     this.uniforms.uTime.value += dt;
     if (cam.isCamera) { // view-cone culling: forward on the ground plane and half the horizontal FOV (+ margin)
       this.uniforms.uCam.value.copy(cam.position); const f = (this._f || (this._f = new THREE.Vector3())).set(0, 0, -1).applyQuaternion(cam.quaternion); const fx = f.x, fz = f.z, l = Math.hypot(fx, fz);
       if (l > 0.2) { this.uniforms.uFwd.value.set(fx / l, fz / l); const hh = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect); this.uniforms.uCosV.value = Math.cos(Math.min(Math.PI, hh + 0.35)); }
       else this.uniforms.uCosV.value = -1; // looking straight down: keep all
     } else this.uniforms.uCam.value.copy(cam);
+    if (vc) this.cullTiles(this.uniforms.uCam.value, vc);
   }
-  dispose() { this.mesh.parent && this.mesh.parent.remove(this.mesh); this.mesh.geometry.dispose(); this.mesh.material.dispose(); }
+  // world image of a tile under the shader's wrap p = o + 2R*floor((cam - o)/2R + 0.5): along each axis the
+  // tile lands at one shift or, when the wrap seam crosses it, at two; test every image against the frustum
+  cullTiles(c, vc) {
+    const R = this.R, P = 2 * R, sh = (o, cc) => Math.floor((cc - o) / P + 0.5) * P;
+    const span = (a0, a1, cc) => { const s0 = sh(a0, cc), s1 = sh(a1, cc); return s0 === s1 ? [s0] : [s0, s1]; };
+    for (const t of this.tiles) {
+      let vis = false;
+      for (const sx of span(t.x0, t.x1, c.x)) {
+        const x0 = Math.max(t.x0 + sx, c.x - R), x1 = Math.min(t.x1 + sx, c.x + R); if (x0 > x1) continue;
+        for (const sz of span(t.z0, t.z1, c.z)) {
+          const z0 = Math.max(t.z0 + sz, c.z - R), z1 = Math.min(t.z1 + sz, c.z + R); if (z0 > z1) continue;
+          const dx = Math.max(x0 - c.x, 0, c.x - x1), dz = Math.max(z0 - c.z, 0, c.z - z1); if (dx * dx + dz * dz > R * R) continue; // beyond the fade radius
+          if (vc.box(x0, -60, z0, x1, 400, z1)) { vis = true; break; }
+        }
+        if (vis) break;
+      }
+      t.m.visible = vis;
+    }
+  }
+  dispose() { this.mesh.parent && this.mesh.parent.remove(this.mesh); for (const t of this.tiles) t.geo.dispose(); this.mat.dispose(); }
 }
 
 // ---------------------------------------------------------------- trees (unit size; world.js scales per instance)
@@ -450,8 +482,13 @@ export class CellIM extends THREE.Group {
   setColorAt(i, col) { const c = this.cellOf[i]; c.im.setColorAt(this.local[i], col); this._dc.add(c); }
   getMatrixAt(i, m) { this.cellOf[i].im.getMatrixAt(this.local[i], m); return m; }
   computeBoundingSphere() { for (const c of this.list) { c.im.computeBoundingSphere(); c.im.frustumCulled = true; } }
-  cull(cam) { // distance culling with a little hysteresis-free margin of half a cell
-    const md = typeof this.maxDist === 'function' ? this.maxDist() : this.maxDist; if (md === Infinity) return; const r = md + this.cs * 0.71;
-    for (const c of this.list) { const s = c.im.boundingSphere; const dx = (s ? s.center.x : c.x) - cam.x, dz = (s ? s.center.z : c.z) - cam.z; c.im.visible = dx * dx + dz * dz < r * r; }
+  // distance culling (draw distance + half a cell) and, with a ViewCull, view culling: a cell outside the
+  // camera frustum (and whose shadow cannot reach it) is hidden, so it also leaves the shadow pass
+  cull(cam, vc) {
+    const md = typeof this.maxDist === 'function' ? this.maxDist() : this.maxDist; const r = md === Infinity ? Infinity : md + this.cs * 0.71;
+    for (const c of this.list) {
+      const s = c.im.boundingSphere; const dx = (s ? s.center.x : c.x) - cam.x, dz = (s ? s.center.z : c.z) - cam.z;
+      c.im.visible = c.n > 0 && dx * dx + dz * dz < r * r && (!vc || !s || vc.sphere(s.center, s.radius));
+    }
   }
 }
