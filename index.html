@@ -45,6 +45,8 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 .mbtn.pri small{color:#2b3510}
 .back{align-self:flex-start;margin-bottom:12px;background:none;border:1px solid var(--line);border-radius:6px;padding:8px 14px;min-height:44px}
 .grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:10px;max-width:900px}
+.fld{display:flex;flex-direction:column;gap:4px;margin:8px 0;font-size:14px;color:var(--dim)}
+.fld .tin{width:100%;box-sizing:border-box}
 .tin{font-size:16px;padding:8px;background:#141c17;color:var(--ink);border:1px solid var(--line);border-radius:5px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
 .card h3{margin:0 0 6px;font:700 20px "Barlow Condensed",sans-serif}
@@ -131,8 +133,8 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
     <div id="cloudOut" class="hidden">
       <p>Masuk agar progres tersimpan di cloud dan bisa dipakai lagi di HP lain atau setelah uninstall.</p>
       <div id="gBtnWrap" style="margin-bottom:10px"><button class="mbtn" id="btnGoogleCloud" style="width:100%">Masuk dengan Google</button></div>
-      <div class="row"><label for="inpEmail">Email</label><input id="inpEmail" class="tin" type="email" autocomplete="email" style="width:210px"></div>
-      <div class="row"><label for="inpPass">Kata sandi</label><input id="inpPass" class="tin" type="password" autocomplete="current-password" style="width:210px"></div>
+      <label class="fld" for="inpEmail">Email<input id="inpEmail" class="tin" type="email" autocomplete="email" inputmode="email"></label>
+      <label class="fld" for="inpPass">Kata sandi<input id="inpPass" class="tin" type="password" autocomplete="current-password"></label>
       <div class="chips" style="margin-top:8px"><button class="chip" id="btnLogin">Masuk</button><button class="chip" id="btnRegister">Daftar</button><button class="chip" id="btnReset">Lupa sandi</button></div>
     </div>
     <div id="cloudIn" class="hidden">

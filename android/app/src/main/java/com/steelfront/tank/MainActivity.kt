@@ -27,6 +27,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.GetCredentialResponse
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import androidx.webkit.WebViewAssetLoader
@@ -107,24 +108,32 @@ class MainActivity : AppCompatActivity() {
          * for a Firebase session (see js/cloud.js).
          */
         @JavascriptInterface
-        fun googleIdToken(clientId: String) {
-            runOnUiThread {
-                val req = GetCredentialRequest.Builder().addCredentialOption(GetSignInWithGoogleOption.Builder(clientId).build()).build()
-                CredentialManager.create(this@MainActivity).getCredentialAsync(this@MainActivity, req, null, ContextCompat.getMainExecutor(this@MainActivity),
-                    object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
-                        override fun onResult(result: GetCredentialResponse) {
-                            val c = result.credential
-                            if (c is CustomCredential && c.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                                val t = GoogleIdTokenCredential.createFrom(c.data)
-                                web.evaluateJavascript("window.onGoogleIdToken && window.onGoogleIdToken({ok:true,idToken:${q(t.idToken)},name:${q(t.displayName ?: "")}})", null)
-                            } else web.evaluateJavascript("window.onGoogleIdToken && window.onGoogleIdToken({ok:false,err:'jenis kredensial tidak dikenal'})", null)
-                        }
-                        override fun onError(e: GetCredentialException) {
-                            val err = if (e is GetCredentialCancellationException) "" else (e.message ?: e.javaClass.simpleName)
-                            web.evaluateJavascript("window.onGoogleIdToken && window.onGoogleIdToken({ok:false,err:${q(err)}})", null)
-                        }
-                    })
-            }
+        fun googleIdToken(clientId: String) { runOnUiThread { requestGoogle(clientId, 0) } }
+
+        // attempt 0: "Sign in with Google" sheet; attempt 1: the account bottom sheet (all accounts on the phone).
+        // A real error is passed on with its type so the game can show what went wrong.
+        private fun requestGoogle(clientId: String, attempt: Int) {
+            val opt = if (attempt == 0) GetSignInWithGoogleOption.Builder(clientId).build()
+                      else GetGoogleIdOption.Builder().setServerClientId(clientId).setFilterByAuthorizedAccounts(false).setAutoSelectEnabled(false).build()
+            val req = GetCredentialRequest.Builder().addCredentialOption(opt).build()
+            val started = System.currentTimeMillis()
+            CredentialManager.create(this@MainActivity).getCredentialAsync(this@MainActivity, req, null, ContextCompat.getMainExecutor(this@MainActivity),
+                object : CredentialManagerCallback<GetCredentialResponse, GetCredentialException> {
+                    override fun onResult(result: GetCredentialResponse) {
+                        val c = result.credential
+                        if (c is CustomCredential && c.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                            val t = GoogleIdTokenCredential.createFrom(c.data)
+                            web.evaluateJavascript("window.onGoogleIdToken && window.onGoogleIdToken({ok:true,idToken:${q(t.idToken)},name:${q(t.displayName ?: "")}})", null)
+                        } else web.evaluateJavascript("window.onGoogleIdToken && window.onGoogleIdToken({ok:false,err:'jenis kredensial tidak dikenal'})", null)
+                    }
+                    override fun onError(e: GetCredentialException) {
+                        val quick = System.currentTimeMillis() - started < 2500 // no picker was shown: a setup problem, not the player
+                        if (attempt == 0 && (quick || e !is GetCredentialCancellationException)) { requestGoogle(clientId, 1); return }
+                        val cancelled = e is GetCredentialCancellationException && !quick
+                        val err = if (cancelled) "" else (e.type.substringAfterLast('.') + ": " + (e.message ?: ""))
+                        web.evaluateJavascript("window.onGoogleIdToken && window.onGoogleIdToken({ok:false,cancelled:$cancelled,err:${q(err)}})", null)
+                    }
+                })
         }
         @JavascriptInterface fun isAndroid(): Boolean = true
 

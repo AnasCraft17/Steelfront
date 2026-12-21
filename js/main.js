@@ -330,7 +330,12 @@ class Game {
     // Google: native account picker in the Android app, Google Identity Services button in a browser
     if (!C.googleReady) $('gBtnWrap').classList.add('hidden');
     else if (window.Android && window.Android.googleIdToken) {
-      window.onGoogleIdToken = r => { if (r && r.ok) signed(C.google(r.idToken)); else st(r && r.err ? 'Login Google gagal: ' + r.err : 'Login Google dibatalkan.'); };
+      window.onGoogleIdToken = r => {
+        if (r && r.ok) return signed(C.google(r.idToken));
+        if (r && r.cancelled) return st('Login Google dibatalkan.');
+        // no account picker appeared: almost always the Android app (package + SHA-1) missing in Firebase
+        st('Login Google gagal' + (r && r.err ? ' (' + r.err.slice(0, 140) + ')' : '') + '. Pastikan aplikasi Android com.steelfront.tank + SHA-1 sudah ditambahkan di Firebase (README "Akun cloud"), atau masuk dengan email.');
+      };
       $('btnGoogleCloud').onclick = () => { st('Membuka akun Google…'); window.Android.googleIdToken(CLOUD.googleClientId); };
     } else if (C.configured) browserGoogleButton($('gBtnWrap'), tok => { st('Masuk…'); signed(C.google(tok)); });
     draw();
