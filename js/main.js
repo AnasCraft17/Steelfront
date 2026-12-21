@@ -19,6 +19,7 @@ import { Input, PAD_ACTIONS } from './input.js';
 import { HUD } from './hud.js';
 import { Grass, PostFX, terrainDataTexture } from './gfx.js';
 import { ViewCull } from './cull.js';
+import { CullViz } from './cullviz.js';
 import { N as TN } from './terrain.js';
 
 const $ = id => document.getElementById(id);
@@ -202,7 +203,7 @@ class Game {
     const drawPresets = () => { pc.innerHTML = Object.keys(PRESETS).map(k => `<button class="chip ${CFG.preset === k ? 'on' : ''}" data-p="${k}">${k}</button>`).join(''); pc.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { applyPreset(b.dataset.p); this.applyGfx(); drawPresets(); drawRows(); }); };
     const drawRows = () => {
       $('gfxRows').innerHTML = GFX_FIELDS.map(f => `<div class="row"><label for="g_${f.k}">${f.label}</label><select id="g_${f.k}">${f.opts.map(([v, l]) => `<option value="${v}" ${+CFG.gfx[f.k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('');
-      for (const f of GFX_FIELDS) $('g_' + f.k).onchange = e => { CFG.gfx[f.k] = +e.target.value; CFG.preset = 'Custom'; save(); this.applyGfx(); drawPresets(); };
+      for (const f of GFX_FIELDS) $('g_' + f.k).onchange = e => { CFG.gfx[f.k] = +e.target.value; if (!f.debug) CFG.preset = 'Custom'; save(); this.applyGfx(); drawPresets(); };
     };
     drawPresets(); drawRows();
     const bindRange = (id, key, cb) => { const el = $(id); el.value = CFG[key]; el.oninput = () => { CFG[key] = +el.value; save(); cb && cb(); }; };
@@ -808,13 +809,16 @@ class Game {
     if (this.running) { this.hud.update(dt); $('tbObj').textContent = this.objective ? this.objective() : ''; }
     if (this.grass) this.grass.update(dt, this.camera, this.vcull);
     if (this.water.material.userData.scroll) { const t = this.water.material.userData.scroll; t.offset.x = (t.offset.x + dt * 0.012) % 1; t.offset.y = (t.offset.y + dt * 0.007) % 1; }
+    const viz = this.cviz || (this.cviz = new CullViz(this)); const vOn = CFG.gfx.cullviz === 1 && this.running && !this.paused; if (vOn !== viz.on) viz.setOn(vOn);
+    viz.begin(this.renderer);
     if (!(this.post && this.post.render(dt, this.night))) this.renderer.render(this.scene, this.camera);
+    viz.end(this.renderer); viz.draw();
   }
   // hide everything that is neither on screen nor throwing a shadow onto it (see cull.js); hidden objects
   // keep simulating and reappear the frame they come into view
   cullView() {
     const vc = this.vcull || (this.vcull = new ViewCull());
-    vc.on = CFG.gfx.cull !== false;
+    vc.on = CFG.gfx.cull !== 0;
     vc.update(this.camera, this.night ? null : this.lightDir, this.sun.castShadow);
     this.world.cull(this.camera.position, vc);
     const c = new THREE.Vector3();

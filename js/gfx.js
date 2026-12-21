@@ -215,13 +215,14 @@ vH = h; vTint = fract(ofs.z * 7.31);`)
     const R = this.R, P = 2 * R, sh = (o, cc) => Math.floor((cc - o) / P + 0.5) * P;
     const span = (a0, a1, cc) => { const s0 = sh(a0, cc), s1 = sh(a1, cc); return s0 === s1 ? [s0] : [s0, s1]; };
     for (const t of this.tiles) {
-      let vis = false;
+      let vis = false; t.wb = null;
       for (const sx of span(t.x0, t.x1, c.x)) {
         const x0 = Math.max(t.x0 + sx, c.x - R), x1 = Math.min(t.x1 + sx, c.x + R); if (x0 > x1) continue;
         for (const sz of span(t.z0, t.z1, c.z)) {
           const z0 = Math.max(t.z0 + sz, c.z - R), z1 = Math.min(t.z1 + sz, c.z + R); if (z0 > z1) continue;
           const dx = Math.max(x0 - c.x, 0, c.x - x1), dz = Math.max(z0 - c.z, 0, c.z - z1); if (dx * dx + dz * dz > R * R) continue; // beyond the fade radius
-          if (vc.box(x0, -60, z0, x1, 400, z1)) { vis = true; break; }
+          t.wb = [x0, z0, x1, z1];
+          if (vc.box(x0, -60, z0, x1, 400, z1)) { vis = true; t.wb = [x0, z0, x1, z1]; break; }
         }
         if (vis) break;
       }
