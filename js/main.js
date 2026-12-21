@@ -23,6 +23,7 @@ import { Grass, PostFX, terrainDataTexture } from './gfx.js';
 import { ViewCull } from './cull.js';
 import { CullViz } from './cullviz.js';
 import { N as TN } from './terrain.js';
+import { CHANGES, unseen } from './changelog.js';
 
 const $ = id => document.getElementById(id);
 const bootBar = $('bootBar'), bootMsg = $('bootMsg');
@@ -235,6 +236,7 @@ class Game {
     this.drawAccount();
     this.bindCloud();
     this.checkUpdate();
+    this.bindChanges();
     // play options
     $('selTime').value = '13'; $('selWeather').value = 'clear';
     // pause
@@ -250,6 +252,24 @@ class Game {
     // live FPS in settings
     setInterval(() => { $('fpsNow').textContent = this.fps ? this.fps.toFixed(0) : '–'; }, 500);
   }
+  // update notes ("Yang baru"): after an update, show the entries the player has not seen yet; the full history
+  // is under "Catatan update" in the main menu
+  bindChanges() {
+    const KEY = 'sf_changes_seen', esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+    let ver = ''; try { const A = window.Android; if (A && A.versionCode) ver = '0.1.' + (A.versionCode() - 100); } catch (e) {}
+    const show = (list, title) => {
+      if (!list.length) return;
+      $('wnTitle').textContent = title;
+      $('wnSub').textContent = ver ? 'Versi terpasang: ' + ver : '';
+      $('wnList').innerHTML = list.map(c => `<h4>${esc(c.title)}</h4><ul>${c.items.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`).join('');
+      $('wnList').scrollTop = 0; $('whatsNew').classList.remove('hidden');
+    };
+    $('wnOk').onclick = () => $('whatsNew').classList.add('hidden');
+    $('btnChanges').onclick = () => show(CHANGES, 'Catatan update');
+    let seen = 0; try { seen = +localStorage.getItem(KEY) || 0; } catch (e) {}
+    show(unseen(seen), 'Yang baru di update ini');
+    try { localStorage.setItem(KEY, String(CHANGES[0].id)); } catch (e) {}
+  }
   // in the Android app: compare the installed versionCode with the latest CI build (GitHub release notes carry
   // "versionCode=N") and offer an in-app update (download + system installer; same signing key, so it updates)
   checkUpdate() {
@@ -262,6 +282,9 @@ class Game {
         if (!latest || latest <= mine) return;
         const vn = (/versionName=([\w.]+)/.exec(j.body || '') || [])[1] || '';
         $('updTxt').textContent = `Versi baru tersedia${vn ? ' (' + vn + ')' : ''}. Progres Anda tidak hilang saat update.`;
+        // the CI puts the newest changelog entry into the release notes, one "- item" per line after "Yang baru:"
+        const notes = (j.body || '').split('Yang baru:')[1], items = notes ? notes.split('\n').map(l => l.trim()).filter(l => l.startsWith('- ')).map(l => l.slice(2)) : [];
+        if (items.length) { $('updList').innerHTML = ''; for (const t of items) { const li = document.createElement('li'); li.textContent = t; $('updList').appendChild(li); } $('updList').classList.remove('hidden'); }
         $('updBox').classList.remove('hidden');
       }).catch(() => {});
     let poll = 0;

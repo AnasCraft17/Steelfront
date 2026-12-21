@@ -26,6 +26,7 @@ Game 3D tank berbasis web (Three.js r160, JavaScript modular tanpa build step) y
 | Kontrol | Berfungsi | Joystick sentuh, pad bidik, 13 tombol yang bisa dipindah, sensitivitas, keyboard+mouse, gamepad dengan remap. |
 | Multiplayer LAN | Berfungsi (diuji di browser) | Co-op 2–10 pemain melawan gelombang musuh, atau PvP tim Biru vs Merah 2–20 pemain; jumlah maksimum dipilih host. Di Android: Wi-Fi/hotspot yang sama, room ditemukan otomatis (UDP broadcast) atau lewat IP. Di browser: lewat relay `tools/coop-relay.mjs`. Lihat bagian Co-op. Online lewat internet (server/matchmaking) belum ada. |
 | Akun cloud (Google & email) | **Kode siap, butuh konfigurasi Firebase Anda** | Daftar/masuk dengan email atau Google, progres disimpan otomatis ke cloud dan dimuat di perangkat lain. Diuji di browser dengan server Firebase tiruan; belum diuji dengan proyek Firebase sungguhan dan di HP. Lihat "Akun cloud". |
+| Catatan update | Berfungsi | Setelah update terpasang, game otomatis menampilkan **"Yang baru di update ini"** berisi perubahan yang belum pernah dilihat pemain; semua riwayat ada di tombol **Catatan update** di menu utama. Pemberitahuan update di menu juga menampilkan isi update sebelum diunduh (CI menaruh entri terbaru ke catatan rilis). Isinya di `js/changelog.js`: setiap update menambah satu entri baru di paling atas. |
 | APK | Di-build otomatis | GitHub Actions membangun APK di setiap push dan menaruhnya di rilis `apk-latest`. |
 
 Lagu "Black Out Days" (Phantogram) yang Anda kirim **tidak** dimasukkan ke game karena berhak cipta; gunakan menu Pengaturan → Musik latar untuk memutar file musik dari perangkat sendiri.
@@ -34,6 +35,7 @@ Lagu "Black Out Days" (Phantogram) yang Anda kirim **tidak** dimasukkan ke game 
 
 ```
 index.html            UI, menu, HUD, import map
+js/changelog.js       catatan update ("Yang baru"), entri terbaru di atas
 js/main.js            boot, loop, kamera, mode, garasi, menu
 js/tank.js            pemisahan model, fisika, armor, modul, kru
 js/ballistics.js      proyektil, dampak, fire-control solver

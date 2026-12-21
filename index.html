@@ -65,10 +65,16 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 .warnbox{border-left:3px solid var(--warn);padding:8px 12px;background:rgba(255,106,61,.08);margin:10px 0;max-width:720px;font-size:14px}
 </style>
 
+<div id="whatsNew" class="hidden"><div class="box">
+  <h3 id="wnTitle">Yang baru</h3><p class="note" id="wnSub" style="margin:0"></p>
+  <div id="wnList"></div>
+  <div class="chips" style="margin-top:10px"><button class="chip" id="wnOk">OK</button></div>
+</div></div>
+
 <div id="scrMain" class="screen hidden">
   <h2>STEEL FRONT</h2>
   <p class="sub">M1 Abrams · balistik nyata · kerusakan per modul · lingkungan bisa dihancurkan</p>
-  <div id="updBox" class="warnbox hidden" style="max-width:420px"><span id="updTxt"></span>
+  <div id="updBox" class="warnbox hidden" style="max-width:420px"><span id="updTxt"></span><ul id="updList" class="hidden"></ul>
     <div class="chips" style="margin-top:6px"><button class="chip" id="btnUpdate">Update sekarang</button><button class="chip" id="btnUpdLater">Nanti</button></div></div>
   <div class="menu">
     <button class="mbtn pri" data-go="scrPlay">Main <small>Single player</small></button>
@@ -77,6 +83,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
     <button class="mbtn" data-go="scrSettings">Pengaturan <small>Grafis · kontrol · audio</small></button>
     <button class="mbtn" data-go="scrAccount">Akun <small id="acctLabel">Tamu</small></button>
   </div>
+  <button class="chip" id="btnChanges" style="margin-top:10px">Catatan update</button>
   <p class="note" style="margin-top:16px">Kontrol: joystick kiri = jalan, geser layar kanan = turret, atau WASD + mouse, atau gamepad.</p>
 </div>
 
@@ -313,6 +320,13 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 <div id="editBar" class="hidden"></div>
 
 <style>
+#whatsNew{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.65);display:grid;place-items:center;padding:12px}
+#whatsNew .box{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px 18px;width:min(560px,100%);max-height:86vh;display:flex;flex-direction:column}
+#whatsNew h3{margin:0 0 4px;font:700 22px "Barlow Condensed",sans-serif}
+#wnList{overflow-y:auto;flex:1 1 auto;min-height:0;font-size:14px}
+#wnList h4{margin:12px 0 4px;font:700 16px "Barlow Condensed",sans-serif;color:var(--warn)}
+#wnList ul{margin:0;padding-left:20px}#wnList li{margin:2px 0;line-height:1.35}
+#updList{margin:4px 0 0;padding-left:18px;font-size:13px;max-height:30vh;overflow-y:auto}
 #pause{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.6);display:grid;place-items:center}
 #pause .menu{background:var(--panel);padding:18px;border-radius:8px;border:1px solid var(--line)}
 #help{font-size:13px;color:var(--dim);max-width:320px}

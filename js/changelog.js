@@ -1,0 +1,66 @@
+// "Yang baru" — update notes shown in the game. Add a NEW ENTRY AT THE TOP with every update (id = previous id + 1).
+// After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
+// into the release notes, so the in-app update prompt can list it before downloading.
+export const CHANGES = [
+  { id: 12, title: 'Catatan update otomatis', items: [
+    'Setelah update terpasang, game otomatis menampilkan daftar perubahan yang belum pernah Anda lihat.',
+    'Riwayat semua update bisa dibuka kapan saja lewat tombol "Catatan update" di menu utama.',
+    'Pemberitahuan update di menu kini juga menampilkan isi update sebelum diunduh.',
+  ] },
+  { id: 11, title: 'BGM, pengaturan rapi, track lepas total', items: [
+    'Musik latar: mars militer di menu/garasi dan musik orkestra perang saat bertempur (bisa dimatikan di Pengaturan › Audio).',
+    'Baris pengaturan dirapikan: label tidak terjepit, pilihan sejajar; tombol gamepad Repair kit punya tombol bawaan.',
+    'Turret tidak lagi bergetar saat laras ditekan ke bawah sampai mentok.',
+    'Atap lambung dan kisi-kisi dek mesin tidak lagi ikut berputar bersama turret.',
+    'Saat track putus, seluruh rantai benar-benar lepas, termasuk bagian di sekitar sprocket dan idler.',
+  ] },
+  { id: 10, title: 'Suara mesin & track asli', items: [
+    'Suara mesin dari rekaman tank Leopard 2A4 sungguhan (idle dan saat berjalan, berganti halus sesuai RPM).',
+    'Suara derak rantai track dari rekaman asli, kecepatannya mengikuti laju tank.',
+  ] },
+  { id: 9, title: 'Fender, roda copot, turret ring', items: [
+    'Fender atas di atas track bisa terlepas atau hancur saat tertembak; sisi lambung tetap tertutup.',
+    'Roda jalan, sprocket dan idler bisa copot bila hancur, lalu menggelinding di tanah.',
+    'Roda berputar tanpa goyang.',
+    'Lubang turret ring terlihat setelah turret terlempar.',
+  ] },
+  { id: 8, title: 'Akun & update di dalam aplikasi', items: [
+    'Masuk dengan Google atau email; progres tersimpan di cloud.',
+    'Update APK langsung dari menu game, progres tidak hilang.',
+    'Halaman unduhan publik.',
+  ] },
+  { id: 7, title: 'Track putus sepenuhnya & tekstur foto', items: [
+    'Track putus dan terurai di tanah di belakang tank.',
+    'Skirt samping lepas per kotak.',
+    'Bekas tembakan menempel mengikuti bentuk tank; tekstur foto CC0.',
+  ] },
+  { id: 6, title: 'Culling & debug', items: [
+    'Objek di luar layar tidak digambar (FPS lebih tinggi).',
+    'Mode debug culling 3D dan peta 2D di Pengaturan › Grafis.',
+  ] },
+  { id: 5, title: 'Sight penembak & SFX nyata', items: [
+    'Sight penembak dengan vignette halus dan reticle gaya MBT.',
+    'SFX hantaman, ricochet, ledakan, isi ulang dari rekaman nyata.',
+    'Lingkaran posisi laras di mode aim; asap laras tipis saat membidik.',
+  ] },
+  { id: 4, title: 'Kerusakan & recoil', items: [
+    'Skirt dan track bisa lepas, recoil dan asap meriam realistis.',
+    'X-ray armor berbentuk tank, repair kit, suara mesin & turret Anda.',
+    'Suspensi roda dan track yang melentur.',
+  ] },
+  { id: 3, title: 'Multiplayer & partikel', items: [
+    'Co-op 2–10 pemain dan PvP tim hingga 20 pemain.',
+    'Pengaturan partikel bangunan untuk HP low end.',
+  ] },
+  { id: 2, title: 'HUD minimalis & grafis realistis', items: [
+    'HUD minimalis + HUD Kustom, grafis realistis, drivetrain torsi.',
+    'Suara track prosedural, co-op LAN.',
+  ] },
+  { id: 1, title: 'Rilis pertama', items: ['Steel Front versi Android pertama.'] },
+];
+
+// entries newer than the last one the player saw; a player who never saw any gets the two newest entries
+export function unseen(lastSeen) {
+  if (!(lastSeen > 0)) return CHANGES.slice(0, 2);
+  return CHANGES.filter(c => c.id > lastSeen);
+}
