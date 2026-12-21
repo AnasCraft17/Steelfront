@@ -1,7 +1,7 @@
 // HUD: gunner primary sight, driver / commander / loader interior instrument panels,
 // module damage diagram, minimap, status readouts and hit reports.
 import * as THREE from 'three';
-import { GEAR_NAMES, AMMO, AMMO_ORDER, MODULES, REPAIR_TIME } from './tank.js';
+import { GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME } from './tank.js';
 import { SURF, N, HALF, CELL, WORLD } from './terrain.js';
 
 export class HUD {
@@ -125,16 +125,17 @@ export class HUD {
     const box = (M, mod, a) => { const ins = 0.12 * k, x0 = X(M.max[0]) + ins, z0 = Z(M.max[2]) + ins, w = (M.max[0] - M.min[0]) * k - 2 * ins, h = (M.max[2] - M.min[2]) * k - 2 * ins; c.fillStyle = col(mod, a); c.fillRect(x0, z0, w, h); c.strokeStyle = col(mod, 0.9); c.lineWidth = 1; c.strokeRect(x0, z0, w, h); };
     const crew = (x, z, mod, out) => { c.fillStyle = col(mod); c.beginPath(); c.arc(X(x), Z(z), 6.5, 0, 7); c.fill(); c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 1.5; c.stroke();
       if (out) { c.strokeStyle = '#111'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(X(x) - 4.5, Z(z) - 4.5); c.lineTo(X(x) + 4.5, Z(z) + 4.5); c.moveTo(X(x) + 4.5, Z(z) - 4.5); c.lineTo(X(x) - 4.5, Z(z) + 4.5); c.stroke(); } };
-    for (const M of MODULES) if (M.part === 'hull' && !M.crew) box(M, P.modules[M.id], 0.32);
-    for (const M of MODULES) if (M.part === 'hull' && M.crew) crew((M.min[0] + M.max[0]) / 2, (M.min[2] + M.max[2]) / 2, P.modules[M.id], P.modules[M.id].hp <= 0);
+    for (const M of P.M.modules) if (M.part === 'hull' && !M.crew) box(M, P.modules[M.id], 0.32);
+    for (const M of P.M.modules) if (M.part === 'hull' && M.crew) crew((M.min[0] + M.max[0]) / 2, (M.min[2] + M.max[2]) / 2, P.modules[M.id], P.modules[M.id].hp <= 0);
     // turret (pivot at z = -0.3), barrel and turret-mounted modules
-    c.save(); c.translate(X(0), Z(-0.3)); c.rotate(-P.turretYaw); c.translate(0, -Z(-0.3));
+    const tz = P.M.turretPivot.z, dz = tz + 0.3, mz = Math.min(5.4, P.M.muzzle.z); // turret drawn for model 'a' (pivot z -0.3), shifted to the model's ring
+    c.save(); c.translate(X(0), Z(tz)); c.rotate(-P.turretYaw); c.translate(0, -Z(tz));
     c.fillStyle = 'rgba(200,210,190,.22)'; c.strokeStyle = 'rgba(240,245,230,.75)'; c.lineWidth = 1.5;
-    c.beginPath(); c.moveTo(X(1.45), Z(1.3)); c.lineTo(X(0.55), Z(2.1)); c.lineTo(X(-0.55), Z(2.1)); c.lineTo(X(-1.45), Z(1.3)); c.lineTo(X(-1.45), Z(-3.85)); c.lineTo(X(1.45), Z(-3.85)); c.closePath(); c.fill(); c.stroke();
-    c.strokeStyle = col(P.modules.barrel); c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(X(0), Z(2.1)); c.lineTo(X(0), Z(5.4)); c.stroke(); c.lineCap = 'butt';
-    for (const M of MODULES) if (M.part === 'turret' && !M.crew) box(M, P.modules[M.id], 0.32);
-    c.fillStyle = col(P.modules.optics); c.fillRect(X(-0.65) - 4, Z(1.2) - 4, 8, 8);
-    for (const M of MODULES) if (M.part === 'turret' && M.crew) crew((M.min[0] + M.max[0]) / 2, (M.min[2] + M.max[2]) / 2, P.modules[M.id], P.modules[M.id].hp <= 0);
+    c.beginPath(); c.moveTo(X(1.45), Z(1.3 + dz)); c.lineTo(X(0.55), Z(2.1 + dz * 0.3)); c.lineTo(X(-0.55), Z(2.1 + dz * 0.3)); c.lineTo(X(-1.45), Z(1.3 + dz)); c.lineTo(X(-1.45), Z(-3.85 + dz * 1.6)); c.lineTo(X(1.45), Z(-3.85 + dz * 1.6)); c.closePath(); c.fill(); c.stroke();
+    c.strokeStyle = col(P.modules.barrel); c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(X(0), Z(2.1 + dz * 0.3)); c.lineTo(X(0), Z(mz)); c.stroke(); c.lineCap = 'butt';
+    for (const M of P.M.modules) if (M.part === 'turret' && !M.crew) box(M, P.modules[M.id], 0.32);
+    c.fillStyle = col(P.modules.optics); c.fillRect(X(-0.65) - 4, Z(1.2 + dz * 0.3) - 4, 8, 8);
+    for (const M of P.M.modules) if (M.part === 'turret' && M.crew) crew((M.min[0] + M.max[0]) / 2, (M.min[2] + M.max[2]) / 2, P.modules[M.id], P.modules[M.id].hp <= 0);
     c.restore();
     // labels
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 20px "Barlow Condensed"';

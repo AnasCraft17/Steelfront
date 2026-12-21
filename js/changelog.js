@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 22, title: 'Model tank M1 Abrams baru', items: [
+    'Model M1 Abrams baru (dari file Anda) kini dipakai untuk tank Anda; model lama tetap bisa dipilih di Garasi › Model tank. Tank musuh AI memakai model lama.',
+    'Semua efek destruktif berlaku di model baru: rantai putus dan terurai di tanah, roda copot, 9 panel rok samping per sisi lepas/hancur, turret terlempar, laras bengkok, lubang turret ring.',
+    'Rantai model baru tersusun dari 87 mata rantai per sisi yang benar-benar bergerak mengikuti kecepatan track; bagian bawah ikut naik-turun dengan suspensi.',
+    'Armor dan modul (kru, amunisi, mesin) disesuaikan dengan bentuk model baru; garasi x-ray armor/modul juga ikut model yang dipilih. Semak kamuflase disimpan terpisah per model.',
+  ] },
   { id: 21, title: 'Armor depan lebih realistis', items: [
     'Rok samping depan kini memanjang sampai ke pelindung lumpur dengan tepi bawah miring, menutup roda idler depan seperti tank asli (ikut lepas bila panel depan hancur).',
     'Potongan track yang melingkar di roda depan/belakang tidak lagi ikut panel rok, jadi ikut putus bersama track.',

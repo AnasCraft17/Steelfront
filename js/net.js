@@ -79,7 +79,7 @@ export class Coop {
       else if (kind === 'leave') this.dropPeer(peer);
       else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.hostMsg(peer, m); }
     } else if (this.client) {
-      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, upg: CFG.upg, load: CFG.load }); }
+      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, model: CFG.tankModel, upg: CFG.upg, load: CFG.load }); }
       else if (kind === 'leave') { this.status(this.lastErr ? 'Galat: ' + this.lastErr : 'Terputus dari host'); const was = g.running && g.mode === 'coopc'; this.stop(); if (was) { g.msg('Host keluar — sesi co-op berakhir', 4); setTimeout(() => g.endGame(), 2500); } }
       else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.clientMsg(m); }
     }
@@ -121,7 +121,7 @@ export class Coop {
   }
   spawnPuppet(peer, x, z, yaw) {
     const g = this.g, P = this.peers.get(peer), h = P.hello || {};
-    const t = g.spawnTank({ team: P.team || 0, x, z, yaw, camo: h.camo || 'nato', upg: h.upg, load: h.load, name: P.name });
+    const t = g.spawnTank({ team: P.team || 0, x, z, yaw, camo: h.camo || 'nato', model: h.model, upg: h.upg, load: h.load, name: P.name });
     t.puppet = true; t.remote = peer; t.manual = true; t.engineOn = true; P.tank = t;
     t.net = { x, y: t.y, z, yaw, pitch: 0, roll: 0, ty: 0, ge: 0, at: performance.now() };
     return t;
@@ -133,7 +133,7 @@ export class Coop {
     this.g.msg((P.name || 'Pemain') + ' keluar', 3);
   }
   sendRoster() {
-    const l = this.g.tanks.map(t => [t.id, t.team, t.camo || 'nato', t.name || '']);
+    const l = this.g.tanks.map(t => [t.id, t.team, t.camo || 'nato', t.name || '', t.modelId || 'a']);
     for (const [peer, P] of this.peers) if (P.tank) this.send(peer, { t: 'roster', you: P.tank.id, l });
   }
   // a client's tank drove into something: the host decides
@@ -262,11 +262,11 @@ export class Coop {
   }
   syncRoster(list) {
     const g = this.g, ids = new Set();
-    for (const [id, hostTeam, camo, name] of list) {
+    for (const [id, hostTeam, camo, name, model] of list) {
       if (id === this.myId) continue; ids.add(id);
       const team = this.pvp ? hostTeam ^ this.myTeam : hostTeam; // locally our own team is always 0
       if (this.byId.has(id)) continue;
-      const t = g.spawnTank({ team, x: 0, z: 0, yaw: 0, camo: team === 1 ? 'enemy' : camo, name, load: { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } });
+      const t = g.spawnTank({ team, x: 0, z: 0, yaw: 0, camo: team === 1 ? 'enemy' : camo, model, name, load: { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } });
       t.puppet = true; t.netId = id; t.engineOn = true; t.net = null; t.netHidden = true; t.root.visible = false; this.byId.set(id, t);
     }
     for (const [id, t] of this.byId) if (!ids.has(id)) { this.byId.delete(id); this.removeTank(t); }

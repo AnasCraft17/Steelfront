@@ -37,6 +37,8 @@ const defaults = () => ({
   profile: { name: 'Tamu', xp: 0, kills: 0, deaths: 0, shots: 0, hits: 0, matches: 0, wins: 0, best: 0 },
   camo: 'desert',
   paint: { pattern: 'none', cols: ['#4a5a33', '#2a2a1f', '#6e5b3b'], scale: 1 }, // camouflage paint pattern (garage)
+  tankModel: 'b', // 'a' = original M1 Abrams GLB, 'b' = the newer M1 Abrams model (garage › Model tank)
+  bushesB: [], // bush camouflage placed on model 'b'
   bushes: [], // bush camouflage: { p: 'hull'|'turret', x, y, z (model coords), nx, ny, nz (surface normal), s (size), r (turn), v (variant) }
   upg: { engine: 0, armor: 0, reload: 0, optics: 0 },
   load: { APFSDS: 18, HEAT: 10, HE: 8, SMOKE: 4 },
