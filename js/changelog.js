@@ -2,6 +2,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 37, title: 'Tank musuh model baru', items: [
+    'Semua tank musuh AI sekarang memakai model tank yang baru.',
+  ] },
   { id: 36, title: 'Fisika ala War Thunder', items: [
     'Penetrasi APFSDS turun mengikuti kecepatan peluru di jarak jauh (720 mm dekat, ±650 mm di 2 km). HEAT tetap sama di semua jarak.',
     'Ricochet sekarang berupa peluang sesuai sudut, seperti War Thunder.',

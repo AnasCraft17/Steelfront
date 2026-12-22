@@ -445,7 +445,7 @@ class Game {
     this.spotted.clear();
   }
   addEnemy(x, z, yaw, opts = {}) {
-    const t = this.spawnTank({ team: 1, x, z, yaw, camo: 'enemy', name: 'Musuh', load: { APFSDS: 24, HEAT: 10, HE: 6, SMOKE: 0 } });
+    const t = this.spawnTank({ team: 1, x, z, yaw, camo: 'enemy', model: this.models.b ? 'b' : 'a', name: 'Musuh', load: { APFSDS: 24, HEAT: 10, HE: 6, SMOKE: 0 } });
     t.manual = false; const ai = new AI(this, t, { skill: this.diff * (opts.skill || 1), ...opts }); t.ai = ai; this.ais.push(ai);
     return t;
   }
