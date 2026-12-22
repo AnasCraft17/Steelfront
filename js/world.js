@@ -424,6 +424,7 @@ export class World {
   // Highest walkable support (terrain or bridge deck / rubble-free slab) below refY + step
   groundAt(x, z, refY) {
     let h = this.T.heightAt(x, z);
+    if (this.mb && this.mb.mounds.length) { const m = this.mb.heightAt(x, z); if (m > h) h = m; } // rubble heaps
     const a = this.hash.get(hkey(Math.floor(x / HC), Math.floor(z / HC)));
     if (a) for (const b of a) {
       if (!b.alive || !b.deck) continue;

@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 32, title: 'Runtuh lebih realistis, menara tumbang, suspensi', items: [
+    'Bangunan pecah per lantai: dinding terbelah, bongkahan jatuh lalu hancur di tanah. Saat ambruk, lantai runtuh berurutan dengan debu tebal dan meninggalkan gundukan puing yang bisa dilewati tank.',
+    'Menara air & cerobong: tembak bagian bawahnya, seluruh bagian atas tumbang ke arah yang patah dan hancur saat menghantam tanah.',
+    'Suspensi torsion bar per roda: lambung mengayun di gundukan, mendongak saat menggas, menukik saat mengerem, miring saat belok; roda bergerak naik-turun sendiri-sendiri.',
+  ] },
   { id: 31, title: 'Bangunan baru yang bisa hancur', items: [
     'Tabung BBM polos di kawasan industri diganti bangunan model asli (CC0): tangki BBM besar, menara air, cerobong.',
     'Bangunan baru di industri, pangkalan dan pinggir kota: pabrik, kantor, gudang besar, kontainer (12+ jenis).',

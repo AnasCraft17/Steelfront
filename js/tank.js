@@ -828,26 +828,51 @@ export class Tank {
         n++; sx += lx; sz += lz; sy += gy; sxx += lx * lx; szz += lz * lz; sxy += lx * gy; szy += lz * gy; sxz += lx * lz;
       }
     }
-    // least squares plane y = a + b*x + c*z in tank-local coordinates (x symmetric, z symmetric -> cross terms ~0)
-    const a = sy / n, b = sxx > 0 ? (sxy - sx * a) / sxx : 0, c = szz > 0 ? (szy - sz * a) / szz : 0;
-    const tgtPitch = Math.atan(c) + THREE.MathUtils.clamp(this.accel, -6, 6) * 0.006 + (this.recoilKick || 0);
-    const tgtRoll = Math.atan(b) - THREE.MathUtils.clamp(this.yawRate * this.v, -6, 6) * 0.01;
-    this.recoilKick = (this.recoilKick || 0) * Math.max(0, 1 - dt * 8);
-    // vertical: spring to ground plane, or free fall when unsupported
-    const gap = this.y - a;
-    if (gap > 0.25) { this.airborne = true; this.yv -= G * dt; }
-    else {
-      if (this.airborne && this.yv < -3) { this.shake(Math.min(1, -this.yv / 8)); if (this.isPlayer && !this.game.audio.sfx('thump', null, { vol: 0.9, rate: 0.6, own: true })) this.game.audio.noise(null, { dur: 0.5, f0: 200, f1: 40, vol: 0.8, own: true }); }
-      this.airborne = false;
-      const k = 120, cdamp = 16; this.yv += (k * (a - this.y) - cdamp * this.yv) * dt;
-      if (this.y < a - 0.3) { this.y = a - 0.3; this.yv = Math.max(this.yv, 0); }
+    const a = sy / n;
+    // torsion-bar suspension: every road wheel is its own spring + damper carrying part of the hull. The hull
+    // (heave, pitch, roll) moves under the sum of the wheel forces, so it rocks over bumps, squats when it
+    // accelerates, dives when it brakes, leans out in turns and sags where a wheel has been shot off.
+    // Per unit mass: 1.25 Hz heave, ~35 % damping, ~15 cm static sag; 38 cm bump travel, 18 cm droop.
+    const W = 2 * Math.PI * 1.25, nW = n, ks = W * W / nW, cs = 2 * 0.35 * W / nW, pre = G / (W * W);
+    const BUMP = 0.38, DROOP = 0.18, Ip = 5.5, Ir = 1.6, hcg = 1.1;
+    if (!this.suspD) { this.suspD = new Float32Array(this.wheelGround.length).fill(0); this.suspOn = new Uint8Array(this.wheelGround.length); }
+    const gone = this._wGone || (this._wGone = new Uint8Array(this.wheelGround.length)); gone.fill(0);
+    for (const wh of this.wheels) if (wh.road && wh.gone) gone[wh.s * 2 + (wh.side === 'L' ? 0 : 1)] = 1;
+    const steps = dt > 1 / 45 ? 2 : 1, h = dt / steps;
+    let contact = 0;
+    for (let st = 0; st < steps; st++) {
+      let Fy = 0, Mp = 0, Mr = 0; contact = 0;
+      const tp = Math.tan(this.pitch), tr = Math.tan(this.roll);
+      for (let i = 0; i < this.M.stations.length; i++) {
+        if (!this.M.stations[i].road) continue;
+        for (const side of [1, -1]) {
+          const j = i * 2 + (side > 0 ? 0 : 1), lx = side * this.M.trackX * S, lz = this.M.stations[i].z * S;
+          const d = this.wheelGround[j] - (this.y + lz * tp + lx * tr); // >0: wheel pushed up (compressed)
+          const rate = THREE.MathUtils.clamp((d - this.suspD[j]) / h, -4, 4); this.suspD[j] = d;
+          if (gone[j] || d < -DROOP) { this.suspOn[j] = 0; continue; } // wheel hangs free (or is missing)
+          this.suspOn[j] = 1; contact++;
+          let F = ks * (d + pre) + cs * rate;
+          if (d > BUMP) F += ks * 25 * (d - BUMP) + cs * 4 * Math.max(0, rate); // bump stop
+          F = Math.max(0, F);
+          Fy += F; Mp += F * lz; Mr += F * lx;
+        }
+      }
+      const acc = THREE.MathUtils.clamp(this.accel, -8, 8), lat = THREE.MathUtils.clamp(this.yawRate * this.v, -8, 8);
+      if (contact) {
+        this.airborne = false;
+        this.yv += (Fy - G) * h;
+        this.pv += (Mp / Ip - (this.pitch * 0.5) + acc * hcg / Ip * 0.55 - this.pv * 0.6) * h; // squat / dive
+        this.rv += (Mr / Ir - lat * hcg / Ir * 0.45 - this.rv * 0.6) * h;                  // lean out of the turn
+        this.pv += (this.recoilKick || 0) * 70 * h;
+      } else { this.airborne = true; this.yv -= G * h; }
+      this.y += this.yv * h; this.pitch += this.pv * h; this.roll += this.rv * h;
     }
-    this.y += this.yv * dt;
-    const kp = 70, cp = 11;
-    if (!this.airborne) {
-      this.pv += (kp * (tgtPitch - this.pitch) - cp * this.pv) * dt; this.pitch += this.pv * dt;
-      this.rv += (kp * (tgtRoll - this.roll) - cp * this.rv) * dt; this.roll += this.rv * dt;
-    } else { this.pitch += this.pv * dt; this.roll += this.rv * dt; }
+    this.recoilKick = (this.recoilKick || 0) * Math.max(0, 1 - dt * 8);
+    // landing thump; never sink through the ground
+    if (contact && this.wasAir && this.yv < -3) { this.shake(Math.min(1, -this.yv / 8)); if (this.isPlayer && !this.game.audio.sfx('thump', null, { vol: 0.9, rate: 0.6, own: true })) this.game.audio.noise(null, { dur: 0.5, f0: 200, f1: 40, vol: 0.8, own: true }); }
+    this.wasAir = !contact;
+    if (this.y < a - 0.45) { this.y = a - 0.45; this.yv = Math.max(this.yv, 0); }
+    this.pitch = THREE.MathUtils.clamp(this.pitch, -0.6, 0.6); this.roll = THREE.MathUtils.clamp(this.roll, -0.6, 0.6);
     // terrain vibration
     const sp = Math.abs(this.v);
     // hull vibration from the tracks: filtered noise (a rumble, not a per-frame flicker)
@@ -873,10 +898,13 @@ export class Tank {
       if (wh.road) {
         const gy = this.wheelGround[wh.s * 2 + (wh.side === 'L' ? 0 : 1)];
         p.set(wh.rest.x, 0, wh.rest.z).applyMatrix4(this.body.matrixWorld); p.y = gy; p.applyMatrix4(inv);
-        travel = Math.max(-0.1, Math.min(0.22, p.y - (wh.rest.y - wh.r))); // the lower track run follows (see beltShader)
+        travel = Math.max(-0.18 / S, Math.min(0.38 / S, p.y - (wh.rest.y - wh.r))); // the lower track run follows (see beltShader)
       }
-      wh.travel += (travel - wh.travel) * 0.5;
+      // the wheel is pushed up fast, comes back down a little slower (rebound damping)
+      wh.travel += (travel - wh.travel) * (travel > wh.travel ? 0.6 : 0.3);
       wh.pivot.position.y = wh.rest.y + wh.travel + wh.seat;
+      // trailing arm (~0.5 m, pivot ahead of the wheel): the wheel swings on an arc, moving forward as it travels
+      if (wh.road) { const arm = 0.5 / S, t = Math.min(Math.abs(wh.travel), arm * 0.95); wh.pivot.position.z = wh.rest.z + (arm - Math.sqrt(arm * arm - t * t)); }
       wh.pivot.rotation.x = wh.ang;
       if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = wh.travel; }
     }
