@@ -127,6 +127,12 @@ export class World {
     if (!owner) return;
     const d = { type, owner, x, y, z, sx, sy, sz, rotY, color, idx: -1 };
     this.decor.push(d); let l = this.decorOf.get(owner); if (!l) this.decorOf.set(owner, l = []); l.push(d);
+    return d;
+  }
+  // a door / window also hangs on the wall around its opening: it goes as soon as any of those blocks goes,
+  // so no pane, frame or door is left standing in the air once its wall is shot away
+  decorAlso(list, blocks) {
+    for (const b of blocks) { if (!b) continue; let l = this.decorOf.get(b); if (!l) this.decorOf.set(b, l = []); for (const d of list) if (d && !l.includes(d)) l.push(d); }
   }
   addBuilding(cx, cz, nx, nz, floors, mat, roofMat) {
     const T = this.T; let gy = 1e9;
@@ -159,18 +165,23 @@ export class World {
       const owner = B.cells.get(`${i},${j - 1},${k}`); if (!owner) continue;
       const y = gy + (j + 0.5) * C;
       let x = x0 + (i + 0.5) * C, z = z0 + (k + 0.5) * C;
+      let ds;
       if (edgeZ) { z = k === 0 ? z0 + Tw / 2 : z0 + nz * C - Tw / 2; const out = k === 0 ? -1 : 1;
-        this.addDecor('glass', owner, x, y + 0.05, z, C * 0.86, C * 0.82, 0.04);
-        this.addDecor('frame', owner, x, y + 0.05, z + out * 0.03, 0.07, C * 0.82, 0.06, 0, frameCol);
-        this.addDecor('frame', owner, x, y - C * 0.43, z + out * 0.16, C * 0.96, 0.08, 0.3, 0, frameCol);
+        ds = [this.addDecor('glass', owner, x, y + 0.05, z, C * 0.86, C * 0.82, 0.04),
+        this.addDecor('frame', owner, x, y + 0.05, z + out * 0.03, 0.07, C * 0.82, 0.06, 0, frameCol),
+        this.addDecor('frame', owner, x, y - C * 0.43, z + out * 0.16, C * 0.96, 0.08, 0.3, 0, frameCol)];
       } else { x = i === 0 ? x0 + Tw / 2 : x0 + nx * C - Tw / 2; const out = i === 0 ? -1 : 1;
-        this.addDecor('glass', owner, x, y + 0.05, z, 0.04, C * 0.82, C * 0.86);
-        this.addDecor('frame', owner, x + out * 0.03, y + 0.05, z, 0.06, C * 0.82, 0.07, 0, frameCol);
-        this.addDecor('frame', owner, x + out * 0.16, y - C * 0.43, z, 0.3, 0.08, C * 0.96, 0, frameCol);
+        ds = [this.addDecor('glass', owner, x, y + 0.05, z, 0.04, C * 0.82, C * 0.86),
+        this.addDecor('frame', owner, x + out * 0.03, y + 0.05, z, 0.06, C * 0.82, 0.07, 0, frameCol),
+        this.addDecor('frame', owner, x + out * 0.16, y - C * 0.43, z, 0.3, 0.08, C * 0.96, 0, frameCol)];
       }
+      const cg = (a, b, c) => B.cells.get(`${a},${b},${c}`);
+      this.decorAlso(ds, edgeZ ? [cg(i, j + 1, k), cg(i - 1, j, k), cg(i + 1, j, k)] : [cg(i, j + 1, k), cg(i, j, k - 1), cg(i, j, k + 1)]);
     }
     { const lintel = B.cells.get(`${door},2,0`) || B.cells.get(`${door + 1},0,0`);
-      this.addDecor('door', lintel, x0 + (door + 0.5) * C, gy + C * 0.95, z0 + Tw / 2, C * 0.8, C * 1.9, 0.06, 0, mat === 'concrete' || mat === 'steel' ? 0x4a5054 : 0x5b3a24); }
+      const dd = this.addDecor('door', lintel, x0 + (door + 0.5) * C, gy + C * 0.95, z0 + Tw / 2, C * 0.8, C * 1.9, 0.06, 0, mat === 'concrete' || mat === 'steel' ? 0x4a5054 : 0x5b3a24);
+      const cg = (a, b, c) => B.cells.get(`${a},${b},${c}`);
+      this.decorAlso([dd], [cg(door, 2, 0), cg(door - 1, 0, 0), cg(door - 1, 1, 0), cg(door + 1, 0, 0), cg(door + 1, 1, 0)]); }
     // intermediate floors (so a breached building shows storeys and pancakes when it falls)
     if (floors >= 2 && nx <= 9 && nz <= 9) {
       const fm = pitched ? 'wood' : 'concrete';

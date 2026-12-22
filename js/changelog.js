@@ -2,6 +2,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 41, title: 'Pintu & jendela tidak melayang', items: [
+    'Pintu, kaca, dan bingkai jendela kini ikut hancur bila tembok di sekelilingnya hancur, tidak lagi tertinggal melayang.',
+  ] },
   { id: 40, title: 'Logo baru', items: [
     'Ikon aplikasi dan logo di layar pembuka & menu diganti dengan logo baru Steel Front, lengkap dengan bendera Merah Putih.',
     'Tulisan "Simulator tempur tank M1 Abrams" di layar pembuka dihapus.',
