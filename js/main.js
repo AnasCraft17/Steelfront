@@ -1,6 +1,7 @@
 // Steel Front — game bootstrap, render loop, cameras, modes, menus and garage.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import { S as CFG, save, saveHooks, PRESETS, GFX_FIELDS, applyPreset } from './config.js';
 import { Cloud, SYNC_KEYS, browserGoogleButton } from './cloud.js';
@@ -111,6 +112,8 @@ class Game {
     progress(0.74, 'Memuat bangunan…'); await nextFrame();
     try { const r = await fetch('assets/models/industrial.glb'); const gl = await new Promise(async (res, rej) => new GLTFLoader().parse(await r.arrayBuffer(), '', res, rej)); this.world.addModelBuildings(gl); }
     catch (e) { console.warn('model buildings', e); }
+    try { const r = await fetch('assets/models/cars.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.world.setCarModels(gl); }
+    catch (e) { console.warn('car models', e); }
     progress(0.78, 'Memuat efek suara…'); await nextFrame();
     await this.audio.init(f => progress(0.78 + f * 0.15));
     this.ballistics = new Ballistics(this);

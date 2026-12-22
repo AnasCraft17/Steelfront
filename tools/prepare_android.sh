@@ -13,6 +13,7 @@ TMP="$(mktemp -d)"
 mkdir -p "$WWW/vendor/three/build" "$WWW/vendor/three/examples/jsm"
 cp "$TMP/package/build/three.module.js" "$WWW/vendor/three/build/"
 for d in loaders objects utils postprocessing shaders math geometries; do cp -r "$TMP/package/examples/jsm/$d" "$WWW/vendor/three/examples/jsm/"; done
+mkdir -p "$WWW/vendor/three/examples/jsm/libs" && cp "$TMP/package/examples/jsm/libs/meshopt_decoder.module.js" "$WWW/vendor/three/examples/jsm/libs/" # car models are meshopt-compressed
 cp "$TMP/package/LICENSE" "$WWW/vendor/three/LICENSE"
 rm -rf "$TMP"
 # point the import map at the local copy

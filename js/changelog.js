@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 34, title: 'Mobil realistis', items: [
+    'Mobil kotak diganti 7 model mobil realistis (sedan, sedan mewah, taksi, SUV, city car, mobil sport) bertekstur nyata.',
+    'Detail penuh dari dekat, versi ringan dari jauh agar tetap lancar di HP. Mobil yang meledak jadi bangkai hangus.',
+  ] },
   { id: 33, title: 'Rak amunisi, toko perlengkapan, celah armor', items: [
     'Rak amunisi seperti M1A1: bustle turret (30, cepat) dan lambung (10, lambat & berbahaya bila terkena). Atur isinya di Garasi › Rak amunisi. Saat diam, pengisi memindah peluru dari lambung ke bustle.',
     'Bustle terkena: panel blow-off menyelamatkan kru, tapi semua peluru bustle hilang. Tombol peluru menampilkan "·n" = sisa di lambung.',
