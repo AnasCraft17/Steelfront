@@ -630,7 +630,7 @@ class Game {
   // ---------------------------------------------------------------- reports
   hitReport(r) {
     if (!r || !r.result) return;
-    if (r.target) { this.stats.hits++; if (r.result === 'Tembus') { this.stats.pens++; setTimeout(() => r.target.alive && this.audio.voice('target'), 350); } }
+    if (r.target && r.type !== 'MG') { this.stats.hits++; if (r.result === 'Tembus') { this.stats.pens++; setTimeout(() => r.target.alive && this.audio.voice('target'), 350); } }
     const col = r.result === 'Tembus' ? '#7dff8a' : r.result.startsWith('Ricochet') ? '#ffd24a' : r.target ? '#ff8a6a' : '#cfd6cc';
     // short and small (top of the screen, out of the line of sight): result + at most two damaged modules
     if (!r.target && r.result !== 'Tembus') return; // misses (ground, air, buildings) are not reported

@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 30, title: 'MG bisa merusak track', items: [
+    'Daya tembus MG coax dinaikkan (peluru AP 7,62 mm, ±14 mm).',
+    'Tembakan MG ke track yang terbuka (depan, belakang, bagian bawah) merusak track sedikit demi sedikit; ±70 peluru memutus track. Pelindung samping dan armor tetap menahan MG.',
+  ] },
   { id: 29, title: 'Kamuflase lebih realistis & berpengaruh ke AI', items: [
     'Warna palet mengikuti cat tank sungguhan dan tidak lagi gelap; cat tampil apa adanya dengan bintik halus dan sedikit pudar di bagian atas. Lampu garasi juga diperbaiki.',
     'Garasi menampilkan kecocokan cat dengan tiap medan (rumput/hutan, pasir, kota, batu, lumpur, aspal).',

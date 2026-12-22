@@ -35,7 +35,8 @@ export const AMMO = {
   HEAT:   { name: 'HEAT', full: 'HEAT-MP M830A1 (muatan berbentuk)', v0: 1140, drag: 1.2e-4, pen: () => 600, ric: 80, kind: 'CE', spall: 10, cone: 0.32, blast: 3, bpow: 220, col: 0xffb070 },
   HE:     { name: 'HE', full: 'HE-FRAG (ledak tinggi)', v0: 900, drag: 1.5e-4, pen: () => 75, ric: 89, kind: 'HE', spall: 20, cone: 0.9, blast: 7, bpow: 480, col: 0xff9a60 },
   SMOKE:  { name: 'SMOKE', full: 'Asap (penghalang pandang)', v0: 420, drag: 2e-4, pen: () => 0, ric: 89, kind: 'SM', spall: 0, cone: 0, blast: 0, bpow: 0, col: 0xdddddd },
-  MG:     { name: 'MG', full: 'Coax 7,62 mm', v0: 850, drag: 4e-4, pen: () => 9, ric: 55, kind: 'MG', spall: 0, cone: 0, blast: 0, bpow: 6, col: 0xffe066 },
+  MG:     { name: 'MG', full: 'Coax 7,62 mm', v0: 850, drag: 4e-4, pen: () => 14, // AP-ball: ~14 mm RHA at short range
+            ric: 55, kind: 'MG', spall: 0, cone: 0, blast: 0, bpow: 6, col: 0xffe066 },
 };
 export const AMMO_ORDER = ['APFSDS', 'HEAT', 'HE', 'SMOKE'];
 
@@ -1064,6 +1065,14 @@ export class Tank {
         if (A.kind === 'CE') { this.detonateOutside(proj, point, A); report.result = 'Ricochet (sumbu gagal)'; return { stop: true, point, report }; }
         return { stop: false, ricochet: { pos: point.clone().addScaledVector(h.nW, 0.05), dir: rdir }, report };
       }
+      // machine gun on the running gear: each round chews the exposed track links / pins a little (~70 rounds
+      // break a track, i.e. about one heat cycle of the coax); skirts and armour still stop it
+      if (A.kind === 'MG' && pl.type === 'ext' && (pl.module === 'trackL' || pl.module === 'trackR')) {
+        const m = this.modules[pl.module], was = m.hp; this.game.fx.sparks(point, 6, h.nW);
+        if (was > 0) { this._mgHit = true; this.damageModule(pl.module, 1.4 + Math.random() * 0.4, report); this._mgHit = false; }
+        report.result = 'MG'; report.mgTrack = was > 0 && (Math.floor(was / 25) !== Math.floor(m.hp / 25) || m.hp <= 0); // report every 25%
+        return { stop: true, point, report, silent: !report.mgTrack };
+      }
       if (A.kind === 'MG') { this.game.fx.sparks(point, 4, h.nW); if (pl.type === 'ext' && pl.module === 'optics') this.damageModule('optics', 1.5, report); report.result = 'Peluru MG memantul'; return { stop: true, point, report, silent: true }; }
       if (A.kind === 'HE' && pl.type !== 'main') { // detonation on external parts / skirts
         this.detonateOutside(proj, point, A, report); report.result = 'Ledakan di luar armor'; return { stop: true, point, report };
@@ -1173,7 +1182,7 @@ export class Tank {
       case 'trackL': case 'trackR': {
         const side = id === 'trackL' ? 'L' : 'R';
         // the road wheel next to the hit takes the blow too: a wrecked wheel is torn off its arm
-        const wh = this.wheelNear(side, this._hitZ);
+        const wh = this._mgHit ? null : this.wheelNear(side, this._hitZ); // rifle rounds do not wreck road wheels
         if (wh) { wh.hp -= dmg * (0.8 + Math.random() * 0.8); if (wh.hp <= 0) { this.detachWheel(wh, null, false); if (report) report.modules.push('Roda ' + (wh.road ? 'jalan' : wh.s === 0 ? 'sprocket' : 'idler') + ' terlepas'); } }
         if (destroyed) this.breakTrack(side);
         break; }

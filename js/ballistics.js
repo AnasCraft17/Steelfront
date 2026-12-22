@@ -153,7 +153,7 @@ export class Ballistics {
         if (res.report.result !== 'Meleset') tk.lastHitBy = p.owner;
         if (res.report.result === 'Meleset' && !res.stop && !res.ricochet) return { continueFrom: pt.clone().addScaledVector(d, 0.3) };
         if (p.type !== 'MG' || !res.silent) {
-          if (shooterIsPlayer && p.type !== 'MG') g.hitReport(res.report);
+          if (shooterIsPlayer && (p.type !== 'MG' || res.report.mgTrack)) g.hitReport(res.report);
           if (tk.isPlayer && p.type !== 'MG') g.playerHit(res.report, p.owner);
           if (!shooterIsPlayer && p.owner && p.owner.remote && p.type !== 'MG' && co) co.sendReport(p.owner, res.report);
         }
