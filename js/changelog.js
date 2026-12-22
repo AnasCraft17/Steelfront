@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 35, title: 'Rumah ambruk bertahap', items: [
+    'Pecahan tembok tidak lagi melayang di udara dan tidak terlempar terlalu jauh.',
+    'Bila tembok lantai dasar sudah banyak yang hancur, rumah melorot lalu ambruk perlahan. Makin sedikit sisa tembok, makin cepat ambruknya.',
+    'Rumah yang baru sedikit berlubang tetap berdiri.',
+  ] },
   { id: 34, title: 'Mobil realistis', items: [
     'Mobil kotak diganti 7 model mobil realistis (sedan, sedan mewah, taksi, SUV, city car, mobil sport) bertekstur nyata.',
     'Detail penuh dari dekat, versi ringan dari jauh agar tetap lancar di HP. Mobil yang meledak jadi bangkai hangus.',

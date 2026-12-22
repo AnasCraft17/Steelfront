@@ -529,14 +529,14 @@ export class World {
       for (let i = 0; i < n; i++) {
         const sz = 0.18 + Math.random() * 0.4;
         this.spawnDebris(b.x + (Math.random() - .5) * b.hx * 2, b.y + (Math.random() - .5) * b.hy * 2, b.z + (Math.random() - .5) * b.hz * 2,
-          (dir ? dir.x * 4.5 : 0) + (Math.random() - .5) * 5, 1 + Math.random() * 4.5, (dir ? dir.z * 4.5 : 0) + (Math.random() - .5) * 5,
+          (dir ? dir.x * 2.2 : 0) + (Math.random() - .5) * 2.4, Math.random() * 1.6, (dir ? dir.z * 2.2 : 0) + (Math.random() - .5) * 2.4,
           sz, sz * (0.5 + Math.random() * 0.5), sz * (0.7 + Math.random() * 0.5), bc, 0, true);
       }
       const gy = this.groundAt(b.x, b.z, b.y);
       if (!b.floor && b.y - b.hy - gy < 12) for (let i = 0; i < (bd === 1 ? 1 : 2); i++) { const w = Math.min(1.6, Math.max(b.hx, b.hz) * 1.6) * (0.6 + Math.random() * 0.4);
         this.addRubble(b.x + (Math.random() - .5) * 1.2 + (dir ? dir.x : 0) * 0.8, gy + 0.08, b.z + (Math.random() - .5) * 1.2 + (dir ? dir.z : 0) * 0.8, w, w * 0.32, w * (0.7 + Math.random() * 0.4), bc.clone().multiplyScalar(0.8 + Math.random() * 0.2)); }
       // chips and a slow, lingering dust cloud
-      if (bd === 2) for (let i = 0; i < this.fx.n(10); i++) { const v = 4 + Math.random() * 9; this.fx.smoke.emit(b.x, b.y, b.z, (dir ? dir.x * v : 0) + (Math.random() - .5) * v, Math.random() * v * 0.8, (dir ? dir.z * v : 0) + (Math.random() - .5) * v, 0.18 + Math.random() * 0.15, M.dust[0] * 0.7, M.dust[1] * 0.7, M.dust[2] * 0.7, 1, 0.9 + Math.random() * 0.8, 0, 0.3, 9.8); }
+      if (bd === 2) for (let i = 0; i < this.fx.n(6); i++) { const v = 2 + Math.random() * 4; this.fx.smoke.emit(b.x, b.y, b.z, (dir ? dir.x * v : 0) + (Math.random() - .5) * v, Math.random() * v * 0.8, (dir ? dir.z * v : 0) + (Math.random() - .5) * v, 0.18 + Math.random() * 0.15, M.dust[0] * 0.7, M.dust[1] * 0.7, M.dust[2] * 0.7, 1, 0.9 + Math.random() * 0.8, 0, 0.3, 9.8); }
       this.fx.debrisDust(new THREE.Vector3(b.x, b.y, b.z), M.dust, bd === 1 ? 0.4 : 1);
     }
     if (b.bld) this.dirty.add(b.bld);
@@ -565,12 +565,48 @@ export class World {
       }
       for (const b of B.blocks) if (b.alive && !cost.has(b)) { this.collapse(b); changed = true; fell++; }
     }
+    if (B.kind === 'house' && !B.falling) this.checkBase(B);
     if (fell > 0) {
       const c = B.blocks.find(b => !b.alive) || B.blocks[0];
       this.audio.crumble(new THREE.Vector3(c.x, c.y, c.z), MATS[c.mat].snd);
       if (fell > 6) this.fx.explosion(new THREE.Vector3(c.x, c.y, c.z), 0.0001, MATS[c.mat].dust);
     }
     return fell;
+  }
+  // Ground-storey walls carry the house. With a few holes it stands; once less than BASE_KEEP of them survive the
+  // whole upper structure comes down, slowly when much wall is left (it sags and creaks first), fast when little is.
+  baseWalls(B) { return B._base || (B._base = B.blocks.filter(b => !b.slab && b.gj <= 1)); }
+  baseRatio(B) { const w = this.baseWalls(B); let a = 0; for (const b of w) if (b.alive) a++; return w.length ? a / w.length : 1; }
+  checkBase(B) {
+    const r = this.baseRatio(B); if (r >= BASE_KEEP) return false;
+    const w = this.baseWalls(B); let cx = 0, cz = 0, n = 0;
+    for (const b of w) if (!b.alive) { cx += b.x; cz += b.z; n++; } // the side that is shot away goes first
+    if (n) { cx /= n; cz /= n; }
+    const k = r / BASE_KEEP; // 0 = nothing left .. 1 = just at the limit
+    const list = B.blocks.filter(b => b.alive && b.gj >= 2).map(b => ({ b, key: Math.hypot(b.x - cx, b.z - cz) - b.gj * 0.35 + Math.random() * 1.5 }));
+    // ground-storey stubs: the upper half of what is left of the storey breaks too, the lowest course stays standing
+    for (const b of w) if (b.alive && b.gj === 1) list.push({ b, key: Math.hypot(b.x - cx, b.z - cz) + 2 + Math.random() * 2 });
+    list.sort((a, b) => a.key - b.key);
+    B.falling = { t: 0, delay: 0.4 + k * 3.5, dur: 1.8 + k * 6, list: list.map(e => e.b), done: 0, cx, cz, creak: 0 };
+    this.collapsing.push(B);
+    const c = list[0] ? list[0].b : w[0]; if (c) this.audio.crumble(new THREE.Vector3(c.x, c.y, c.z), MATS[c.mat].snd);
+    return true;
+  }
+  tickCollapse(dt) {
+    for (let i = this.collapsing.length - 1; i >= 0; i--) {
+      const B = this.collapsing[i], F = B.falling; F.t += dt;
+      const top = F.list[F.list.length - 1] || F.list[0];
+      if (F.t < F.delay) { // sagging: dust and grit trickle from the cracks
+        F.creak -= dt; if (F.creak <= 0 && top) { F.creak = 0.35 + Math.random() * 0.4; const b = F.list[Math.floor(Math.random() * Math.min(F.list.length, 12))];
+          if (b && b.alive) { this.fx.debrisDust(new THREE.Vector3(b.x, b.y - b.hy, b.z), MATS[b.mat].dust, 0.25); if (Math.random() < 0.5) this.spawnDebris(b.x, b.y - b.hy, b.z, 0, -0.5, 0, 0.15, 0.1, 0.12, this.blockColor(b), 0, true); } }
+        continue;
+      }
+      const u = Math.min(1, (F.t - F.delay) / F.dur), want = Math.floor(F.list.length * u * u * (3 - 2 * u)); // eases in and out
+      let fell = 0;
+      while (F.done < want) { const b = F.list[F.done++]; if (b.alive) { this.collapse(b); fell++; } }
+      if (fell) { if (Math.random() < 0.25 + fell * 0.05) { const b = F.list[F.done - 1]; this.audio.crumble(new THREE.Vector3(b.x, b.y, b.z), MATS[b.mat].snd); this.fx.debrisDust(new THREE.Vector3(b.x, b.y, b.z), MATS[b.mat].dust, 0.8); } }
+      if (u >= 1) { this.collapsing.splice(i, 1); this.dirty.add(B); }
+    }
   }
   collapse(b) {
     b.alive = false;
@@ -666,7 +702,7 @@ export class World {
     for (let i = 0; i < n; i++) { this.dIM.setMatrixAt(i, ZERO); this.dIM.setColorAt(i, new THREE.Color(1, 1, 1)); }
     this.scene.add(this.dIM);
     this.deb = []; for (let i = 0; i < n; i++) this.deb.push({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), q: new THREE.Quaternion(), w: new THREE.Vector3(), s: new THREE.Vector3(), c: new THREE.Color(), life: 0, ttl: 0, sleep: 0, persist: false, big: false, born: 0 });
-    this.dnext = 0; this.dirty = new Set(); this.dserial = 0;
+    this.dnext = 0; this.dirty = new Set(); this.dserial = 0; this.collapsing = [];
     // settled rubble is static and permanent (ring buffer large enough that old pieces are far away when reused)
     // bucketed into 40 m cells (one InstancedMesh each, growing on demand) so rubble out of view is culled
     this.rmax = Math.max(1500, n * 12); this.rChunk = chunk; this.rMat = this.dIM.material;
@@ -699,15 +735,16 @@ export class World {
     c.g[c.n] = i; this.rRef[i] = { c, l: c.n }; c.n++; c.im.count = c.n;
     c.im.instanceMatrix.needsUpdate = true; c.im.instanceColor.needsUpdate = true;
   }
-  settle(i) { // dynamic piece -> permanent rubble
+  settle(i) { // dynamic piece -> permanent rubble, always resting on the ground (never left hanging in the air)
     const d = this.deb[i]; d.on = false; this.dIM.setMatrixAt(i, ZERO);
+    d.p.y = this.groundAt(d.p.x, d.p.z, d.p.y) + Math.min(d.s.x, d.s.y, d.s.z) * 0.4;
     if (d.persist) this.addRubble(d.p.x, d.p.y, d.p.z, d.s.x, d.s.y, d.s.z, d.c.clone(), d.q.clone());
   }
   spawnDebris(x, y, z, vx, vy, vz, sx, sy, sz, col, ttl = 7, persist = false, big = false) {
     // free slot first; if the pool is full the oldest piece is frozen in place as rubble (it never just vanishes)
     let i = -1;
     for (let k = 0; k < this.dmax; k++) { const j = (this.dnext + k) % this.dmax; if (!this.deb[j].on) { i = j; break; } }
-    if (i < 0) { let old = 0, ob = Infinity; for (let k = 0; k < this.dmax; k++) if (this.deb[k].born < ob) { ob = this.deb[k].born; old = k; } const o = this.deb[old]; o.p.y = Math.max(o.p.y, this.groundAt(o.p.x, o.p.z, o.p.y) + Math.min(o.s.x, o.s.y, o.s.z) * 0.4); this.settle(old); i = old; }
+    if (i < 0) { let old = 0, ob = Infinity; for (let k = 0; k < this.dmax; k++) if (this.deb[k].born < ob) { ob = this.deb[k].born; old = k; } this.settle(old); i = old; }
     this.dnext = (i + 1) % this.dmax;
     const d = this.deb[i]; d.on = true; d.p.set(x, y, z); d.v.set(vx, vy, vz); d.q.set(Math.random(), Math.random(), Math.random(), Math.random()).normalize();
     d.w.set((Math.random() - .5) * 8, (Math.random() - .5) * 8, (Math.random() - .5) * 8); d.s.set(sx, sy, sz); d.life = 0; d.ttl = persist ? 1e9 : ttl + Math.random() * 3; d.sleep = 0;
@@ -736,7 +773,7 @@ export class World {
         d.p.y = gy + half;
         if (d.big && d.v.y < -3) { // a falling wall section breaks apart on impact
           d.big = false; const n = 3 + Math.floor(Math.random() * 3), base = d.c.clone();
-          for (let k = 0; k < n; k++) { const f = 0.45 + Math.random() * 0.25; this.spawnDebris(d.p.x + (Math.random() - .5) * d.s.x, d.p.y + 0.3, d.p.z + (Math.random() - .5) * d.s.z, (Math.random() - .5) * 4, 1 + Math.random() * 2.5, (Math.random() - .5) * 4, d.s.x * f, d.s.y * f * 0.7, d.s.z * f, base, 0, true); }
+          for (let k = 0; k < n; k++) { const f = 0.45 + Math.random() * 0.25; this.spawnDebris(d.p.x + (Math.random() - .5) * d.s.x, d.p.y + 0.3, d.p.z + (Math.random() - .5) * d.s.z, (Math.random() - .5) * 2.5, 0.5 + Math.random() * 1.5, (Math.random() - .5) * 2.5, d.s.x * f, d.s.y * f * 0.7, d.s.z * f, base, 0, true); }
           if (Math.random() < 0.5) this.fx.debrisDust(d.p.clone(), [base.r * 1.2, base.g * 1.2, base.b * 1.2], 0.6);
           this.settle(i); d.p.y = gy; this.addRubble(d.p.x, gy + d.s.y * 0.12, d.p.z, d.s.x * 0.8, d.s.y * 0.3, d.s.z * 0.8, base.clone());
           continue;
@@ -754,10 +791,12 @@ export class World {
     if (any) this.dIM.instanceMatrix.needsUpdate = true;
     this.dLive = live; if (live) { bx.getBoundingSphere(this.dIM.boundingSphere); this.dIM.boundingSphere.radius += 4; }
     // burning wrecks
+    this.tickCollapse(dt);
     this.flush();
   }
 }
 
+const BASE_KEEP = 0.5; // share of the ground-storey walls a house needs to stay up
 const UP = new THREE.Vector3(0, 1, 0);
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const NB = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0], [0, -1, 0]];
