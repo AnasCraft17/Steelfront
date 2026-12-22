@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 27, title: 'Suara berhenti di latar belakang', items: [
+    'Saat aplikasi ditinggal (tombol home, pindah aplikasi, layar mati) semua suara berhenti: mesin, efek, BGM dan musik Anda.',
+    'Pertempuran otomatis di-pause; suara kembali saat Anda melanjutkan. Di menu, musik langsung lanjut saat kembali.',
+  ] },
   { id: 26, title: 'Reticle pas dengan peluru', items: [
     'Perbaikan: di mode aim peluru jatuh di bawah reticle pada jarak dekat (teropong ±0,6 m di atas laras). Sekarang komputer tembak mengarahkan laras tepat ke titik di tengah reticle, dengan jarak diukur otomatis dari apa yang dibidik (RNG AUTO) atau dari laser.',
     'Perbaikan: kamera tidak lagi bergeser ke atas saat masuk mode aim; teropong langsung melihat titik yang sama dengan reticle kamera luar.',

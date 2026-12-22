@@ -77,8 +77,9 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideSystemUi() }
-    override fun onPause() { web.onPause(); super.onPause() }
-    override fun onResume() { super.onResume(); web.onResume() }
+    // background: tell the page first (it pauses the battle and silences all audio), then stop the WebView's timers
+    override fun onPause() { web.evaluateJavascript("window.__bg && window.__bg(true)", null); web.onPause(); web.pauseTimers(); super.onPause() }
+    override fun onResume() { super.onResume(); web.resumeTimers(); web.onResume(); web.evaluateJavascript("window.__bg && window.__bg(false)", null) }
     override fun onDestroy() { net?.close(); updRcv?.let { runCatching { unregisterReceiver(it) } }; super.onDestroy() }
 
     private var updRcv: BroadcastReceiver? = null

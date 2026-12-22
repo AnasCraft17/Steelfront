@@ -47,10 +47,23 @@ export class Audio {
     try { if (c.audioWorklet) { await c.audioWorklet.addModule(new URL('./tracksynth.worklet.js', import.meta.url)); this.synth = true; } } catch (e) { console.warn('track synth unavailable', e); }
     this.ready = true;
   }
-  resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {}); if (this.bgmWant) this.bgmApply(); }
+  resume() {
+    if (this.bg) return;
+    if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch(() => {});
+    if (this.bgmWant) this.bgmApply();
+    if (this.resumeEls) { for (const e of this.resumeEls) e.play().catch(() => {}); this.resumeEls = null; }
+  }
+  // app sent to the background (home button, other app, screen off): every sound stops. Back in front, sound
+  // returns through resume(): at once in the menus, on unpause in a battle (the game pauses itself)
+  setBackground(bg) {
+    if (bg === !!this.bg) return; this.bg = bg;
+    const els = [...Object.values(this.bgmTracks || {}).map(T => T.el), this.musicEl].filter(Boolean);
+    if (bg) { this.resumeEls = (this.resumeEls || []).concat(els.filter(e => !e.paused)); for (const e of els) e.pause(); if (this.ctx) this.ctx.suspend().catch(() => {}); }
+  }
   // ---------- background music: crossfades between the menu and battle tracks; off when the user plays their own file
   bgm(kind) { this.bgmWant = kind || null; this.bgmApply(); }
   bgmApply() {
+    if (this.bg) return; // in the background: picked up again by resume()
     if (!this.ctx) return;
     const want = S.bgm && !this.userMusic ? this.bgmWant : null, t = this.ctx.currentTime;
     this.bgmTracks = this.bgmTracks || {};

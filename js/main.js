@@ -616,6 +616,11 @@ class Game {
     this.audio.setInterior(false);
     this.showScreen('scrMain'); this.menuScene(); this.audio.bgm('menu');
   }
+  // leaving the app: silence everything; a running battle pauses so nothing happens (and nothing sounds) meanwhile
+  setBackground(bg) {
+    if (bg) { if (this.running && !this.paused) this.setPaused(true); this.audio.setBackground(true); }
+    else { this.audio.setBackground(false); if (!this.running || !this.paused) this.audio.resume(); }
+  }
   setPaused(p) {
     if (!this.running) return;
     this.paused = p; $('pause').classList.toggle('hidden', !p);
@@ -1141,4 +1146,8 @@ function armorColored(src, PLATES) {
 
 const game = new Game();
 window.__game = game;
+// sound must not keep playing when the app is in the background (Android home button / app switch / screen off)
+document.addEventListener('visibilitychange', () => game.setBackground(document.hidden));
+addEventListener('pagehide', () => game.setBackground(true));
+window.__bg = bg => game.setBackground(!!bg); // called by the Android wrapper on onPause / onResume
 game.boot().catch(e => { console.error(e); bootMsg.textContent = 'Gagal memuat: ' + (e && e.message ? e.message : e); bootMsg.style.color = '#ff6a3d'; });
