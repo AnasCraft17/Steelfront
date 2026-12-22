@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 25, title: 'Pesan lebih simpel, suara kerusakan realistis', items: [
+    'Pesan di tengah layar dibuat kecil dan tipis, pindah ke bawah info target, dan teksnya dipersingkat.',
+    'Saat tank Anda rusak: bunyi bip diganti dentuman baja berat dari dalam lambung + serpihan berderak (rekaman nyata CC0).',
+  ] },
   { id: 24, title: 'Bulatan laras & MG, suara kru', items: [
     'Perbaikan: bulatan arah laras kadang tidak terlihat (saat jarak pandang di bawah 1000 m) — sekarang selalu tampil.',
     'Penanda baru untuk senapan mesin coax (silang kuning dalam lingkaran kecil): menunjukkan titik jatuh peluru MG sesuai jarak sasaran di depan laras; merah saat MG kepanasan.',

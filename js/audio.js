@@ -7,7 +7,7 @@ import { S } from './config.js';
 // idle and running engine crossfaded by RPM, crawler rattle for the tracks
 const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/engine_run.ogg', trackRec: 'assets/audio/track_rattle.ogg', motor: 'assets/audio/turret_motor.ogg', motorStop: 'assets/audio/turret_stop.ogg', track: 'assets/audio/track_loop.mp3', cannon: 'assets/audio/cannon.mp3', mg: 'assets/audio/mg_shot.ogg' };
 // recorded CC0 one-shots (assets/audio/sfx, see README credits): group -> variation count
-const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5, rock: 5, pebble: 6, wood: 4, splash: 3, metal_fall: 4, gear: 2,
+const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5, rock: 5, pebble: 6, wood: 4, splash: 3, metal_fall: 4, gear: 2, dmg: 4,
   breech_open: 0, breech_lever: 0, shell_slide: 0, shell_seat: 0, breech_close: 0 };
 // crew voice lines (CC0 radio voice recordings, trimmed + intercom EQ, assets/audio/voice): kind -> variation count
 const VOICE = { enemy: 1, target: 2, kill: 2, hit: 2, reload: 2, ack: 4, ready: 2 };
@@ -202,7 +202,13 @@ export class Audio {
     return true;
   }
   click() { this.tone(null, { freqs: [1200], dur: 0.05, vol: 0.12, type: 'square', own: true }); }
-  alarm() { this.tone(null, { freqs: [880, 660], dur: 0.35, vol: 0.18, type: 'square', own: true }); }
+  // our own tank damaged: heard from inside the hull: a heavy steel bang (CC0 recording, pitched down and muffled)
+  // with loose debris rattling, plus a low body thump. No synthetic beeps. Rate limited so several modules at once = one bang
+  alarm() {
+    const t = this.ctx ? this.ctx.currentTime : 0; if (t - (this.dmgT ?? -9) < 0.4) return; this.dmgT = t;
+    if (this.sfx('dmg', null, { vol: 0.95, rate: rnd(0.9, 1.05), own: true })) { this.sfx('thump', null, { vol: 0.6, rate: 0.6, own: true }); return; }
+    this.sfx('metal_fall', null, { vol: 0.8, rate: 0.6, own: true });
+  }
   // ---------- loops (engine / tracks / turret motor / ambience) ----------
   loop(id, name, pos) {
     if (!this.ready) return null;

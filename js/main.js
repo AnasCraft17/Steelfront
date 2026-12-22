@@ -465,7 +465,7 @@ class Game {
     this.hideScreens(); $('hud').classList.remove('hidden'); $('ctl').classList.remove('hidden'); $('garageUI').classList.add('hidden');
     this.input.setTouchVisible(this.coarse); this.input.enabled = true;
     this.running = true; this.paused = false; this.inGarage = false;
-    if (mode === 'training') this.msg('Masuk sight (SIGHT/Shift), tekan LASER (L), lalu TEMBAK', 4);
+    if (mode === 'training') this.msg('Sight · Laser · Tembak', 3);
     // mode name: shown at the start, then fades out by itself
     const tb = $('tbMode'); tb.classList.remove('gone', 'hide'); clearTimeout(this._tbT); clearTimeout(this._tbT2);
     this._tbT = setTimeout(() => tb.classList.add('gone'), 4000); this._tbT2 = setTimeout(() => tb.classList.add('hide'), 5300);
@@ -633,8 +633,8 @@ class Game {
     this.hud.hit(t, col);
   }
   playerHit(r, from) {
-    const t = (r.result === 'Tembus' ? 'KITA TERKENA — TEMBUS' : r.result.startsWith('Ricochet') ? 'Peluru musuh memantul' : r.result === 'Tidak tembus' ? 'Armor menahan tembakan' : r.result) + (r.modules.length ? ': ' + r.modules.slice(0, 3).join(', ') : '');
-    this.msg(t, 2.5); this.camShake = Math.max(this.camShake, r.result === 'Tembus' ? 1 : 0.5);
+    const t = (r.result === 'Tembus' ? 'Terkena · tembus' : r.result.startsWith('Ricochet') ? 'Terkena · memantul' : r.result === 'Tidak tembus' || r.result.startsWith('Tertahan') ? 'Terkena · tertahan' : r.result) + (r.modules.length ? ' · ' + r.modules.slice(0, 2).join(', ') : '');
+    this.msg(t, 2); if (r.result === 'Tembus') this.audio.alarm(); this.camShake = Math.max(this.camShake, r.result === 'Tembus' ? 1 : 0.5);
     if (from) this.spotted.add(from);
     if (this.player && this.player.alive && !r.result.startsWith('Ricochet')) this.audio.voice('hit');
   }
