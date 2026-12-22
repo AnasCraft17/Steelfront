@@ -8,7 +8,7 @@ globalThis.localStorage = { getItem: () => null, setItem() {} };
 const { Terrain, riverX, WATER_Y, BRIDGE, FORD } = await import('../js/terrain.js');
 const { World } = await import('../js/world.js');
 const { FX } = await import('../js/fx.js');
-const { Tank, prepareModel, AMMO } = await import('../js/tank.js');
+const { Tank, prepareModel, AMMO, collideTanks } = await import('../js/tank.js');
 const { Ballistics } = await import('../js/ballistics.js');
 const { AI } = await import('../js/ai.js');
 
@@ -50,6 +50,6 @@ export async function setup() {
     onTankDestroyed(t, r) { logs.push('DESTROYED ' + t.name + ' ' + r); } };
   game.ballistics = new Ballistics(game);
   game.spawn = (o) => { const t = new Tank(game, model, o); t.y = world.groundAt(o.x, o.z, 200); t.sync(); scene.add(t.root); game.tanks.push(t); return t; };
-  game.step = (sec) => { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { for (const a of game.ais) a.update(1 / 60); for (const t of game.tanks) t.update(1 / 60); game.ballistics.update(1 / 60); world.update(1 / 60); fx.update(1 / 60, new THREE.Vector3()); } };
+  game.step = (sec) => { const n = Math.round(sec * 60); for (let i = 0; i < n; i++) { for (const a of game.ais) a.update(1 / 60); for (const t of game.tanks) t.update(1 / 60); collideTanks(game.tanks, audio); game.ballistics.update(1 / 60); world.update(1 / 60); fx.update(1 / 60, new THREE.Vector3()); } };
   return { terrain, world, model, game, tTerr, tWorld, logs, riverX, WATER_Y, BRIDGE, FORD, AMMO, AI, THREE };
 }

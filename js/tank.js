@@ -31,13 +31,52 @@ const GP_IDLE = 0.12, SPOOL_UP = 1.1, SPOOL_DOWN = 0.35;
 export { RPM_MAX };
 
 export const AMMO = {
-  APFSDS: { name: 'APFSDS', full: 'APFSDS M829A2 (energi kinetik)', v0: 1650, drag: 3.7e-5, pen: d => Math.max(400, 720 - d * 0.06), ric: 77, kind: 'KE', spall: 14, cone: 0.22, blast: 0, bpow: 0, col: 0xffd38a },
-  HEAT:   { name: 'HEAT', full: 'HEAT-MP M830A1 (muatan berbentuk)', v0: 1140, drag: 1.2e-4, pen: () => 600, ric: 80, kind: 'CE', spall: 10, cone: 0.32, blast: 3, bpow: 220, col: 0xffb070 },
-  HE:     { name: 'HE', full: 'HE-FRAG (ledak tinggi)', v0: 900, drag: 1.5e-4, pen: () => 75, ric: 89, kind: 'HE', spall: 20, cone: 0.9, blast: 7, bpow: 480, col: 0xff9a60 },
+  // pen(range, striking speed): kinetic rounds lose penetration with the speed they lose to drag (de Marre,
+  // ~v^1.43), shaped charges do not. ricT: angle from the plate normal where ricochet starts / is certain.
+  APFSDS: { name: 'APFSDS', full: 'APFSDS M829A2 (energi kinetik)', v0: 1650, drag: 3.7e-5, pen: (d, v = 1650 * Math.exp(-3.7e-5 * d)) => 720 * Math.pow(Math.min(1, v / 1650), 1.43), ric: 78, ricT: [75, 82], kind: 'KE', spall: 14, cone: 0.22, blast: 0, bpow: 0, col: 0xffd38a },
+  HEAT:   { name: 'HEAT', full: 'HEAT-MP M830A1 (muatan berbentuk)', v0: 1140, drag: 1.2e-4, pen: () => 600, ric: 72, ricT: [66, 80], kind: 'CE', spall: 10, cone: 0.32, blast: 3, bpow: 220, col: 0xffb070 },
+  HE:     { name: 'HE', full: 'HE-FRAG (ledak tinggi)', v0: 900, drag: 1.5e-4, pen: () => 75, ric: 89, ricT: [89, 90], kind: 'HE', spall: 20, cone: 0.9, blast: 7, bpow: 480, col: 0xff9a60 },
   SMOKE:  { name: 'SMOKE', full: 'Asap (penghalang pandang)', v0: 420, drag: 2e-4, pen: () => 0, ric: 89, kind: 'SM', spall: 0, cone: 0, blast: 0, bpow: 0, col: 0xdddddd },
-  MG:     { name: 'MG', full: 'Coax 7,62 mm', v0: 850, drag: 4e-4, pen: () => 14, // AP-ball: ~14 mm RHA at short range
-            ric: 55, kind: 'MG', spall: 0, cone: 0, blast: 0, bpow: 6, col: 0xffe066 },
+  MG:     { name: 'MG', full: 'Coax 7,62 mm', v0: 850, drag: 4e-4, pen: (d, v = 850 * Math.exp(-4e-4 * d)) => 14 * Math.pow(Math.min(1, v / 850), 1.43), // AP-ball: ~14 mm RHA at short range
+            ric: 55, ricT: [45, 65], kind: 'MG', spall: 0, cone: 0, blast: 0, bpow: 6, col: 0xffe066 },
 };
+// War Thunder-like ricochet: none below ricT[0], certain above ricT[1], linear chance in between; a plate much
+// thinner than the round (overmatch) cannot deflect a long-rod penetrator
+export function ricochets(A, angle, thick) {
+  const [a0, a1] = A.ricT || [A.ric, A.ric + 1];
+  if (A.kind === 'KE' && thick < 12) return false;
+  if (angle <= a0) return false; if (angle >= a1) return true;
+  return Math.random() < (angle - a0) / (a1 - a0);
+}
+// Tank-to-tank contact (used by the game loop and the test harness)
+export function collideTanks(T, audio) {
+  for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) {
+    // each hull = 3 circles along its length; momentum exchange by mass (a fast heavy tank shoves a stopped
+    // one aside, two equal tanks meeting head-on both stop), positions separated by inverse mass
+    const a = T[i], b = T[j]; if (a.puppet && b.puppet) continue;
+    if (Math.abs(b.pos.x - a.pos.x) > 12 || Math.abs(b.pos.z - a.pos.z) > 12) continue;
+    const fa = a.forward, fb = b.forward, hl = 4.0 * 0.92, r = 1.95 * 0.92;
+    let best = null;
+    for (const oa of [-(hl - r), 0, hl - r]) for (const ob of [-(hl - r), 0, hl - r]) {
+      const dx = b.pos.x + fb.x * ob - a.pos.x - fa.x * oa, dz = b.pos.z + fb.z * ob - a.pos.z - fa.z * oa, d = Math.hypot(dx, dz);
+      if (d < 2 * r && (!best || d < best.d)) best = { d, dx, dz };
+    }
+    if (!best) continue;
+    const d = Math.max(0.01, best.d), nx = best.dx / d, nz = best.dz / d, pen = 2 * r - d;
+    const ia = a.puppet ? 0 : 1 / a.mass, ib = b.puppet ? 0 : 1 / b.mass, is = ia + ib; if (!is) continue;
+    a.pos.x -= nx * pen * ia / is; a.pos.z -= nz * pen * ia / is; b.pos.x += nx * pen * ib / is; b.pos.z += nz * pen * ib / is;
+    const ra = a.right, rb = b.right;
+    const vax = fa.x * a.v + ra.x * a.vs, vaz = fa.z * a.v + ra.z * a.vs, vbx = fb.x * b.v + rb.x * b.vs, vbz = fb.z * b.v + rb.z * b.vs;
+    const vn = (vbx - vax) * nx + (vbz - vaz) * nz; if (vn >= 0) continue; // separating already
+    const J = -(1 + 0.15) * vn / is;
+    for (const [t, f, rt, k] of [[a, fa, ra, -J * ia], [b, fb, rb, J * ib]]) {
+      if (!k) continue; const dvf = (f.x * nx + f.z * nz) * k, dvs = (rt.x * nx + rt.z * nz) * k;
+      t.vL += dvf; t.vR += dvf; t.v += dvf; t.vs += dvs;
+    }
+    const rel = -vn; if (rel > 2.5) { a.shake(Math.min(0.8, rel / 10)); b.shake(Math.min(0.8, rel / 10)); audio.impact(a.pos.clone().add(b.pos).multiplyScalar(0.5).setY(a.y + 1), false, Math.min(1, rel / 12)); }
+  }
+}
+
 export const AMMO_ORDER = ['APFSDS', 'HEAT', 'HE', 'SMOKE'];
 
 // side skirts: one detachable box per panel of the model, split at its black panel seams (model z units)
@@ -789,7 +828,7 @@ export class Tank {
       let f = f0; const v = this[key];
       let res = surf.rr * W * 0.5 + (depth > 0 ? v * v * 900 * Math.min(depth, 1.5) : 0);
       if (this.modules['track' + (key === 'vL' ? 'L' : 'R')].hp <= 0) res += W * 0.25; // dragging a broken track
-      if (brakeOn || (Math.abs(c) < 0.02 && Math.abs(thr) < 0.05 && !steer)) res += 0.85 * surf.mu * W * 0.5 * (inp.brake || !this.alive ? 1 : 0.35);
+      if (brakeOn || (Math.abs(c) < 0.02 && Math.abs(thr) < 0.05 && !steer)) res += 0.85 * surf.mu * W * 0.5 * (inp.brake || !this.alive ? 1 : 0.1);
       // resistance opposes motion; static when nearly stopped
       if (Math.abs(v) < 0.08 && Math.abs(f) <= res) { this[key] = 0; continue; }
       const a = (f - Math.sign(v || f) * res) / hm;
@@ -806,11 +845,17 @@ export class Tank {
     this.v = (this.vL + this.vR) * 0.5;
     this.accel = (this.v - prevV) / dt;
     this.yawRate = (this.vL - this.vR) / B;
+    const ac = this.v * this.yawRate, grip = surf.mu * G * 0.42; this.drift = 0;
+    if (!this.airborne && Math.abs(ac) > grip) { // understeer + sideways slide, more on mud / grass
+      const ex = Math.abs(ac) - grip; this.drift = ex / grip;
+      this.vs -= Math.sign(ac) * ex * 0.9 * dt; this.yawRate *= 1 - Math.min(0.5, this.drift * 0.35);
+      this.slip = Math.max(this.slip, Math.min(1, this.drift));
+    }
     this.yaw -= this.yawRate * dt;
     // lateral slide on side slopes
     const lat = G * Math.sin(this.roll), lfr = surf.mu * G * 0.85;
     if (!this.airborne && Math.abs(lat) > lfr) this.vs += (lat - Math.sign(lat) * lfr) * dt;
-    this.vs -= this.vs * Math.min(1, 6 * dt);
+    this.vs -= this.vs * Math.min(1, (this.drift ? 2.2 : 4.5) * dt);
     const r = this.right;
     this.pos.addScaledVector(fwd, this.v * dt).addScaledVector(r, this.vs * dt);
     // engine rpm follows the turbine output speed with a little inertia
@@ -1010,7 +1055,7 @@ export class Tank {
     const type = this.loaded; this.loaded = null;
     const A = AMMO[type];
     const mz = this.muzzleWorld(), dir = this.gunDirWorld();
-    let disp = 0.00025 + (this.modules.barrel.hp < 50 ? 0.002 : 0) + (this.modules.turretDrive.hp <= 30 ? 0.0006 * Math.min(1, Math.abs(this.v) / 5) : 0);
+    let disp = 0.00025 + 0.0003 * Math.min(1, Math.abs(this.v) / 12) + 0.00025 * Math.min(1, Math.abs(this.turretRate || 0) / 0.7) + (this.stab ? 0 : 0.0012 * Math.min(1, Math.abs(this.v) / 4)) + (this.modules.barrel.hp < 50 ? 0.002 : 0) + (this.modules.turretDrive.hp <= 30 ? 0.0006 * Math.min(1, Math.abs(this.v) / 5) : 0);
     dir.x += (Math.random() - .5) * 2 * disp; dir.y += (Math.random() - .5) * 2 * disp; dir.z += (Math.random() - .5) * 2 * disp; dir.normalize();
     const vel = dir.clone().multiplyScalar(A.v0).addScaledVector(this.forward, this.v);
     this.game.ballistics.spawn(this, type, mz, vel); this.lastShotT = performance.now() / 1000; // muzzle flash gives the position away
@@ -1129,7 +1174,7 @@ export class Tank {
       if (proj.type !== 'MG' && i === 0) this.addDecal(point, dir, proj.type === 'HE' ? 1.1 : A.kind === 'CE' ? 0.42 : 0.34, A.kind === 'HE' ? 'he' : 'hit', false, 3);
       if (proj.type === 'SMOKE') { report.result = 'Asap'; return { stop: true, point, report }; }
       // ricochet check (HE never ricochets: it detonates)
-      if (A.kind !== 'HE' && angle > A.ric - (proj.pen > eff * 1.5 ? 0 : 2)) {
+      if (A.kind !== 'HE' && ricochets(A, angle, thick)) {
         report.result = 'Ricochet';
         const rdir = dir.clone().reflect(h.nW).add(new THREE.Vector3((Math.random() - .5) * 0.1, Math.random() * 0.08, (Math.random() - .5) * 0.1)).normalize();
         this.game.fx.sparks(point, 22, h.nW); this.game.audio.ricochet(point);

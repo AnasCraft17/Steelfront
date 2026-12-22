@@ -2,6 +2,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 36, title: 'Fisika ala War Thunder', items: [
+    'Penetrasi APFSDS turun mengikuti kecepatan peluru di jarak jauh (720 mm dekat, ±650 mm di 2 km). HEAT tetap sama di semua jarak.',
+    'Ricochet sekarang berupa peluang sesuai sudut, seperti War Thunder.',
+    'Tembakan sambil melaju atau sambil memutar turret sedikit lebih menyebar.',
+    'Lepas gas: tank meluncur pelan-pelan, tidak berhenti mendadak.',
+    'Belok tajam di kecepatan tinggi: tank selip dan bergeser ke samping.',
+    'Tabrakan antar tank memakai massa dan momentum, jadi tank bisa ditabrak dan didorong.',
+  ] },
   { id: 35, title: 'Rumah ambruk bertahap', items: [
     'Pecahan tembok tidak lagi melayang di udara dan tidak terlempar terlalu jauh.',
     'Bila tembok lantai dasar sudah banyak yang hancur, rumah melorot lalu ambruk perlahan. Makin sedikit sisa tembok, makin cepat ambruknya.',

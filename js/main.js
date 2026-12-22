@@ -10,7 +10,7 @@ import { Terrain, makeWater, WATER_Y, HALF, riverX, AREAS, SURF } from './terrai
 import { World } from './world.js';
 import { FX } from './fx.js';
 import { Audio } from './audio.js';
-import { Tank, prepareModel, prepareModelB, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, S as MS, wrap, splitRack, RACK_READY, RACK_HULL } from './tank.js';
+import { Tank, prepareModel, prepareModelB, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, S as MS, wrap, splitRack, RACK_READY, RACK_HULL, collideTanks } from './tank.js';
 // shop: equipment bought with credits; a battle takes up to `take` of each on top of the standard kit
 const SHOP = [
   { id: 'repair', name: 'Kit perbaikan', price: 400, take: 3, d: 'Satu kit lagi untuk memperbaiki modul & track (standar 2).' },
@@ -1130,20 +1130,7 @@ class Game {
     }
     pos.needsUpdate = true;
   }
-  tankCollisions() {
-    const T = this.tanks;
-    for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) {
-      const a = T[i], b = T[j]; const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z; const d = Math.hypot(dx, dz), R = 6.4;
-      if (d < R && d > 0.01) {
-        const nx = dx / d, nz = dz / d, pen = (R - d) / 2;
-        if (a.puppet && b.puppet) continue;
-        const ka = a.puppet ? 0 : b.puppet ? 2 : 1, kb = b.puppet ? 0 : a.puppet ? 2 : 1;
-        a.pos.x -= nx * pen * ka; a.pos.z -= nz * pen * ka; b.pos.x += nx * pen * kb; b.pos.z += nz * pen * kb;
-        for (const [t, s] of [[a, 1], [b, -1]]) { const into = (t.forward.x * nx + t.forward.z * nz) * s; if (t.v * into > 0) { t.vL *= 0.5; t.vR *= 0.5; } }
-        const rel = Math.abs(a.v) + Math.abs(b.v); if (rel > 4) { a.shake(0.4); b.shake(0.4); this.audio.impact(a.pos.clone().add(b.pos).multiplyScalar(0.5).setY(a.y + 1), false, Math.min(1, rel / 12)); }
-      }
-    }
-  }
+  tankCollisions() { collideTanks(this.tanks, this.audio); }
   updateSpotting(dt) {
     this.spotT = (this.spotT || 0) - dt; if (this.spotT > 0) return; this.spotT = 0.5;
     const P = this.player; if (!P) return;

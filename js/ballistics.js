@@ -90,7 +90,7 @@ export class Ballistics {
   }
   impact(p, hit, d) {
     const g = this.game, A = AMMO[p.type], pt = hit.point;
-    p.pen = A.pen(p.start.distanceTo(pt)) - (p.penLoss || 0);
+    p.pen = A.pen(p.start.distanceTo(pt), p.vel.length()) - (p.penLoss || 0); // striking speed, after drag
     const shooterIsPlayer = p.owner && p.owner.isPlayer;
     switch (hit.kind) {
       case 'water':
