@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { wrap, AMMO } from './tank.js';
 import { riverX, BRIDGE, FORD, WATER_Y, HALF } from './terrain.js';
 import { concealment } from './bush.js';
+import { camoMatch } from './camomatch.js';
 
 const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3();
 
@@ -40,13 +41,17 @@ export class AI {
         // shows this crew a well covered side is not spotted at all (beyond 40 m)
         const conc = concealment(best, eye), fired = performance.now() / 1000 - (best.lastShotT || -99) < 6, moving = Math.abs(best.v) > 3;
         let range = 2400; this.hiddenBy = false;
+        // paint that matches the ground: spotted from up to ~45% closer and noticed later (while still and quiet;
+        // moving or firing gives the tank away whatever its colour)
+        const cm = camoMatch(best, g.world), cmK = fired ? 0 : cm * (moving ? 0.35 : 1);
+        range *= 1 - 0.45 * cmK;
         if (conc > 0.02 && !fired) {
-          range = Math.max(120, 2400 * (1 - 0.85 * conc) * (moving ? 1.6 : 1));
+          range = Math.max(120, range * (1 - 0.85 * conc) * (moving ? 1.6 : 1));
           if (conc >= 0.65 && !moving && bd > 40) range = 0;
           this.hiddenBy = conc > 0.3;
         }
         this.los = bd < range && this.hasLOS(eye, tp);
-        if (this.los) { this.lastSeen = best.pos.clone(); if (!was) this.reactT = (1.2 + Math.random() * 1.8 + conc * 3) / this.skill; }
+        if (this.los) { this.lastSeen = best.pos.clone(); if (!was) this.reactT = (1.2 + Math.random() * 1.8 + conc * 3 + cmK * 1.5) / this.skill; }
       }
     }
     const tgt = this.target;

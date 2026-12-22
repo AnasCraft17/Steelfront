@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 29, title: 'Kamuflase lebih realistis & berpengaruh ke AI', items: [
+    'Warna palet mengikuti cat tank sungguhan dan tidak lagi gelap; cat tampil apa adanya dengan bintik halus dan sedikit pudar di bagian atas. Lampu garasi juga diperbaiki.',
+    'Garasi menampilkan kecocokan cat dengan tiap medan (rumput/hutan, pasir, kota, batu, lumpur, aspal).',
+    'Cat yang cocok dengan medan di sekitar tank membuat AI melihat Anda lebih lambat dan dari jarak lebih dekat, selama Anda diam dan tidak menembak.',
+  ] },
   { id: 28, title: 'Reload di sight, laras stabil, bullet drop', items: [
     'Info isi ulang di mode aim pindah ke dekat reticle (kiri, di bawah garis horizontal): jenis peluru + hitung mundur detik + garis tipis; "SIAP" saat siap tembak. Jarak pindah ke kanan. Tidak lagi menumpuk dengan tombol peluru.',
     'Perbaikan: laras tidak lagi bergetar saat tank berjalan; stabilizer menahan laras terhadap getaran lambung (tanpa stabilizer laras tetap ikut bergetar).',

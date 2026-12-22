@@ -10,6 +10,7 @@ import { World } from './world.js';
 import { FX } from './fx.js';
 import { Audio } from './audio.js';
 import { Tank, prepareModel, prepareModelB, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, S as MS, wrap } from './tank.js';
+import { matchTable } from './camomatch.js';
 import { Ballistics } from './ballistics.js';
 import { HudEditor } from './hudedit.js';
 import { Coop, AndroidLan, WsRelay } from './net.js';
@@ -849,9 +850,9 @@ class Game {
     this.inGarage = true;
     if (!this.gScene) {
       const s = new THREE.Scene(); s.background = new THREE.Color(0x101511);
-      s.add(new THREE.HemisphereLight(0xdde6ff, 0x2a2620, 1.1));
+      s.add(new THREE.HemisphereLight(0xeef0f4, 0x4a4438, 1.3));
       const k = new THREE.DirectionalLight(0xffffff, 2.2); k.position.set(8, 14, 10); k.castShadow = true; k.shadow.mapSize.set(1024, 1024); const sc = k.shadow.camera; sc.left = sc.bottom = -8; sc.right = sc.top = 8; s.add(k);
-      const fill = new THREE.DirectionalLight(0x9fb4ff, 0.8); fill.position.set(-10, 6, -6); s.add(fill);
+      const fill = new THREE.DirectionalLight(0xdfe6f2, 0.9); fill.position.set(-10, 6, -6); s.add(fill);
       const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.MeshStandardMaterial({ color: 0x232a24, roughness: 0.8, metalness: 0.2 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; s.add(floor);
       const ring = new THREE.Mesh(new THREE.RingGeometry(8.6, 9, 64), new THREE.MeshBasicMaterial({ color: 0xc8e64a })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; s.add(ring);
       this.gScene = s;
@@ -911,13 +912,20 @@ class Game {
   }
   // ---------------------------------------------------------------- camouflage paint (garage)
   drawPaintUI() {
-    const P = CFG.paint, apply = () => { save(); this.gTank && this.gTank.applyPaint(CFG.paint); this.drawPaintUI(); };
+    const P = CFG.paint;
+    // saved palettes from before the colour update: move to the new (lighter, real-paint) version of the same palette
+    const OLD = [['#4a5a33', '#2a2a1f', '#6e5b3b'], ['#c4aa7a', '#8c7049', '#e3d3a6'], ['#8b8e91', '#4c5054', '#c6c9cc'], ['#e6eaed', '#9aa0a4', '#5e6367'], ['#3b5a2a', '#1e2918', '#7b8a3c'], ['#b59b66', '#5c6a39', '#3b3427']];
+    const oi = OLD.findIndex(c => c.join() === P.cols.join()); if (oi >= 0) { P.cols = [...PAINT_PALETTES[oi][1]]; save(); }
+    const apply = () => { save(); this.gTank && this.gTank.applyPaint(CFG.paint); this.drawPaintUI(); };
     $('paintPat').innerHTML = PAINT_PATTERNS.map(([k, n]) => `<button class="chip ${P.pattern === k ? 'on' : ''}" data-p="${k}">${n}</button>`).join('');
     $('paintPat').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { P.pattern = b.dataset.p; apply(); });
     $('paintMore').classList.toggle('hidden', P.pattern === 'none');
     $('paintPal').innerHTML = PAINT_PALETTES.map(([n, c], i) => `<button class="chip ${c.join() === P.cols.join() ? 'on' : ''}" data-i="${i}"><span class="sw">${c.map(x => `<i style="background:${x}"></i>`).join('')}</span>${n}</button>`).join('');
     $('paintPal').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { P.cols = [...PAINT_PALETTES[+b.dataset.i][1]]; apply(); });
     [0, 1, 2].forEach(i => { const el = $('paintC' + i); el.value = P.cols[i]; el.oninput = () => { P.cols[i] = el.value; this.gTank && this.gTank.applyPaint(P); }; el.onchange = () => apply(); });
+    // how well this paint blends into each kind of ground (the AI spots a well matched, still tank later)
+    const mt = matchTable(P, this.gTank && this.gTank.camo).sort((a, b) => b[1] - a[1]);
+    $('paintMatch').innerHTML = 'Kecocokan dengan medan (AI lebih sulit melihat): ' + mt.map(([n, v]) => `<span style="white-space:nowrap;color:${v > 0.6 ? 'var(--acc)' : v > 0.3 ? '#e8e2c8' : 'var(--dim)'}">${n} ${Math.round(v * 100)}%</span>`).join(' · ');
     $('paintScale').value = P.scale; $('paintScale').oninput = () => { P.scale = +$('paintScale').value; this.gTank && this.gTank.applyPaint(P); }; $('paintScale').onchange = () => save();
   }
   // ---------------------------------------------------------------- bush camouflage editor (garage)
@@ -1009,7 +1017,10 @@ class Game {
     const c = this.gCam, cam = this.camera; this.gTank.turretYaw = this.gBushMode ? 0 : Math.sin(performance.now() / 3000) * 0.4; this.gTank.sync();
     cam.position.set(Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, 1.6 + Math.sin(c.pitch) * c.dist, Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist);
     cam.lookAt(0, 1.4, 0); cam.fov = 45; cam.updateProjectionMatrix();
-    this.renderer.render(this.gScene, cam);
+    // the battle exposure (0.5) is set for the strong sun and sky; the garage studio lights need a normal one,
+    // or every paint looks near black
+    const ex = this.renderer.toneMappingExposure; this.renderer.toneMappingExposure = 1.45;
+    this.renderer.render(this.gScene, cam); this.renderer.toneMappingExposure = ex;
   }
   // ---------------------------------------------------------------- main loop
   frame(now) {

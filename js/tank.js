@@ -490,8 +490,10 @@ function estimateTrackUV(g) {
 // fittings) and the running gear stay unpainted
 export const PAINT_PATTERNS = [['none', 'Polos'], ['blotch', 'Bercak (NATO)'], ['digital', 'Digital'], ['stripe', 'Belang (tiger)'], ['splinter', 'Splinter']];
 export const PAINT_PALETTES = [
-  ['Woodland NATO', ['#4a5a33', '#2a2a1f', '#6e5b3b']], ['Gurun', ['#c4aa7a', '#8c7049', '#e3d3a6']], ['Urban', ['#8b8e91', '#4c5054', '#c6c9cc']],
-  ['Musim dingin', ['#e6eaed', '#9aa0a4', '#5e6367']], ['Hutan tropis', ['#3b5a2a', '#1e2918', '#7b8a3c']], ['Pasir & hijau', ['#b59b66', '#5c6a39', '#3b3427']],
+  // colours after real paints (NATO three-tone green/brown/black, CARC tan, Bundeswehr-style urban, winter whitewash),
+  // kept a little lighter than the paint chips: tanks read darker at a distance than a colour swatch
+  ['Woodland NATO', ['#5d6b45', '#6e5d44', '#34332c']], ['Gurun', ['#c9b388', '#9c8360', '#ddd1b0']], ['Urban', ['#9da1a4', '#63686c', '#cdd0d2']],
+  ['Musim dingin', ['#e9edef', '#b3b8bb', '#727779']], ['Hutan tropis', ['#56703c', '#3a4a2d', '#8e9655']], ['Pasir & hijau', ['#bfa978', '#6c7949', '#4d4534']],
 ];
 const PATTERN_ID = { none: 0, blotch: 1, digital: 2, stripe: 3, splinter: 4 };
 function camoShader(mat, U) {
@@ -513,13 +515,17 @@ vec3 camoCol(vec3 p){
   else { vec3 r = vec3(dot(p, vec3(0.8, 0.3, 0.5)), dot(p, vec3(-0.4, 0.9, 0.2)), dot(p, vec3(0.3, -0.2, 0.9))); a = cH(floor(r * 0.9)); b = cH(floor(r * 0.7 + 3.0) + 5.0); }
   vec3 c = uCamoA; if (a > 0.56) c = uCamoB; if (b > 0.6 && a <= 0.56) c = uCamoC; return c; }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-if (uCamoMode > 0.5) { float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); float detail = clamp(lum / 0.3, 0.75, 1.2);
-  vec3 painted = camoCol(vCamoP) * detail * 1.3; diffuseColor.rgb = mix(diffuseColor.rgb, painted, smoothstep(0.035, 0.09, lum)); }
+// paint: the chosen colour as it is (the texture only adds mild light/dark detail, it no longer darkens the
+// paint), a faint sun-faded top, slightly softened pattern edges and fine mottling so it does not look flat
+if (uCamoMode > 0.5) { float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); float detail = clamp(0.85 + (lum - 0.2) * 0.6, 0.85, 1.12);
+  vec3 pc = camoCol(vCamoP), pe = camoCol(vCamoP + vec3(0.035, 0.02, 0.03)); pc = mix(pc, pe, 0.35);
+  float mott = 0.94 + 0.1 * cN(vCamoP * 9.0); float fade = 1.0 + 0.06 * smoothstep(1.6, 2.6, vCamoP.y);
+  vec3 painted = pc * detail * mott * fade; diffuseColor.rgb = mix(diffuseColor.rgb, painted, smoothstep(0.03, 0.07, lum)); }
 // untextured model ('b'): weathering in model space: blotchy wear, fine speckle, dust rising from the ground
 if (uGrime > 0.5) { float gn = cF(vCamoP * 2.6), gm = cN(vCamoP * 13.0);
-  diffuseColor.rgb *= 0.7 + 0.4 * gn + 0.12 * gm;
-  float dust = (1.0 - smoothstep(0.1, 1.5, vCamoP.y)) * (0.5 + 0.5 * gn);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.22, 0.18, 0.12), dust * 0.55); }`);
+  diffuseColor.rgb *= 0.86 + 0.22 * gn + 0.08 * gm;
+  float dust = (1.0 - smoothstep(0.1, 1.3, vCamoP.y)) * (0.5 + 0.5 * gn);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.30, 0.22), dust * 0.4); }`);
   };
   mat.customProgramCacheKey = () => 'tankcamo';
 }
