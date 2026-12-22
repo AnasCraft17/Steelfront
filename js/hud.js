@@ -294,11 +294,12 @@ export class HUD {
     c.fillText(`${g.zoom.toFixed(0)}x ${g.thermal ? 'TIS' : 'DAY'}`, L, cy - R * 0.78);
     c.fillText(P.modules.turretDrive.hp > 30 && P.engineOn ? 'STAB ON' : 'STAB OFF', L, cy - R * 0.68);
     c.textAlign = 'right';
-    const rng = g.lasedRange ? String(g.lasedRange).padStart(4, '0') : '----';
+    const auto = !g.lasedRange && g.sightRange ? Math.round(g.sightRange / 5) * 5 : 0, rv = g.lasedRange || auto;
+    const rng = rv ? String(rv).padStart(4, '0') : '----';
     c.font = `700 ${24 * r}px "Barlow Condensed",monospace`;
     c.fillText(rng, cx + R * 1.05, B);
     c.font = `600 ${16 * r}px "Barlow Condensed",monospace`;
-    c.fillText(g.lasedRange ? 'RNG LASE' : 'RNG ---- BATTLESIGHT', cx + R * 1.05, B - 26 * r);
+    c.fillText(g.lasedRange ? 'RNG LASE' : auto ? 'RNG AUTO' : 'RNG BATTLESIGHT', cx + R * 1.05, B - 26 * r);
     c.textAlign = 'left';
     const lbl = P.loaded ? AMMO[P.loaded].name : P.loading ? AMMO[P.loading].name : 'KOSONG';
     c.fillText(`${lbl}  ${ready ? 'READY TO FIRE' : 'LOADING'}`, L, B);

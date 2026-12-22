@@ -684,7 +684,11 @@ class Game {
   setView(v) {
     const P = this.player; if (!P) return;
     if (v !== 'gunner') v = 'third'; // camera modes: third person and aim only
-    if (this.view === 'third' && (v === 'gunner' || v === 'commander')) { this.camYaw = P.aimYaw; this.camPitch = P.aimPitch - (this.view === 'third' ? this.superFor(P) : 0); }
+    // into the sight: look from the sight at the very point the third-person reticle was on (no jump up/down)
+    if (this.view === 'third' && (v === 'gunner' || v === 'commander')) {
+      const s = P.sightWorld(), tp = this.aimPoint || s.clone().add(new THREE.Vector3(Math.sin(this.camYaw), 0, Math.cos(this.camYaw)).multiplyScalar(500)), d = tp.clone().sub(s);
+      this.camYaw = Math.atan2(d.x, d.z); this.camPitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+    }
     if (v === 'third' && (this.view === 'gunner' || this.view === 'commander')) { this.camPitch = 0.05; }
     if (v === 'free') { this.freePos = this.camera.position.clone(); }
     this.view = v; this.zoom = v === 'gunner' ? 3 : 1;
@@ -735,7 +739,7 @@ class Game {
       const ndcY = 1 - 2 * this.aimScreenY;
       const rayDir = new THREE.Vector3(0, ndcY, 0.5).unproject(cam).sub(cam.position).normalize();
       const hit = this.raycastAll(cam.position, rayDir, 3000, P);
-      const target = hit ? hit.point : cam.position.clone().addScaledVector(rayDir, 2500);
+      const target = hit ? hit.point : cam.position.clone().addScaledVector(rayDir, 2500); this.aimPoint = target;
       const mz = P.muzzleWorld(); const d = target.clone().sub(mz); const hd = Math.hypot(d.x, d.z);
       // traverse is measured from the turret pivot, which does not move as the turret turns: measured from the
       // muzzle, a target close under the gun shifts with every bit of traverse and the turret hunts back and forth
@@ -747,7 +751,15 @@ class Game {
       cam.position.copy(P.sightWorld());
       cam.lookAt(cam.position.clone().add(dir));
       fov = 60 / this.zoom;
-      P.aimYaw = this.camYaw; P.aimPitch = this.camPitch + this.superFor(P);
+      // fire control: the sight sits ~0.6 m above and beside the gun, so a gun kept parallel to the sight line
+      // shoots low at short range. The computer converges the gun on the point under the reticle centre: range
+      // from what the sight line hits (refreshed 10x a second), else the lased range, else battlesight
+      if ((this.sightRangeT = (this.sightRangeT || 0) - dt) <= 0) { this.sightRangeT = 0.1; const h = this.raycastAll(cam.position, dir, 4000, P); this.sightRange = h ? h.t : 0; }
+      const R = this.sightRange || this.lasedRange || ((P.loaded || P.selAmmo) === 'APFSDS' ? 1200 : 800);
+      const tgt = cam.position.clone().addScaledVector(dir, R); this.aimPoint = tgt;
+      const mz = P.muzzleWorld(), tp = P.turret.getWorldPosition(new THREE.Vector3()), dd = tgt.clone().sub(mz), dt0 = tgt.clone().sub(tp), hd = Math.hypot(dd.x, dd.z);
+      P.aimYaw = Math.hypot(dt0.x, dt0.z) > 4 ? Math.atan2(dt0.x, dt0.z) : this.camYaw;
+      P.aimPitch = Math.atan2(dd.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, hd)); this.aimRange = hd;
     } else if (v === 'commander') {
       cam.position.copy(P.turretMesh.localToWorld(new THREE.Vector3(-0.8, 3.55, -0.8)));
       cam.lookAt(cam.position.clone().add(dir));
@@ -776,13 +788,15 @@ class Game {
     // gun aim point on screen
     cam.updateMatrixWorld();
     let gd = P.gunDirWorld(), base = P.muzzleWorld();
-    if (v === 'gunner') { // aim mode: take out the superelevation so the circle shows where the round goes, seen from the sight
-      const yw = Math.atan2(gd.x, gd.z), pt = Math.asin(THREE.MathUtils.clamp(gd.y, -1, 1)) - this.superFor(P);
-      gd = new THREE.Vector3(Math.sin(yw) * Math.cos(pt), Math.sin(pt), Math.cos(yw) * Math.cos(pt)); base = cam.position.clone();
+    let gR = 1500;
+    if (v === 'gunner') { // aim mode: where the round lands at the aimed range: gun line from the muzzle, superelevation taken out
+      gR = this.aimRange || 1200;
+      const yw = Math.atan2(gd.x, gd.z), pt = Math.asin(THREE.MathUtils.clamp(gd.y, -1, 1)) - this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, gR));
+      gd = new THREE.Vector3(Math.sin(yw) * Math.cos(pt), Math.sin(pt), Math.cos(yw) * Math.cos(pt));
     }
     // screen point of a world point, kept when it lies beyond the far plane (draw distance < 1500 m used to hide the circle)
     const toScreen = w => { const q = w.clone().applyMatrix4(cam.matrixWorldInverse); if (q.z > -0.5) return null; q.applyMatrix4(cam.projectionMatrix); return { x: (q.x + 1) / 2 * innerWidth, y: (1 - q.y) / 2 * innerHeight }; };
-    this.gunPointScreen = toScreen(base.clone().addScaledVector(gd, 1500));
+    this.gunPointScreen = toScreen(base.clone().addScaledVector(gd, gR));
     // coax machine gun: where its rounds land: along the MG line to the first obstacle (or 800 m), minus bullet drop
     if (this.mgRangeT === undefined || (this.mgRangeT -= dt) <= 0) {
       this.mgRangeT = 0.12; const mz = P.coaxWorld(), md = P.gunDirWorld();
