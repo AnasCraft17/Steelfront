@@ -83,6 +83,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
     <button class="mbtn pri" data-go="scrPlay">Main <small>Single player</small></button>
     <button class="mbtn" data-go="scrMP">Multiplayer <small>LAN / Online</small></button>
     <button class="mbtn" data-go="garage">Garasi tank <small>Inspeksi · kamuflase · upgrade</small></button>
+    <button class="mbtn" data-go="scrShop">Toko <small id="shopLabel">Perlengkapan · kredit</small></button>
     <button class="mbtn" data-go="scrSettings">Pengaturan <small>Grafis · kontrol · audio</small></button>
     <button class="mbtn" data-go="scrAccount">Akun <small id="acctLabel">Tamu</small></button>
   </div>
@@ -161,6 +162,13 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
     <p id="cloudStatus" class="note" style="margin-top:8px;color:var(--acc)"></p>
   </div>
   </div>
+</div>
+
+<div id="scrShop" class="screen hidden">
+  <button class="back" data-go="scrMain">← Kembali</button>
+  <h2>Toko perlengkapan</h2>
+  <p class="sub">Kredit: <b id="crNow">0</b> · didapat dari setiap pertempuran (tank dihancurkan, tembakan tembus, menang). Perlengkapan yang dibeli disimpan di gudang; tiap pertempuran tank membawa sebagian (batas per jenis) di atas perlengkapan standar, dan yang terpakai berkurang dari gudang.</p>
+  <div class="card" style="max-width:640px" id="shopRows"></div>
 </div>
 
 <div id="scrSettings" class="screen hidden">
@@ -243,7 +251,8 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
     <p class="note" id="bushHint" style="margin:4px 0 10px"></p>
     <h3>Upgrade <small style="font:400 13px Barlow;color:var(--dim)">XP: <b id="xpNow">0</b></small></h3>
     <div id="upgRows"></div>
-    <h3>Muatan amunisi (40 peluru)</h3>
+    <h3>Rak amunisi</h3>
+    <p class="note" style="margin:0 0 6px" id="rackInfo"></p>
     <div id="loadRows"></div>
   </div>
   <div id="modLegend" class="hidden"></div>
@@ -340,7 +349,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 </div>
 <div id="ctl" class="hidden">
   <button id="pauseBtn" aria-label="Jeda">II</button>
-  <div id="bottomBar"><div id="shells" style="display:flex;gap:5px"></div><button class="cons" id="btnExt">PEMADAM<em id="extN">2</em></button><button class="cons" id="btnRep">REPAIR<em id="repN">2</em><i id="repBar"></i></button></div>
+  <div id="bottomBar"><div id="shells" style="display:flex;gap:5px"></div><button class="cons" id="btnExt">PEMADAM<em id="extN">2</em></button><button class="cons" id="btnRep">REPAIR<em id="repN">2</em><i id="repBar"></i></button><button class="cons hidden" id="btnMed">P3K<em id="medN">0</em><i id="medBar"></i></button></div>
 </div>
 <div id="editBar" class="hidden"></div>
 

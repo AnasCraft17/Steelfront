@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 33, title: 'Rak amunisi, toko perlengkapan, celah armor', items: [
+    'Rak amunisi seperti M1A1: bustle turret (30, cepat) dan lambung (10, lambat & berbahaya bila terkena). Atur isinya di Garasi › Rak amunisi. Saat diam, pengisi memindah peluru dari lambung ke bustle.',
+    'Bustle terkena: panel blow-off menyelamatkan kru, tapi semua peluru bustle hilang. Tombol peluru menampilkan "·n" = sisa di lambung.',
+    'Toko baru: beli kit perbaikan, pemadam, P3K (pulihkan kru), Halon cadangan, sabuk MG dengan kredit dari pertempuran.',
+    'Tembakan dari belakang lebih mudah tembus dan lebih mematikan. Celah armor baru: pelat depan bawah, turret ring, samping mantlet, palka pengemudi, kisi mesin.',
+  ] },
   { id: 32, title: 'Runtuh lebih realistis, menara tumbang, suspensi', items: [
     'Bangunan pecah per lantai: dinding terbelah, bongkahan jatuh lalu hancur di tanah. Saat ambruk, lantai runtuh berurutan dengan debu tebal dan meninggalkan gundukan puing yang bisa dilewati tank.',
     'Menara air & cerobong: tembak bagian bawahnya, seluruh bagian atas tumbang ke arah yang patah dan hancur saat menghantam tanah.',

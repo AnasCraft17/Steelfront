@@ -209,16 +209,32 @@ function addFenders(parts) {
   addTurretRing(parts, tm);
 }
 // ---- armour (model coordinates). t = RHA-equivalent mm per face: f(+z) b(-z) s(±x) u(+y) d(-y)
+// Weak spots ("celah"): small boxes that stand a few cm proud of the big armour boxes, so a shot that lands on
+// them meets them first: lower front plate, the gap of the turret ring, the gaps beside the gun mantlet, the
+// driver's hatch and the engine deck grille. Each is much thinner than the armour around it.
+function weakPlates(o) {
+  const W = (id, part, min, max, t, zone, slope) => ({ id, part, min, max, t, slope, type: 'main', weak: true, zone });
+  const T = (f, b, s, u, d) => ({ f, b, s, u, d });
+  return [
+    W('lfp', 'hull', [-1.2, 0.45, 3.92], [1.2, 0.92, 4.02], T(170, 170, 170, 170, 170), 'Pelat depan bawah', { f: 30 }),
+    W('ring', 'turret', o.ring[0], o.ring[1], T(150, 60, 95, 150, 150), 'Celah turret ring'),
+    W('mgapL', 'turret', o.mg[0], o.mg[1], T(230, 230, 230, 230, 230), 'Celah mantlet kiri'),
+    W('mgapR', 'turret', [-o.mg[1][0], o.mg[0][1], o.mg[0][2]], [-o.mg[0][0], o.mg[1][1], o.mg[1][2]], T(230, 230, 230, 230, 230), 'Celah mantlet kanan'),
+    W('hatch', 'hull', [-0.42, o.hatchY, 3.0], [0.42, o.hatchY + 0.07, 3.55], T(90, 90, 90, 70, 90), 'Palka pengemudi'),
+    W('grille', 'hull', [-1.0, o.grilleY, -3.92], [1.0, o.grilleY + 0.07, -2.4], T(25, 25, 25, 25, 25), 'Kisi mesin (belakang)'),
+  ];
+}
 const PLATES = [
-  { id: 'hull', part: 'hull', min: [-1.25, 0.45, -3.9], max: [1.25, 1.42, 3.95], t: { f: 330, b: 45, s: 65, u: 45, d: 30 }, slope: { f: 55 }, type: 'main', zone: 'Lambung' },
+  ...weakPlates({ ring: [[-1.8, 1.57, -2.6], [1.8, 1.72, 2.27]], mg: [[0.5, 1.65, 2.12], [0.8, 2.45, 2.3]], hatchY: 1.6, grilleY: 1.38 }),
+  { id: 'hull', part: 'hull', min: [-1.25, 0.45, -3.9], max: [1.25, 1.42, 3.95], t: { f: 330, b: 32, s: 65, u: 45, d: 30 }, slope: { f: 55 }, type: 'main', zone: 'Lambung' },
   { id: 'glacis', part: 'hull', min: [-1.3, 1.42, 2.6], max: [1.3, 1.62, 4.05], t: { f: 165, b: 165, s: 165, u: 165, d: 165 }, slope: { f: 74, u: 0 }, type: 'main', zone: 'Glacis atas' },
   ...skirtPlates(),
   { id: 'trackL', part: 'hull', min: [1.2, 0.0, -4.05], max: [1.72, 1.3, 4.05], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackL', zone: 'Track kiri' },
   { id: 'trackR', part: 'hull', min: [-1.72, 0.0, -4.05], max: [-1.2, 1.3, 4.05], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackR', zone: 'Track kanan' },
-  { id: 'turret', part: 'turret', min: [-1.75, 1.62, -2.55], max: [1.75, 3.05, 2.2], t: { f: 800, b: 90, s: 280, u: 50, d: 120 }, type: 'main', zone: 'Turret' },
+  { id: 'turret', part: 'turret', min: [-1.75, 1.62, -2.55], max: [1.75, 3.05, 2.2], t: { f: 800, b: 60, s: 280, u: 50, d: 120 }, type: 'main', zone: 'Turret' },
   { id: 'cheekL', part: 'turret', min: [1.0, 1.62, 1.0], max: [1.78, 3.0, 2.25], t: { f: 750, b: 300, s: 520, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kiri' },
   { id: 'cheekR', part: 'turret', min: [-1.78, 1.62, 1.0], max: [-1.0, 3.0, 2.25], t: { f: 750, b: 300, s: 520, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kanan' },
-  { id: 'bustle', part: 'turret', min: [-1.65, 1.75, -4.0], max: [1.65, 2.95, -2.55], t: { f: 60, b: 40, s: 60, u: 30, d: 40 }, type: 'main', zone: 'Bustle (rak amunisi)' },
+  { id: 'bustle', part: 'turret', min: [-1.65, 1.75, -4.0], max: [1.65, 2.95, -2.55], t: { f: 60, b: 30, s: 60, u: 30, d: 40 }, type: 'main', zone: 'Bustle (rak amunisi)' },
   { id: 'mantlet', part: 'gun', min: [-0.5, 1.6, 2.05], max: [0.5, 2.45, 2.75], t: { f: 620, b: 450, s: 300, u: 300, d: 300 }, type: 'main', module: 'breech', zone: 'Mantlet' },
   { id: 'barrel', part: 'barrel', min: [-0.16, 1.86, 2.75], max: [0.16, 2.18, 7.6], t: { f: 50, b: 50, s: 50, u: 50, d: 50 }, type: 'ext', module: 'barrel', zone: 'Laras meriam' },
   { id: 'gps', part: 'turret', min: [-1.15, 3.0, 0.1], max: [-0.55, 3.32, 0.75], t: { f: 20, b: 20, s: 20, u: 20, d: 20 }, type: 'ext', module: 'optics', zone: 'Optik penembak (GPS)' },
@@ -250,18 +266,19 @@ const PROF_A = { id: 'a', name: 'M1 Abrams (klasik)', stations: STATIONS, trackX
 // is the 9-panel set the converter builds, the hull's sponson covers the tracks (no separate fenders)
 const TB = 0.72; // model 'b' turret ring is 0.72 further forward than model 'a''s
 const PLATES_B = [
-  { id: 'hull', part: 'hull', min: [-1.25, 0.45, -3.9], max: [1.25, 1.42, 3.95], t: { f: 330, b: 45, s: 65, u: 45, d: 30 }, slope: { f: 55 }, type: 'main', zone: 'Lambung' },
-  { id: 'sponL', part: 'hull', min: [1.08, 1.26, -3.9], max: [1.86, 1.71, 3.9], t: { f: 60, b: 40, s: 60, u: 40, d: 30 }, type: 'main', zone: 'Sponson kiri' },
-  { id: 'sponR', part: 'hull', min: [-1.86, 1.26, -3.9], max: [-1.08, 1.71, 3.9], t: { f: 60, b: 40, s: 60, u: 40, d: 30 }, type: 'main', zone: 'Sponson kanan' },
-  { id: 'roof', part: 'hull', min: [-1.08, 1.42, -3.9], max: [1.08, 1.71, 2.6], t: { f: 165, b: 45, s: 65, u: 45, d: 45 }, type: 'main', zone: 'Atap lambung' },
+  ...weakPlates({ ring: [[-1.8, 1.62, -2.8], [1.68, 1.78, 2.42]], mg: [[0.42, 1.66, 2.25], [0.7, 2.15, 2.44]], hatchY: 1.6, grilleY: 1.66 }),
+  { id: 'hull', part: 'hull', min: [-1.25, 0.45, -3.9], max: [1.25, 1.42, 3.95], t: { f: 330, b: 32, s: 65, u: 45, d: 30 }, slope: { f: 55 }, type: 'main', zone: 'Lambung' },
+  { id: 'sponL', part: 'hull', min: [1.08, 1.26, -3.9], max: [1.86, 1.71, 3.9], t: { f: 60, b: 30, s: 60, u: 40, d: 30 }, type: 'main', zone: 'Sponson kiri' },
+  { id: 'sponR', part: 'hull', min: [-1.86, 1.26, -3.9], max: [-1.08, 1.71, 3.9], t: { f: 60, b: 30, s: 60, u: 40, d: 30 }, type: 'main', zone: 'Sponson kanan' },
+  { id: 'roof', part: 'hull', min: [-1.08, 1.42, -3.9], max: [1.08, 1.71, 2.6], t: { f: 165, b: 32, s: 65, u: 45, d: 45 }, type: 'main', zone: 'Atap lambung' },
   { id: 'glacis', part: 'hull', min: [-1.08, 1.42, 2.6], max: [1.08, 1.62, 4.05], t: { f: 165, b: 165, s: 165, u: 165, d: 165 }, slope: { f: 74, u: 0 }, type: 'main', zone: 'Glacis atas' },
   ...skirtPlates().filter(p => !p.id.startsWith('fendr')).map(p => ({ ...p, min: [p.min[0], 0.69, p.min[2]], max: [p.max[0], 1.27, p.max[2]] })),
   { id: 'trackL', part: 'hull', min: [1.12, -0.05, -3.65], max: [1.78, 1.2, 4.0], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackL', zone: 'Track kiri' },
   { id: 'trackR', part: 'hull', min: [-1.78, -0.05, -3.65], max: [-1.12, 1.2, 4.0], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackR', zone: 'Track kanan' },
-  { id: 'turret', part: 'turret', min: [-1.74, 1.71, -0.7], max: [1.6, 2.33, 2.36], t: { f: 800, b: 90, s: 280, u: 50, d: 120 }, type: 'main', zone: 'Turret' },
+  { id: 'turret', part: 'turret', min: [-1.74, 1.71, -0.7], max: [1.6, 2.33, 2.36], t: { f: 800, b: 60, s: 280, u: 50, d: 120 }, type: 'main', zone: 'Turret' },
   { id: 'cheekL', part: 'turret', min: [0.95, 1.71, 1.0], max: [1.62, 2.3, 2.38], t: { f: 750, b: 300, s: 520, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kiri' },
   { id: 'cheekR', part: 'turret', min: [-1.76, 1.71, 1.0], max: [-0.95, 2.3, 2.38], t: { f: 750, b: 300, s: 520, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kanan' },
-  { id: 'bustle', part: 'turret', min: [-1.62, 1.75, -2.72], max: [1.5, 2.33, -0.7], t: { f: 60, b: 40, s: 60, u: 30, d: 40 }, type: 'main', zone: 'Bustle (rak amunisi)' },
+  { id: 'bustle', part: 'turret', min: [-1.62, 1.75, -2.72], max: [1.5, 2.33, -0.7], t: { f: 60, b: 30, s: 60, u: 30, d: 40 }, type: 'main', zone: 'Bustle (rak amunisi)' },
   { id: 'mantlet', part: 'gun', min: [-0.36, 1.66, 2.02], max: [0.42, 2.06, 2.58], t: { f: 620, b: 450, s: 300, u: 300, d: 300 }, type: 'main', module: 'breech', zone: 'Mantlet' },
   { id: 'barrel', part: 'barrel', min: [-0.12, 1.7, 2.55], max: [0.21, 2.02, 5.62], t: { f: 50, b: 50, s: 50, u: 50, d: 50 }, type: 'ext', module: 'barrel', zone: 'Laras meriam' },
   { id: 'gps', part: 'turret', min: [-0.95, 2.28, 0.65], max: [-0.45, 2.48, 1.2], t: { f: 20, b: 20, s: 20, u: 20, d: 20 }, type: 'ext', module: 'optics', zone: 'Optik penembak (GPS)' },
@@ -298,6 +315,17 @@ export function prepareModelB(gltf) {
   return { parts, trackUV: null, prof: P };
 }
 const REPAIR_TIME = 8;
+// M1A1-style stowage: ready rack in the turret bustle behind blast doors (fast loading, vents upward through
+// blow-off panels if hit) and a hull rack (slow: the loader has to reach down into the hull; a hit there can
+// destroy the tank). Rounds can be moved from the hull to the bustle while the tank stands still.
+export const RACK_READY = 30, RACK_HULL = 10;
+export const MED_TIME = 6;
+// split a loadout into bustle / hull: given ready counts where possible, else fill the bustle first
+export function splitRack(L, R) {
+  const ready = {}, hull = {}; let rt = 0;
+  for (const k of AMMO_ORDER) { const n = L[k] || 0; let r = R && R[k] != null ? Math.min(n, R[k]) : n; r = Math.min(r, RACK_READY - rt); ready[k] = r; rt += r; hull[k] = n - r; }
+  return { ready, hull };
+}
 // track belt: the lower run (and the bottom of the wraps) is pushed up/down with the road wheel under it,
 // interpolated along the hull between wheel stations and fading out towards the top run
 // With link tracks (the new model: one mesh per link) every link is also moved round the belt: it slides from its
@@ -614,7 +642,10 @@ export class Tank {
     for (const k of Object.keys(EXT_MODULES)) this.modules[k] = { id: k, name: EXT_MODULES[k], hp: 100, max: 100, ext: true };
     this.fire = null; this.extinguishers = 2; this.autoHalon = true; this.repairKits = 2; this.repairing = 0;
     const L = opts.load || { APFSDS: 18, HEAT: 10, HE: 8, SMOKE: 4 };
-    this.ammo = { ...L }; this.mgAmmo = 2400;
+    const rk = splitRack(L, opts.rack); this.ammo = rk.ready; this.hullAmmo = rk.hull; this.mgAmmo = 2400; this.xferT = 0;
+    // bought equipment brought into this battle (player only)
+    const X = opts.extra || {};
+    this.extinguishers += X.ext || 0; this.repairKits += X.repair || 0; this.medkits = X.med || 0; this.halonSpare = X.halon || 0; this.mgBelts = X.belt || 0; this.healing = 0;
     this.selAmmo = 'APFSDS'; this.loaded = null; this.reloadT = 0; this.reloadTime = 6.0 - this.upg.reload * 0.45; this.reloadStage = 0;
     this.startReload();
     this.recoil = 0; this.mgCd = 0; this.mgHeat = 0;
@@ -945,22 +976,34 @@ export class Tank {
   }
   // ---------------- weapons ----------------
   startReload() {
-    let a = this.selAmmo; if (!this.ammo[a]) a = AMMO_ORDER.find(k => this.ammo[k] > 0);
+    // selected type from the bustle; else the same type from the hull rack (slow); else any type
+    const H = this.hullAmmo || {}; let a = this.selAmmo, hull = false;
+    if (!this.ammo[a]) { if (H[a] > 0) hull = true; else { a = AMMO_ORDER.find(k => this.ammo[k] > 0); if (!a) { a = AMMO_ORDER.find(k => H[k] > 0); hull = !!a; } } }
     if (!a) { this.loaded = null; this.reloadT = 0; return; }
-    this.loading = a; this.ammo[a]--; this.reloadT = this.reloadDuration(); this.reloadStage = 0; this.loaded = null;
+    this.loading = a; this.fromHull = hull; if (hull) H[a]--; else this.ammo[a]--;
+    this.reloadT = this.reloadDuration(); this.reloadStage = 0; this.loaded = null;
+    if (hull && this.isPlayer) this.game.msg('Isi dari rak lambung (lambat)', 1.8);
   }
   reloadDuration() {
     let t = this.reloadTime;
     if (this.modules.loader.hp <= 0 || this.loaderBusy) t *= 2.4;
     if (this.modules.breech.hp < 50) t *= 1.5;
-    if (this.modules.ammoRack.hp <= 0) t *= 1.4; // using hull ready rack
+    if (this.fromHull) t *= 2.2; // loader reaches down into the hull rack
     return t;
   }
   manualReload() { // unload current round and load the selected type
     if (!this.alive) return;
-    if (this.loaded) this.ammo[this.loaded]++; else if (this.loading) this.ammo[this.loading]++;
+    const back = this.loaded || this.loading; if (back) this.stowRound(back);
     this.loaded = null; this.startReload();
   }
+  // put a round back: into the bustle if it has room (and is intact), else the hull rack
+  stowRound(k) {
+    if (this.modules.ammoRack.hp > 0 && this.readyCount() < RACK_READY) this.ammo[k]++; else this.hullAmmo[k] = (this.hullAmmo[k] || 0) + 1;
+  }
+  readyCount() { return AMMO_ORDER.reduce((s, k) => s + (this.ammo[k] || 0), 0); }
+  hullCount() { return AMMO_ORDER.reduce((s, k) => s + (this.hullAmmo[k] || 0), 0); }
+  // add rounds (resupply): bustle first, then the hull
+  addAmmo(k, n) { for (let i = 0; i < n; i++) this.stowRound(k); }
   canFire() { return this.alive && this.loaded && this.modules.barrel.hp > 0 && this.modules.breech.hp > 0 && (this.modules.gunner.hp > 0 || this.swap.gunner > 0); }
   fireMain() {
     if (!this.canFire()) return false;
@@ -1125,7 +1168,7 @@ export class Tank {
         report.result = 'Tembus';
         this.game.audio.impact(point, true);
         if (A.kind !== 'HE') this.addDecal(point, dir, A.kind === 'CE' ? 0.55 : 0.45, 'pen', true, 0.8);
-        this.penetrate(proj, A, point, dir, proj.pen - eff, report);
+        this.penetrate(proj, A, point, dir, proj.pen - eff, report, h.face === 'b' || pl.id === 'grille' || pl.weak);
         if (A.kind === 'HE') this.detonateOutside(proj, point, A, null);
         if (A.kind === 'CE') this.game.fx.explosion(point, 0.6);
         return { stop: true, point, report };
@@ -1159,14 +1202,16 @@ export class Tank {
     }
     this.game.world.explode(point, A.kind === 'HE' ? 5 : 2, A.kind === 'HE' ? 300 : 120);
   }
-  penetrate(proj, A, point, dir, residual, report) {
+  penetrate(proj, A, point, dir, residual, report, weak = false) {
     // the penetrator / jet continues and fragments (spall) spray into the interior
     const frags = []; const n = A.kind === 'HE' ? 18 : A.spall;
-    frags.push({ d: dir.clone(), range: 2.6 + residual / 90, dmg: A.kind === 'KE' ? 95 : A.kind === 'CE' ? 75 : 50, pierce: 3 });
+    // through thin rear armour or a gap the penetrator loses little: it goes deeper and the spall spreads wider
+    const wk = weak ? 1 : 0;
+    frags.push({ d: dir.clone(), range: 2.6 + residual / 90 + wk * 2, dmg: (A.kind === 'KE' ? 95 : A.kind === 'CE' ? 75 : 50) * (1 + wk * 0.25), pierce: 3 + wk * 2 });
     for (let i = 0; i < n; i++) {
       const d = dir.clone(); const u = new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize();
       d.addScaledVector(u, Math.tan(A.cone) * Math.random()).normalize();
-      frags.push({ d, range: 1.5 + Math.random() * 2 + residual / 200, dmg: 14 + residual / 25 + Math.random() * 10, pierce: 1 });
+      frags.push({ d, range: 1.5 + Math.random() * 2 + residual / 200 + wk, dmg: (14 + residual / 25 + Math.random() * 10) * (1 + wk * 0.2), pierce: 1 + wk });
     }
     const lo = new THREE.Vector3(), ld = new THREE.Vector3(), tmp = new THREE.Vector3();
     for (const f of frags) {
@@ -1196,15 +1241,20 @@ export class Tank {
     switch (id) {
       case 'engine': if (Math.random() < 0.3 || destroyed) this.ignite('engine'); if (destroyed) this.engineOn = false; break;
       case 'fuelL': case 'fuelR': if (Math.random() < 0.45) this.ignite(id); break;
-      case 'hullAmmo': if (dmg > 20 && Math.random() < 0.55) this.cookOff(true); break;
+      case 'hullAmmo': { // risk grows with the rounds stowed down there; an empty hull rack cannot cook off
+        const n = this.hullCount();
+        if (n > 0 && dmg > 20 && Math.random() < Math.min(0.7, 0.2 + n * 0.045)) this.cookOff(true);
+        else if (n > 0 && destroyed) { for (const k of AMMO_ORDER) this.hullAmmo[k] = 0; if (report) report.modules.push('Peluru lambung rusak'); }
+        break;
+      }
       case 'ammoRack':
         if (destroyed || Math.random() < 0.5) { // blow-off panels vent the explosion upwards
-          m.hp = 0; for (const k of AMMO_ORDER) this.ammo[k] = Math.min(this.ammo[k], k === 'APFSDS' ? 3 : 1);
+          m.hp = 0; for (const k of AMMO_ORDER) this.ammo[k] = 0; // the whole ready rack burns; the hull rack is left
           this.game.fx.fire(this.turretMesh, this.M.bustle.clone(), 7, 2.2);
           this.game.fx.explosion(this.turretMesh.localToWorld(this.M.bustle.clone().setY(this.M.bustle.y + 0.1)), 1);
           this.game.audio.explosion(this.root.position, 1.2);
           if (report) report.modules.push('Panel blow-off terbuka');
-          if (this.isPlayer) this.game.msg('Rak amunisi meledak — panel blow-off menyelamatkan kru', 4);
+          if (this.isPlayer) this.game.msg('Rak bustle meledak — panel blow-off menyelamatkan kru. Sisa: rak lambung', 4);
         }
         break;
       case 'trackL': case 'trackR': {
@@ -1236,7 +1286,7 @@ export class Tank {
     if (this.repairing > 0) return 'sedang';
     if (this.repairKits <= 0) return 'habis';
     if (!this.needsRepair()) return 'utuh';
-    this.repairKits--; this.repairing = REPAIR_TIME; this.repairNag = 0;
+    this.repairKits--; this.repairing = REPAIR_TIME; this.repairNag = 0; if (this.isPlayer && this.game.onConsume) this.game.onConsume('repair', this.repairKits);
     if (this.isPlayer) this.game.msg('Kru memperbaiki tank — tetap diam', 2.5);
     return 'ok';
   }
@@ -1251,9 +1301,28 @@ export class Tank {
     if (this.modules.engine.hp > 0 && !this.engineOn && this.isPlayer) this.engineOn = true;
     if (this.isPlayer) { this.game.msg('Perbaikan selesai', 2.5); this.game.audio.reload && this.game.audio.reload(2); }
   }
+  // first-aid kit: a knocked-out (or badly wounded) crew member is patched up and back at his post after ~6 s
+  needsMed() { return ['driver', 'gunner', 'commander', 'loader'].some(k => this.modules[k].hp < 50); }
+  startMed() {
+    if (!this.alive) return 'mati';
+    if (this.healing > 0) return 'sedang';
+    if (this.medkits <= 0) return 'habis';
+    if (!this.needsMed()) return 'utuh';
+    this.medkits--; this.healing = MED_TIME;
+    if (this.isPlayer) { this.game.onConsume && this.game.onConsume('med'); this.game.msg('Pertolongan pertama untuk kru', 2); }
+    return 'ok';
+  }
+  finishMed() {
+    this.healing = 0;
+    const ids = ['gunner', 'driver', 'loader', 'commander'], k = ids.find(i => this.modules[i].hp <= 0) || ids.reduce((a, b) => this.modules[a].hp <= this.modules[b].hp ? a : b);
+    const m = this.modules[k]; m.hp = Math.max(m.hp, m.hp <= 0 ? 55 : 85);
+    if (k === 'driver') { this.swap.driver = 0; this.loaderBusy = false; }
+    if (k === 'gunner') this.swap.gunner = 0;
+    if (this.isPlayer) this.game.msg(m.name + ' kembali bertugas', 2.5);
+  }
   extinguish(auto) {
     if (!this.fire) return false;
-    if (!auto) { if (this.extinguishers <= 0) return false; this.extinguishers--; }
+    if (!auto) { if (this.extinguishers <= 0) return false; this.extinguishers--; if (this.isPlayer && this.game.onConsume) this.game.onConsume('ext', this.extinguishers); }
     this.fire.fx.ttl = 0; this.fire = null;
     this.game.fx.dust(this.root.position.clone().add(new THREE.Vector3(0, 2, 0)), [0.9, 0.9, 0.9], 20, 3, 3, 4);
     if (this.isPlayer) this.game.msg(auto ? 'Pemadam otomatis (Halon) aktif' : 'Api dipadamkan', 2);
@@ -1436,6 +1505,21 @@ export class Tank {
         }
       }
     }
+    // spare Halon bottle re-arms the automatic fire suppression
+    if (!this.autoHalon && this.halonSpare > 0 && this.alive) { this.halonT = (this.halonT || 0) + dt; if (this.halonT > 6) { this.halonT = 0; this.halonSpare--; this.autoHalon = true; if (this.isPlayer) { this.game.onConsume && this.game.onConsume('halon'); this.game.msg('Tabung Halon cadangan terpasang', 2); } } }
+    // spare MG belt
+    if (this.mgAmmo <= 0 && this.mgBelts > 0 && this.alive) { this.mgBelts--; this.mgAmmo += 800; this.mgCd = 3; if (this.isPlayer) { this.game.onConsume && this.game.onConsume('belt'); this.game.msg('Sabuk MG baru dipasang (+800)', 2); } }
+    // first-aid kit in progress
+    if (this.healing > 0 && this.alive) { this.healing -= dt; if (this.healing <= 0) this.finishMed(); }
+    // stationary and not shooting: the loader moves rounds from the hull rack up into the bustle (one per 5 s)
+    if (this.alive && this.hullAmmo && Math.abs(this.v) < 0.6 && this.modules.loader.hp > 0 && !this.loaderBusy && this.modules.ammoRack.hp > 0 && this.reloadT <= 0 && this.readyCount() < RACK_READY && this.hullCount() > 0) {
+      this.xferT += dt;
+      if (this.xferT > 5) {
+        this.xferT = 0; const H = this.hullAmmo, k = H[this.selAmmo] > 0 ? this.selAmmo : AMMO_ORDER.find(q => H[q] > 0);
+        H[k]--; this.ammo[k]++;
+        if (this.isPlayer && !this.xferMsg) { this.xferMsg = true; this.game.msg('Pengisi memindah peluru dari lambung ke rak bustle', 2.5); }
+      }
+    } else this.xferT = 0;
     // crew swaps (replacing a lost driver / gunner)
     if (this.swap.driver < 0) { this.swap.driver += dt; if (this.swap.driver >= 0) { this.swap.driver = 1; this.loaderBusy = true; if (this.isPlayer) this.game.msg('Pengisi menggantikan pengemudi', 2.5); } }
     if (this.swap.gunner < 0) { this.swap.gunner += dt; if (this.swap.gunner >= 0) { this.swap.gunner = 1; if (this.isPlayer) this.game.msg('Komandan mengambil alih meriam', 2.5); } }

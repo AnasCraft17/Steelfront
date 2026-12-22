@@ -213,7 +213,7 @@ export class Coop {
       case 'feed': g.msg(m.k ? `${m.k} ⟶ ${m.v}` : `${m.v} hancur`, 2.5); break;
       case 'end': g.finish(m.w === this.myTeam, m.w < 0); break;
       case 'kill': g.stats.kills++; g.hud.hit(`MUSUH DIHANCURKAN · ${m.reason}`, '#c8e64a'); break;
-      case 'wave': { const P = g.player; if (P && P.alive) { for (const k in P.ammo) P.ammo[k] += 4; P.extinguishers = Math.max(P.extinguishers, 1); P.repairKits = Math.min(3, P.repairKits + 1); } g.msg(`Gelombang ${m.n}`, 3); break; }
+      case 'wave': { const P = g.player; if (P && P.alive) { for (const k in P.ammo) P.addAmmo(k, 4); P.extinguishers = Math.max(P.extinguishers, 1); P.repairKits = Math.min(3, P.repairKits + 1); } g.msg(`Gelombang ${m.n}`, 3); break; }
       case 'bye': this.onNet('leave', 0, 'host'); break;
     }
   }

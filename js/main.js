@@ -9,7 +9,15 @@ import { Terrain, makeWater, WATER_Y, HALF, riverX, AREAS, SURF } from './terrai
 import { World } from './world.js';
 import { FX } from './fx.js';
 import { Audio } from './audio.js';
-import { Tank, prepareModel, prepareModelB, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, S as MS, wrap } from './tank.js';
+import { Tank, prepareModel, prepareModelB, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, S as MS, wrap, splitRack, RACK_READY, RACK_HULL } from './tank.js';
+// shop: equipment bought with credits; a battle takes up to `take` of each on top of the standard kit
+const SHOP = [
+  { id: 'repair', name: 'Kit perbaikan', price: 400, take: 3, d: 'Satu kit lagi untuk memperbaiki modul & track (standar 2).' },
+  { id: 'ext', name: 'Tabung pemadam', price: 250, take: 3, d: 'Pemadam api tambahan (standar 2).' },
+  { id: 'med', name: 'Kotak P3K', price: 350, take: 2, d: 'Memulihkan satu kru yang pingsan/terluka dalam ±6 detik (tombol P3K / V).' },
+  { id: 'halon', name: 'Tabung Halon cadangan', price: 300, take: 1, d: 'Pemadam otomatis terisi ulang setelah dipakai.' },
+  { id: 'belt', name: 'Sabuk MG 7,62 mm', price: 120, take: 2, d: '+800 peluru coax, otomatis terpasang saat MG habis.' },
+];
 import { matchTable } from './camomatch.js';
 import { Ballistics } from './ballistics.js';
 import { HudEditor } from './hudedit.js';
@@ -383,7 +391,7 @@ class Game {
     const acc = p.shots ? Math.round(p.hits / p.shots * 100) : 0;
     $('statsBox').innerHTML = `XP ${p.xp} · Pertempuran ${p.matches} · Menang ${p.wins}<br>Tank dihancurkan ${p.kills} · Gugur ${p.deaths}<br>Tembakan ${p.shots} · Kena ${p.hits} (${acc}%) · Rekor bertahan: gelombang ${p.best}`;
   }
-  showScreen(id) { this.hideScreens(); if (id) $(id).classList.remove('hidden'); if (id === 'scrAccount') this.drawAccount(); }
+  showScreen(id) { this.hideScreens(); if (id) $(id).classList.remove('hidden'); if (id === 'scrAccount') this.drawAccount(); if (id === 'scrShop') this.drawShop(); if (id === 'scrMain' && $('shopLabel')) $('shopLabel').textContent = 'Perlengkapan · ' + CFG.profile.cr + ' Kr'; }
   hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden')); }
   msg(t, d) { this.hud.msg(t, d); }
   // ---------------------------------------------------------------- menu backdrop
@@ -401,6 +409,21 @@ class Game {
     if (o.player || o.bushes) attachBushes(t, bushesFor(t.modelId)); // player's bushes (also the menu backdrop tank)
     this.scene.add(t.root); this.tanks.push(t);
     return t;
+  }
+  // bought equipment the player's tank carries into this battle (up to SHOP.take of each)
+  takeExtra() { const X = {}; for (const it of SHOP) X[it.id] = Math.min(CFG.inv[it.id] || 0, it.take); this.extra = { ...X }; return X; }
+  // the tank used up a consumable: bought ones leave the store (the standard kit is used first)
+  onConsume(kind, left) {
+    const X = this.extra; if (!X || !X[kind]) return;
+    if (left != null && left >= X[kind]) return; // still within the bought ones' reserve -> a standard one was used
+    X[kind]--; CFG.inv[kind] = Math.max(0, (CFG.inv[kind] || 0) - 1); save();
+  }
+  drawShop() {
+    $('crNow').textContent = CFG.profile.cr;
+    $('shopRows').innerHTML = SHOP.map(it => { const n = CFG.inv[it.id] || 0, ok = CFG.profile.cr >= it.price;
+      return `<div class="upg"><span><b>${it.name}</b> <small style="color:var(--dim)">gudang ${n} · dibawa maks ${it.take}</small><br><small style="color:var(--dim)">${it.d}</small></span><span style="display:flex;gap:6px"><button data-b="${it.id}" ${ok ? '' : 'disabled style="opacity:.5"'}>${it.price} Kr</button>${n > 0 ? `<button data-s="${it.id}" title="Jual (setengah harga)">Jual</button>` : ''}</span></div>`; }).join('');
+    $('shopRows').querySelectorAll('[data-b]').forEach(b => b.onclick = () => { const it = SHOP.find(x => x.id === b.dataset.b); if (CFG.profile.cr < it.price) return; CFG.profile.cr -= it.price; CFG.inv[it.id] = (CFG.inv[it.id] || 0) + 1; save(); this.audio.click(); this.drawShop(); });
+    $('shopRows').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const it = SHOP.find(x => x.id === b.dataset.s); if (!(CFG.inv[it.id] > 0)) return; CFG.inv[it.id]--; CFG.profile.cr += Math.floor(it.price / 2); save(); this.audio.click(); this.drawShop(); });
   }
   findLand(x, z) {
     for (let i = 0; i < 40; i++) {
@@ -445,7 +468,7 @@ class Game {
     if (mode === 'pvp') { const b = this.teamBase(0, 0); ps = [b.x, b.z, b.yaw]; }
     if (CI) ps = [CI.x, CI.z, CI.yaw];
     if (mode === 'campaign') ps = MISSIONS[missionIdx].player;
-    const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, name: CFG.profile.name });
+    const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
     P.manual = CFG.gearMode === 'manual'; this.player = P; setTimeout(() => this.player === P && this.audio.voice('ready'), 1200);
     this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1;
     if (mode === 'training') {
@@ -586,7 +609,7 @@ class Game {
           if (this.mode === 'campaign' && this.wave >= this.waveDefs.length) { this.ended = true; this.waveDefs = null; this.msg('Pangkalan berhasil dipertahankan', 3); setTimeout(() => this.finish(true), 2500); return; }
           this.wave++; this.waveT = 8;
           if (this.mode === 'campaign') this.spawnWave(0, this.waveDefs[this.wave - 1]);
-          else { this.spawnWave(1 + this.wave + (this.mode === 'coop' ? this.coop.peers.size : 0), null); for (const k of AMMO_ORDER) P.ammo[k] += 4; P.extinguishers = Math.max(P.extinguishers, 1); P.repairKits = Math.min(3, P.repairKits + 1); for (const k of ['trackL', 'trackR', 'engine']) P.modules[k].hp = Math.max(P.modules[k].hp, 60); }
+          else { this.spawnWave(1 + this.wave + (this.mode === 'coop' ? this.coop.peers.size : 0), null); for (const k of AMMO_ORDER) P.addAmmo(k, 4); P.extinguishers = Math.max(P.extinguishers, 1); P.repairKits = Math.min(3, P.repairKits + 1); for (const k of ['trackL', 'trackR', 'engine']) P.modules[k].hp = Math.max(P.modules[k].hp, 60); }
           this.msg(`Gelombang ${this.wave}`, 3); if (this.mode === 'coop') this.coop.send(-1, { t: 'wave', n: this.wave });
         }
       }
@@ -598,12 +621,14 @@ class Game {
     const net = this.coop.active;
     const s = this.stats, p = CFG.profile;
     const xp = s.kills * 100 + s.pens * 25 + (win ? 300 : 0);
+    const cr = this.mode === 'training' || this.mode === 'free' ? 0 : 150 + s.kills * 250 + s.pens * 40 + (win ? 500 : 0) + (this.mode === 'survival' ? this.wave * 60 : 0);
+    p.cr = (p.cr || 0) + cr;
     p.xp += xp; p.kills += s.kills; p.shots += s.shots; p.hits += s.hits; p.matches++; if (win) p.wins++;
     if (this.mode === 'survival') p.best = Math.max(p.best, this.wave);
     save();
     const acc = s.shots ? Math.round(s.hits / s.shots * 100) : 0;
     $('endTitle').textContent = draw ? 'Seri' : net && (this.mode === 'pvp' || this.coop.pvp) ? (win ? 'Tim Anda menang' : 'Tim Anda kalah') : win ? 'Misi berhasil' : 'Misi gagal';
-    $('endText').textContent = `Tank musuh dihancurkan ${s.kills} · Tembakan ${s.shots} · Kena ${s.hits} (${acc}%) · Tembus ${s.pens}${this.mode === 'survival' ? ' · Gelombang ' + this.wave : ''} · +${xp} XP`;
+    $('endText').textContent = `Tank musuh dihancurkan ${s.kills} · Tembakan ${s.shots} · Kena ${s.hits} (${acc}%) · Tembus ${s.pens}${this.mode === 'survival' ? ' · Gelombang ' + this.wave : ''} · +${xp} XP · +${cr} Kr`;
     const btns = [];
     if (win && this.mode === 'campaign' && this.missionIdx < MISSIONS.length - 1) btns.push(['Misi berikutnya', () => this.startMode('campaign', this.missionIdx + 1), true]);
     if (!net) btns.push(['Ulangi', () => this.startMode(this.mode, this.missionIdx), !btns.length]);
@@ -672,6 +697,7 @@ class Game {
         case 'gearUp': if (P.manual) P.shift(1); break;
         case 'gearDown': if (P.manual) P.shift(-1); break;
         case 'ext': if (!P.extinguish(false)) this.msg(P.fire ? 'Pemadam habis' : 'Tidak ada api', 1.5); break;
+        case 'med': { const r = P.startMed(); if (r === 'ok') this.audio.voice('ack'); else this.msg({ habis: P.medkits === 0 ? 'Tidak ada P3K (beli di Toko)' : 'P3K habis', utuh: 'Semua kru sehat', sedang: 'Pertolongan sedang berjalan', mati: 'Tank sudah hancur' }[r], 1.5); break; }
         case 'repair': { const r = P.startRepair(); if (r === 'ok') this.audio.voice('ack'); if (r !== 'ok') this.msg({ habis: 'Repair kit habis', utuh: 'Tidak ada yang rusak', sedang: 'Perbaikan sedang berjalan', mati: 'Tank sudah hancur' }[r], 1.5); break; }
       }
     }
@@ -910,9 +936,18 @@ class Game {
     const U = [['engine', 'Mesin', '+7% tenaga per level'], ['armor', 'Armor', '+4% ketebalan armor utama'], ['reload', 'Pengisian', '−0,45 s waktu isi ulang'], ['optics', 'Optik', '+2x zoom maksimum']];
     $('upgRows').innerHTML = U.map(([k, n, d]) => { const lv = CFG.upg[k], cost = 300 * (lv + 1); return `<div class="upg"><span><b>${n}</b> Lv ${lv}/3<br><small style="color:var(--dim)">${d}</small></span>${lv < 3 ? `<button data-u="${k}" ${CFG.profile.xp < cost ? 'disabled style="opacity:.5"' : ''}>${cost} XP</button>` : '<small>Maks</small>'}</div>`; }).join('');
     $('upgRows').querySelectorAll('[data-u]').forEach(b => b.onclick = () => { const k = b.dataset.u, cost = 300 * (CFG.upg[k] + 1); if (CFG.profile.xp >= cost) { CFG.profile.xp -= cost; CFG.upg[k]++; save(); this.drawGarage(); } });
-    const tot = AMMO_ORDER.reduce((s, k) => s + CFG.load[k], 0);
-    $('loadRows').innerHTML = AMMO_ORDER.map(k => `<div class="upg"><span>${AMMO[k].full}</span><span style="display:flex;gap:6px;align-items:center"><button data-l="${k}" data-d="-1">−</button><b style="min-width:22px;text-align:center">${CFG.load[k]}</b><button data-l="${k}" data-d="1" ${tot >= 40 ? 'disabled style="opacity:.5"' : ''}>+</button></span></div>`).join('');
-    $('loadRows').querySelectorAll('[data-l]').forEach(b => b.onclick = () => { const k = b.dataset.l, d = +b.dataset.d; const n = CFG.load[k] + d; if (n < 0 || (d > 0 && tot >= 40)) return; CFG.load[k] = n; save(); this.drawGarage(); });
+    // ammo rack: per type, rounds in the turret bustle (ready, fast) and in the hull (slow, dangerous if hit)
+    const rk = splitRack(CFG.load, CFG.rack), R = rk.ready, H = rk.hull;
+    const rt = AMMO_ORDER.reduce((s, k) => s + R[k], 0), ht = AMMO_ORDER.reduce((s, k) => s + H[k], 0);
+    $('rackInfo').innerHTML = `Bustle (siap pakai) <b>${rt}/${RACK_READY}</b> · Lambung <b>${ht}/${RACK_HULL}</b><br>Bustle: isi cepat, bila terkena meledak ke atas lewat panel blow-off (kru selamat, peluru bustle hilang). Lambung: isi ±2x lebih lama; peluru di lambung bisa meledakkan seluruh tank bila terkena. Saat diam, pengisi memindah peluru dari lambung ke bustle (1 per 5 s).`;
+    const ctl = (k, rack, n, full) => `<span style="display:flex;gap:4px;align-items:center"><small style="color:var(--dim);min-width:46px;text-align:right">${rack === 'r' ? 'Bustle' : 'Lambung'}</small><button data-k="${k}" data-r="${rack}" data-d="-1" ${n <= 0 ? 'disabled style="opacity:.5"' : ''}>−</button><b style="min-width:20px;text-align:center">${n}</b><button data-k="${k}" data-r="${rack}" data-d="1" ${full ? 'disabled style="opacity:.5"' : ''}>+</button></span>`;
+    $('loadRows').innerHTML = AMMO_ORDER.map(k => `<div class="upg" style="flex-wrap:wrap"><span style="flex:1 1 100%">${AMMO[k].full} <small style="color:var(--dim)">· ${R[k] + H[k]}</small></span>${ctl(k, 'r', R[k], rt >= RACK_READY)}${ctl(k, 'h', H[k], ht >= RACK_HULL)}</div>`).join('');
+    $('loadRows').querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+      const k = b.dataset.k, d = +b.dataset.d, r = b.dataset.r === 'r';
+      if (r) { if (d > 0 && rt >= RACK_READY || d < 0 && R[k] <= 0) return; R[k] += d; } else { if (d > 0 && ht >= RACK_HULL || d < 0 && H[k] <= 0) return; H[k] += d; }
+      for (const q of AMMO_ORDER) { CFG.load[q] = R[q] + H[q]; CFG.rack[q] = R[q]; }
+      save(); this.drawGarage();
+    });
   }
   // ---------------------------------------------------------------- camouflage paint (garage)
   drawPaintUI() {
@@ -1122,7 +1157,7 @@ class Game {
     const P = this.player; let x = P.pos.x + 20, z = P.pos.z + 20, yaw = P.yaw;
     if (this.mode === 'pvp' || (this.mode === 'coopc' && this.coop.pvp)) { const b = this.teamBase(this.mode === 'pvp' ? 0 : this.coop.myTeam, Math.floor(Math.random() * 6)); x = b.x; z = b.z; yaw = b.yaw; }
     P.dispose(); this.tanks.splice(this.tanks.indexOf(P), 1);
-    const np = this.spawnTank({ team: 0, x, z, yaw, player: true, camo: CFG.camo, paint: CFG.paint, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, name: CFG.profile.name });
+    const np = this.spawnTank({ team: 0, x, z, yaw, player: true, camo: CFG.camo, paint: CFG.paint, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
     np.manual = CFG.gearMode === 'manual'; this.player = np; this.view = 'third'; setTimeout(() => this.player === np && this.audio.voice('ready'), 800); this.audio.setInterior(false); this.msg('Tank baru siap', 2);
     if (this.coop.client) this.coop.send(0, { t: 'respawn', x: np.pos.x, z: np.pos.z, yaw: np.yaw });
   }

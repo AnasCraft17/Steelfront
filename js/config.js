@@ -34,7 +34,7 @@ const defaults = () => ({
   vol: 0.8, music: 0.4, bgm: 1, voice: 1,
   layout: {}, layoutWT: {}, hud: {}, hudOpacity: 1,
   pad: { fire: 7, zoom: 6, mg: 5, ammo: 4, cam: 0, brake: 1, reload: 2, view: 3, pause: 9, ext: 8, repair: 11, gearUp: 12, gearDown: 13 },
-  profile: { name: 'Tamu', xp: 0, kills: 0, deaths: 0, shots: 0, hits: 0, matches: 0, wins: 0, best: 0 },
+  profile: { name: 'Tamu', cr: 1500, xp: 0, kills: 0, deaths: 0, shots: 0, hits: 0, matches: 0, wins: 0, best: 0 },
   camo: 'desert',
   paint: { pattern: 'none', cols: ['#5d6b45', '#6e5d44', '#34332c'], scale: 1 }, // camouflage paint pattern (garage)
   tankModel: 'b', // 'a' = original M1 Abrams GLB, 'b' = the newer M1 Abrams model (garage › Model tank)
@@ -42,6 +42,8 @@ const defaults = () => ({
   bushes: [], // bush camouflage: { p: 'hull'|'turret', x, y, z (model coords), nx, ny, nz (surface normal), s (size), r (turn), v (variant) }
   upg: { engine: 0, armor: 0, reload: 0, optics: 0 },
   load: { APFSDS: 18, HEAT: 10, HE: 8, SMOKE: 4 },
+  rack: { APFSDS: 14, HEAT: 8, HE: 5, SMOKE: 3 }, // rounds of each type in the turret bustle (rest in the hull)
+  inv: { repair: 0, ext: 0, med: 0, halon: 0, belt: 0 }, // equipment bought in the shop
 });
 
 function guessPreset() {

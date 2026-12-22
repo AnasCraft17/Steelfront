@@ -1,7 +1,7 @@
 // HUD: gunner primary sight, driver / commander / loader interior instrument panels,
 // module damage diagram, minimap, status readouts and hit reports.
 import * as THREE from 'three';
-import { GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME } from './tank.js';
+import { GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
 import { SURF, N, HALF, CELL, WORLD } from './terrain.js';
 
 export class HUD {
@@ -28,6 +28,7 @@ export class HUD {
     const ext = document.getElementById('btnExt');
     ext.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.input.press('ext'); });
     document.getElementById('btnRep').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.input.press('repair'); });
+    document.getElementById('btnMed').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.input.press('med'); });
   }
   drawShells() {
     const P = this.g.player;
@@ -35,13 +36,16 @@ export class HUD {
       const b = this.shellEls[k];
       b.classList.toggle('sel', P.selAmmo === k);
       b.classList.toggle('loaded', P.loaded === k);
-      b.classList.toggle('empty', P.ammo[k] <= 0 && P.loaded !== k && P.loading !== k);
+      const hk = P.hullAmmo ? P.hullAmmo[k] || 0 : 0;
+      b.classList.toggle('empty', P.ammo[k] <= 0 && hk <= 0 && P.loaded !== k && P.loading !== k);
       b.querySelector('small').textContent = P.ammo[k] + (P.loaded === k || P.loading === k ? '+1' : '');
+      const nm = { APFSDS: 'AP', HEAT: 'HEAT', HE: 'HE', SMOKE: 'ASAP' }[k] + (hk ? ' ·' + hk : ''), be = b.querySelector('b'); if (be.textContent !== nm) be.textContent = nm; // ·n = rounds in the hull rack
       b.querySelector('i').style.width = P.loading === k && P.reloadT > 0 ? Math.round((1 - P.reloadT / P.reloadDuration()) * 100) + '%' : '0';
     }
     document.getElementById('extN').textContent = P.extinguishers;
     document.getElementById('btnExt').classList.toggle('alert', !!P.fire);
     document.getElementById('repN').textContent = P.repairKits;
+    { const mb = document.getElementById('btnMed'); mb.classList.toggle('hidden', !(P.medkits > 0 || P.healing > 0)); document.getElementById('medN').textContent = P.medkits; document.getElementById('medBar').style.width = P.healing > 0 ? Math.round((1 - P.healing / MED_TIME) * 100) + '%' : '0'; mb.classList.toggle('alert', P.medkits > 0 && P.alive && !(P.healing > 0) && P.needsMed()); }
     document.getElementById('repBar').style.width = P.repairing > 0 ? Math.round((1 - P.repairing / REPAIR_TIME) * 100) + '%' : '0';
     document.getElementById('btnRep').classList.toggle('alert', P.repairKits > 0 && !(P.repairing > 0) && P.alive && (P.modules.trackL.hp <= 0 || P.modules.trackR.hp <= 0 || P.modules.engine.hp <= 0 || P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0));
     const mg = this.g.input.btnEls && this.g.input.btnEls.mg; if (mg) { const t = 'MG\n' + P.mgAmmo + (P.mgHeat > 0.7 ? '\nPANAS' : ''); if (mg.textContent !== t) mg.textContent = t; }
