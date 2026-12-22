@@ -51,7 +51,7 @@ export class AI {
           this.hiddenBy = conc > 0.3;
         }
         this.los = bd < range && this.hasLOS(eye, tp);
-        if (this.los) { this.lastSeen = best.pos.clone(); if (!was) this.reactT = (1.2 + Math.random() * 1.8 + conc * 3 + cmK * 1.5) / this.skill; }
+        if (this.los) { this.lastSeen = best.pos.clone(); if (!was) { this.reactT = (1.6 + Math.random() * 2.2 + conc * 3 + cmK * 1.5) / this.skill; this.firstShot = true; } }
       }
     }
     const tgt = this.target;
@@ -104,7 +104,8 @@ export class AI {
     // a camouflaged target that is not in sight: the gun points at where it was last seen, or stays put
     if (!this.los && this.hiddenBy) { if (this.lastSeen) t.aimYaw = Math.atan2(this.lastSeen.x - t.pos.x, this.lastSeen.z - t.pos.z); else t.aimYaw = t.yaw + t.turretYaw; return; }
     const from = t.muzzleWorld(tmpA.clone());
-    const to = tgt.root.position.clone(); to.y += 1.3 + (tgt.v > 2 ? 0 : 0.3);
+    // aim at the centre of the visible mass (hull + turret ring), not a weak spot: what it then hits is luck
+    const to = tgt.root.position.clone(); to.y += 1.25;
     const dist = from.distanceTo(to);
     // choose ammunition
     let want = 'APFSDS'; if (!t.ammo.APFSDS && !(t.loaded === 'APFSDS')) want = t.ammo.HEAT ? 'HEAT' : 'HE';
@@ -120,11 +121,13 @@ export class AI {
       this.reactT -= dt;
       const ty = t.yaw + t.turretYaw;
       const aligned = Math.abs(wrap(ty - t.aimYaw)) < 0.004 && Math.abs(t.gunElev - (t.aimPitch - (t.pitch * Math.cos(t.turretYaw) + t.roll * Math.sin(t.turretYaw)))) < 0.004;
+      const sigma = (0.0032 + dist * 2.2e-6) / this.skill + Math.abs(t.v) * 0.0008 + Math.abs(tgt.v) * 0.0005;
+      // first shot at a newly seen target: the gunner has not yet laid on it precisely (no perfect first-round hits)
+      if (this.firstShot) { this.firstShot = false; this.err.set(gauss() * sigma * 1.6, gauss() * sigma * 1.1); }
       if (this.reactT <= 0 && t.loaded && aligned && dist < 2300) {
         t.input.fire = true;
-        const sigma = (0.0024 + dist * 1.6e-6) / this.skill + Math.abs(t.v) * 0.0006 + Math.abs(tgt.v) * 0.0003;
-        this.err.set(gauss() * sigma, gauss() * sigma * 0.7);
-        this.reactT = 0.6 + Math.random();
+        this.err.set(gauss() * sigma, gauss() * sigma * 0.7); // the next shot is corrected, but not perfectly
+        this.reactT = 1.0 + Math.random() * 1.5;
       }
     }
   }

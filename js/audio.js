@@ -5,9 +5,9 @@ import { S } from './config.js';
 
 // engine & tracks: real recordings of a Leopard 2A4 (Freesound, JoniHeinonen, CC-BY 3.0, see README):
 // idle and running engine crossfaded by RPM, crawler rattle for the tracks
-const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/engine_run.ogg', trackRec: 'assets/audio/track_rattle.ogg', motor: 'assets/audio/turret_motor.ogg', motorStop: 'assets/audio/turret_stop.ogg', track: 'assets/audio/track_loop.mp3', cannon: 'assets/audio/cannon.mp3', mg: 'assets/audio/mg_shot.ogg' };
+const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/engine_run.ogg', trackRec: 'assets/audio/track_rattle.ogg', motor: 'assets/audio/turret_hyd.ogg', motorStop: 'assets/audio/turret_stop.ogg', track: 'assets/audio/track_loop.mp3', cannon: 'assets/audio/cannon.mp3', mg: 'assets/audio/mg_shot.ogg' };
 // recorded CC0 one-shots (assets/audio/sfx, see README credits): group -> variation count
-const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5, rock: 5, pebble: 6, wood: 4, splash: 3, metal_fall: 4, gear: 2, dmg: 4,
+const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5, rock: 5, pebble: 6, wood: 4, splash: 3, metal_fall: 4, gear: 2, dmg: 4, kill: 2, kill_low: 0, cook: 3,
   breech_open: 0, breech_lever: 0, shell_slide: 0, shell_seat: 0, breech_close: 0 };
 // crew voice lines (CC0 radio voice recordings, trimmed + intercom EQ, assets/audio/voice): kind -> variation count
 const VOICE = { enemy: 1, target: 2, kill: 2, hit: 2, reload: 2, ack: 4, ready: 2 };
@@ -34,11 +34,20 @@ export class Audio {
     this.ctx = new AC();
     const c = this.ctx;
     this.master = c.createGain(); this.master.gain.value = S.vol; this.master.connect(c.destination);
-    this.musicGain = c.createGain(); this.musicGain.gain.value = S.music; this.musicGain.connect(c.destination);
+    this.musicGain = c.createGain(); this.musicGain.gain.value = S.music; this.musicDuck = c.createGain(); this.musicGain.connect(this.musicDuck); this.musicDuck.connect(c.destination);
     // external world bus goes through a low-pass that closes when the camera is inside the tank
     this.world = c.createGain(); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 20000;
-    this.world.connect(this.lp); this.lp.connect(this.master);
-    this.own = c.createGain(); this.ownLp = c.createBiquadFilter(); this.ownLp.type = 'lowpass'; this.ownLp.frequency.value = 20000; this.own.connect(this.ownLp); this.ownLp.connect(this.master);
+    // battle sounds (world + own tank) share a duck stage: it dips while a crew member speaks so the line is heard
+    this.duck = c.createGain(); this.duck.connect(this.master);
+    this.world.connect(this.lp); this.lp.connect(this.duck);
+    this.own = c.createGain(); this.ownLp = c.createBiquadFilter(); this.ownLp.type = 'lowpass'; this.ownLp.frequency.value = 20000; this.own.connect(this.ownLp); this.ownLp.connect(this.duck);
+    // crew intercom chain: cut the rumble below the voice, lift speech presence (2.5-3.5 kHz) and compress so
+    // quiet syllables stay audible over the engine
+    const vhp = c.createBiquadFilter(); vhp.type = 'highpass'; vhp.frequency.value = 220;
+    const vpk = c.createBiquadFilter(); vpk.type = 'peaking'; vpk.frequency.value = 2900; vpk.Q.value = 0.9; vpk.gain.value = 6;
+    const vcp = c.createDynamicsCompressor(); vcp.threshold.value = -26; vcp.ratio.value = 5; vcp.attack.value = 0.003; vcp.release.value = 0.15; vcp.knee.value = 8;
+    this.voiceBus = c.createGain(); this.voiceBus.gain.value = 1.9;
+    vhp.connect(vpk); vpk.connect(vcp); vcp.connect(this.voiceBus); this.voiceBus.connect(this.master); this.voiceIn = vhp;
     // simple reverb for interior rumble
     this.noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
     const d = this.noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -173,6 +182,27 @@ export class Audio {
     this.noise(pos, { dur: 1.6 * size, f0: 1800, f1: 40, vol: 1.2, ref: 30 * size });
     this.noise(pos, { dur: 3.2 * size, f0: 300, f1: 25, vol: 0.9, ref: 40 * size, attack: 0.02 });
   }
+  // a tank destroyed. Ammunition explosion (cook-off / catastrophic): real recorded big blast with debris rain
+  // (CC0, craigsmith / qubodup) over a deep low boom (SamsterBirdies), steel parts clattering down, then a few
+  // secondary detonations as the remaining rounds go up over the next seconds. Knocked out without an ammo
+  // explosion: a muffled internal blast and one or two later pops from the fire inside.
+  tankDeath(pos, cook) {
+    if (!this.ready || !this.buf.kill_1) { this.explosion(pos, cook ? 2.5 : 1); return; }
+    const later = (ms, f) => setTimeout(() => { if (!this.bg) f(); }, ms);
+    if (cook) {
+      this.sfx('kill', pos, { vol: 2, rate: rnd(0.85, 0.95), ref: 70 });
+      this.play('kill_low', pos, { vol: 1.8, rate: rnd(0.8, 0.9), ref: 90 });
+      later(250, () => this.sfx('metal_fall', pos, { vol: 0.9, rate: rnd(0.5, 0.65), ref: 25 }));
+      later(900, () => this.sfx('metal_fall', pos, { vol: 0.7, rate: rnd(0.55, 0.7), ref: 22 }));
+      later(1300, () => this.sfx('pebble', pos, { vol: 0.5, ref: 18 }));
+      const n = 2 + Math.floor(Math.random() * 3);
+      for (let i = 0; i < n; i++) later(1800 + i * 1400 + Math.random() * 1600, () => this.sfx('cook', pos, { vol: rnd(0.7, 1.1), rate: rnd(0.85, 1.05), ref: 45 }));
+    } else {
+      this.sfx('cook', pos, { vol: 1.1, rate: 0.8, ref: 40 });
+      this.sfx('boom_low', pos, { vol: 1.1, rate: 0.75, ref: 40 });
+      later(3000 + Math.random() * 4000, () => this.sfx('cook', pos, { vol: 0.6, rate: rnd(0.9, 1.1), ref: 35 }));
+    }
+  }
   // shell striking armour: heavy dull steel collision pitched down for a thick plate, a ringing
   // clang layer and a low body thump; a penetration adds a muffled internal blast
   impact(pos, pen, k = 1) {
@@ -232,8 +262,11 @@ export class Audio {
     let i = 1 + Math.floor(Math.random() * n); if (n > 1 && i === V.lastI?.[kind]) i = i % n + 1;
     const b = this.buf['v_' + kind + '_' + i]; if (!b) return false;
     if (V.cur && t < V.end) { try { V.cur.g.gain.setTargetAtTime(0, t, 0.02); V.cur.s.stop(t + 0.1); } catch (e) { /* ended */ } }
-    const c = this.ctx, s = c.createBufferSource(); s.buffer = b; const g = c.createGain(); g.gain.value = 0.9 * S.voice;
-    s.connect(g); g.connect(this.master); const at = t + 0.12; s.start(at);
+    const c = this.ctx, s = c.createBufferSource(); s.buffer = b; const g = c.createGain(); g.gain.value = 1.0 * S.voice;
+    s.connect(g); g.connect(this.voiceIn || this.master); const at = t + 0.12; s.start(at);
+    // duck the battle (-6 dB) and the music (-9 dB) while the line plays, then bring them back smoothly
+    const end = at + b.duration;
+    for (const [node, lv] of [[this.duck, 0.5], [this.musicDuck, 0.35]]) if (node) { node.gain.cancelScheduledValues(t); node.gain.setTargetAtTime(lv, t, 0.04); node.gain.setTargetAtTime(1, end + 0.05, 0.25); }
     V.cur = { s, g }; V.pri = VPRI[kind]; V.end = at + b.duration; V.last[kind] = t; (V.lastI = V.lastI || {})[kind] = i;
     return true;
   }
@@ -292,22 +325,24 @@ export class Audio {
     this.setLoop(id, vol, null, pos);
   }
   // turret traverse / elevation drive: recorded loop (fallback: filtered saw). s = drive effort 0..1
-  // Recording: electric turret drive (planetary gear motor). Starting from rest it spins up from a low pitch;
+  // Recording: hydraulic turret traverse (qubodup, Freesound #171657, CC0), low-passed and looped. Starting from rest it spins up from a low pitch;
   // when the turret stops after a real traverse, the recorded run-down plays (motor whine dropping to silence).
   setMotor(id, s, pos) {
     const L = this.loops.get(id); if (!L) return;
     if (!L.src.playbackRate) { this.setLoop(id, s * 0.06, 70 + s * 50, pos); return; }
     const t = this.ctx.currentTime, on = s > 0.03, own = id.startsWith('own');
-    if (on && !L.on) { L.on = true; L.onT = t; L.peak = 0; L.src.playbackRate.cancelScheduledValues(t); L.src.playbackRate.setValueAtTime(0.55, t); L.g.gain.cancelScheduledValues(t); }
+    if (on && !L.on) { L.on = true; L.onT = t; L.peak = 0; L.src.playbackRate.cancelScheduledValues(t); L.src.playbackRate.setValueAtTime(0.72, t); L.g.gain.cancelScheduledValues(t); }
     if (on) L.peak = Math.max(L.peak, s);
     if (!on && L.on) {
       L.on = false;
-      if (t - L.onT > 0.35 && L.peak > 0.2) { this.play('motorStop', pos, { vol: (own ? 0.5 : 0.8) * (0.5 + L.peak * 0.5), rate: 0.9 + L.peak * 0.15, own, ref: 12 }); L.g.gain.cancelScheduledValues(t); L.g.gain.setTargetAtTime(0, t, 0.015); if (pos && L.p) this.setLoop(id, 0, null, pos); return; }
+      if (t - L.onT > 0.35 && L.peak > 0.2) { this.play('motorStop', pos, { vol: (own ? 0.18 : 0.35) * (0.5 + L.peak * 0.5), rate: 0.9 + L.peak * 0.15, own, ref: 12 }); L.g.gain.cancelScheduledValues(t); L.g.gain.setTargetAtTime(0, t, 0.08); if (pos && L.p) this.setLoop(id, 0, null, pos); return; }
     }
     const tc = on && t - L.onT < 0.5 ? 0.12 : 0.05; // slower spin-up right after starting
-    L.g.gain.setTargetAtTime(on ? 0.3 + s * 0.6 : 0, t, on ? 0.04 : 0.08);
-    L.src.playbackRate.setTargetAtTime(on ? 0.82 + s * 0.32 : 0.6, t, tc);
-    if (pos && L.p) this.setLoop(id, on ? 0.3 + s * 0.6 : 0, null, pos);
+    // hydraulic traverse drive: a soft hum that rises a little with the traverse rate; kept well under the engine
+    const gv = on ? (own ? 0.09 + s * 0.17 : 0.16 + s * 0.3) : 0;
+    L.g.gain.setTargetAtTime(gv, t, on ? 0.09 : 0.12); // gentle fade in/out, no clicks
+    L.src.playbackRate.setTargetAtTime(on ? 0.88 + s * 0.2 : 0.7, t, tc);
+    if (pos && L.p) this.setLoop(id, gv, null, pos);
   }
   stopLoop(id) { const L = this.loops.get(id); if (!L) return; try { L.src.stop ? L.src.stop() : L.src.disconnect(); } catch (e) { /* already stopped */ } L.g.disconnect(); this.loops.delete(id); }
   // track loop: synth parameters (speed m/s, load 0-1, surface hardness 0-1, skid 0-1) or mp3 fallback (rate)

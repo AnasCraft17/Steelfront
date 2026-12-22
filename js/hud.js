@@ -313,9 +313,9 @@ export class HUD {
       c.fillText(lbl + (P.loaded || P.loading ? '  ' + left.toFixed(1) + ' s' : ''), xl, yD);
       const bw = 70 * r; c.globalAlpha = 0.3; c.fillRect(xl - bw, yD + 9 * r, bw, 2 * r); c.globalAlpha = 1; c.fillRect(xl - bw, yD + 9 * r, bw * relF, 2 * r);
     }
-    const auto = 0, rv = g.lasedRange; // no range until lased: battlesight (bullet drop is not allowed for)
+    const auto = 1, rv = g.lasedRange; // automatic rangefinder; no return (sky) = battlesight
     c.textAlign = 'left';
-    c.fillText((rv ? String(rv).padStart(4, '0') + ' m' : '---- m') + '  ' + (g.lasedRange ? 'LASE' : auto ? 'AUTO' : 'BS'), xr, yD);
+    c.fillText((rv ? String(rv).padStart(4, '0') + ' m' : '---- m') + '  ' + (g.lasedRange ? 'AUTO' : 'BS'), xr, yD);
     c.textBaseline = 'alphabetic'; c.textAlign = 'left';
     if (P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0) { c.textAlign = 'center'; c.font = `700 ${22 * r}px "Barlow Condensed"`; c.fillText('MERIAM TIDAK BERFUNGSI', cx, cy + R * 0.5); }
   }

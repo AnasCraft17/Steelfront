@@ -371,7 +371,7 @@ const PLATES_B = [
   { id: 'cits', part: 'turret', min: [-1.16, 2.28, -0.93], max: [-0.32, 2.5, -0.08], t: { f: 20, b: 20, s: 20, u: 20, d: 20 }, type: 'ext', module: 'optics', zone: 'Sight komandan' },
 ];
 // crew and turret modules follow the turret ring forward; the crew sit in the basket below the lower roof
-const MODULES_B = MODULES.map(m => m.part !== 'turret' && m.id !== 'turretDrive' ? m : m.id === 'ammoRack' ? { ...m, min: [-1.4, 1.8, -2.6], max: [1.3, 2.3, -0.8] }
+const MODULES_B = MODULES.map(m => m.part !== 'turret' && m.id !== 'turretDrive' ? m : m.id === 'ammoRack' ? { ...m, min: [-1.35, 1.85, -2.62], max: [1.25, 2.28, -1.55] } // the ready rack fills only the rear of the bustle, behind the blast door
   : m.id === 'turretDrive' ? { ...m, min: [-0.9, 1.25, -0.5], max: [0.9, 1.6, 1.3] } : { ...m, min: [m.min[0], Math.min(m.min[1], 1.5), m.min[2] + TB], max: [m.max[0], Math.min(m.max[1], 2.3), m.max[2] + TB] });
 function profileB(x) {
   return { id: 'b', name: x.name, stations: x.stations, trackX: 1.445, trackTop: x.trackTop, turretPivot: V3(x.turretPivot), gunPivot: V3(x.gunPivot), muzzle: V3(x.muzzle),
@@ -1338,12 +1338,14 @@ export class Tank {
       case 'fuelL': case 'fuelR': if (Math.random() < 0.45) this.ignite(id); break;
       case 'hullAmmo': { // risk grows with the rounds stowed down there; an empty hull rack cannot cook off
         const n = this.hullCount();
-        if (n > 0 && dmg > 20 && Math.random() < Math.min(0.7, 0.2 + n * 0.045)) this.cookOff(true);
+        // a cook-off needs a fragment to strike a propellant case hard: likelier with a heavy blow and a full rack
+        if (n > 0 && dmg > 30 && Math.random() < Math.min(0.45, (0.06 + n * 0.025) * Math.min(1.5, dmg / 60))) this.cookOff(true);
         else if (n > 0 && destroyed) { for (const k of AMMO_ORDER) this.hullAmmo[k] = 0; if (report) report.modules.push('Peluru lambung rusak'); }
         break;
       }
       case 'ammoRack':
-        if (destroyed || Math.random() < 0.5) { // blow-off panels vent the explosion upwards
+        // only a heavy blow sets the ready rack off (a few fragments mostly just damage it): chance grows with damage
+        if (destroyed || (dmg > 25 && Math.random() < Math.min(0.45, dmg / 160))) { // blow-off panels vent the explosion upwards
           m.hp = 0; for (const k of AMMO_ORDER) this.ammo[k] = 0; // the whole ready rack burns; the hull rack is left
           this.game.fx.fire(this.turretMesh, this.M.bustle.clone(), 7, 2.2);
           this.game.fx.explosion(this.turretMesh.localToWorld(this.M.bustle.clone().setY(this.M.bustle.y + 0.1)), 1);
@@ -1427,7 +1429,7 @@ export class Tank {
     if (this.catastrophic) return;
     this.catastrophic = catastrophic;
     const p = this.root.position.clone().add(new THREE.Vector3(0, 2, 0));
-    this.game.fx.explosion(p, 3.5); this.game.audio.explosion(p, 2.5);
+    this.game.fx.explosion(p, 3.5); this.game.audio.tankDeath(p, true); this.deathSnd = true;
     this.game.world.explode(p, 8, 380);
     if (catastrophic) this.detachTurret();
     for (const id of ['driver', 'gunner', 'commander', 'loader']) this.modules[id].hp = 0;
@@ -1571,6 +1573,7 @@ export class Tank {
     this.alive = false; this.knocked = true; this.knockReason = reason; this.engineOn = false;
     for (const e of this.mats) e.m.color.multiplyScalar(0.28);
     if (!this.fire) this.game.fx.fire(this.body, new THREE.Vector3(0, 2.2, -1), 60, 1.6);
+    if (!this.deathSnd) { this.deathSnd = true; this.game.audio.tankDeath && this.game.audio.tankDeath(this.root.position.clone().setY(this.y + 1.8), false); }
     this.game.onTankDestroyed && this.game.onTankDestroyed(this, reason);
   }
   // find the tank mesh the shot actually strikes (ray along the shot, starting `back` metres before the armour

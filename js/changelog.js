@@ -2,6 +2,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 44, title: 'Jalan, suara & AI', items: [
+    'Jalan kini realistis: aspal dengan marka putih, garis tengah, bahu kerikil, retakan dan tambalan.',
+    'Tombol LASER dihapus: jarak ke titik bidikan kini diukur otomatis dan meriam langsung menyesuaikan.',
+    'Suara ledakan baru saat tank hancur (rekaman nyata), dengan ledakan amunisi susulan.',
+    'Suara putaran turret diganti rekaman hidraulik yang lebih halus dan jauh lebih pelan.',
+    'Suara kru lebih jelas: lebih keras, lebih jernih, dan suara lain mengecil saat kru bicara.',
+    'AI tidak terlalu jago lagi: tembakan pertama tidak selalu tepat, dan rak amunisi tidak gampang meledak sekali kena.',
+  ] },
   { id: 43, title: 'Musik perang baru', items: [
     'BGM pertempuran kini 4 lagu orkestra perang yang diputar bergantian secara acak.',
     'Menu dan garasi mendapat lagu tambahan bertema perang.',

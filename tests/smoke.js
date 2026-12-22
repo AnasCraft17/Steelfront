@@ -30,7 +30,7 @@ run(30); console.log('menu frames ok, menuTank', !!g.menuTank);
 for (const mode of ['training', 'free', 'combat', 'survival']) {
   g.startMode(mode); run(60);
   g.input.drive.y = 1; g.input.drive.x = 0.3; run(120);
-  for (const e of ['sight', 'lase', 'fire', 'zoom', 'cam', 'cam', 'cam', 'cam', 'cam', 'cam', 'view', 'ammo', 'reload', 'mg', 'ext', 'engine', 'engine', 'gearUp']) { g.input.press(e); run(10); }
+  for (const e of ['sight', 'fire', 'zoom', 'cam', 'cam', 'cam', 'cam', 'cam', 'cam', 'view', 'ammo', 'reload', 'mg', 'ext', 'engine', 'engine', 'gearUp']) { g.input.press(e); run(10); }
   g.input.held.mg = true; run(60); g.input.held.mg = false;
   g.input.aim.dx = 50; g.input.aim.dy = -20; run(400);
   console.log(mode, 'ok: player alive', g.player.alive, 'speed', g.player.speedKmh().toFixed(1), 'view', g.view, 'tanks', g.tanks.length, 'shots', g.stats.shots, 'msg', els.get('msg')?.textContent);

@@ -1,4 +1,5 @@
 // Steel Front — game bootstrap, render loop, cameras, modes, menus and garage.
+import { buildRoads } from './roads.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -92,6 +93,7 @@ class Game {
     progress(0.12, 'Membangun medan 1,6 km…'); await nextFrame();
     this.terrain = new Terrain();
     this.terrainMesh = this.terrain.buildMesh(CFG.gfx.terrainStep, CFG.gfx.texture); this.scene.add(this.terrainMesh);
+    this.roads = buildRoads(this.terrain, this.scene, CFG.gfx.terrainStep);
     this.water = makeWater(CFG.gfx.reflection >= 2); this.scene.add(this.water);
     this.terrainData = terrainDataTexture(this.terrain, TN, 0);
     this.post = new PostFX(this.renderer, this.scene, this.camera);
@@ -499,7 +501,7 @@ class Game {
     this.hideScreens(); $('hud').classList.remove('hidden'); $('ctl').classList.remove('hidden'); $('garageUI').classList.add('hidden');
     this.input.setTouchVisible(this.coarse); this.input.enabled = true;
     this.running = true; this.paused = false; this.inGarage = false;
-    if (mode === 'training') this.msg('Sight · Laser · Tembak', 3);
+    if (mode === 'training') this.msg('Sight · Bidik · Tembak (jarak diukur otomatis)', 3);
     // mode name: shown at the start, then fades out by itself
     const tb = $('tbMode'); tb.classList.remove('gone', 'hide'); clearTimeout(this._tbT); clearTimeout(this._tbT2);
     this._tbT = setTimeout(() => tb.classList.add('gone'), 4000); this._tbT2 = setTimeout(() => tb.classList.add('hide'), 5300);
@@ -695,7 +697,6 @@ class Game {
         case 'zoom': if (this.view === 'gunner') { const max = P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2; this.zoom = this.zoom < 5 ? max : 3; } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.camDist = this.camDist > 10 ? 7 : 13; break;
         case 'zoomIn': if (this.view === 'gunner') this.zoom = Math.min(P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2, this.zoom + 1); else this.camDist = Math.max(6, this.camDist - 1.2); break;
         case 'zoomOut': if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(26, this.camDist + 1.2); break;
-        case 'lase': this.lase(); break;
         case 'ammo': { const i = AMMO_ORDER.indexOf(P.selAmmo); for (let k = 1; k <= 4; k++) { const n = AMMO_ORDER[(i + k) % 4]; if (P.ammo[n] > 0) { P.selAmmo = n; break; } } this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); this.audio.click(); break; }
         case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
         case 'reload': P.manualReload(); this.msg('Isi ulang: ' + AMMO[P.selAmmo].name, 1.5); break;
@@ -737,14 +738,14 @@ class Game {
     this.audio.setInterior(v === 'gunner' || v === 'driver' || v === 'loader' || v === 'commander');
   }
   superFor(P) { const type = P.loaded || P.loading || P.selAmmo; const r = this.lasedRange || (type === 'APFSDS' ? 1200 : 800); return this.ballistics.superelevation(type, r); }
-  lase() {
-    const P = this.player; if (!P || !P.alive) return;
-    if (P.modules.optics.hp <= 0) { this.msg('Laser rusak (optik hancur)', 1.5); return; }
-    const from = this.camera.position.clone(); const dir = new THREE.Vector3(); this.camera.getWorldDirection(dir);
-    const hit = this.raycastAll(from, dir, 4000, P);
-    this.lasedRange = hit ? Math.round(hit.t / 5) * 5 : 0;
-    this.audio.tone(null, { freqs: [2200], dur: 0.08, vol: 0.12, type: 'square', own: true });
-    this.msg(this.lasedRange ? `Jarak ${this.lasedRange} m` : 'Laser: tidak ada pantulan', 1.4);
+  // automatic laser rangefinder (replaces the LASE button): the fire-control computer ranges whatever is under
+  // the reticle about 6 times a second, from the gun, and the gun is raised for that range at once. Needs working
+  // optics; with nothing under the reticle (sky) or past 4 km it falls back to battlesight
+  autoRange(dt, P, point, from) {
+    if ((this.rangeT = (this.rangeT || 0) - dt) > 0) return; this.rangeT = 0.16;
+    if (!P || !P.alive || P.modules.optics.hp <= 0) { this.lasedRange = 0; return; }
+    const r = point ? point.distanceTo(from) : 0;
+    this.lasedRange = r > 5 && r < 4000 ? Math.round(r / 5) * 5 : 0;
   }
   raycastAll(from, dir, max, ignore) {
     let best = null; const T = this.terrain;
@@ -782,14 +783,13 @@ class Game {
       const rayDir = new THREE.Vector3(0, ndcY, 0.5).unproject(cam).sub(cam.position).normalize();
       const hit = this.raycastAll(cam.position, rayDir, 3000, P);
       const target = hit ? hit.point : cam.position.clone().addScaledVector(rayDir, 2500); this.aimPoint = target;
-      const mz = P.muzzleWorld(); const d = target.clone().sub(mz); const hd = Math.hypot(d.x, d.z);
+      const mz = P.muzzleWorld(); this.autoRange(dt, P, hit && hit.point, mz); const d = target.clone().sub(mz); const hd = Math.hypot(d.x, d.z);
       // traverse is measured from the turret pivot, which does not move as the turret turns: measured from the
       // muzzle, a target close under the gun shifts with every bit of traverse and the turret hunts back and forth
       const tp = P.turret.getWorldPosition(new THREE.Vector3()), dt0 = target.clone().sub(tp), hp = Math.hypot(dt0.x, dt0.z);
       const yawP = Math.atan2(dt0.x, dt0.z), camY = Math.atan2(rayDir.x, rayDir.z);
       P.aimYaw = hp > 4 ? yawP : camY; // right under the turret: follow the camera heading
-      // bullet drop: the gun is raised for the drop only at a lased range (LASER); unlased, the round falls below
-      // the aim point the further away the target is (aim above it, or lase)
+      // bullet drop: the gun is raised for the range measured by the automatic rangefinder (autoRange)
       P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, this.lasedRange || 0));
     } else if (v === 'gunner') {
       cam.position.copy(P.sightWorld());
@@ -799,7 +799,8 @@ class Game {
       // point under the reticle (parallax, distance from what the sight line hits, 10x a second). Bullet drop is
       // only allowed for at the lased range, else at battlesight (APFSDS 1200 m, others 800 m): past that range
       // the round falls below the reticle centre (use the holdover marks or LASER), closer it strikes a bit high
-      if ((this.sightRangeT = (this.sightRangeT || 0) - dt) <= 0) { this.sightRangeT = 0.1; const h = this.raycastAll(cam.position, dir, 4000, P); this.sightRange = h ? h.t : 0; }
+      if ((this.sightRangeT = (this.sightRangeT || 0) - dt) <= 0) { this.sightRangeT = 0.1; const h = this.raycastAll(cam.position, dir, 4000, P); this.sightRange = h ? h.t : 0; this.sightPt = h ? h.point : null; }
+      this.autoRange(dt, P, this.sightPt, P.muzzleWorld());
       const R = this.sightRange || this.lasedRange || ((P.loaded || P.selAmmo) === 'APFSDS' ? 1200 : 800);
       const tgt = cam.position.clone().addScaledVector(dir, R); this.aimPoint = tgt;
       const mz = P.muzzleWorld(), tp = P.turret.getWorldPosition(new THREE.Vector3()), dd = tgt.clone().sub(mz), dt0 = tgt.clone().sub(tp), hd = Math.hypot(dd.x, dd.z);

@@ -6,7 +6,6 @@ export const BUTTONS = [ // mobile tank-game placement (fractions of the screen)
   { id: 'mg', label: 'MG', hold: true, sz: 48, x: 0.775, y: 0.86 },
   { id: 'sight', label: 'SIGHT', sz: 48, x: 0.94, y: 0.5 },
   { id: 'zoom', label: 'ZOOM', sz: 42, x: 0.845, y: 0.56 },
-  { id: 'lase', label: 'LASER', sz: 42, x: 0.755, y: 0.64 },
   { id: 'brake', label: 'REM', hold: true, sz: 44, x: 0.30, y: 0.86 },
   { id: 'gearDown', label: 'GIGI −', sq: true, sz: 40, x: 0.28, y: 0.64 },
   { id: 'gearUp', label: 'GIGI +', sq: true, sz: 40, x: 0.34, y: 0.64 },
@@ -105,7 +104,7 @@ export class Input {
   // ---------------- keyboard & mouse ----------------
   bindKeys() {
     const map = { Space: 'brake', KeyM: 'mg' };
-    const press = { KeyR: 'reload', KeyC: 'cam', KeyF: 'engine', KeyG: 'gearUp', KeyT: 'gearDown', KeyX: 'ext', KeyH: 'repair', KeyV: 'med', KeyL: 'lase', KeyZ: 'zoom', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', Digit4: 'ammo4', KeyQ: 'ammo', Escape: 'pause', KeyP: 'pause', ShiftLeft: 'sight', ShiftRight: 'sight', Tab: 'sight' };
+    const press = { KeyR: 'reload', KeyC: 'cam', KeyF: 'engine', KeyG: 'gearUp', KeyT: 'gearDown', KeyX: 'ext', KeyH: 'repair', KeyV: 'med', KeyZ: 'zoom', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', Digit4: 'ammo4', KeyQ: 'ammo', Escape: 'pause', KeyP: 'pause', ShiftLeft: 'sight', ShiftRight: 'sight', Tab: 'sight' };
     addEventListener('keydown', e => {
       if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
       if (e.code === 'Tab') e.preventDefault();

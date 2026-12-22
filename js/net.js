@@ -309,7 +309,7 @@ export class Coop {
     t.alive = false; t.knocked = true; t.engineOn = false;
     for (const e of t.mats) e.m.color.multiplyScalar(0.28);
     this.g.fx.fire(t.body, new THREE.Vector3(0, 2.2, -1), 60, 1.6);
-    if (catastrophic) { this.g.fx.explosion(t.root.position.clone().add(new THREE.Vector3(0, 2, 0)), 3.5); this.g.audio.explosion(t.root.position, 2.5); t.detachTurret(); }
+    if (catastrophic) { this.g.fx.explosion(t.root.position.clone().add(new THREE.Vector3(0, 2, 0)), 3.5); this.g.audio.tankDeath(t.root.position, true); t.deathSnd = true; t.detachTurret(); }
   }
   // per frame (after the simulation step)
   update(dt) {
