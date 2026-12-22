@@ -22,7 +22,7 @@ const G = 9.81;
 // drivetrain constants (model values tuned to published M1A2 figures: 1.12 MW, ~68 km/h, 60 % gradient)
 const RPM_MAX = 3000;            // turbine output shaft at full power
 const RPM_IDLE = 0.3, RPM_STALL = 0.62;
-const T_STALL = 8200;            // N·m at zero output speed; falls linearly with speed (free-turbine behaviour)
+const T_STALL = 11500;           // N·m at zero output speed; falls linearly with speed (free-turbine behaviour)
 export function turbineTorque(n) { return T_STALL * (1 - 0.58 * Math.min(1.05, Math.max(0, n))); }
 const TC_STALL = 1.9, TC_COUPLE = 0.85; // torque converter: multiplication at stall, coupling point
 const SPROCKET_R = 0.32;         // m, drive sprocket pitch radius
@@ -825,7 +825,7 @@ export class Tank {
     const P = this.powerFactor();
     const dir = Math.sign(GEARS[this.gear] || 1);
     // ---- drivetrain: AGT1500-like turbine -> torque converter -> X1100 gearbox -> final drive -> sprocket
-    const thrMag = this.gear === 2 ? Math.abs(thr) : (this.manual ? Math.abs(thr) : dir > 0 ? Math.max(0, thr) : Math.max(0, -thr));
+    const thrMag = this.gear === 2 ? Math.abs(thr) : dir > 0 ? Math.max(0, thr) : Math.max(0, -thr); // stick against the gear = brake (also in manual)
     // gas-producer spool: a turbine answers the throttle with a lag (faster when backing off)
     const gpWant = this.engineOn && P > 0 ? Math.max(GP_IDLE, thrMag) : 0;
     this.gp += (gpWant - this.gp) * Math.min(1, dt / (gpWant > this.gp ? SPOOL_UP : SPOOL_DOWN));
@@ -871,14 +871,20 @@ export class Tank {
     // turning resistance opposes the speed difference
     if (Math.abs(diff) > 0.03) { FL -= Fs * 0.5 * Math.sign(diff); FR += Fs * 0.5 * Math.sign(diff); }
     // brakes, rolling resistance, water drag (per track)
-    const brakeOn = inp.brake || !this.alive || (!this.manual && ((dir > 0 && thr < -0.05 && this.v > 0.6) || (dir < 0 && thr > 0.05 && this.v < -0.6)));
+    // analog braking: stick against the direction of travel brakes in proportion to how far it is pulled
+    // (full service brake at ~65 % travel); once stopped the gearbox drops into reverse / first and it drives off
+    const opposing = !this.manual ? ((dir > 0 && thr < -0.05 && this.v > 0.6) || (dir < 0 && thr > 0.05 && this.v < -0.6))
+      : this.gear !== 2 && ((dir > 0 && thr < -0.05) || (dir < 0 && thr > 0.05));
+    const brakeK = inp.brake || !this.alive ? 1 : opposing ? Math.min(1, (Math.abs(thr) - 0.05) / 0.6) : 0.1;
+    const brakeOn = inp.brake || !this.alive || opposing;
+    this.braking = brakeOn ? brakeK : 0;
     const both = [[FL, 'vL', cL], [FR, 'vR', cR]];
     const hm = m * 0.5;
     for (const [f0, key, c] of both) {
       let f = f0; const v = this[key];
       let res = surf.rr * W * 0.5 + (depth > 0 ? v * v * 900 * Math.min(depth, 1.5) : 0);
       if (this.modules['track' + (key === 'vL' ? 'L' : 'R')].hp <= 0) res += W * 0.25; // dragging a broken track
-      if (brakeOn || (Math.abs(c) < 0.02 && Math.abs(thr) < 0.05 && !steer)) res += 0.85 * surf.mu * W * 0.5 * (inp.brake || !this.alive ? 1 : 0.1);
+      if (brakeOn || (Math.abs(c) < 0.02 && Math.abs(thr) < 0.05 && !steer)) res += 0.85 * surf.mu * W * 0.5 * brakeK;
       // resistance opposes motion; static when nearly stopped
       if (Math.abs(v) < 0.08 && Math.abs(f) <= res) { this[key] = 0; continue; }
       const a = (f - Math.sign(v || f) * res) / hm;

@@ -126,6 +126,8 @@ class Game {
     catch (e) { console.warn('car models', e); }
     try { const r = await fetch('assets/models/uaz.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.vehicles.setJeepModel(gl); }
     catch (e) { console.warn('jeep model', e); }
+    try { const r = await fetch('assets/models/trucks.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.vehicles.setTruckModels(gl); }
+    catch (e) { console.warn('truck models', e); }
     progress(0.78, 'Memuat efek suara…'); await nextFrame();
     await this.audio.init(f => progress(0.78 + f * 0.15));
     this.ballistics = new Ballistics(this);

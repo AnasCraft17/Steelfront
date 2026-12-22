@@ -2,6 +2,16 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 49, title: 'Torsi lebih besar & rem lewat analog', items: [
+    'Torsi turbin dinaikkan ±40 %: 0–32 km/j kini ±4,6 detik (dulu ±6,4).',
+    'Tombol REM dihapus: tarik analog ke arah berlawanan untuk mengerem; makin jauh ditarik makin pakem. Tahan terus dan tank otomatis mundur.',
+    'Di transmisi manual, analog berlawanan arah gigi juga mengerem (bukan menambah gas).',
+  ] },
+  { id: 48, title: 'Jalan berkelok, rambu tikungan & truk realistis', items: [
+    'Jalan ke desa, pangkalan, kawasan industri dan jalan timur kini berkelok seperti jalan asli.',
+    'Rambu tikungan kiri/kanan dipasang ±45 m sebelum setiap tikungan, di kedua arah.',
+    'Truk militer di pangkalan diganti model realistis bertekstur (gaya M35 dan KrAZ 6x6, dengan terpal, bak kayu, ban bertapak).',
+  ] },
   { id: 47, title: 'Perbaikan: rumah di tengah jalan', items: [
     'Rumah dan gedung yang dulu berdiri di atas jalan diagonal (kota, kawasan industri, pangkalan) dipindah ke tepi jalan.',
   ] },

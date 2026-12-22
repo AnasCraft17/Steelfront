@@ -39,15 +39,35 @@ export const AREAS = [
   { id: 'industry', name: 'Industri', x: 390, z: -320, r: 130, h: 4, surf: 5 },
   { id: 'base', name: 'Pangkalan', x: -390, z: 400, r: 140, h: 1, surf: 5 },
 ];
+// Catmull-Rom through the waypoints, cut into ~8 m straight pieces: minor roads wind through the country like real
+// ones (bends of 25–60°), and roadside.js puts curve warning signs ahead of each bend
+function winding(wp, step = 8) {
+  const out = [wp[0]];
+  for (let i = 0; i < wp.length - 1; i++) {
+    const p0 = wp[Math.max(0, i - 1)], p1 = wp[i], p2 = wp[i + 1], p3 = wp[Math.min(wp.length - 1, i + 2)];
+    const n = Math.max(1, Math.round(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / step));
+    for (let k = 1; k <= n; k++) {
+      const t = k / n, t2 = t * t, t3 = t2 * t;
+      const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push([f(p0[0], p1[0], p2[0], p3[0]), f(p0[1], p1[1], p2[1], p3[1])]);
+    }
+  }
+  return out;
+}
 export const ROADS = [
   { pts: [[-760, 0], [760, 0]], w: 7, surf: 1 },
   { pts: [[0, -760], [0, 760]], w: 7, surf: 1 },
-  { pts: [[-300, 0], [-440, -170]], w: 5, surf: 1 },
-  { pts: [[-60, 120], [-250, 272], [-390, 400]], w: 5, surf: 1 },
-  { pts: [[60, -120], [390, -320]], w: 6, surf: 1 },
-  { pts: [[320, 0], [600, 220]], w: 5, surf: 1 },
+  { pts: winding([[-300, 0], [-316, -48], [-368, -88], [-408, -116], [-440, -170]]), w: 5, surf: 1 },                       // to the village
+  { pts: winding([[-60, 120], [-118, 186], [-186, 212], [-250, 272], [-298, 338], [-346, 360], [-390, 400]]), w: 5, surf: 1 }, // to the base (through the ford)
+  { pts: winding([[60, -120], [128, -148], [188, -214], [258, -244], [330, -266], [390, -320]]), w: 6, surf: 1 },          // to the industrial estate
+  { pts: winding([[320, 0], [388, 28], [438, 94], [518, 138], [600, 220]]), w: 5, surf: 1 },
   { pts: [[-560, 520], [400, 520]], w: 30, surf: -1 }, // firing range corridor (flattened, not paved)
 ];
+for (const r of ROADS) { // bounding boxes: distance queries skip roads that are far away
+  const xs = r.pts.map(p => p[0]), zs = r.pts.map(p => p[1]);
+  r.bb = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
+}
+const farFrom = (r, x, z, m) => x < r.bb[0] - m || x > r.bb[2] + m || z < r.bb[1] - m || z > r.bb[3] + m;
 export const BRIDGE = { x: riverX(0), z: 0, len: 126, w: 9 };
 export const FORD = { x: riverX(272), z: 272 };
 
@@ -60,6 +80,7 @@ export function roadDist(x, z, filterPaved = false) {
   let best = 1e9, road = null;
   for (const r of ROADS) {
     if (filterPaved && r.surf < 0) continue;
+    if (best < 1e8 && farFrom(r, x, z, best + r.w)) continue;
     for (let i = 0; i < r.pts.length - 1; i++) {
       const d = distSeg(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]) - r.w;
       if (d < best) { best = d; road = r; }
@@ -84,6 +105,7 @@ function rawHeight(x, z) {
     if (t > 0) h = lerp(h, a.h + detail * 0.1, t);
   }
   for (const r of ROADS) {
+    if (farFrom(r, x, z, r.w * 2.3)) continue;
     let d = 1e9; for (let i = 0; i < r.pts.length - 1; i++) d = Math.min(d, distSeg(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]));
     const t = sstep(r.w * 2.2, r.w * 0.9, d);
     if (t > 0) h = lerp(h, r.surf < 0 ? 2 + detail * 0.2 : h - detail * 0.92, t);

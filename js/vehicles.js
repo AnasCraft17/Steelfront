@@ -141,21 +141,21 @@ function motorPool(world) {
   // keep clear of where the model buildings (hangar, workshop, containers) go: see World.addModelBuildings
   const avoid = [[B.x + 60, B.z + 45, 40], [B.x - 70, B.z + 60, 34], [B.x + 22, B.z - 75, 26]];
   const clear = (x, z, hx, hz) => !avoid.some(([ax, az, r]) => Math.abs(ax - x) < r + hx && Math.abs(az - z) < r + hz) && !blocked(world, x, z, hx + 0.6, hz + 0.6);
-  const out = { trucks: 0, jeeps: [] };
+  const out = { trucks: 0, jeeps: [], truckList: [] };
   // two rows of trucks side by side (3.6 m apart), nose out, plus a row of jeeps; try a few anchor points
   const anchors = [[B.x - 30, B.z - 20], [B.x + 10, B.z + 5], [B.x - 50, B.z - 45], [B.x + 30, B.z - 30], [B.x - 10, B.z + 30]];
   for (let r = 20; r <= 90; r += 14) for (let a = 0; a < 12; a++) anchors.push([B.x + Math.cos(a * 0.52) * r, B.z + Math.sin(a * 0.52) * r]); // fallback spots
   let rows = 0;
   for (const [ax, az] of anchors) {
     if (rows >= 3) break;
-    const kind = rows === 2 ? 'jeep' : 'truck', n = kind === 'jeep' ? 6 : 7, pitch = kind === 'jeep' ? 3.0 : 3.6, len = kind === 'jeep' ? 4.0 : 6.7, wid = kind === 'jeep' ? 1.8 : 2.4;
+    const kind = rows === 2 ? 'jeep' : 'truck', n = kind === 'jeep' ? 6 : 7, pitch = kind === 'jeep' ? 3.0 : 3.6, len = kind === 'jeep' ? 4.0 : 8.0, wid = kind === 'jeep' ? 1.8 : 2.4;
     const spots = []; for (let i = 0; i < n; i++) spots.push([ax + (i - (n - 1) / 2) * pitch, az]);
     if (!spots.every(([x, z]) => clear(x, z, wid / 2 + 0.3, len / 2 + 0.3))) continue;
     world.reserved.push({ x: ax, z: az, hx: n * pitch / 2 + 1, hz: len / 2 + 4 });
     for (const [x, z] of spots) {
       if (rnd() < 0.12) continue; // a gap: one vehicle is out
       const rot = (rnd() - 0.5) * 0.04; // nose out (+z), lined up
-      if (kind === 'truck') { const v = buildTruck(rows === 1 && rnd() < 0.45 ? 'fuel' : 'cargo'); addVehicle(world, v.g, v.mats, x, z, rot, 6.7, 2.4, 2.9); out.trucks++; }
+      if (kind === 'truck') { const v = buildTruck(rows === 1 && rnd() < 0.45 ? 'fuel' : 'cargo'); const o = addVehicle(world, v.g, v.mats, x, z, rot, 6.7, 2.4, 2.9); o.row = rows; out.truckList.push(o); out.trucks++; }
       else { const g = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: 0x4b5132, roughness: 0.8 }); g.add(new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.9, 4.0).translate(0, 1.0, 0), m)); out.jeeps.push(addVehicle(world, g, [m], x, z, rot, 4.0, 1.8, 2.0)); }
     }
     rows++;
@@ -168,6 +168,23 @@ export class Vehicles {
     this.w = world; world.reserved = world.reserved || [];
     this.bays = parkingBays(world, scene);
     this.pool = motorPool(world);
+  }
+  // realistic textured trucks (trucks.glb, CC0 from mint.gg) replace the procedural placeholders once loaded:
+  // 'mil_truck_a' (M35-style 2.5 t, 6.9 m) in the first row, 'mil_truck_b' (KrAZ-style 6x6, 8.0 m) in the second
+  setTruckModels(gltf) {
+    gltf.scene.updateMatrixWorld(true); const T = { a: gltf.scene.getObjectByName('mil_truck_a'), b: gltf.scene.getObjectByName('mil_truck_b') }; if (!T.a || !T.b) return 0;
+    const fit = (src, len) => { const bb = new THREE.Box3().setFromObject(src), sz = bb.getSize(new THREE.Vector3()), s = len / sz.z;
+      return { src, s, x: -(bb.min.x + bb.max.x) / 2 * s, y: -bb.min.y * s, z: -(bb.min.z + bb.max.z) / 2 * s, w: sz.x * s, h: sz.y * s }; };
+    const F = { a: fit(T.a, 6.9), b: fit(T.b, 8.0) }; let k = 0;
+    for (const o of this.pool.truckList) {
+      const f = o.row === 0 ? F.a : F.b, g = f.src.clone(true), mats = new Map();
+      g.traverse(m => { if (!m.isMesh) return; m.castShadow = true; m.receiveShadow = true; if (!mats.has(m.material)) { const c = m.material.clone(); c.color.setRGB(0.5, 0.5, 0.46).multiplyScalar((o.row === 0 ? 0.72 : 0.92) + (k % 3) * 0.05); c.roughness = Math.max(c.roughness, 0.75); c.metalness = Math.min(c.metalness, 0.2); mats.set(m.material, c); } m.material = mats.get(m.material); });
+      g.position.set(f.x, f.y, f.z); g.scale.multiplyScalar(f.s);
+      for (const c of [...o.g.children]) o.g.remove(c);
+      o.g.add(g); o.mats = [...mats.values()]; o.body = { material: o.mats[0] }; o.h = f.h;
+      const along = Math.abs(Math.cos(o.rot)) > 0.7, L = o.row === 0 ? 6.9 : 8.0; o.hx = along ? f.w / 2 : L / 2; o.hz = along ? L / 2 : f.w / 2; k++;
+    }
+    return k;
   }
   // the UAZ model arrives later (uaz.glb): put it into the placeholder jeeps
   setJeepModel(gltf) {

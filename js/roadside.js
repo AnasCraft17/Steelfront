@@ -121,15 +121,24 @@ export class Roadside {
         sign(b + 30, 1, minor ? 2 : 3); sign(a - 30, -1, minor ? 2 : 3);   // speed limit after the junction
         if (!minor) { sign(a - 70, 1, 7); sign(b + 70, -1, 7); }           // direction board ahead of main-road junctions
       }
-      // bends: curve warning 40 m before, arrow towards the turn
-      let s0 = 0;
-      for (let v = 1; v < r.pts.length - 1; v++) {
-        const [ax, az] = r.pts[v - 1], [bx, bz] = r.pts[v], [cx, cz] = r.pts[v + 1];
-        s0 += Math.hypot(bx - ax, bz - az);
-        const cr = (bx - ax) * (cz - bz) - (bz - az) * (cx - bx), ang = Math.acos(Math.max(-1, Math.min(1, ((bx - ax) * (cx - bx) + (bz - az) * (cz - bz)) / (Math.hypot(bx - ax, bz - az) * Math.hypot(cx - bx, cz - bz)))));
-        if (ang < 0.2) continue;
-        const right = cr > 0; // turning right (heading +) in this frame
-        sign(s0 - 40, 1, right ? 5 : 4); sign(s0 + 40, -1, right ? 4 : 5);
+      // bends: the road is a chain of short straight pieces; consecutive turns the same way make one bend. A bend of
+      // ≥ 20° gets a curve warning ~45 m ahead of it in both directions, the arrow pointing the way the road turns
+      const segs = [];
+      for (let v = 0, s0 = 0; v < r.pts.length - 1; v++) { const [ax, az] = r.pts[v], [bx, bz] = r.pts[v + 1], L = Math.hypot(bx - ax, bz - az); segs.push({ s: s0, L, h: Math.atan2(bx - ax, bz - az) }); s0 += L; }
+      const bends = []; let cur = null;
+      for (let v = 1; v < segs.length; v++) {
+        let t = segs[v].h - segs[v - 1].h; t = Math.atan2(Math.sin(t), Math.cos(t));
+        const sg = Math.abs(t) < 0.012 ? 0 : Math.sign(t), at0 = segs[v].s;
+        if (sg && cur && cur.sg === sg && at0 - cur.s1 < 20) { cur.a += t; cur.s1 = at0; }
+        else if (sg) { if (cur) bends.push(cur); cur = { sg, a: t, s0: at0, s1: at0 }; }
+      }
+      if (cur) bends.push(cur);
+      this.bends = (this.bends || 0);
+      for (const bd of bends) {
+        if (Math.abs(bd.a) < 0.35) continue; // < 20°: hardly a bend
+        const left = bd.a > 0;               // heading = atan2(dx, dz) grows when the road turns to the driver's left
+        sign(bd.s0 - 45, 1, left ? 4 : 5); sign(bd.s1 + 45, -1, left ? 5 : 4);
+        this.bends++;
       }
       // no-parking signs in the city stretch of the main roads
       if (!minor) for (let s = 0; s < end; s += 90) { const p = S[at(s)]; if (Math.hypot(p.x, p.z) < 180 && Math.hypot(p.x, p.z) > 30) sign(s, (s / 90) % 2 ? 1 : -1, 6); }

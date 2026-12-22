@@ -6,7 +6,6 @@ export const BUTTONS = [ // mobile tank-game placement (fractions of the screen)
   { id: 'mg', label: 'MG', hold: true, sz: 48, x: 0.775, y: 0.86 },
   { id: 'sight', label: 'SIGHT', sz: 48, x: 0.94, y: 0.5 },
   { id: 'zoom', label: 'ZOOM', sz: 42, x: 0.845, y: 0.56 },
-  { id: 'brake', label: 'REM', hold: true, sz: 44, x: 0.30, y: 0.86 },
   { id: 'gearDown', label: 'GIGI −', sq: true, sz: 40, x: 0.28, y: 0.64 },
   { id: 'gearUp', label: 'GIGI +', sq: true, sz: 40, x: 0.34, y: 0.64 },
   { id: 'cam', label: 'KAMERA', sq: true, sz: 40, x: 0.89, y: 0.07 },
