@@ -135,6 +135,7 @@ export class AI {
     if (h1 - h0 > 6) return true;
     for (const b of g.world.queryBlocks(x, z, 3)) if (!b.deck && b.y + b.hy > h1 + 0.8 && Math.abs(b.x - x) < b.hx + 2.2 && Math.abs(b.z - z) < b.hz + 2.2 && b.mat !== 'sandbag') return true;
     for (const o of g.world.queryProps(x, z, 8)) if (o.kind === 'fuel' && Math.hypot(o.x - x, o.z - z) < 10) return true;
+    for (const o of g.world.queryProps(x, z, 4)) if (o.kind === 'bld' && Math.abs(o.x - x) < o.hx + 2.5 && Math.abs(o.z - z) < o.hz + 2.5) return true;
     return false;
   }
   routeRiver(from, to) {

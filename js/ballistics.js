@@ -132,6 +132,17 @@ export class Ballistics {
         p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type });
         return null;
       }
+      case 'bld': { // model building: chunk takes the hit (KE punches, HE/HEAT blast it via explode)
+        const o = hit.obj, mb = g.world.mb;
+        if (p.type === 'SMOKE') { g.fx.smokeScreen(pt.clone().addScaledVector(hit.normal, 2)); p.alive = false; return null; }
+        if (p.type === 'MG') { mb.hit(o, hit.chunk, 2, d, pt); g.fx.sparks(pt, 2, hit.normal); p.alive = false; return null; }
+        if (A.kind === 'KE') { mb.hit(o, hit.chunk, 320, d, pt); g.fx.dust(pt, [0.6, 0.6, 0.58], g.fx.n(10), 3, 3, 2); g.fx.sparks(pt, 6, hit.normal); g.audio.crumble(pt, 'concrete'); p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type }); return null; }
+        g.fx.explosion(pt, A.kind === 'HE' ? 1.4 : 0.8, [0.6, 0.6, 0.58]); g.audio.explosion(pt, A.kind === 'HE' ? 1 : 0.7);
+        mb.hit(o, hit.chunk, A.bpow * 0.6, d, pt); g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast, A.bpow);
+        this.blastTanks(pt, A, p);
+        p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type });
+        return null;
+      }
       case 'tree': case 'fence': case 'car': case 'fuel': {
         const o = hit.obj;
         if (hit.kind === 'tree') { if (p.type !== 'MG') g.world.fellTree(o, d.clone()); else { p.alive = false; return null; } }

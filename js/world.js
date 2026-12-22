@@ -1,6 +1,7 @@
 // Destructible world: block-built structures with structural support, trees, fences,
 // civilian vehicles, fuel tanks, a bridge, and a pooled rigid-body debris system.
 import * as THREE from 'three';
+import { ModelBuildings } from './modelbld.js';
 import { AREAS, BRIDGE, HALF, riverX, roadDist, fbm, WATER_Y } from './terrain.js';
 import { pineGeometry, leafGeometry, trunkGeometry, foliageMaterial, facadeTextures, worldMappedMaterial, wedgeGeometry, chunkGeometry, CellIM } from './gfx.js';
 
@@ -73,7 +74,7 @@ export class World {
       const x = I.x + ((i % 3) - 1) * 62 + (rnd() - 0.5) * 6, z = I.z + (Math.floor(i / 3) - 0.5) * 60;
       this.addBuilding(x, z, 12 + Math.floor(rnd() * 4), 8 + Math.floor(rnd() * 3), 2, i % 2 ? 'steel' : 'concrete', 'steel');
     }
-    for (let i = 0; i < 5; i++) this.addFuelTank(I.x - 70 + i * 34, I.z + 75);
+    // fuel tanks, water tower, chimney and more halls: model buildings, see addModelBuildings()
     // Military base: hangars, bunkers, sandbag positions, perimeter fence
     const B = AREAS.find(a => a.id === 'base');
     this.addBuilding(B.x - 40, B.z - 30, 14, 10, 2, 'concrete', 'concrete');
@@ -287,6 +288,27 @@ export class World {
     const car = { x, z, y, g: m, body: m, alive: true, kind: 'fuel', hx: 7, hz: 7, h: 9, burn: 0 };
     this.cars.push(car); this.pinsert(car, x, z);
   }
+  // destructible model buildings (loaded after the world is generated; see modelbld.js)
+  addModelBuildings(gltf) {
+    const mb = this.mb = new ModelBuildings(this, gltf);
+    let sd = 4242; const r = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
+    const put = (k, x, z, rot) => { const T = mb.T[k]; if (!T) return null; const ext = Math.max(T.bb.max.x - T.bb.min.x, T.bb.max.z - T.bb.min.z) / 2; if (roadDist(x, z).d < ext * 0.6 + 2) return null; return mb.add(k, x, z, rot); };
+    // try a few spots around (x, z) until one is free
+    const near = (k, x, z, rot, R = 40) => { for (let i = 0; i < 24; i++) { const a = i * 2.4, d = i ? R * (0.2 + i / 30) : 0; const o = put(k, x + Math.cos(a) * d, z + Math.sin(a) * d, rot); if (o) return o; } return null; };
+    const I = AREAS.find(a => a.id === 'industry'), B = AREAS.find(a => a.id === 'base'), C = AREAS.find(a => a.id === 'city');
+    // industrial estate: tank farm row (where the old cylinders stood), a second row of works, containers, warehouse
+    ['detail-tank-large', 'water-tower', 'detail-tank-large', 'chimney-large', 'detail-tank-large'].forEach((k, i) => put(k, I.x - 70 + i * 34, I.z + 75, 0));
+    ['building-b', 'building-m', 'building-q', 'building-c'].forEach((k, i) => put(k, I.x - 75 + i * 50, I.z - 88, i % 2 * 2));
+    for (let i = 0; i < 6; i++) put(i % 2 ? 'shipping-container-a' : 'shipping-container-b', I.x + 92 + (i % 2) * 8, I.z - 40 + Math.floor(i / 2) * 9, 0);
+    near('warehouse', I.x + 118, I.z + 40, 0); near('building-r', I.x - 120, I.z, 1);
+    // military base: hangar-type warehouse, workshop, containers
+    near('warehouse', B.x + 60, B.z + 45, 1, 60); near('building-n', B.x - 70, B.z + 60, 0, 50);
+    for (let i = 0; i < 4; i++) near('shipping-container-a', B.x + 10 + i * 8, B.z - 75, 0, 20);
+    // city outskirts: a ring of works and offices between the blocks
+    const ks = ['building-a', 'building-e', 'building-f', 'building-g', 'building-l', 'building-t'];
+    for (let i = 0, n = 0; i < 240 && n < 8; i++) { const a = r() * Math.PI * 2, d = C.r * (0.55 + r() * 0.75); if (put(ks[n % ks.length], C.x + Math.cos(a) * d, C.z + Math.sin(a) * d, Math.floor(r() * 4))) n++; }
+    return mb.list.length;
+  }
   // ---------------- meshes ----------------
   buildMeshes() {
     const geo = new THREE.BoxGeometry(1, 1, 1);
@@ -368,6 +390,7 @@ export class World {
   cull(cam, vc) {
     for (const im of [...Object.values(this.im), ...Object.values(this.dIMs), this.trunkIM, this.pineIM, this.leafIM, this.fenceIM]) im && im.cull(cam, vc);
     if (!vc) return;
+    if (this.mb) this.mb.cull(vc);
     // settled rubble: per-cell instanced meshes
     if (this.rCells) for (const c of this.rCells.values()) c.im.visible = c.n > 0 && vc.sphere(c.bs.center, c.bs.radius, 2);
     // flying debris: one mesh whose bounds are refitted every frame in update()
@@ -394,7 +417,8 @@ export class World {
   queryProps(x, z, r) {
     const out = [];
     const x0 = Math.floor((x - r) / HC), x1 = Math.floor((x + r) / HC), z0 = Math.floor((z - r) / HC), z1 = Math.floor((z + r) / HC);
-    for (let i = x0; i <= x1; i++) for (let k = z0; k <= z1; k++) { const a = this.phash.get(hkey(i, k)); if (a) for (const o of a) if (o.alive) out.push(o); }
+    const seen = new Set(); // big model buildings sit in several cells
+    for (let i = x0; i <= x1; i++) for (let k = z0; k <= z1; k++) { const a = this.phash.get(hkey(i, k)); if (a) for (const o of a) if (o.alive && !seen.has(o)) { seen.add(o); out.push(o); } }
     return out;
   }
   // Highest walkable support (terrain or bridge deck / rubble-free slab) below refY + step
@@ -427,6 +451,7 @@ export class World {
       if (pa) for (const o of pa) {
         if (!o.alive) continue;
         if (o.kind === 'fence' && ignoreSmall) continue;
+        if (o.kind === 'bld') { const h = this.mb.ray(o, p0, d, bt, rayAABB); if (h && h.t < bt) { bt = h.t; best = { t: h.t, kind: 'bld', obj: o, chunk: h.chunk, normal: h.n.clone() }; } continue; }
         let r;
         if (o.kind === 'tree') r = rayAABB(p0, d, o.x - 0.35, o.y - 1, o.z - 0.35, o.x + 0.35, o.y + o.h * 0.45, o.z + 0.35, bt);
         else if (o.kind === 'fence') r = rayAABB(p0, d, o.x - 0.6, o.y, o.z - 0.6, o.x + 0.6, o.y + o.h, o.z + 0.6, bt);
@@ -529,6 +554,7 @@ export class World {
   // explosion at pos: blast radius r, strength for blocks
   explode(pos, r, power, dir) {
     let n = 0;
+    if (this.mb) this.mb.blast(pos, r, power);
     for (const b of this.queryBlocks(pos.x, pos.z, r + 2)) {
       const dx = Math.max(Math.abs(pos.x - b.x) - b.hx, 0), dy = Math.max(Math.abs(pos.y - b.y) - b.hy, 0), dz = Math.max(Math.abs(pos.z - b.z) - b.hz, 0);
       const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
@@ -658,6 +684,7 @@ export class World {
   }
   update(dt) {
     if (this.windT) this.windT.value += dt;
+    if (this.mb) this.mb.update(dt);
     // falling trees
     for (const f of this.falling) {
       if (f.ang < Math.PI / 2 - 0.05) { f.vel += 2.2 * Math.sin(f.ang + 0.15) * dt * 2; f.ang = Math.min(Math.PI / 2 - 0.05, f.ang + f.vel * dt); f.g.quaternion.setFromAxisAngle(f.axis, f.ang); }

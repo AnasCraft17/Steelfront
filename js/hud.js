@@ -61,6 +61,7 @@ export class HUD {
     g.putImageData(im, 0, 0);
     g.fillStyle = 'rgba(30,30,30,.9)';
     for (const b of this.g.world.blocks) if (b.gj === 0 || b.deck) g.fillRect((b.x + HALF) / CELL - 0.5, (b.z + HALF) / CELL - 0.5, 1, 1);
+    if (this.g.world.mb) for (const o of this.g.world.mb.list) g.fillRect((o.x - o.hx + HALF) / CELL, (o.z - o.hz + HALF) / CELL, o.hx * 2 / CELL, o.hz * 2 / CELL);
     this.mapImg = c;
   }
   msg(text, t = 2.5) { this.msgEl.textContent = text; this.msgT = t; }
@@ -112,12 +113,14 @@ export class HUD {
     c.fillStyle = 'rgba(16,26,44,.5)'; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill();
     c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, R - 1, 0, 7); c.stroke();
     c.strokeStyle = 'rgba(255,255,255,.14)'; c.beginPath(); c.arc(0, 0, R * 0.72, 0, 7); c.stroke();
-    // camera view direction (relative to the hull)
-    const cam = this.g.camYaw - P.yaw;
+    // turret-up view: the turret always points up, the hull turns under it (camera cone relative to the turret)
+    const cam = this.g.camYaw - P.yaw - P.turretYaw;
     c.save(); c.rotate(-cam); const gr = c.createRadialGradient(0, 0, 10, 0, 0, R); gr.addColorStop(0, 'rgba(255,255,255,.32)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = gr; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R - 3, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42); c.closePath(); c.fill(); c.restore();
     const k = 19, X = x => -x * k, Z = z => -z * k; // model x (left side +) -> canvas left, z forward -> up
     const col = (m, a = 1) => m.hp <= 0 ? `rgba(224,64,42,${a})` : m.hp < 50 ? `rgba(232,180,58,${a})` : `rgba(95,207,125,${a})`;
+    const k0 = 19, tzp = -P.M.turretPivot.z * k0;
+    c.save(); c.translate(0, tzp); c.rotate(P.turretYaw); c.translate(0, -tzp); // hull rotated about the turret ring
     // hull body and tracks
     c.fillStyle = 'rgba(200,210,190,.18)'; c.strokeStyle = 'rgba(230,235,220,.55)'; c.lineWidth = 1.5;
     c.beginPath(); c.roundRect(X(1.2), Z(3.9), 2.4 * k, 7.9 * k, 5); c.fill(); c.stroke();
@@ -137,6 +140,7 @@ export class HUD {
     c.fillStyle = col(P.modules.optics); c.fillRect(X(-0.65) - 4, Z(1.2 + dz * 0.3) - 4, 8, 8);
     for (const M of P.M.modules) if (M.part === 'turret' && M.crew) crew((M.min[0] + M.max[0]) / 2, (M.min[2] + M.max[2]) / 2, P.modules[M.id], P.modules[M.id].hp <= 0);
     c.restore();
+    c.restore(); // hull rotation
     // labels
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 20px "Barlow Condensed"';
     const stab = P.modules.turretDrive.hp > 30 && P.engineOn;

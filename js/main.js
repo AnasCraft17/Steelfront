@@ -100,6 +100,9 @@ class Game {
     const binB = Uint8Array.from(atob(b64b), c => c.charCodeAt(0)).buffer;
     this.models.b = prepareModelB(await new Promise((res, rej) => new GLTFLoader().parse(binB, '', res, rej)));
     this.model = this.models.a;
+    progress(0.74, 'Memuat bangunan…'); await nextFrame();
+    try { const r = await fetch('assets/models/industrial.glb'); const gl = await new Promise(async (res, rej) => new GLTFLoader().parse(await r.arrayBuffer(), '', res, rej)); this.world.addModelBuildings(gl); }
+    catch (e) { console.warn('model buildings', e); }
     progress(0.78, 'Memuat efek suara…'); await nextFrame();
     await this.audio.init(f => progress(0.78 + f * 0.15));
     this.ballistics = new Ballistics(this);
@@ -404,6 +407,7 @@ class Game {
       const r = i * 6, a = i * 2.4; const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
       if (this.terrain.heightAt(px, pz) < WATER_Y + 0.6) continue;
       if (this.world.queryBlocks(px, pz, 7).some(b => !b.deck)) continue;
+      if (this.world.queryProps(px, pz, 8).some(o => o.kind === 'bld' && Math.abs(o.x - px) < o.hx + 5 && Math.abs(o.z - pz) < o.hz + 5)) continue;
       return { x: px, z: pz };
     }
     return { x, z };
