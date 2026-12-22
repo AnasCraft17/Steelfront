@@ -4,6 +4,7 @@
 export const CHANGES = [
   { id: 40, title: 'Logo baru', items: [
     'Ikon aplikasi dan logo di layar pembuka & menu diganti dengan logo baru Steel Front, lengkap dengan bendera Merah Putih.',
+    'Tulisan "Simulator tempur tank M1 Abrams" di layar pembuka dihapus.',
   ] },
   { id: 39, title: 'Mobil low-poly realistis', items: [
     'Mobil diganti 12 model low-poly yang rapi dengan proporsi mobil asli (hatchback, coupe, wagon, minivan).',
