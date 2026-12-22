@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Sky } from 'three/addons/objects/Sky.js';
+import { SkyFX } from './skyfx.js';
 import { S as CFG, save, saveHooks, PRESETS, GFX_FIELDS, applyPreset } from './config.js';
 import { Cloud, SYNC_KEYS, browserGoogleButton } from './cloud.js';
 import { CLOUD } from './cloudcfg.js';
@@ -81,6 +82,7 @@ class Game {
     addEventListener('resize', () => this.onResize());
     // sky & light
     this.sky = new Sky(); this.sky.scale.setScalar(10000); this.scene.add(this.sky);
+    this.skyfx = new SkyFX(this); // drifting clouds + sun flare
     this.sun = new THREE.DirectionalLight(0xfff1dc, 3); this.scene.add(this.sun); this.scene.add(this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xd9dccf, 0x4a4030, 0.9); this.scene.add(this.hemi);
     this.applyGfx();
@@ -191,6 +193,7 @@ class Game {
     const fc = night ? new THREE.Color(0x070b14) : new THREE.Color().setHSL(0.57, over ? 0.05 : 0.32, over ? 0.6 : fog ? 0.72 : 0.7 - (1 - dayK) * 0.3);
     if (!night && elev < 10) fc.lerp(new THREE.Color(0xd09060), 0.35 * (1 - elev / 10));
     this.scene.fog.color.copy(fc); this.scene.background = night ? fc : null;
+    if (this.skyfx) this.skyfx.setEnv(this.sunDir, elev, this.weather, night);
     this.updateFog();
     this.envDirty = true;
   }
@@ -1071,7 +1074,7 @@ class Game {
     this.last = now;
     const dt = Math.min(0.05, el); this.dtLast = dt;
     this.fps = this.fps ? this.fps * 0.95 + (1 / Math.max(el, 1e-3)) * 0.05 : 60;
-    if (this.inGarage) { this.renderGarage(dt); return; }
+    if (this.inGarage) { if (this.skyfx) { this.skyfx.vis = 0; this.skyfx.box.style.opacity = '0'; } this.renderGarage(dt); return; }
     this.handleInput(dt);
     const simDt = this.paused && !this.coop.active ? 0 : dt; // a co-op session keeps running behind the pause menu
     if (simDt > 0) {
@@ -1088,6 +1091,7 @@ class Game {
       if (!this.running && this.menuTank) { this.menuTank.input.throttle = 0; }
     }
     this.updateCamera(dt);
+    if (this.skyfx) this.skyfx.update(dt, this.camera, !this.paused);
     this.cullView();
     // shadow camera follows the view
     const focus = this.player ? this.player.root.position : this.menuTank.root.position;
