@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 53, title: 'Panel armor lepas tersinkron di co-op', items: [
+    'Di co-op, panel armor yang lepas kini terlihat oleh semua pemain di titik yang sama, termasuk pemain yang baru bergabung.',
+    'Bagian yang armornya sudah lepas juga lemah di layar pemain lain, bukan hanya di pemain yang menembak.',
+  ] },
   { id: 52, title: 'Hanya model tank baru', items: [
     'Semua tank (pemain, musuh, garasi, menu) memakai model M1 Abrams baru. Model lama dihapus, jadi APK ±10 MB lebih kecil dan game lebih cepat dimuat.',
     'Pilihan "Model tank" di garasi dihapus. Kalau sebelumnya memilih model lama, otomatis diganti model baru.',

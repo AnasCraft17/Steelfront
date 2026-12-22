@@ -1352,6 +1352,8 @@ export class Tank {
   // torn backing plate (decal) where it sat
   loseTile(tile, point, dir, nW, report) {
     tile.gone = true; tile.hp = 0;
+    this.root.updateMatrixWorld(true); // where it came off, in the tank's own frame (sent to the other players)
+    tile.lp = this.root.worldToLocal(point.clone()); tile.ld = dir.clone().transformDirection(this.root.matrixWorld.clone().invert());
     const meshes = []; this.root.traverse(o => { if (o.isMesh && o.visible && !o.userData.decal && !o.material.transparent) meshes.push(o); });
     const rc = this._rc || (this._rc = new THREE.Raycaster()); rc.set(point.clone().addScaledVector(dir, -3), dir); rc.near = 0; rc.far = 4.5;
     this.root.updateMatrixWorld(true);
@@ -1645,6 +1647,25 @@ export class Tank {
     if (dir) v.addScaledVector(dir, 3);
     const g = s.g; s.g = null;
     this.game.parts && this.game.parts.detach(g, { v, w: new THREE.Vector3((Math.random() - .5) * 5, (Math.random() - .5) * 3, (Math.random() - .5) * 5), out: id[5] === 'L' ? 1 : -1, owner: this });
+  }
+  // lost armour panels for the other players: 'key,x,y,z,dx,dy,dz' per panel (tank frame), ';'-separated; '' if none
+  tileMask() {
+    if (!this.tiles) return '';
+    const f = v => Math.round(v * 100) / 100, out = [];
+    for (const t of this.tiles.values()) if (t.gone && t.lp) out.push([t.key, f(t.lp.x), f(t.lp.y), f(t.lp.z), f(t.ld.x), f(t.ld.y), f(t.ld.z)].join(','));
+    return out.join(';');
+  }
+  applyTileMask(str) {
+    if (!str) return;
+    const T = this.tiles || (this.tiles = new Map());
+    this.root.updateMatrixWorld(true);
+    for (const e of str.split(';')) {
+      const [key, ...n] = e.split(','); if (!key || n.length < 6) continue;
+      let t = T.get(key); if (t && t.gone) continue;
+      if (!t) { t = { key, hp: 0, gone: false }; T.set(key, t); }
+      const point = this.root.localToWorld(new THREE.Vector3(+n[0], +n[1], +n[2])), dir = new THREE.Vector3(+n[3], +n[4], +n[5]).transformDirection(this.root.matrixWorld);
+      this.loseTile(t, point, dir, dir.clone().negate(), null);
+    }
   }
   // damage visible to other players: bit0/1 = track L/R off, bits 2.. = skirt panels gone
   damageMask() {
