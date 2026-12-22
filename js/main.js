@@ -15,7 +15,7 @@ import { Terrain, makeWater, WATER_Y, HALF, riverX, AREAS, SURF } from './terrai
 import { World } from './world.js';
 import { FX } from './fx.js';
 import { Audio } from './audio.js';
-import { Tank, prepareModel, prepareModelB, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, S as MS, wrap, splitRack, RACK_READY, RACK_HULL, collideTanks } from './tank.js';
+import { Tank, prepareModelB, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, S as MS, wrap, splitRack, RACK_READY, RACK_HULL, collideTanks } from './tank.js';
 // shop: equipment bought with credits; a battle takes up to `take` of each on top of the standard kit
 const SHOP = [
   { id: 'repair', name: 'Kit perbaikan', price: 400, take: 3, d: 'Satu kit lagi untuk memperbaiki modul & track (standar 2).' },
@@ -108,17 +108,12 @@ class Game {
     this.vehicles = new Vehicles(this.world, this.scene); // roadside parking bays + military motor pool
     this.roadside = new Roadside(this.world, this.terrain, this.scene); // street lights & traffic signs
     this.trackMarks = new TrackMarks(this); // track imprints on the ground
-    progress(0.55, 'Memuat model M1 Abrams…'); await nextFrame();
-    const b64 = (await import('../assets/models/m1_abrams_glb.js')).default;
-    progress(0.65, 'Mendekode model…'); await nextFrame();
-    const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
-    const gltf = await new Promise((res, rej) => new GLTFLoader().parse(bin, '', res, rej));
-    this.models = { a: prepareModel(gltf) };
-    progress(0.7, 'Memuat model M1 Abrams baru…'); await nextFrame();
+    progress(0.6, 'Memuat model M1 Abrams…'); await nextFrame(); // the newer model is the only tank (the old GLB was removed)
     const b64b = (await import('../assets/models/m1b_glb.js')).default;
+    progress(0.67, 'Mendekode model…'); await nextFrame();
     const binB = Uint8Array.from(atob(b64b), c => c.charCodeAt(0)).buffer;
-    this.models.b = prepareModelB(await new Promise((res, rej) => new GLTFLoader().parse(binB, '', res, rej)));
-    this.model = this.models.a;
+    this.models = { b: prepareModelB(await new Promise((res, rej) => new GLTFLoader().parse(binB, '', res, rej))) };
+    this.model = this.models.b; CFG.tankModel = 'b';
     progress(0.74, 'Memuat bangunan…'); await nextFrame();
     try { const r = await fetch('assets/models/industrial.glb'); const gl = await new Promise(async (res, rej) => new GLTFLoader().parse(await r.arrayBuffer(), '', res, rej)); this.world.addModelBuildings(gl); }
     catch (e) { console.warn('model buildings', e); }
@@ -423,7 +418,7 @@ class Game {
   // ---------------------------------------------------------------- tanks
   spawnTank(o) {
     const p = this.findLand(o.x, o.z);
-    const t = new Tank(this, this.models[o.model] || this.models.a, { ...o, x: p.x, z: p.z });
+    const t = new Tank(this, this.models[o.model] || this.models.b, { ...o, x: p.x, z: p.z });
     t.y = this.world.groundAt(p.x, p.z, 200); t.sync();
     if (o.player || o.bushes) attachBushes(t, bushesFor(t.modelId)); // player's bushes (also the menu backdrop tank)
     this.scene.add(t.root); this.tanks.push(t);
@@ -461,7 +456,7 @@ class Game {
     this.spotted.clear();
   }
   addEnemy(x, z, yaw, opts = {}) {
-    const t = this.spawnTank({ team: 1, x, z, yaw, camo: 'enemy', model: this.models.b ? 'b' : 'a', name: 'Musuh', load: { APFSDS: 24, HEAT: 10, HE: 6, SMOKE: 0 } });
+    const t = this.spawnTank({ team: 1, x, z, yaw, camo: 'enemy', model: 'b', name: 'Musuh', load: { APFSDS: 24, HEAT: 10, HE: 6, SMOKE: 0 } });
     t.manual = false; const ai = new AI(this, t, { skill: this.diff * (opts.skill || 1), ...opts }); t.ai = ai; this.ais.push(ai);
     return t;
   }
@@ -934,7 +929,7 @@ class Game {
   // the garage's display tank (rebuilt when another tank model is chosen)
   makeGTank() {
     if (this.gTank) { this.gScene.remove(this.gTank.root); this.gTank.dispose && this.gTank.dispose(); }
-    this.gTank = new Tank({ ...this, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, this.models[CFG.tankModel] || this.models.a, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg });
+    this.gTank = new Tank({ ...this, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, this.models[CFG.tankModel] || this.models.b, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg });
     this.gTank.root.position.set(0, 0, 0); this.gTank.yaw = 0; this.gTank.sync = this.gTank.sync.bind(this.gTank);
     this.gScene.add(this.gTank.root);
     this.gOverlay = new THREE.Group(); this.gTank.body.add(this.gOverlay);

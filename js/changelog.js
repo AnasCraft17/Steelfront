@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 52, title: 'Hanya model tank baru', items: [
+    'Semua tank (pemain, musuh, garasi, menu) memakai model M1 Abrams baru. Model lama dihapus, jadi APK ±10 MB lebih kecil dan game lebih cepat dimuat.',
+    'Pilihan "Model tank" di garasi dihapus. Kalau sebelumnya memilih model lama, otomatis diganti model baru.',
+  ] },
   { id: 51, title: 'Panel armor bisa lepas & track bekas hilang saat diperbaiki', items: [
     'Armor utama (depan & sisi turret, glacis, lambung, bustle) kini tersusun dari panel ±0,9 m. Panel yang kena 2–3 tembakan terlepas satu per satu dan terlempar ke tanah.',
     'Di tempat panel yang sudah lepas hanya tersisa pelat dasar (±20 % tebal armor): tembakan berikutnya di titik itu jauh lebih mudah tembus. Panel lain di sebelahnya tetap utuh.',
