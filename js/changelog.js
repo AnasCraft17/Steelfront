@@ -2,6 +2,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 54, title: 'Perbaikan: jalan tembus ke roda tank', items: [
+    'Tank, kendaraan dan puing kini menapak di permukaan aspal yang terlihat, bukan di tanah di bawahnya. Aspal tidak lagi menembus roda dan track.',
+  ] },
   { id: 53, title: 'Panel armor lepas tersinkron di co-op', items: [
     'Di co-op, panel armor yang lepas kini terlihat oleh semua pemain di titik yang sama, termasuk pemain yang baru bergabung.',
     'Bagian yang armornya sudah lepas juga lemah di layar pemain lain, bukan hanya di pemain yang menembak.',

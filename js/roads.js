@@ -115,6 +115,35 @@ function merge(parts) {
   g.computeVertexNormals(); g.computeBoundingSphere(); return g;
 }
 
+// The drawn road surface sits a little above the terrain (highest ground within 1 m, plus LIFT): tanks, cars and
+// debris must stand on that surface, not on the terrain under it, or the asphalt shows through their wheels.
+// A 2 m grid of the surface height over every paved road and shoulder; T.roadAt(x, z) reads it (bilinear;
+// -Infinity off the road).
+const RG = 2;
+function roadHeightGrid(T, st) {
+  const n = Math.ceil(2 * HALF / RG) + 1, g = new Float32Array(n * n).fill(-Infinity);
+  for (const r of ROADS) {
+    if (r.surf < 0) continue;
+    const S = sampleRoad(r), W = r.w + SHOULDER;
+    for (const p of S) for (let o = -W; o <= W + 1e-6; o += 1) {
+      const x = p.x + p.nx * o, z = p.z + p.nz * o;
+      if (onBridge(x, z) || T.heightAt(x, z) < WATER_Y + 0.1) continue;
+      let y = groundY(T, x, z, st);
+      for (const [ex, ez] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) y = Math.max(y, groundY(T, x + ex, z + ez, st));
+      y += LIFT;
+      const i = Math.round((x + HALF) / RG), j = Math.round((z + HALF) / RG); if (i < 0 || j < 0 || i >= n || j >= n) continue;
+      if (y > g[j * n + i]) g[j * n + i] = y;
+    }
+  }
+  T.roadAt = (x, z) => {
+    const fx = (x + HALF) / RG, fz = (z + HALF) / RG, i = Math.floor(fx), j = Math.floor(fz);
+    if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) return -Infinity;
+    const a = g[j * n + i], b = g[j * n + i + 1], c = g[(j + 1) * n + i], d = g[(j + 1) * n + i + 1];
+    if (a === -Infinity && b === -Infinity && c === -Infinity && d === -Infinity) return -Infinity;
+    const h = T.heightAt(x, z), u = fx - i, v = fz - j, A = a === -Infinity ? h : a, B = b === -Infinity ? h : b, C = c === -Infinity ? h : c, D = d === -Infinity ? h : d;
+    return (A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v;
+  };
+}
 export function buildRoads(T, scene, step = 1) {
   const group = new THREE.Group(); group.name = 'roads';
   const asph = [], shoulder = [], marks = [];
@@ -135,6 +164,7 @@ export function buildRoads(T, scene, step = 1) {
     if (w >= 7) marks.push(strip(T, step, S, 0.1, 0.1 + lw, nm, 0, 1, 1, LIFT + 0.015), strip(T, step, S, -0.1 - lw, -0.1, nm, 0, 1, 1, LIFT + 0.015));
     else { const dash = p => nm(p) || (p.s % 9) > 3; marks.push(strip(T, step, S, -lw / 2, lw / 2, dash, 0, 1, 1, LIFT + 0.015)); }
   }
+  roadHeightGrid(T, step);
   const off = (m, f) => { m.polygonOffset = true; m.polygonOffsetFactor = f; m.polygonOffsetUnits = f; return m; };
   const at = asphaltTexture(), gt = gravelTexture();
   const mats = [
