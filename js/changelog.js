@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 56, title: 'Tank bisa menyeberang air, tidak melayang & jembatan lebih kuat', items: [
+    'Tank bisa masuk dan menyeberang air dalam (sungai) selama 45 detik. Sisa waktunya tampil di HUD ("AIR"), dengan peringatan di 30, 15 dan 5 detik. Kalau habis, mesin kebanjiran dan mati. Waktunya pulih pelan-pelan di darat.',
+    'Perbaikan tank melayang: gundukan tanah ±1,6 m di persimpangan jalan dihapus (dulu tank terlempar ke udara saat melaju di sana), dan tank berhenti di tepi peta, tidak lagi melaju keluar lalu mengambang.',
+    'Track menapak di titik tertinggi selebar track, jadi tepi jalan atau trotoar tidak lagi menembus separuh track.',
+    'Dek jembatan 3× lebih kuat: peluru nyasar tidak langsung membuat lubang yang membuat tank terperosok.',
+  ] },
   { id: 55, title: 'Perbaikan: trotoar jembatan tembus ke track', items: [
     'Di jembatan, tank menapak di atas aspal dan trotoar yang terlihat, termasuk di pelat pendekat yang landai. Trotoar tidak lagi menembus track dan roda.',
   ] },

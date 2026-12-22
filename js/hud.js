@@ -103,7 +103,8 @@ export class HUD {
     const eng = P.engineOn ? `${rpm}<small>rpm</small>` : P.startT > 0 ? 'menyalakan…' : '<span class="warn">MESIN MATI</span>';
     const trq = P.engineOn ? `${Math.round(P.engTorque).toLocaleString('id-ID')}<small>N·m</small>` : '—';
     const html = `<span><b>${sp.toFixed(0)}</b><small>km/j</small></span><span>${GEAR_NAMES[P.gear]}${P.manual ? '<small>M</small>' : ''}</span><span>${eng}</span><span title="Torsi mesin">${trq}</span>` +
-      (this.g.lasedRange ? `<span class="acc">${this.g.lasedRange}<small>m</small></span>` : '');
+      (this.g.lasedRange ? `<span class="acc">${this.g.lasedRange}<small>m</small></span>` : '') +
+      (P.waterT !== undefined && P.waterT < 45 && !P.drowned ? `<span class="${P.waterT < 15 ? 'warn' : ''}" title="Sisa waktu di air dalam">AIR ${Math.ceil(P.waterT)}<small>s</small></span>` : '');
     if (html !== this._tele) { this._tele = html; this.tele.innerHTML = html; }
     this.drawShells();
   }

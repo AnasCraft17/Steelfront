@@ -2,9 +2,10 @@
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
 import * as THREE from 'three';
 import { unrollTrack } from './trackstrip.js';
-import { SURF, WATER_Y } from './terrain.js';
+import { SURF, WATER_Y, HALF } from './terrain.js';
 import { rayAABB } from './world.js';
 
+export const WATER_LIMIT = 45;         // seconds a tank can stay in deep water (> 1.2 m) before the engine floods
 export const S = 0.92;                 // model units -> metres
 const TURRET_PIVOT = new THREE.Vector3(0, 1.6, -0.3);
 const GUN_PIVOT = new THREE.Vector3(0, 2.02, 2.15);
@@ -801,7 +802,14 @@ export class Tank {
     const groundC = world.groundAt(this.pos.x, this.pos.z, this.y);
     const depth = Math.max(0, WATER_Y - groundC);
     this.inWater = depth;
-    if (depth > 1.6 && !this.drowned) { this.drowned = true; this.engineOn = false; if (this.isPlayer) this.game.msg('Mesin kemasukan air', 3); }
+    // deep fording: the sealed hull and the snorkel let the tank drive through deep water (river bed) for a
+    // limited time; then water reaches the engine and it stalls for good. The time comes back slowly on dry land.
+    if (this.waterT === undefined) this.waterT = WATER_LIMIT;
+    if (depth > 1.2 && !this.drowned && this.alive) {
+      const was = this.waterT; this.waterT -= dt;
+      if (this.isPlayer) for (const w of [30, 15, 5]) if (was > w && this.waterT <= w) this.game.msg('Air dalam: mesin kebanjiran dalam ' + w + ' detik', 2.5);
+      if (this.waterT <= 0) { this.waterT = 0; this.drowned = true; this.engineOn = false; if (this.isPlayer) this.game.msg('Mesin kemasukan air', 3); }
+    } else if (depth < 0.5) this.waterT = Math.min(WATER_LIMIT, this.waterT + dt * 0.5);
     let thr = this.alive && this.canDrive() ? inp.throttle : 0, steer = this.alive && this.canDrive() ? inp.steer : 0;
     const driverPenalty = this.modules.driver.hp <= 0 ? 0.7 : 1;
     thr *= driverPenalty; steer *= driverPenalty;
@@ -914,6 +922,10 @@ export class Tank {
     this.vs -= this.vs * Math.min(1, (this.drift ? 2.2 : 4.5) * dt);
     const r = this.right;
     this.pos.addScaledVector(fwd, this.v * dt).addScaledVector(r, this.vs * dt);
+    { // the map ends at ±HALF (no ground beyond it): stop at the edge instead of driving off into the air
+      const L = HALF - 8, ox = Math.abs(this.pos.x) > L, oz = Math.abs(this.pos.z) > L;
+      if (ox || oz) { this.pos.x = Math.max(-L, Math.min(L, this.pos.x)); this.pos.z = Math.max(-L, Math.min(L, this.pos.z)); this.v *= 0.5; }
+    }
     // engine rpm follows the turbine output speed with a little inertia
     this.rpm += (nEng - this.rpm) * Math.min(1, dt * (this.engineOn ? 5 : 1.5));
     this.collide(dt);
@@ -956,7 +968,10 @@ export class Tank {
       for (const side of [1, -1]) {
         const lx = side * this.M.trackX * S, lz = this.M.stations[i].z * S;
         const wx = this.pos.x + f.x * lz - r.x * lx, wz = this.pos.z + f.z * lz - r.z * lx; // left is +x in model = -right
-        const gy = w.groundAt(wx, wz, this.y + 1.0);
+        // the track is ~0.6 m wide: it rests on the highest ground across its width (a road edge or kerb under
+        // one half of the track carries it), not just on the ground under its centre line
+        const hw = 0.3, ry = this.y + 1.0;
+        const gy = Math.max(w.groundAt(wx, wz, ry), w.groundAt(wx + r.x * hw, wz + r.z * hw, ry), w.groundAt(wx - r.x * hw, wz - r.z * hw, ry));
         this.wheelGround[i * 2 + (side > 0 ? 0 : 1)] = gy;
         n++; sx += lx; sz += lz; sy += gy; sxx += lx * lx; szz += lz * lz; sxy += lx * gy; szy += lz * gy; sxz += lx * lz;
       }

@@ -277,6 +277,7 @@ export class World {
       const deckY = deckAt(i); const b = { x: x0 + (i + 0.5) * C, y: deckY - 0.35, z: z0 + (k + 0.5) * C, hx: C / 2, hy: 0.35, hz: C / 2, mat: 'bridge', slab: true, deck: true };
       if (i === 0 || i === nx - 1) b.ground = true; // abutments
       this.cell(B, b, i, 100, k); deck[i].push(b);
+      b.hp *= 3; // reinforced concrete deck slab: a stray shell chips it, it takes several heavy hits to hole it
     } }
     // parapets (concrete, 0.9 m)
     for (let i = 0; i < nx; i++) for (const k of [0, nz - 1]) this.cell(B, { x: x0 + (i + 0.5) * C, y: deckAt(i) + 0.45, z: z0 + (k + 0.5) * C + (k ? 0.45 : -0.45), hx: C / 2, hy: 0.45, hz: 0.25, mat: 'bridge', slab: true, rail: true }, i, 101, k);

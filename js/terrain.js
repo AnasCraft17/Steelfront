@@ -112,12 +112,17 @@ function rawHeight(x, z) {
     const t = sstep(a.r, a.r * 0.7, d);
     if (t > 0) h = lerp(h, a.h + detail * 0.1, t);
   }
+  // roads smooth the ground under them. Where two roads meet, the strongest influence applies once (applying
+  // each road in turn took the small-scale relief off twice and left a hump or dip up to ~1.6 m at junctions)
+  let tp = 0, tc = 0;
   for (const r of ROADS) {
     if (farFrom(r, x, z, r.w * 2.3)) continue;
     let d = 1e9; for (let i = 0; i < r.pts.length - 1; i++) d = Math.min(d, distSeg(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]));
     const t = sstep(r.w * 2.2, r.w * 0.9, d);
-    if (t > 0) h = lerp(h, r.surf < 0 ? 2 + detail * 0.2 : h - detail * 0.92, t);
+    if (r.surf < 0) tc = Math.max(tc, t); else tp = Math.max(tp, t);
   }
+  if (tp > 0) h -= detail * 0.92 * tp;
+  if (tc > 0) h = lerp(h, 2 + detail * 0.2, tc);
   const dx = Math.abs(x - riverX(z));
   const tr = sstep(58, 13, dx);
   if (tr > 0) {
