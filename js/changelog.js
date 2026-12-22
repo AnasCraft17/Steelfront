@@ -2,6 +2,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 40, title: 'Logo baru', items: [
+    'Ikon aplikasi dan logo di layar pembuka & menu diganti dengan logo baru Steel Front, lengkap dengan bendera Merah Putih.',
+  ] },
   { id: 39, title: 'Mobil low-poly realistis', items: [
     'Mobil diganti 12 model low-poly yang rapi dengan proporsi mobil asli (hatchback, coupe, wagon, minivan).',
     'Model mobil sebelumnya yang bentuknya rusak sudah tidak dipakai. Bangkai mobil kini hangus dan kacanya pecah.',
