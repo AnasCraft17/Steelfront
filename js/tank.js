@@ -640,7 +640,8 @@ export class Tank {
   crewAlive() { return ['driver', 'gunner', 'commander', 'loader'].filter(k => this.modules[k].hp > 0).length; }
   mod(id) { return this.modules[id]; }
   muzzleWorld(out = new THREE.Vector3()) { return this.gunFrame.localToWorld(out.copy(this.M.muzzle)); }
-  gunDirWorld(out = new THREE.Vector3()) { const a = this.gunFrame.localToWorld(new THREE.Vector3().copy(this.M.muzzle)); const b = this.gunFrame.localToWorld(new THREE.Vector3(0, this.M.muzzle.y, this.M.muzzle.z - 1)); return out.subVectors(a, b).normalize(); }
+  gunDirWorld(out = new THREE.Vector3()) { const a = this.gunFrame.localToWorld(new THREE.Vector3().copy(this.M.muzzle)); const b = this.gunFrame.localToWorld(new THREE.Vector3(this.M.muzzle.x, this.M.muzzle.y, this.M.muzzle.z - 1)); return out.subVectors(a, b).normalize(); }
+  coaxWorld(out = new THREE.Vector3()) { return this.turretMesh.localToWorld(out.copy(this.M.coax)); }
   sightWorld(out = new THREE.Vector3()) { return this.turretMesh.localToWorld(out.copy(this.M.sight)); }
   speedKmh() { return this.v * 3.6; }
   powerFactor() {
@@ -990,7 +991,7 @@ export class Tank {
     this.mgCd -= dt; this.mgHeat = Math.max(0, this.mgHeat - dt * 0.12);
     if (this.input.mg && this.alive && this.mgAmmo > 0 && this.mgCd <= 0 && this.mgHeat < 1) {
       this.mgCd = 0.1; this.mgAmmo--; this.mgHeat += 0.012;
-      const mz = this.turretMesh.localToWorld(this.M.coax.clone());
+      const mz = this.coaxWorld();
       const dir = this.gunDirWorld();
       dir.x += (Math.random() - .5) * 0.006; dir.y += (Math.random() - .5) * 0.006; dir.z += (Math.random() - .5) * 0.006; dir.normalize();
       this.game.ballistics.spawn(this, 'MG', mz, dir.multiplyScalar(AMMO.MG.v0), this.mgAmmo % 3 === 0);

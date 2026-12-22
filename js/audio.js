@@ -9,6 +9,10 @@ const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/
 // recorded CC0 one-shots (assets/audio/sfx, see README credits): group -> variation count
 const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5, rock: 5, pebble: 6, wood: 4, splash: 3, metal_fall: 4, gear: 2,
   breech_open: 0, breech_lever: 0, shell_slide: 0, shell_seat: 0, breech_close: 0 };
+// crew voice lines (CC0 radio voice recordings, trimmed + intercom EQ, assets/audio/voice): kind -> variation count
+const VOICE = { enemy: 1, target: 2, kill: 2, hit: 2, reload: 2, ack: 4, ready: 2 };
+const VPRI = { kill: 5, hit: 4, enemy: 3, target: 2, ready: 2, ack: 1, reload: 1 }, VGAP = { enemy: 6, target: 3, hit: 5, reload: 8, ack: 2.5, ready: 0, kill: 0 };
+for (const [k, n] of Object.entries(VOICE)) for (let i = 1; i <= n; i++) FILES['v_' + k + '_' + i] = `assets/audio/voice/${k}_${i}.ogg`;
 for (const [k, n] of Object.entries(SFX)) { if (!n) FILES[k] = `assets/audio/sfx/${k}.ogg`; else for (let i = 1; i <= n; i++) FILES[k + '_' + i] = `assets/audio/sfx/${k}_${i}.ogg`; }
 const rnd = (a, b) => a + Math.random() * (b - a);
 // background music (OpenGameArt, see README): menu = "Military March" (Bogart VGM, CC-BY 4.0),
@@ -182,6 +186,21 @@ export class Audio {
     if (stage === 2) this.tone(null, { freqs: [95, 210, 430, 990], dur: 0.45, vol: 0.4, type: 'triangle', sweep: 0.9, own: true });
   }
   gearShift() { if (!this.sfx('gear', null, { vol: 0.35, rate: 0.6, own: true })) { this.tone(null, { freqs: [70, 150], dur: 0.18, vol: 0.25, type: 'square', sweep: 0.6, own: true }); this.noise(null, { dur: 0.3, f0: 3000, f1: 1000, vol: 0.15, type: 'highpass', own: true }); } }
+  // crew intercom callout: one line at a time; a more important line cuts a less important one, repeats are rate limited
+  voice(kind) {
+    if (!this.ready || !S.voice) return false;
+    const n = VOICE[kind]; if (!n) return false;
+    const t = this.ctx.currentTime, V = this.vState || (this.vState = { last: {}, cur: null, pri: 0, end: 0 });
+    if (t - (V.last[kind] ?? -99) < VGAP[kind]) return false;
+    if (t < V.end && VPRI[kind] <= V.pri) return false;
+    let i = 1 + Math.floor(Math.random() * n); if (n > 1 && i === V.lastI?.[kind]) i = i % n + 1;
+    const b = this.buf['v_' + kind + '_' + i]; if (!b) return false;
+    if (V.cur && t < V.end) { try { V.cur.g.gain.setTargetAtTime(0, t, 0.02); V.cur.s.stop(t + 0.1); } catch (e) { /* ended */ } }
+    const c = this.ctx, s = c.createBufferSource(); s.buffer = b; const g = c.createGain(); g.gain.value = 0.9 * S.voice;
+    s.connect(g); g.connect(this.master); const at = t + 0.12; s.start(at);
+    V.cur = { s, g }; V.pri = VPRI[kind]; V.end = at + b.duration; V.last[kind] = t; (V.lastI = V.lastI || {})[kind] = i;
+    return true;
+  }
   click() { this.tone(null, { freqs: [1200], dur: 0.05, vol: 0.12, type: 'square', own: true }); }
   alarm() { this.tone(null, { freqs: [880, 660], dur: 0.35, vol: 0.18, type: 'square', own: true }); }
   // ---------- loops (engine / tracks / turret motor / ambience) ----------

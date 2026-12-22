@@ -31,7 +31,7 @@ const defaults = () => ({
   preset: guessPreset(),
   gfx: { ...PRESETS[guessPreset()] },
   sens: 1, btnScale: 1, invert: false, gearMode: 'auto',
-  vol: 0.8, music: 0.4, bgm: 1,
+  vol: 0.8, music: 0.4, bgm: 1, voice: 1,
   layout: {}, layoutWT: {}, hud: {}, hudOpacity: 1,
   pad: { fire: 7, zoom: 6, mg: 5, ammo: 4, cam: 0, brake: 1, reload: 2, view: 3, pause: 9, ext: 8, repair: 11, gearUp: 12, gearDown: 13 },
   profile: { name: 'Tamu', xp: 0, kills: 0, deaths: 0, shots: 0, hits: 0, matches: 0, wins: 0, best: 0 },

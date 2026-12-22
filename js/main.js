@@ -221,6 +221,7 @@ class Game {
     bindRange('sVol', 'vol', () => this.audio.setVolumes()); bindRange('sMus', 'music', () => this.audio.setVolumes());
     $('chkInvert').checked = CFG.invert; $('chkInvert').onchange = e => { CFG.invert = e.target.checked; save(); };
     $('selGear').value = CFG.gearMode; $('selGear').onchange = e => { CFG.gearMode = e.target.value; save(); if (this.player) this.player.manual = CFG.gearMode === 'manual'; this.input.setGearButtons(CFG.gearMode === 'manual'); };
+    $('selVoice').value = String(CFG.voice ?? 1); $('selVoice').onchange = e => { CFG.voice = +e.target.value; save(); this.audio.resume(); this.audio.voice('ack'); };
     $('selBgm').value = CFG.bgm ? '1' : '0'; $('selBgm').onchange = e => { CFG.bgm = +e.target.value; save(); this.audio.resume(); this.audio.bgmApply(); };
     $('musFile').onchange = e => { const f = e.target.files[0]; if (f) { this.audio.resume(); this.audio.setMusicFile(f); $('musName').textContent = 'Diputar: ' + f.name; } };
     // HUD Kustom: from settings returns to settings, from the pause menu returns to the (still paused) game
@@ -440,7 +441,7 @@ class Game {
     if (CI) ps = [CI.x, CI.z, CI.yaw];
     if (mode === 'campaign') ps = MISSIONS[missionIdx].player;
     const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, name: CFG.profile.name });
-    P.manual = CFG.gearMode === 'manual'; this.player = P;
+    P.manual = CFG.gearMode === 'manual'; this.player = P; setTimeout(() => this.player === P && this.audio.voice('ready'), 1200);
     this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1;
     if (mode === 'training') {
       this.targets = [[180, 512], [30, 528], [-170, 515], [-470, 525]].map(([x, z]) => this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }));
@@ -534,7 +535,7 @@ class Game {
   selectShell(k) {
     const P = this.player; if (!P || !this.running) return;
     if (P.selAmmo === k) { P.manualReload(); this.msg('Isi ulang: ' + AMMO[k].name, 1.4); }
-    else if (P.ammo[k] > 0 || P.loaded === k) { P.selAmmo = k; this.msg('Peluru berikut: ' + AMMO[k].full, 1.4); }
+    else if (P.ammo[k] > 0 || P.loaded === k) { P.selAmmo = k; this.msg('Peluru berikut: ' + AMMO[k].full, 1.4); this.audio.voice('ack'); }
     this.audio.click();
   }
   enemiesAlive() { return this.tanks.filter(t => t.team === 1 && t.alive).length; }
@@ -562,7 +563,7 @@ class Game {
       else setTimeout(() => this.finish(false), 3500);
     } else {
       if (killer && killer.remote && this.coop.host && killer.team !== t.team) this.coop.sendKill(killer, reason);
-      if (killer === this.player) { this.stats.kills++; this.hud.hit(`MUSUH DIHANCURKAN · ${reason}`, '#c8e64a'); }
+      if (killer === this.player) { this.stats.kills++; this.hud.hit(`MUSUH DIHANCURKAN · ${reason}`, '#c8e64a'); this.audio.voice('kill'); }
       if (this.mode === 'training') setTimeout(() => { const i = this.tanks.indexOf(t); if (i >= 0 && this.running && this.mode === 'training') { const x = t.pos.x, z = t.pos.z; t.dispose(); this.tanks.splice(i, 1); this.ais = this.ais.filter(a => a.t !== t); this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }); } }, 6000);
     }
   }
@@ -623,7 +624,7 @@ class Game {
   // ---------------------------------------------------------------- reports
   hitReport(r) {
     if (!r || !r.result) return;
-    if (r.target) { this.stats.hits++; if (r.result === 'Tembus') this.stats.pens++; }
+    if (r.target) { this.stats.hits++; if (r.result === 'Tembus') { this.stats.pens++; setTimeout(() => r.target.alive && this.audio.voice('target'), 350); } }
     const col = r.result === 'Tembus' ? '#7dff8a' : r.result.startsWith('Ricochet') ? '#ffd24a' : r.target ? '#ff8a6a' : '#cfd6cc';
     // short and small (top of the screen, out of the line of sight): result + at most two damaged modules
     if (!r.target && r.result !== 'Tembus') return; // misses (ground, air, buildings) are not reported
@@ -635,6 +636,7 @@ class Game {
     const t = (r.result === 'Tembus' ? 'KITA TERKENA — TEMBUS' : r.result.startsWith('Ricochet') ? 'Peluru musuh memantul' : r.result === 'Tidak tembus' ? 'Armor menahan tembakan' : r.result) + (r.modules.length ? ': ' + r.modules.slice(0, 3).join(', ') : '');
     this.msg(t, 2.5); this.camShake = Math.max(this.camShake, r.result === 'Tembus' ? 1 : 0.5);
     if (from) this.spotted.add(from);
+    if (this.player && this.player.alive && !r.result.startsWith('Ricochet')) this.audio.voice('hit');
   }
   isOwnView() { return this.view !== 'free'; }
   // ---------------------------------------------------------------- input → player
@@ -646,7 +648,7 @@ class Game {
       if (e === 'pause') { this.setPaused(!this.paused); continue; }
       if (this.paused || !P) continue;
       switch (e) {
-        case 'fire': if (this.view !== 'free' && this.view !== 'loader') { if (!P.fireMain() && P.alive && !P.loaded) this.audio.click(); } break;
+        case 'fire': if (this.view !== 'free' && this.view !== 'loader') { if (P.fireMain()) { if (Math.random() < 0.5) setTimeout(() => this.audio.voice('reload'), 900); } else if (P.alive && !P.loaded) this.audio.click(); } break;
         case 'sight': this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break;
         case 'cam': case 'view': this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break; // only third person + aim (gunner sight)
         case 'zoom': if (this.view === 'gunner') { const max = P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2; this.zoom = this.zoom < 5 ? max : 3; } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.camDist = this.camDist > 10 ? 7 : 13; break;
@@ -660,7 +662,7 @@ class Game {
         case 'gearUp': if (P.manual) P.shift(1); break;
         case 'gearDown': if (P.manual) P.shift(-1); break;
         case 'ext': if (!P.extinguish(false)) this.msg(P.fire ? 'Pemadam habis' : 'Tidak ada api', 1.5); break;
-        case 'repair': { const r = P.startRepair(); if (r !== 'ok') this.msg({ habis: 'Repair kit habis', utuh: 'Tidak ada yang rusak', sedang: 'Perbaikan sedang berjalan', mati: 'Tank sudah hancur' }[r], 1.5); break; }
+        case 'repair': { const r = P.startRepair(); if (r === 'ok') this.audio.voice('ack'); if (r !== 'ok') this.msg({ habis: 'Repair kit habis', utuh: 'Tidak ada yang rusak', sedang: 'Perbaikan sedang berjalan', mati: 'Tank sudah hancur' }[r], 1.5); break; }
       }
     }
     if (!P || this.paused) return;
@@ -778,8 +780,17 @@ class Game {
       const yw = Math.atan2(gd.x, gd.z), pt = Math.asin(THREE.MathUtils.clamp(gd.y, -1, 1)) - this.superFor(P);
       gd = new THREE.Vector3(Math.sin(yw) * Math.cos(pt), Math.sin(pt), Math.cos(yw) * Math.cos(pt)); base = cam.position.clone();
     }
-    const gpt = base.clone().addScaledVector(gd, 1500).project(cam);
-    this.gunPointScreen = gpt.z < 1 ? { x: (gpt.x + 1) / 2 * innerWidth, y: (1 - gpt.y) / 2 * innerHeight } : null;
+    // screen point of a world point, kept when it lies beyond the far plane (draw distance < 1500 m used to hide the circle)
+    const toScreen = w => { const q = w.clone().applyMatrix4(cam.matrixWorldInverse); if (q.z > -0.5) return null; q.applyMatrix4(cam.projectionMatrix); return { x: (q.x + 1) / 2 * innerWidth, y: (1 - q.y) / 2 * innerHeight }; };
+    this.gunPointScreen = toScreen(base.clone().addScaledVector(gd, 1500));
+    // coax machine gun: where its rounds land: along the MG line to the first obstacle (or 800 m), minus bullet drop
+    if (this.mgRangeT === undefined || (this.mgRangeT -= dt) <= 0) {
+      this.mgRangeT = 0.12; const mz = P.coaxWorld(), md = P.gunDirWorld();
+      const hit = this.raycastAll(mz, md, 1200, P); this.mgRange = hit ? Math.max(15, hit.t) : 800;
+    }
+    { const mz = P.coaxWorld(), md = P.gunDirWorld(), D = this.mgRange || 800, tf = D / (AMMO.MG.v0 * 0.8); // mean speed with drag ~80% of v0
+      const w = mz.addScaledVector(md, D); w.y -= 0.5 * 9.81 * tf * tf;
+      this.mgPointScreen = P.mgAmmo > 0 ? toScreen(w) : null; this.mgPointRange = D; }
     // thermal sight at night
     const th = this.night && v === 'gunner'; if (th !== this.thermal) { this.thermal = th; this.renderer.domElement.style.filter = th ? 'grayscale(1) brightness(2.6) contrast(1.4)' : ''; }
     const hideTank = v === 'gunner' || v === 'loader';
@@ -1064,7 +1075,7 @@ class Game {
     for (const t of this.tanks) {
       if (t.team === P.team) continue;
       const d = t.pos.distanceTo(P.pos);
-      if (d < 120 || (d < 2000 && tmpAI && tmpAI.hasLOS(eye, t.root.position.clone().setY(t.y + 1.6)))) this.spotted.add(t);
+      if (d < 120 || (d < 2000 && tmpAI && tmpAI.hasLOS(eye, t.root.position.clone().setY(t.y + 1.6)))) { if (!this.spotted.has(t) && t.alive && P.alive) this.audio.voice('enemy'); this.spotted.add(t); }
       else if (d > 2000) this.spotted.delete(t);
     }
   }
@@ -1073,7 +1084,7 @@ class Game {
     if (this.mode === 'pvp' || (this.mode === 'coopc' && this.coop.pvp)) { const b = this.teamBase(this.mode === 'pvp' ? 0 : this.coop.myTeam, Math.floor(Math.random() * 6)); x = b.x; z = b.z; yaw = b.yaw; }
     P.dispose(); this.tanks.splice(this.tanks.indexOf(P), 1);
     const np = this.spawnTank({ team: 0, x, z, yaw, player: true, camo: CFG.camo, paint: CFG.paint, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, name: CFG.profile.name });
-    np.manual = CFG.gearMode === 'manual'; this.player = np; this.view = 'third'; this.audio.setInterior(false); this.msg('Tank baru siap', 2);
+    np.manual = CFG.gearMode === 'manual'; this.player = np; this.view = 'third'; setTimeout(() => this.player === np && this.audio.voice('ready'), 800); this.audio.setInterior(false); this.msg('Tank baru siap', 2);
     if (this.coop.client) this.coop.send(0, { t: 'respawn', x: np.pos.x, z: np.pos.z, yaw: np.yaw });
   }
 }

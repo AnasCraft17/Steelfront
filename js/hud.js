@@ -210,6 +210,21 @@ export class HUD {
     c.stroke(); c.lineCap = 'butt';
     if (label && g.lasedRange) { c.font = `600 ${12 * r}px "Barlow Condensed"`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.shadowColor = '#000'; c.shadowBlur = 3 * r; c.fillText(g.lasedRange + ' m', x + R + 12 * r, y); c.shadowBlur = 0; }
   }
+  // coax machine gun aim point: small ring with a centre dot, amber; red while the MG is overheated
+  // coax machine gun aim point: small amber cross in a ring (red while overheated); labelled only when it sits apart
+  // from the main gun circle (at long range it falls inside it, at short range / with elevation it drifts out)
+  mgMark(c, mp, r, gp) {
+    const P = this.g.player, x = mp.x * r, y = mp.y * r, R = 4.5 * r, col = P.mgHeat >= 1 ? '#ff5a3a' : '#ffc23a';
+    for (const [st, w] of [['rgba(0,0,0,.55)', 2.8], [col, 1.3]]) {
+      c.strokeStyle = st; c.lineWidth = w * r; c.beginPath(); c.arc(x, y, R, 0, 7);
+      c.moveTo(x - R - 4 * r, y); c.lineTo(x - R + 1.5 * r, y); c.moveTo(x + R - 1.5 * r, y); c.lineTo(x + R + 4 * r, y);
+      c.moveTo(x, y + R - 1.5 * r); c.lineTo(x, y + R + 4 * r); c.stroke();
+    }
+    if (!gp || Math.hypot(mp.x - gp.x, mp.y - gp.y) > 22) {
+      c.fillStyle = col; c.font = `600 ${10 * r}px "Barlow Condensed"`; c.textAlign = 'right'; c.textBaseline = 'middle'; c.shadowColor = '#000'; c.shadowBlur = 3 * r;
+      c.fillText('MG', x - R - 6 * r, y); c.shadowBlur = 0;
+    }
+  }
   drawSight() {
     const g = this.g, P = g.player, c = this.cx, W = this.cv.width, H = this.cv.height, r = this.r;
     c.clearRect(0, 0, W, H);
@@ -225,6 +240,7 @@ export class HUD {
       c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(cx, cy, 1.6 * r, 0, 7); c.fill();
       if (gp) this.gunCircle(c, gp, r, ready, relF, true);
     }
+    if ((view === 'third' || view === 'commander' || view === 'gunner') && g.mgPointScreen && P.alive) this.mgMark(c, g.mgPointScreen, r, gp);
     if (view === 'gunner') this.gunnerSight(c, W, H, r, ready, relF);
     // aim mode too: where the barrel really points (the turret lags the sight while traversing) + reload sweep
     if (view === 'gunner' && gp) this.gunCircle(c, gp, r, ready, relF, false);

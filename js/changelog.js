@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 24, title: 'Bulatan laras & MG, suara kru', items: [
+    'Perbaikan: bulatan arah laras kadang tidak terlihat (saat jarak pandang di bawah 1000 m) — sekarang selalu tampil.',
+    'Penanda baru untuk senapan mesin coax (silang kuning dalam lingkaran kecil): menunjukkan titik jatuh peluru MG sesuai jarak sasaran di depan laras; merah saat MG kepanasan.',
+    'Suara kru lewat intercom: musuh terlihat, tembakan tembus, musuh hancur, kita terkena, isi ulang, konfirmasi perintah. Atur di Pengaturan › Audio › Suara kru.',
+  ] },
   { id: 23, title: 'Suara putaran turret baru', items: [
     'Suara turret berputar diganti rekaman motor listrik penggerak turret (CC0): pitch naik saat motor mulai berputar, mengikuti kecepatan putar turret dan elevasi laras.',
     'Saat turret berhenti setelah berputar, terdengar suara motor melambat sampai diam.',
