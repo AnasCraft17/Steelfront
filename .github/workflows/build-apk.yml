@@ -1,4 +1,4 @@
-# Builds an installable APK (debug-signed) and an AAB on every push, or manually from the Actions tab.
+# Builds an installable APK (signed with the fixed key in the repo, not debuggable) and an AAB on every push, or manually from the Actions tab.
 name: Build Android APK
 on:
   push:
@@ -36,7 +36,7 @@ jobs:
         run: |
           cp android/app/build/outputs/apk/debug/app-debug.apk SteelFront.apk
           gh release delete apk-latest --cleanup-tag --yes || true
-          { echo "Debug-signed APK built from ${GITHUB_SHA::7} by run ${{ github.run_id }}. versionCode=$((100 + ${{ github.run_number }})) versionName=0.1.${{ github.run_number }}"
+          { echo "APK (fixed key, not debuggable) built from ${GITHUB_SHA::7} by run ${{ github.run_id }}. versionCode=$((100 + ${{ github.run_number }})) versionName=0.1.${{ github.run_number }}"
             echo; node tools/changelog_notes.mjs; } > notes.md
           gh release create apk-latest SteelFront.apk --target "$GITHUB_SHA" \
             --title "SteelFront APK (latest build)" --notes-file notes.md

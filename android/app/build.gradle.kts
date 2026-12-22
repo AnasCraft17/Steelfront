@@ -26,6 +26,8 @@ android {
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
+            enableV1Signing = true   // JAR signature too: some phone installers (e.g. Xiaomi's scanner) still check it
+            enableV2Signing = true
         }
         // Fill keystore.properties (see README) for a release build
         create("release") {
@@ -41,7 +43,9 @@ android {
     }
 
     buildTypes {
-        debug { signingConfig = signingConfigs.getByName("debug") }
+        // the APK handed to players: same fixed key (installs as an update), but not marked debuggable, which
+        // phone security scanners treat as a developer build and may refuse
+        debug { signingConfig = signingConfigs.getByName("debug"); isDebuggable = false; isJniDebuggable = false }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")

@@ -2,6 +2,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 38, title: 'Perbaikan pemasangan APK', items: [
+    'APK tidak lagi dibangun sebagai versi debug, agar pemindai keamanan HP (misalnya Xiaomi) tidak menampilkan "Aplikasi tidak terinstal".',
+  ] },
   { id: 37, title: 'Tank musuh model baru', items: [
     'Semua tank musuh AI sekarang memakai model tank yang baru.',
   ] },
