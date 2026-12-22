@@ -6,6 +6,7 @@ export const CHANGES = [
     'Langit kini biru realistis dengan awan yang bergerak. Awan berwarna kemerahan saat pagi/sore dan kelabu saat mendung.',
     'Ada sunflare (silau lensa) yang mengikuti arah matahari. Hilang bila matahari tertutup bukit, gedung, atau pohon.',
     'Pohon diganti model low-poly berwarna alami, tetap bisa tumbang.',
+    'Roda jalan tank kini berukuran asli (±64 cm) dan halus: roda kembar, ban karet, hub dan baut.',
   ] },
   { id: 41, title: 'Pintu & jendela tidak melayang', items: [
     'Pintu, kaca, dan bingkai jendela kini ikut hancur bila tembok di sekelilingnya hancur, tidak lagi tertinggal melayang.',

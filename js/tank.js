@@ -225,6 +225,53 @@ function panelTemplate(parts) {
   const ca = best.gi.geo.attributes.color, col = []; for (let k = 0; k < ca.itemSize; k++) col.push(ca.array[best.i * ca.itemSize + k]);
   return { geo: best.gi.geo, mat: best.gi.mat, mi: best.gi.mi, col };
 }
+// Road wheels rebuilt as smooth twin wheels of the real M1 size (635 mm, i.e. ~0.345 model units) instead of
+// the source meshes (coarse, and on model 'a' far too big: 0.83 m, so neighbours almost overlapped). Each wheel:
+// two dished aluminium discs (painted with the hull) with rubber tyres, a gap between them for the track's guide
+// horns, a hub cap and bolt circle; 48 segments round. It sits on the inner face of the track (centre at
+// trackTop + R), keeps its station along the hull and spins about its own centre.
+const ROAD_R = 0.3175 / 0.92;
+function paintGeo(g, col) { const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set(col, i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g.index ? g.toNonIndexed() : g; }
+function smoothRoadWheel(R, x0, x1, side) {
+  const seg = 48, W = x1 - x0, out = side === 'L' ? 1 : -1, xc = (x0 + x1) / 2, gap = W * 0.18, wd = (W - gap) / 2;
+  const paint = [], rubber = [], P = [0.4, 0.4, 0.38], Rb = [0.04, 0.04, 0.04], D = [0.28, 0.28, 0.27];
+  for (const k of [-1, 1]) { // the two halves of the twin wheel
+    const cx = xc + k * (gap + wd) / 2, outer = k === out;
+    rubber.push(paintGeo(new THREE.CylinderGeometry(R, R, wd, seg, 1, true).rotateZ(Math.PI / 2).translate(cx, 0, 0), Rb));           // tyre tread
+    for (const f of [-1, 1]) { // tyre side walls + dished disc on each face
+      const fx = cx + f * wd / 2;
+      const ring = new THREE.RingGeometry(R * 0.8, R, seg, 1); ring.rotateY(f * Math.PI / 2); ring.translate(fx, 0, 0); rubber.push(paintGeo(ring, Rb));
+      const dish = new THREE.CylinderGeometry(R * 0.8, R * 0.62, wd * 0.25, seg, 1, true); dish.rotateZ(-f * Math.PI / 2); dish.translate(fx - f * wd * 0.125, 0, 0); paint.push(paintGeo(dish, P));
+      const web = new THREE.RingGeometry(R * 0.3, R * 0.62, seg, 1); web.rotateY(f * Math.PI / 2); web.translate(fx - f * wd * 0.25, 0, 0); paint.push(paintGeo(web, P));
+    }
+    if (outer) { // hub cap and 8 bolts on the outside face
+      const hx = cx + out * wd / 2;
+      const hub = new THREE.CylinderGeometry(R * 0.3, R * 0.34, wd * 0.5, 32); hub.rotateZ(Math.PI / 2); hub.translate(hx - out * wd * 0.1, 0, 0); paint.push(paintGeo(hub, D));
+      const cap = new THREE.CylinderGeometry(R * 0.16, R * 0.2, wd * 0.35, 24); cap.rotateZ(Math.PI / 2); cap.translate(hx + out * wd * 0.1, 0, 0); paint.push(paintGeo(cap, D));
+      for (let b = 0; b < 8; b++) { const a = b / 8 * Math.PI * 2; const bolt = new THREE.CylinderGeometry(R * 0.035, R * 0.035, wd * 0.2, 6); bolt.rotateZ(Math.PI / 2); bolt.translate(hx + out * wd * 0.06, Math.sin(a) * R * 0.24, Math.cos(a) * R * 0.24); paint.push(paintGeo(bolt, D)); }
+    }
+  }
+  const merge = list => { let n = 0; for (const g of list) n += g.attributes.position.count; const Pp = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3); let o = 0;
+    for (const g of list) { Pp.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); C.set(g.attributes.color.array, o * 3); o += g.attributes.position.count; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(Pp, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.computeBoundingBox(); return g; };
+  return { paint: merge(paint), rubber: merge(rubber) };
+}
+const WHEEL_PAINT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.25, side: THREE.DoubleSide });
+const WHEEL_RUBBER = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide });
+function smoothRoadWheels(parts, stations, trackTop) {
+  for (const [k, part] of Object.entries(parts)) {
+    if (!k.startsWith('wheel')) continue; const st = stations[+k.slice(6)]; if (!st || !st.road) continue;
+    const bb = new THREE.Box3(); for (const g of part.geos) bb.union(g.geo.boundingBox || (g.geo.computeBoundingBox(), g.geo.boundingBox));
+    const side = k[5], prev = stations[+k.slice(6) - 1], next = stations[+k.slice(6) + 1];
+    const pitch = Math.min(prev && prev.road ? Math.abs(st.z - prev.z) : 9, next && next.road ? Math.abs(next.z - st.z) : 9);
+    const R = Math.min(ROAD_R, pitch * 0.47), c = new THREE.Vector3(0, trackTop + R, part.pivot ? part.pivot.z : bb.getCenter(new THREE.Vector3()).z);
+    const x0 = Math.min(Math.abs(bb.min.x), Math.abs(bb.max.x)), x1 = Math.max(Math.abs(bb.min.x), Math.abs(bb.max.x)), sg = side === 'L' ? 1 : -1;
+    const w = smoothRoadWheel(R, sg > 0 ? x0 : -x1, sg > 0 ? x1 : -x0, side);
+    for (const g of [w.paint, w.rubber]) g.translate(0, c.y, c.z);
+    part.geos = [{ geo: w.paint, mat: WHEEL_PAINT, mi: 8 }, { geo: w.rubber, mat: WHEEL_RUBBER, mi: 8, plain: true }];
+    part.pivot = c; part.rad = R; part.minY = trackTop;
+  }
+}
 function addFenders(parts) {
   const tm = panelTemplate(parts); if (!tm) return;
   for (const sg of [1, -1]) {
@@ -349,6 +396,7 @@ export function prepareModelB(gltf) {
     const st = P.stations[+k.slice(6)], bb = new THREE.Box3(); for (const g of part.geos) bb.union(g.geo.boundingBox);
     const c = bb.getCenter(new THREE.Vector3()); part.pivot = c; part.rad = st.r || st.rr; part.minY = c.y - part.rad;
   }
+  smoothRoadWheels(parts, P.stations, P.trackTop);
   const tm = panelTemplate(parts);
   if (tm) addTurretRing(parts, tm, P);
   return { parts, trackUV: null, prof: P };
@@ -512,6 +560,7 @@ export function prepareModel(gltf) {
       parts[k].geos = keep;
     }
   }
+  smoothRoadWheels(parts, STATIONS, TRACK_TOP);
   addFenders(parts);
   return { parts, trackUV, prof: PROF_A };
 }
@@ -623,9 +672,10 @@ export class Tank {
     const mk = this._mk = (key, parent) => {
       const P = model.parts[key]; if (!P) return null;
       const grp = new THREE.Group();
-      for (const { geo, mat, mi, noShadow } of P.geos) {
+      for (const { geo, mat, mi, noShadow, plain } of P.geos) {
         let m = mat;
-        if (!m.transparent) { m = mat.clone(); const track = key.startsWith('track'); this.mats.push({ m, mi, base: mat.color.clone(), track }); if (!track) camoShader(m, this.camoU); } // paint everything but the track belts (wheels included)
+        if (plain) m = mat.clone(); // rubber tyres: not painted
+        else if (!m.transparent) { m = mat.clone(); const track = key.startsWith('track'); this.mats.push({ m, mi, base: mat.color.clone(), track }); if (!track) camoShader(m, this.camoU); } // paint everything but the track belts (wheels included)
         const mesh = new THREE.Mesh(geo, m); mesh.castShadow = !m.transparent && !noShadow; mesh.receiveShadow = true;
         grp.add(mesh);
       }
