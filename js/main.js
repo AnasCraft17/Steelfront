@@ -1,5 +1,7 @@
 // Steel Front — game bootstrap, render loop, cameras, modes, menus and garage.
 import { buildRoads } from './roads.js';
+import { Vehicles } from './vehicles.js';
+import { TrackMarks } from './trackmarks.js';
 import { Roadside } from './roadside.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -103,7 +105,9 @@ class Game {
     this.fx = new FX(this.scene, CFG.gfx.particles);
     this.audio = new Audio();
     this.world = new World(this.scene, this.terrain, this.fx, this.audio, CFG.gfx);
+    this.vehicles = new Vehicles(this.world, this.scene); // roadside parking bays + military motor pool
     this.roadside = new Roadside(this.world, this.terrain, this.scene); // street lights & traffic signs
+    this.trackMarks = new TrackMarks(this); // track imprints on the ground
     progress(0.55, 'Memuat model M1 Abrams…'); await nextFrame();
     const b64 = (await import('../assets/models/m1_abrams_glb.js')).default;
     progress(0.65, 'Mendekode model…'); await nextFrame();
@@ -120,6 +124,8 @@ class Game {
     catch (e) { console.warn('model buildings', e); }
     try { const r = await fetch('assets/models/cars.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.world.setCarModels(gl); }
     catch (e) { console.warn('car models', e); }
+    try { const r = await fetch('assets/models/uaz.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.vehicles.setJeepModel(gl); }
+    catch (e) { console.warn('jeep model', e); }
     progress(0.78, 'Memuat efek suara…'); await nextFrame();
     await this.audio.init(f => progress(0.78 + f * 0.15));
     this.ballistics = new Ballistics(this);
@@ -1089,6 +1095,7 @@ class Game {
       for (let s = 0; s < steps; s++) { for (const t of this.tanks) if (!t.puppet) t.update(h); this.tankCollisions(); }
       this.ballistics.update(simDt);
       this.world.update(simDt);
+      if (this.trackMarks) this.trackMarks.update(this.tanks, simDt);
       this.coop.update(simDt);
       this.fx.update(simDt, this.camera.position); this.parts.update(simDt);
       if (this.running) { this.checkObjectives(simDt); this.updateSpotting(simDt); if (this.respawnT > 0) { this.respawnT -= simDt; if (this.respawnT <= 0) this.respawnPlayer(); } }

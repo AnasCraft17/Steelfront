@@ -85,6 +85,7 @@ export class Roadside {
       else if (Math.hypot(o.x - x, o.z - z) < r + 0.5) return false;
     }
     if (inOtherRoad(x, z, null, 1.6)) return false;
+    if (w.reserved && w.reserved.some(q => Math.abs(q.x - x) < q.hx + r && Math.abs(q.z - z) < q.hz + r)) return false; // parking bays, motor pool
     return true;
   }
   place() {

@@ -54,9 +54,7 @@ export class World {
       this.addBuilding(jx, jz, nx, nz, floors, mat, floors >= 3 ? 'concrete' : 'roof');
       if (rnd() < 0.55) this.addCar(jx + (nx * C / 2 + 4) * (rnd() < 0.5 ? 1 : -1), jz + (rnd() - 0.5) * 8, rnd() < 0.5 ? 0 : Math.PI / 2);
     }
-    // cars parked along main roads
-    for (let i = 0; i < 14; i++) { const a = -170 + i * 26; this.addCar(a, 10 + (i % 2) * -20, Math.PI / 2); }
-    for (let i = 0; i < 8; i++) this.addCar(10 - (i % 2) * 20, -150 + i * 40, 0);
+    // cars along the main roads: now in roadside parking bays (see vehicles.js)
     // Village (low plaster houses with fences and gardens)
     const V = AREAS.find(a => a.id === 'village');
     for (let i = 0; i < 12; i++) {
@@ -313,7 +311,7 @@ export class World {
     if (!T.length) return 0;
     let k = 0;
     for (const car of this.cars) {
-      if (car.kind !== 'car') continue;
+      if (car.kind !== 'car' || car.mil) continue; // military vehicles keep their own models
       const t = T[(k++ * 5 + 3) % T.length], g = t.src.clone(), mats = new Map();
       g.traverse(o => { if (!o.isMesh) return; o.castShadow = !o.material.transparent; o.receiveShadow = true;
         if (!mats.has(o.material)) { const m = o.material.clone(); if (!m.transparent) m.roughness = Math.max(m.roughness, 0.45); mats.set(o.material, m); } o.material = mats.get(o.material); });
@@ -327,7 +325,7 @@ export class World {
   addModelBuildings(gltf) {
     const mb = this.mb = new ModelBuildings(this, gltf);
     let sd = 4242; const r = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
-    const put = (k, x, z, rot) => { const T = mb.T[k]; if (!T) return null; const ext = Math.max(T.bb.max.x - T.bb.min.x, T.bb.max.z - T.bb.min.z) / 2; if (roadDist(x, z).d < ext * 0.6 + 2) return null; return mb.add(k, x, z, rot); };
+    const put = (k, x, z, rot) => { const T = mb.T[k]; if (!T) return null; const ext = Math.max(T.bb.max.x - T.bb.min.x, T.bb.max.z - T.bb.min.z) / 2; if (roadDist(x, z).d < ext * 0.6 + 2) return null; if (this.reserved && this.reserved.some(q => Math.abs(q.x - x) < q.hx + ext && Math.abs(q.z - z) < q.hz + ext)) return null; return mb.add(k, x, z, rot); };
     // try a few spots around (x, z) until one is free
     const near = (k, x, z, rot, R = 40) => { for (let i = 0; i < 24; i++) { const a = i * 2.4, d = i ? R * (0.2 + i / 30) : 0; const o = put(k, x + Math.cos(a) * d, z + Math.sin(a) * d, rot); if (o) return o; } return null; };
     const I = AREAS.find(a => a.id === 'industry'), B = AREAS.find(a => a.id === 'base'), C = AREAS.find(a => a.id === 'city');

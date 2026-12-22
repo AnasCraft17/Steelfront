@@ -160,6 +160,11 @@ export function terrainDataTexture(T, N, SURFIDX_GRASS = 0) {
   return t;
 }
 
+// grass trampled by tank tracks: one byte per 1.56 m cell over the whole map (written by trackmarks.js)
+export const TRAMPLE_N = 1024;
+export const TRAMPLE = new THREE.DataTexture(new Uint8Array(TRAMPLE_N * TRAMPLE_N), TRAMPLE_N, TRAMPLE_N, THREE.RedFormat, THREE.UnsignedByteType);
+TRAMPLE.magFilter = TRAMPLE.minFilter = THREE.LinearFilter; TRAMPLE.needsUpdate = true;
+
 // ---------------------------------------------------------------- GPU grass: a fixed grid of tufts that wraps around the camera
 export class Grass {
   constructor(scene, dataTex, world, half, quality) {
@@ -191,12 +196,12 @@ export class Grass {
       tg.setAttribute('ofs', new THREE.InstancedBufferAttribute(o, 3)); tg.instanceCount = b.length;
       const tx = k % G, tz = Math.floor(k / G); this.tiles.push({ geo: tg, x0: -R + tx * T, x1: -R + (tx + 1) * T, z0: -R + tz * T, z1: -R + (tz + 1) * T });
     });
-    this.uniforms = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uData: { value: dataTex }, uHalf: { value: half }, uR: { value: R }, uFwd: { value: new THREE.Vector2(0, 1) }, uCosV: { value: -1 } };
+    this.uniforms = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uData: { value: dataTex }, uHalf: { value: half }, uR: { value: R }, uFwd: { value: new THREE.Vector2(0, 1) }, uCosV: { value: -1 }, uTrample: { value: TRAMPLE } };
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, this.uniforms);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-uniform vec3 uCam; uniform vec2 uFwd; uniform float uTime, uHalf, uR, uCosV; uniform sampler2D uData; attribute vec3 ofs; attribute float h; varying float vH; varying float vTint;`)
+uniform vec3 uCam; uniform vec2 uFwd; uniform float uTime, uHalf, uR, uCosV; uniform sampler2D uData, uTrample; attribute vec3 ofs; attribute float h; varying float vH; varying float vTint;`)
         .replace('#include <begin_vertex>', `
 vec2 p = ofs.xy + 2.0 * uR * floor((uCam.xz - ofs.xy) / (2.0 * uR) + 0.5);
 vec4 dat = texture2D(uData, (p + uHalf) / (2.0 * uHalf));
@@ -204,7 +209,7 @@ float d = length(p - uCam.xz);
 float keep = step(ofs.z, clamp((dat.g - 0.55) * 2.4, 0.0, 1.0)) * (1.0 - smoothstep(uR * 0.6, uR, d));
 // tufts outside the camera's horizontal view cone collapse to nothing (no fragments, no overdraw)
 keep *= step(d, 3.0) + step(3.0, d) * step(uCosV, dot((p - uCam.xz) / max(d, 1e-3), uFwd));
-float sc = keep * (0.55 + 0.7 * fract(ofs.z * 13.7));
+float sc = keep * (0.55 + 0.7 * fract(ofs.z * 13.7)) * (1.0 - 0.92 * texture2D(uTrample, (p + uHalf) / (2.0 * uHalf)).r); // flattened by tracks
 float ang = ofs.z * 40.0;
 vec3 tr = vec3(position.x * cos(ang) - position.z * sin(ang), position.y, position.x * sin(ang) + position.z * cos(ang)) * sc;
 float wv = sin(uTime * 1.7 + p.x * 0.21 + p.y * 0.17) * 0.5 + sin(uTime * 3.1 + p.x * 0.7) * 0.18;

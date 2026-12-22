@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 46, title: 'Bekas track, parkiran & kendaraan militer', items: [
+    'Tank meninggalkan bekas rantai di tanah (pola grouser), rumput yang dilindas ikut rebah; di aspal hanya noda tipis. Bekas memudar setelah ±4 menit.',
+    'Parkiran pinggir jalan di kota: petak 2,6 × 5,5 m bergaris putih, sebagian besar terisi mobil.',
+    'Area parkir kendaraan militer di pangkalan: truk logistik 6x6 (bak terpal dan tangki BBM) serta jip militer. Semuanya bisa dihancurkan.',
+  ] },
   { id: 45, title: 'Lampu jalan & rambu lalu lintas', items: [
     'Lampu jalan di sepanjang jalan, menyala saat senja dan malam dengan cahaya di aspal.',
     'Rambu lalu lintas: STOP, persimpangan, batas kecepatan, petunjuk arah, dan larangan parkir.',
