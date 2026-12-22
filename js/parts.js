@@ -33,8 +33,15 @@ export class LooseParts {
   // a body with its own animation (e.g. an unrolling track): strip.obj is in world space, strip.update(dt) -> finished
   addCustom(strip) {
     this.game.scene.add(strip.obj);
-    this.list.push({ obj: strip.obj, custom: strip, rest: false, t: 0 });
+    const p = { obj: strip.obj, custom: strip, rest: false, t: 0 };
+    this.list.push(p);
     while (this.list.length > MAX) { const q = this.list.shift(); this.game.scene.remove(q.obj); }
+    return p;
+  }
+  // take a loose part away (e.g. a snapped track once a new one has been fitted)
+  remove(p) {
+    if (!p) return; const i = this.list.indexOf(p); if (i >= 0) this.list.splice(i, 1);
+    if (p.obj.parent) p.obj.parent.remove(p.obj);
   }
   update(dt) {
     const W = this.game.world;

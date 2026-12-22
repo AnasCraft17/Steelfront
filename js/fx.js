@@ -11,7 +11,14 @@ function blot(g, r, cx, cy, rad, n, col, jit) { // irregular soft blob
 }
 function decalTex(kind, seed) {
   const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), r = rng(seed * 7919 + 13), m = N / 2;
-  if (kind === 'he') { // HE blast: patchy soot splash, scorched centre, no hole
+  if (kind === 'bare') { // armour panel torn off: dark bare backing plate, torn bright edge, bolt holes, soot
+    const pts = []; for (let i = 0; i < 28; i++) { const a = i / 28 * 6.283, sq = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))), rr = N * (0.36 + r() * 0.06) * Math.min(sq, 1.35); pts.push([m + Math.cos(a) * rr, m + Math.sin(a) * rr]); }
+    const poly = (k, st) => { g.fillStyle = st; g.beginPath(); pts.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](m + (x - m) * k, m + (y - m) * k)); g.fill(); };
+    poly(1.06, 'rgba(170,165,152,0.95)'); poly(0.97, 'rgba(58,58,54,1)'); poly(0.9, 'rgba(46,46,43,1)');
+    for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(${80 + r() * 40},${78 + r() * 36},${70 + r() * 30},0.35)`; g.fillRect(m - N * 0.3 + r() * N * 0.6, m - N * 0.3 + r() * N * 0.6, 2 + r() * 8, 1 + r() * 3); }
+    g.fillStyle = 'rgba(10,10,9,0.9)'; for (const [x, y] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, -1], [0, 1]]) { g.beginPath(); g.arc(m + x * N * 0.27, m + y * N * 0.27, 2.6, 0, 7); g.fill(); }
+    blot(g, r, m, m, N * 0.2, 12, 'rgba(12,11,10,0.35)', 0.6);
+  } else if (kind === 'he') { // HE blast: patchy soot splash, scorched centre, no hole
     blot(g, r, m, m, N * 0.3, 26, 'rgba(18,16,14,0.38)', 0.9);
     blot(g, r, m, m, N * 0.16, 10, 'rgba(8,7,6,0.6)', 0.6);
     for (let i = 0; i < 30; i++) { const a = r() * 6.283, d = N * (0.1 + r() * 0.36); g.fillStyle = `rgba(160,150,135,${0.25 + r() * 0.35})`; g.beginPath(); g.arc(m + Math.cos(a) * d, m + Math.sin(a) * d, 0.8 + r() * 1.8, 0, 7); g.fill(); } // fragment pits
@@ -123,7 +130,7 @@ export class FX {
     this.tracerGeo = tg;
     // impact decals: 3 variants of each kind, lit like the hull so they sit in the same light
     const dm = map => new THREE.MeshStandardMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, roughness: 0.75, metalness: 0.25 });
-    this.decalMats = {}; for (const k of ['hit', 'pen', 'he']) this.decalMats[k] = [0, 1, 2].map(i => dm(decalTex(k, i + (k === 'pen' ? 10 : k === 'he' ? 20 : 0))));
+    this.decalMats = {}; for (const k of ['hit', 'pen', 'he', 'bare']) this.decalMats[k] = [0, 1, 2].map(i => dm(decalTex(k, i + (k === 'pen' ? 10 : k === 'he' ? 20 : k === 'bare' ? 30 : 0))));
     // penetration holes: a real CC0 bullet-hole photo decal (OpenGameArt, see README) once it has loaded
     if (typeof window !== 'undefined' && typeof Image !== 'undefined') new THREE.TextureLoader().load('assets/tex/bullethole.png', t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; for (const m of this.decalMats.pen) { m.map = t; m.needsUpdate = true; } }, undefined, () => {});
     this.burnMat = new THREE.MeshBasicMaterial({ map: glowTex(), transparent: true, opacity: 1, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6, blending: THREE.AdditiveBlending });
@@ -241,7 +248,7 @@ export class FX {
   // parented to that mesh so it follows wheels, turret, gun and panels that fall off. kind: hit | pen | he
   decal(mesh, worldPos, worldNormal, size, kind = 'hit', burn = false) {
     const o = this._dh || (this._dh = new THREE.Object3D());
-    o.position.copy(worldPos); o.lookAt(worldPos.clone().add(worldNormal)); o.rotateZ(Math.random() * Math.PI * 2);
+    o.position.copy(worldPos); o.lookAt(worldPos.clone().add(worldNormal)); o.rotateZ(kind === 'bare' ? (Math.random() - .5) * 0.25 : Math.random() * Math.PI * 2);
     mesh.updateMatrixWorld(true);
     let geo;
     try { geo = new DecalGeometry(mesh, worldPos, o.rotation, new THREE.Vector3(size, size, Math.max(0.35, size))); } catch (e) { return null; }

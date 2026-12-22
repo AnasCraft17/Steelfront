@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 51, title: 'Panel armor bisa lepas & track bekas hilang saat diperbaiki', items: [
+    'Armor utama (depan & sisi turret, glacis, lambung, bustle) kini tersusun dari panel ±0,9 m. Panel yang kena 2–3 tembakan terlepas satu per satu dan terlempar ke tanah.',
+    'Di tempat panel yang sudah lepas hanya tersisa pelat dasar (±20 % tebal armor): tembakan berikutnya di titik itu jauh lebih mudah tembus. Panel lain di sebelahnya tetap utuh.',
+    'Saat track diperbaiki (repair kit atau perbaikan darurat), track baru langsung terpasang dan track putus yang tergeletak di tanah ikut hilang.',
+  ] },
   { id: 50, title: 'Jembatan lebar, jalan gunung, gun depression & HUD ringkas', items: [
     'Jembatan baru selebar 19,5 m: jalur 14 m seperti jalan utama, trotoar, kerb, pagar besi, gelagar beton dan pilar. Tetap bisa dihancurkan.',
     'Sambungan jalan ke jembatan kini mulus: pelat pendekat 10 m dengan aspal, marka dan trotoar yang landai.',

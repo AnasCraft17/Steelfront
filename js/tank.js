@@ -1241,10 +1241,11 @@ export class Tank {
       const r = rayAABB(lo, ld, pl.min[0], pl.min[1], pl.min[2], pl.max[0], pl.max[1], pl.max[2], maxT * scale);
       if (!r) continue;
       const ax = Math.abs(r.n.x) > 0.5 ? 's' : Math.abs(r.n.y) > 0.5 ? (r.n.y > 0 ? 'u' : 'd') : (r.n.z > 0 ? 'f' : 'b');
+      const lp = lo.clone().addScaledVector(ld, r.t), sx = Math.sign(r.n.x);
       // sloped plates: tilt the face normal upward by the plate's slope angle (from vertical)
       if (pl.slope && pl.slope[ax] !== undefined && (ax === 'f' || ax === 'b')) { const a = THREE.MathUtils.degToRad(pl.slope[ax]); r.n.set(0, Math.sin(a), Math.cos(a) * Math.sign(r.n.z)); }
       const nW = r.n.clone().transformDirection(fr.matrixWorld);
-      hits.push({ t: r.t / scale, plate: pl, nW, face: ax });
+      hits.push({ t: r.t / scale, plate: pl, nW, face: ax, lp, sx });
     }
     hits.sort((a, b) => a.t - b.t);
     return hits;
@@ -1309,12 +1310,20 @@ export class Tank {
         if (proj.pen <= 0) { report.result = 'Tertahan ' + pl.zone; this.game.audio.impact(point, false); return { stop: true, point, report }; }
         t0 = h.t + 0.05; continue;
       }
-      // main armour
-      if (proj.pen >= eff) {
+      // main armour: the outer armour package is made of panels; a panel that has been knocked off leaves only the
+      // structural backing plate behind it, which most rounds go straight through
+      const tile = this.armorTile(h);
+      let effM = eff;
+      if (tile && tile.gone) { effM = Math.max(15, thick * 0.2) / cos; report.eff = effM; report.zone += ' (armor lepas)'; }
+      if (tile && !tile.gone) {
+        tile.hp -= A.kind === 'KE' ? 40 + Math.random() * 35 : A.kind === 'CE' ? 60 + Math.random() * 40 : A.kind === 'HE' ? 30 + Math.random() * 20 : 0;
+        if (tile.hp <= 0) this.loseTile(tile, point, dir, h.nW, report);
+      }
+      if (proj.pen >= effM) {
         report.result = 'Tembus';
         this.game.audio.impact(point, true);
         if (A.kind !== 'HE') this.addDecal(point, dir, A.kind === 'CE' ? 0.55 : 0.45, 'pen', true, 0.8);
-        this.penetrate(proj, A, point, dir, proj.pen - eff, report, h.face === 'b' || pl.id === 'grille' || pl.weak);
+        this.penetrate(proj, A, point, dir, proj.pen - effM, report, h.face === 'b' || pl.id === 'grille' || pl.weak);
         if (A.kind === 'HE') this.detonateOutside(proj, point, A, null);
         if (A.kind === 'CE') this.game.fx.explosion(point, 0.6);
         return { stop: true, point, report };
@@ -1327,6 +1336,40 @@ export class Tank {
       return { stop: true, point, report };
     }
     report.result = report.modules.length ? 'Kena ' + report.zone : 'Meleset'; return { stop: false, report };
+  }
+  // armour panel (±0.9 m square of one face of a main armour box) under a hit; null for thin faces and weak spots
+  armorTile(h) {
+    const pl = h.plate, f = h.face;
+    if (pl.type !== 'main' || pl.weak || f === 'd' || !(pl.t[f] > 60)) return null;
+    const TS = 0.9 / S, lp = h.lp, [a, b] = f === 's' ? ['z', 'y'] : f === 'u' ? ['x', 'z'] : ['x', 'y'];
+    const ai = { x: 0, y: 1, z: 2 }, i = Math.floor((lp[a] - pl.min[ai[a]]) / TS), j = Math.floor((lp[b] - pl.min[ai[b]]) / TS);
+    const key = pl.id + f + (f === 's' ? (h.sx > 0 ? 'L' : 'R') : '') + i + '_' + j;
+    const T = this.tiles || (this.tiles = new Map());
+    let t = T.get(key); if (!t) { t = { key, hp: 100, gone: false }; T.set(key, t); }
+    return t;
+  }
+  // a panel comes off: it is thrown from the hull in the paint colour of the surface it covered, leaving bare,
+  // torn backing plate (decal) where it sat
+  loseTile(tile, point, dir, nW, report) {
+    tile.gone = true; tile.hp = 0;
+    const meshes = []; this.root.traverse(o => { if (o.isMesh && o.visible && !o.userData.decal && !o.material.transparent) meshes.push(o); });
+    const rc = this._rc || (this._rc = new THREE.Raycaster()); rc.set(point.clone().addScaledVector(dir, -3), dir); rc.near = 0; rc.far = 4.5;
+    this.root.updateMatrixWorld(true);
+    const hit = rc.intersectObjects(meshes, false)[0];
+    let col = new THREE.Color(0.62, 0.56, 0.42), at = point.clone();
+    if (hit) {
+      at.copy(hit.point); const m = hit.object.material, ca = m.vertexColors && hit.object.geometry.attributes.color;
+      col = ca && hit.face ? new THREE.Color(ca.getX(hit.face.a), ca.getY(hit.face.a), ca.getZ(hit.face.a)).multiply(m.color) : m.color.clone();
+    }
+    const n = nW.clone(); if (n.dot(dir) > 0) n.negate();
+    const pm = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.09), new THREE.MeshStandardMaterial({ color: col, roughness: 0.8, metalness: 0.1 }));
+    pm.castShadow = true; pm.position.copy(at).addScaledVector(n, 0.06); pm.lookAt(at.clone().add(n)); this.game.scene.add(pm);
+    const v = n.clone().multiplyScalar(3 + Math.random() * 3); v.y += 2.5 + Math.random() * 2.5; v.addScaledVector(dir, 1.5);
+    this.game.parts && this.game.parts.detach(pm, { v, w: new THREE.Vector3((Math.random() - .5) * 8, (Math.random() - .5) * 6, (Math.random() - .5) * 8), small: true });
+    this.addDecal(at, dir, 1.0, 'bare', false, 3);
+    for (let i = 0; i < 6; i++) this.game.world.spawnDebris(at.x, at.y, at.z, n.x * (2 + Math.random() * 4) + (Math.random() - .5) * 3, 1.5 + Math.random() * 3, n.z * (2 + Math.random() * 4) + (Math.random() - .5) * 3, 0.2, 0.05, 0.16, col.getHex(), 12);
+    this.game.fx.sparks(at, 18, n); this.game.audio.clank && this.game.audio.clank(at, 0.8);
+    if (report) report.modules.push('Panel armor terlepas');
   }
   detonateOutside(proj, point, A, report) {
     this.game.fx.explosion(point, A.kind === 'HE' ? 1.2 : 0.6); this.game.audio.explosion(point, A.kind === 'HE' ? 1 : 0.6);
@@ -1503,8 +1546,8 @@ export class Tank {
       let strip = null;
       try { strip = unrollTrack(g, this.root, this.game.world, bz, {}); } catch (e) { strip = null; }
       g.parent && g.parent.remove(g);
-      if (strip && this.game.parts) this.game.parts.addCustom(strip);
-      else if (this.game.parts) { this.body.add(g); this.game.parts.detach(g, { v: new THREE.Vector3(0, 0, 0), flatten: 0.12, side: (side === 'L' ? 1 : -1) * 0.35, owner: this }); }
+      if (strip && this.game.parts) t.dropped = this.game.parts.addCustom(strip);
+      else if (this.game.parts) { this.body.add(g); t.dropped = this.game.parts.detach(g, { v: new THREE.Vector3(0, 0, 0), flatten: 0.12, side: (side === 'L' ? 1 : -1) * 0.35, owner: this }); }
     }
     this.root.updateMatrixWorld(true);
     const p = this.body.localToWorld(new THREE.Vector3(side === 'L' ? this.M.trackX : -this.M.trackX, 0.4, 3.2));
@@ -1514,6 +1557,7 @@ export class Tank {
   }
   restoreTrack(side) {
     const t = this.tracks[side]; if (!t.g) { t.g = this.makeTrack(side); t.off = 0; t.U.uTr.value.fill(0); }
+    if (t.dropped && this.game.parts) { this.game.parts.remove(t.dropped); t.dropped = null; } // the old snapped track was used for the repair: it is no longer lying on the ground
     for (const wh of this.wheels) if (wh.side === side && wh.gone) this.restoreWheel(wh); // spare wheels are fitted with the track
   }
   // wheel (road wheel, sprocket or idler) nearest to a hit at root-local z (metres); null if none within reach
