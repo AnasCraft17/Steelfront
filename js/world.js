@@ -288,33 +288,27 @@ export class World {
     const car = { x, z, y, g: m, body: m, alive: true, kind: 'fuel', hx: 7, hz: 7, h: 9, burn: 0 };
     this.cars.push(car); this.pinsert(car, x, z);
   }
-  // realistic car models (CC0, mint.gg; tools/build_cars.mjs): replace the placeholder box cars. Each car gets a
-  // near model (~4.5k triangles) and a far one (~1k) switched by distance, and its own material copy so a burnt
-  // wreck can turn black on its own.
+  // low-poly realistic street cars (CC0, Kayque Rotondo; tools/build_cars.mjs) replace the placeholder boxes.
+  // ~3,100 triangles each, real proportions, several materials (paint, glass, chrome, tyres); every car gets
+  // its own material copies so a burnt wreck can turn black on its own.
   setCarModels(gltf) {
-    const LEN = { 'black-sedan-car': 4.6, 'blue-sedan-car': 4.6, 'champagne-luxury-sedan': 4.9, 'black-city-taxi': 4.6, 'brown-suv': 4.7, 'green-city-car': 4.0, 'white-sports-car': 4.5 };
     const T = [];
-    for (const [slug, len] of Object.entries(LEN)) {
-      const n = gltf.scene.children.find(c => c.name === slug); if (!n) continue;
-      const hi = new THREE.Group(), lo = new THREE.Group();
-      for (const c of n.children) (c.name.endsWith('-lod1') ? lo : hi).add(c.clone());
-      if (!lo.children.length) lo.add(...hi.children.map(c => c.clone()));
-      const bb = new THREE.Box3().setFromObject(hi), sz = bb.getSize(new THREE.Vector3());
-      const s = len / Math.max(sz.z, sz.x), rotY = sz.x > sz.z ? Math.PI / 2 : 0; // long axis along z
-      T.push({ slug, hi, lo, s, rotY, y: -bb.min.y * s, mat: (() => { let m = null; hi.traverse(o => { if (o.isMesh && !m) m = o.material; }); return m; })() });
+    for (const n of gltf.scene.children) {
+      if (!n.name.startsWith('street_')) continue;
+      const bb = new THREE.Box3().setFromObject(n), sz = bb.getSize(new THREE.Vector3());
+      const s = 4.3 / Math.max(sz.z, 0.1) * (n.name.includes('minivan') || n.name.includes('wagon') ? 1.06 : 1); // model is in metres; normalise ~4.3 m
+      T.push({ slug: n.name, src: n, s, y: -bb.min.y * s });
     }
     if (!T.length) return 0;
     let k = 0;
     for (const car of this.cars) {
       if (car.kind !== 'car') continue;
-      const t = T[(k++ * 5 + 3) % T.length], m = t.mat.clone(); m.roughness = Math.max(m.roughness, 0.35); m.color.multiplyScalar(0.82); m.envMapIntensity = 0.7; // not over-bright under the battle exposure
-      const lod = new THREE.LOD();
-      for (const [src, dist] of [[t.hi, 0], [t.lo, 55]]) {
-        const g = src.clone(); g.traverse(o => { if (o.isMesh) { o.material = m; o.castShadow = true; o.receiveShadow = true; } });
-        g.scale.setScalar(t.s); g.rotation.y = t.rotY; g.position.y = t.y; lod.addLevel(g, dist);
-      }
+      const t = T[(k++ * 5 + 3) % T.length], g = t.src.clone(), mats = new Map();
+      g.traverse(o => { if (!o.isMesh) return; o.castShadow = !o.material.transparent; o.receiveShadow = true;
+        if (!mats.has(o.material)) { const m = o.material.clone(); if (!m.transparent) m.roughness = Math.max(m.roughness, 0.45); mats.set(o.material, m); } o.material = mats.get(o.material); });
+      g.scale.setScalar(t.s); g.position.y = t.y;
       for (const c of [...car.g.children]) car.g.remove(c);
-      car.g.add(lod); car.body = { material: m }; car.model = t.slug;
+      car.g.add(g); car.mats = [...mats.values()]; car.body = { material: car.mats[0] }; car.model = t.slug;
     }
     return k;
   }
@@ -663,7 +657,9 @@ export class World {
     const p = new THREE.Vector3(o.x, o.y + 1, o.z);
     const big = o.kind === 'fuel';
     this.fx.explosion(p, big ? 3 : 1.2, [0.2, 0.18, 0.16]); this.audio.explosion(p, big ? 2 : 1);
-    o.body.material.color.setHex(o.model ? 0x0b0a09 : 0x1b1715); o.body.material.metalness = 0.1; if (o.model) { o.body.material.roughness = 1; o.body.material.envMapIntensity = 0.15; } // burnt paint
+    if (o.mats) for (const m of o.mats) { if (m.transparent) { m.opacity = 0; m.visible = false; continue; } // glass shattered
+      m.color.setHex(0x0d0b0a); if (m.map) m.color.setHex(0x1a1614); m.metalness = 0.1; m.roughness = 1; m.envMapIntensity = 0.15; if (m.emissive) m.emissive.setHex(0); } // burnt out
+    else { o.body.material.color.setHex(0x1b1715); o.body.material.metalness = 0.1; }
     if (crushed) o.g.scale.y = 0.45;
     else { o.g.position.y += big ? 0 : 0.6; o.g.rotation.z = (Math.random() - .5) * 0.5; o.g.rotation.x = (Math.random() - .5) * 0.4; setTimeout(() => { o.g.position.y = o.y; }, 260); }
     this.fx.fire(null, p, big ? 40 : 14, big ? 4 : 1.3);
