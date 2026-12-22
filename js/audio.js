@@ -5,7 +5,7 @@ import { S } from './config.js';
 
 // engine & tracks: real recordings of a Leopard 2A4 (Freesound, JoniHeinonen, CC-BY 3.0, see README):
 // idle and running engine crossfaded by RPM, crawler rattle for the tracks
-const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/engine_run.ogg', trackRec: 'assets/audio/track_rattle.ogg', motor: 'assets/audio/turret_loop.wav', track: 'assets/audio/track_loop.mp3', cannon: 'assets/audio/cannon.mp3', mg: 'assets/audio/mg_shot.ogg' };
+const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/engine_run.ogg', trackRec: 'assets/audio/track_rattle.ogg', motor: 'assets/audio/turret_motor.ogg', motorStop: 'assets/audio/turret_stop.ogg', track: 'assets/audio/track_loop.mp3', cannon: 'assets/audio/cannon.mp3', mg: 'assets/audio/mg_shot.ogg' };
 // recorded CC0 one-shots (assets/audio/sfx, see README credits): group -> variation count
 const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5, rock: 5, pebble: 6, wood: 4, splash: 3, metal_fall: 4, gear: 2,
   breech_open: 0, breech_lever: 0, shell_slide: 0, shell_seat: 0, breech_close: 0 };
@@ -231,10 +231,22 @@ export class Audio {
     this.setLoop(id, vol, null, pos);
   }
   // turret traverse / elevation drive: recorded loop (fallback: filtered saw). s = drive effort 0..1
+  // Recording: electric turret drive (planetary gear motor). Starting from rest it spins up from a low pitch;
+  // when the turret stops after a real traverse, the recorded run-down plays (motor whine dropping to silence).
   setMotor(id, s, pos) {
     const L = this.loops.get(id); if (!L) return;
-    if (L.src.playbackRate) this.setLoop(id, s > 0.02 ? 0.25 + s * 0.6 : 0, 0.85 + s * 0.3, pos);
-    else this.setLoop(id, s * 0.06, 70 + s * 50, pos);
+    if (!L.src.playbackRate) { this.setLoop(id, s * 0.06, 70 + s * 50, pos); return; }
+    const t = this.ctx.currentTime, on = s > 0.03, own = id.startsWith('own');
+    if (on && !L.on) { L.on = true; L.onT = t; L.peak = 0; L.src.playbackRate.cancelScheduledValues(t); L.src.playbackRate.setValueAtTime(0.55, t); L.g.gain.cancelScheduledValues(t); }
+    if (on) L.peak = Math.max(L.peak, s);
+    if (!on && L.on) {
+      L.on = false;
+      if (t - L.onT > 0.35 && L.peak > 0.2) { this.play('motorStop', pos, { vol: (own ? 0.5 : 0.8) * (0.5 + L.peak * 0.5), rate: 0.9 + L.peak * 0.15, own, ref: 12 }); L.g.gain.cancelScheduledValues(t); L.g.gain.setTargetAtTime(0, t, 0.015); if (pos && L.p) this.setLoop(id, 0, null, pos); return; }
+    }
+    const tc = on && t - L.onT < 0.5 ? 0.12 : 0.05; // slower spin-up right after starting
+    L.g.gain.setTargetAtTime(on ? 0.3 + s * 0.6 : 0, t, on ? 0.04 : 0.08);
+    L.src.playbackRate.setTargetAtTime(on ? 0.82 + s * 0.32 : 0.6, t, tc);
+    if (pos && L.p) this.setLoop(id, on ? 0.3 + s * 0.6 : 0, null, pos);
   }
   stopLoop(id) { const L = this.loops.get(id); if (!L) return; try { L.src.stop ? L.src.stop() : L.src.disconnect(); } catch (e) { /* already stopped */ } L.g.disconnect(); this.loops.delete(id); }
   // track loop: synth parameters (speed m/s, load 0-1, surface hardness 0-1, skid 0-1) or mp3 fallback (rate)

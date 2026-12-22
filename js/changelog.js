@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 23, title: 'Suara putaran turret baru', items: [
+    'Suara turret berputar diganti rekaman motor listrik penggerak turret (CC0): pitch naik saat motor mulai berputar, mengikuti kecepatan putar turret dan elevasi laras.',
+    'Saat turret berhenti setelah berputar, terdengar suara motor melambat sampai diam.',
+  ] },
   { id: 22, title: 'Model tank M1 Abrams baru', items: [
     'Model M1 Abrams baru (dari file Anda) kini dipakai untuk tank Anda; model lama tetap bisa dipilih di Garasi › Model tank. Tank musuh AI memakai model lama.',
     'Semua efek destruktif berlaku di model baru: rantai putus dan terurai di tanah, roda copot, 9 panel rok samping per sisi lepas/hancur, turret terlempar, laras bengkok, lubang turret ring.',
