@@ -143,12 +143,13 @@ export class Ballistics {
         p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type });
         return null;
       }
-      case 'tree': case 'fence': case 'car': case 'fuel': {
+      case 'tree': case 'fence': case 'car': case 'fuel': case 'pole': {
         const o = hit.obj;
+        if (hit.kind === 'pole') { if (p.type === 'MG') { g.fx.sparks(pt, 3, hit.normal); p.alive = false; return null; } o.knock(d.clone()); }
         if (hit.kind === 'tree') { if (p.type !== 'MG') g.world.fellTree(o, d.clone()); else { p.alive = false; return null; } }
         if (hit.kind === 'fence') g.world.breakFence(o, d.clone());
         if (hit.kind === 'car' || hit.kind === 'fuel') { if (p.type !== 'MG' || Math.random() < 0.08) g.world.blowCar(o); else { g.fx.sparks(pt, 3, hit.normal); p.alive = false; return null; } }
-        if (A.kind === 'KE' || (p.type === 'MG' && hit.kind === 'fence')) { p.penLoss = (p.penLoss || 0) + 30; return { continueFrom: pt.clone().addScaledVector(d, 0.1) }; }
+        if (A.kind === 'KE' || hit.kind === 'pole' && A.kind !== 'HE' || (p.type === 'MG' && hit.kind === 'fence')) { p.penLoss = (p.penLoss || 0) + 30; return { continueFrom: pt.clone().addScaledVector(d, 0.1) }; }
         if (p.type === 'SMOKE') { g.fx.smokeScreen(pt); p.alive = false; return null; }
         g.fx.explosion(pt, A.kind === 'HE' ? 1.2 : 0.7); g.audio.explosion(pt, 0.8); g.world.explode(pt, A.blast, A.bpow); this.blastTanks(pt, A, p);
         p.alive = false; return null;

@@ -487,7 +487,7 @@ export class World {
       const pa = this.phash.get(k);
       if (pa) for (const o of pa) {
         if (!o.alive) continue;
-        if (o.kind === 'fence' && ignoreSmall) continue;
+        if ((o.kind === 'fence' || o.kind === 'pole') && ignoreSmall) continue;
         if (o.kind === 'bld') { const h = this.mb.ray(o, p0, d, bt, rayAABB); if (h && h.t < bt) { bt = h.t; best = { t: h.t, kind: 'bld', obj: o, chunk: h.chunk, normal: h.n.clone() }; } continue; }
         let r;
         if (o.kind === 'tree') r = rayAABB(p0, d, o.x - 0.35, o.y - 1, o.z - 0.35, o.x + 0.35, o.y + o.h * 0.45, o.z + 0.35, bt);
@@ -639,6 +639,7 @@ export class World {
       const d = Math.hypot(o.x - pos.x, o.z - pos.z);
       if (o.kind === 'tree' && d < r * 0.6 + 0.6 && power > 120) this.fellTree(o, new THREE.Vector3(o.x - pos.x, 0, o.z - pos.z));
       else if (o.kind === 'fence' && d < r + 1) this.breakFence(o, new THREE.Vector3(o.x - pos.x, 0, o.z - pos.z).normalize());
+      else if (o.kind === 'pole' && d < r * 0.7 + 0.5 && power > 60) o.knock(new THREE.Vector3(o.x - pos.x, 0, o.z - pos.z));
       else if ((o.kind === 'car' || o.kind === 'fuel') && d < r + Math.max(o.hx, o.hz) && power > 80) this.blowCar(o);
     }
     this.flush();

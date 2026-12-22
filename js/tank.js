@@ -927,6 +927,7 @@ export class Tank {
       const o = ct.obj;
       if (ct.kind === 'tree') { if (sp > 0.8) { w.fellTree(o, this.forward.multiplyScalar(Math.sign(this.v) || 1)); this.vL *= 0.93; this.vR *= 0.93; continue; } }
       else if (ct.kind === 'fence') { w.breakFence(o, this.forward); continue; }
+      else if (ct.kind === 'pole') { o.knock(this.forward.multiplyScalar(Math.sign(this.v) || 1)); this.vL *= 0.97; this.vR *= 0.97; continue; } // street light / traffic sign
       else if (ct.kind === 'car') { w.blowCar(o, true); this.vL *= 0.85; this.vR *= 0.85; this.shake(0.3); continue; }
       else if (ct.kind === 'block') {
         const dmg = sp * 38 * (this.mass / 62000);

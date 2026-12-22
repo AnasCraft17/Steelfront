@@ -1,5 +1,6 @@
 // Steel Front — game bootstrap, render loop, cameras, modes, menus and garage.
 import { buildRoads } from './roads.js';
+import { Roadside } from './roadside.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -102,6 +103,7 @@ class Game {
     this.fx = new FX(this.scene, CFG.gfx.particles);
     this.audio = new Audio();
     this.world = new World(this.scene, this.terrain, this.fx, this.audio, CFG.gfx);
+    this.roadside = new Roadside(this.world, this.terrain, this.scene); // street lights & traffic signs
     progress(0.55, 'Memuat model M1 Abrams…'); await nextFrame();
     const b64 = (await import('../assets/models/m1_abrams_glb.js')).default;
     progress(0.65, 'Mendekode model…'); await nextFrame();
@@ -195,6 +197,7 @@ class Game {
     const fc = night ? new THREE.Color(0x070b14) : new THREE.Color().setHSL(0.57, over ? 0.05 : 0.32, over ? 0.6 : fog ? 0.72 : 0.7 - (1 - dayK) * 0.3);
     if (!night && elev < 10) fc.lerp(new THREE.Color(0xd09060), 0.35 * (1 - elev / 10));
     this.scene.fog.color.copy(fc); this.scene.background = night ? fc : null;
+    if (this.roadside) this.roadside.setNight(elev < 3, THREE.MathUtils.clamp((3 - elev) / 7, 0.3, 1)); // street lights on from dusk
     if (this.skyfx) this.skyfx.setEnv(this.sunDir, elev, this.weather, night);
     this.updateFog();
     this.envDirty = true;

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { ROADS, BRIDGE, WATER_Y, HALF, CELL, N } from './terrain.js';
 
 const STEP = 2;          // metres between cross-sections along a road
-const SHOULDER = 1.3;    // gravel shoulder width (m)
+export const SHOULDER = 1.3;    // gravel shoulder width (m)
 const LIFT = 0.07;
 
 // height of the terrain mesh as drawn with grid step `st` (same triangle split as Terrain.heightAt)
@@ -23,7 +23,7 @@ function meshHeight(T, x, z, st) {
 // a draped point: highest of the drawn mesh and the exact field, so the ribbon never dips under the ground
 function groundY(T, x, z, st) { return Math.max(meshHeight(T, x, z, st), T.heightAt(x, z)); }
 
-function onBridge(x, z) { return Math.abs(x - BRIDGE.x) < BRIDGE.len / 2 + 2 && Math.abs(z - BRIDGE.z) < BRIDGE.w + 4; }
+export function onBridge(x, z) { return Math.abs(x - BRIDGE.x) < BRIDGE.len / 2 + 2 && Math.abs(z - BRIDGE.z) < BRIDGE.w + 4; }
 
 // asphalt texture: u across the carriageway (0..1), v along it (one tile = 16 m). Wheel paths polished darker,
 // aggregate speckle, a few cracks and patch repairs. Markings are separate meshes.
@@ -60,7 +60,7 @@ function gravelTexture() {
 }
 
 // cross-section samples of one road polyline: centre point, unit left normal, distance along
-function sampleRoad(r) {
+export function sampleRoad(r) {
   const out = []; let s0 = 0;
   for (let i = 0; i < r.pts.length - 1; i++) {
     const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L;
@@ -76,7 +76,7 @@ function sampleRoad(r) {
   return out;
 }
 // other paved roads' carriageways (to stop markings at junctions)
-function inOtherRoad(x, z, self, pad) {
+export function inOtherRoad(x, z, self, pad) {
   for (const r of ROADS) {
     if (r === self || r.surf < 0) continue;
     for (let i = 0; i < r.pts.length - 1; i++) {

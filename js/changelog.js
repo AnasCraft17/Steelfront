@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 45, title: 'Lampu jalan & rambu lalu lintas', items: [
+    'Lampu jalan di sepanjang jalan, menyala saat senja dan malam dengan cahaya di aspal.',
+    'Rambu lalu lintas: STOP, persimpangan, batas kecepatan, petunjuk arah, dan larangan parkir.',
+    'Lampu dan rambu bisa ditabrak tank atau ditembak sampai roboh.',
+  ] },
   { id: 44, title: 'Jalan, suara & AI', items: [
     'Jalan kini realistis: aspal dengan marka putih, garis tengah, bahu kerikil, retakan dan tambalan.',
     'Tombol LASER dihapus: jarak ke titik bidikan kini diukur otomatis dan meriam langsung menyesuaikan.',
