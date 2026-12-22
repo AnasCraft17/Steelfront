@@ -132,7 +132,22 @@ export class World {
   decorAlso(list, blocks) {
     for (const b of blocks) { if (!b) continue; let l = this.decorOf.get(b); if (!l) this.decorOf.set(b, l = []); for (const d of list) if (d && !l.includes(d)) l.push(d); }
   }
+  // footprint (half sizes hx, hz) keeps ≥ margin metres off every paved road (incl. the diagonal minor roads)
+  clearOfRoads(cx, cz, hx, hz, margin = 2) {
+    for (let i = -1; i <= 1.001; i += 0.25) for (let k = -1; k <= 1.001; k += 0.25) if (roadDist(cx + i * hx, cz + k * hz, true).d < margin) return false;
+    return true;
+  }
+  // move a footprint that lands on a road to the nearest free spot (no random numbers used: the rest of the map stays put)
+  offRoad(cx, cz, hx, hz) {
+    if (this.clearOfRoads(cx, cz, hx, hz)) return [cx, cz];
+    for (let r = 2; r <= 40; r += 2) for (let a = 0; a < 16; a++) {
+      const x = cx + Math.cos(a / 16 * Math.PI * 2) * r, z = cz + Math.sin(a / 16 * Math.PI * 2) * r;
+      if (this.clearOfRoads(x, z, hx, hz) && !this.queryBlocks(x, z, Math.max(hx, hz) + 2).some(b => Math.abs(b.x - x) < b.hx + hx + 1.5 && Math.abs(b.z - z) < b.hz + hz + 1.5)) return [x, z];
+    }
+    return [cx, cz];
+  }
   addBuilding(cx, cz, nx, nz, floors, mat, roofMat) {
+    [cx, cz] = this.offRoad(cx, cz, nx * C / 2, nz * C / 2);
     const T = this.T; let gy = 1e9;
     for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0]]) gy = Math.min(gy, T.heightAt(cx + dx * nx * C / 2, cz + dz * nz * C / 2));
     gy -= 0.3;
@@ -226,6 +241,7 @@ export class World {
     return B;
   }
   addSandbagPit(cx, cz, ang) {
+    [cx, cz] = this.offRoad(cx, cz, 4, 4);
     const B = this.newBuilding(2, 2); B.kind = 'sandbag';
     const gy = this.T.heightAt(cx, cz) - 0.1;
     const ca = Math.cos(ang), sa = Math.sin(ang);
