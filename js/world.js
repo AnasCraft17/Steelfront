@@ -2,6 +2,7 @@
 // civilian vehicles, fuel tanks, a bridge, and a pooled rigid-body debris system.
 import * as THREE from 'three';
 import { ModelBuildings } from './modelbld.js';
+import { asphaltTexture } from './roads.js';
 import { AREAS, BRIDGE, HALF, riverX, roadDist, fbm, WATER_Y } from './terrain.js';
 import { pineGeometry, leafGeometry, trunkGeometry, foliageMaterial, facadeTextures, worldMappedMaterial, wedgeGeometry, chunkGeometry, CellIM } from './gfx.js';
 
@@ -135,6 +136,11 @@ export class World {
   // footprint (half sizes hx, hz) keeps ≥ margin metres off every paved road (incl. the diagonal minor roads)
   clearOfRoads(cx, cz, hx, hz, margin = 2) {
     for (let i = -1; i <= 1.001; i += 0.25) for (let k = -1; k <= 1.001; k += 0.25) if (roadDist(cx + i * hx, cz + k * hz, true).d < margin) return false;
+    return this.dry(cx, cz, hx, hz);
+  }
+  // whole footprint on dry land, well above the river (no buildings standing in the water or on the river bank)
+  dry(cx, cz, hx, hz) {
+    for (let i = -1; i <= 1.001; i += 0.25) for (let k = -1; k <= 1.001; k += 0.25) if (this.T.heightAt(cx + i * hx, cz + k * hz) < WATER_Y + 1.2) return false;
     return true;
   }
   // move a footprint that lands on a road to the nearest free spot (no random numbers used: the rest of the map stays put)
@@ -254,6 +260,10 @@ export class World {
       this.cell(B, { x, y: gy + 0.3 + j * 0.6, z, hx: 0.5, hy: 0.3, hz: 0.5, mat: 'sandbag', slab: false }, Math.round(u * 2), j, Math.round(v * 2));
     }
   }
+  // Concrete girder bridge on the main road: 19.5 m wide (14 m carriageway like the road, raised footways, concrete
+  // parapets with a steel handrail), deck on 5 precast I-girders, piers every 13.5 m made of 3 round columns under a
+  // pier-cap beam. Deck, parapets and columns are destructible blocks; the surfacing, kerbs, markings, girders and
+  // caps are drawn on top (instanced) and disappear together with the deck cell they sit on.
   addBridge() {
     const T = this.T; const bx = BRIDGE.x, L = BRIDGE.len, W = BRIDGE.w;
     const nx = Math.round(L / C), nz = Math.round(W / C);
@@ -261,21 +271,92 @@ export class World {
     const yA = T.heightAt(x0 - 1, 0) + 0.05, yB = T.heightAt(x0 + nx * C + 1, 0) + 0.05;
     const deckAt = i => yA + (yB - yA) * (i + 0.5) / nx; // deck ramps between the two banks
     const B = this.newBuilding(3, 5); B.kind = 'bridge'; this.bridge = B;
+    const deck = [];
     // deck: layer 100 (pillars connect upward into it)
-    for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) {
+    for (let i = 0; i < nx; i++) { deck.push([]); for (let k = 0; k < nz; k++) {
       const deckY = deckAt(i); const b = { x: x0 + (i + 0.5) * C, y: deckY - 0.35, z: z0 + (k + 0.5) * C, hx: C / 2, hy: 0.35, hz: C / 2, mat: 'bridge', slab: true, deck: true };
       if (i === 0 || i === nx - 1) b.ground = true; // abutments
-      this.cell(B, b, i, 100, k);
-    }
-    // railings
-    for (let i = 0; i < nx; i++) for (const k of [0, nz - 1]) this.cell(B, { x: x0 + (i + 0.5) * C, y: deckAt(i) + 0.45, z: z0 + (k + 0.5) * C + (k ? 0.5 : -0.5), hx: C / 2, hy: 0.45, hz: 0.2, mat: 'bridge', slab: true, rail: true }, i, 101, k);
-    // pillars down to the riverbed
-    for (let i = 7; i < nx - 4; i += 9) for (const k of [1, nz - 2]) {
+      this.cell(B, b, i, 100, k); deck[i].push(b);
+    } }
+    // parapets (concrete, 0.9 m)
+    for (let i = 0; i < nx; i++) for (const k of [0, nz - 1]) this.cell(B, { x: x0 + (i + 0.5) * C, y: deckAt(i) + 0.45, z: z0 + (k + 0.5) * C + (k ? 0.45 : -0.45), hx: C / 2, hy: 0.45, hz: 0.25, mat: 'bridge', slab: true, rail: true }, i, 101, k);
+    // piers: 3 columns down to the riverbed
+    const piers = [];
+    for (let i = 7; i < nx - 4; i += 9) { piers.push(i); for (const k of [2, Math.floor(nz / 2), nz - 3]) {
       const x = x0 + (i + 0.5) * C, z = z0 + (k + 0.5) * C, deckY = deckAt(i);
       const bed = T.heightAt(x, z) - 0.5;
-      const n = Math.max(1, Math.ceil((deckY - 0.7 - bed) / C));
-      for (let j = 0; j < n; j++) this.cell(B, { x, y: deckY - 0.7 - (n - j - 0.5) * C, z, hx: 0.7, hy: C / 2, hz: 0.7, mat: 'bridge', slab: false, ground: j === 0 }, i, 100 - n + j, k);
+      const n = Math.max(1, Math.ceil((deckY - 1.9 - bed) / C));
+      for (let j = 0; j < n; j++) this.cell(B, { x, y: deckY - 1.9 - (n - j - 0.5) * C, z, hx: 0.6, hy: C / 2, hz: 0.6, mat: 'bridge', slab: false, ground: j === 0 }, i, 100 - n + j, k);
+    } }
+    this.bridgeDressing(deck, nx, nz, x0, z0, deckAt, piers, W);
+  }
+  bridgeDressing(deck, nx, nz, x0, z0, deckAt, piers, W) {
+    const half = W / 2, cw = 7, items = []; // {i, k (deck cell it rests on), kind, x, y, z, sx, sy, sz}
+    const kOf = z => Math.max(0, Math.min(nz - 1, Math.floor((z - z0) / C)));
+    const put = (i, kind, z, y, sx, sy, sz, x = x0 + (i + 0.5) * C, rot = 0) => items.push({ i, k: kOf(z), kind, x, y, z, sx, sy, sz, rot });
+    for (let i = 0; i < nx; i++) {
+      const y = deckAt(i);
+      for (let k = 0; k < nz; k++) { const z = z0 + (k + 0.5) * C; if (Math.abs(z) < cw) put(i, 'asph', z, y + 0.03, C + 0.01, 0.06, C + 0.01); }
+      for (const s of [-1, 1]) {
+        put(i, 'line', s * (cw - 0.475), y + 0.065, C + 0.01, 0.01, 0.15);                                  // edge lines (as on the road)
+        put(i, 'line', s * 0.175, y + 0.065, C + 0.01, 0.01, 0.15);                                          // double centre line
+        put(i, 'walk', s * (cw + 1.15), y + 0.11, C + 0.01, 0.22, 2.3);                                      // raised footway
+        put(i, 'kerb', s * (cw + 0.1), y + 0.12, C + 0.01, 0.24, 0.2);                                       // kerb stone
+        put(i, 'rail', s * (half - 0.2), y + 1.12, C + 0.01, 0.08, 0.1);                                    // steel handrail on the parapet
+        if (i % 2 === 0) put(i, 'post', s * (half - 0.2), y + 1.0, 0.08, 0.2, 0.08);
+      }
+      for (let g = 0; g < 5; g++) { const z = -cw - 1.5 + g * ((2 * cw + 3) / 4); put(i, 'gird', z, y - 0.7 - 0.6, C + 0.01, 1.2, 0.45); } // precast I-girders
     }
+    // approach slabs: the carriageway, markings, footways and kerbs run on 10 m past each end, sloping from the deck
+    // down to the road, footways and kerbs ramping into the ground; parapets end in a sloped concrete wing
+    const L = 10, T = this.T;
+    for (const [i, xe, dir] of [[0, x0, -1], [nx - 1, x0 + nx * C, 1]]) {
+      const yd = deckAt(i), xf = xe + dir * L, yr = T.heightAt(xf, 0) + 0.07 - 0.03;
+      const ang = Math.atan2(yr - yd, L) * dir, xm = (xe + xf) / 2 - dir * 0.3, ym = (yd + yr) / 2, len = L + 0.6;
+      for (let k = 0; k < nz; k++) { const z = z0 + (k + 0.5) * C; if (Math.abs(z) < cw) put(i, 'asph', z, ym + 0.03, len, 0.06, C + 0.01, xm, ang); }
+      for (const s of [-1, 1]) {
+        put(i, 'line', s * (cw - 0.475), ym + 0.065, len, 0.01, 0.15, xm, ang); put(i, 'line', s * 0.175, ym + 0.065, len, 0.01, 0.15, xm, ang);
+        const yg = Math.min(T.heightAt(xf, s * (cw + 1.15)), yr), wa = Math.atan2(yg + 0.02 - (yd + 0.22), L) * dir;
+        put(i, 'walk', s * (cw + 1.15), (yd + 0.22 + yg + 0.02) / 2 - 0.4, len, 0.8, 2.3, xm, wa);                  // footway ramps into the verge
+        put(i, 'kerb', s * (cw + 0.1), (yd + 0.24 + yg + 0.02) / 2 - 0.4, len, 0.8, 0.2, xm, wa);
+        const pl = 5, ph = yd + 0.9, pa = Math.atan2(-0.75, pl) * dir;                                            // parapet wing, sloping down
+        put(i, 'gird', s * (half - 0.3), ph - 0.375 - 0.6, pl, 1.2, 0.5, xe + dir * (pl / 2 - 0.2), pa);
+      }
+    }
+    for (const i of piers) put(i, 'cap', 0, deckAt(i) - 1.95 + 0.55 - 0.1, 1.6, 1.1, W - 3); // pier cap beam
+    const mats = {
+      asph: this.bridgeAsphalt(), line: new THREE.MeshStandardMaterial({ color: 0xe8e6dc, roughness: 0.6 }),
+      walk: new THREE.MeshStandardMaterial({ color: 0xa8a59c, roughness: 0.95 }), kerb: new THREE.MeshStandardMaterial({ color: 0xc4c1b8, roughness: 0.85 }),
+      rail: new THREE.MeshStandardMaterial({ color: 0x8e969a, roughness: 0.4, metalness: 0.75 }), gird: new THREE.MeshStandardMaterial({ color: 0x8a877f, roughness: 0.9 }) };
+    mats.post = mats.rail; mats.cap = mats.gird;
+    const box = new THREE.BoxGeometry(1, 1, 1), M = new THREE.Matrix4(), q = new THREE.Quaternion(), V = new THREE.Vector3(), Sc = new THREE.Vector3();
+    const kinds = {}; for (const it of items) (kinds[it.kind] = kinds[it.kind] || []).push(it);
+    this.bridgeDress = [];
+    for (const [kind, list] of Object.entries(kinds)) {
+      const im = new THREE.InstancedMesh(box, mats[kind], list.length); im.receiveShadow = true; im.castShadow = kind === 'gird' || kind === 'cap' || kind === 'rail';
+      list.forEach((it, n) => { M.compose(V.set(it.x, it.y, it.z), q.setFromAxisAngle(V.set(0, 0, 1), it.rot), Sc.set(it.sx, it.sy, it.sz)); M.setPosition(it.x, it.y, it.z); im.setMatrixAt(n, M); it.cell = deck[it.i][it.k]; it.n = n; });
+      im.computeBoundingSphere(); this.group.add(im); this.bridgeDress.push({ im, list });
+    }
+    this.bridgeT = 0;
+  }
+  // the road's own asphalt texture, mapped in world space at the road's scale (14 m across, 16 m along) so the
+  // surface continues across the joint without a seam
+  bridgeAsphalt() {
+    const map = asphaltTexture(), m = new THREE.MeshStandardMaterial({ map, color: map ? 0xffffff : 0x3b3b3d, roughness: 0.93 });
+    if (!map) return m;
+    m.onBeforeCompile = sh => {
+      sh.vertexShader = sh.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+#ifdef USE_MAP
+ { vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0); vMapUv = vec2((wp.z + 7.0) / 14.0, wp.x / 16.0); }
+#endif`);
+    };
+    return m;
+  }
+  // hide dressing whose deck cell has been shot away
+  updateBridge(dt) {
+    if (!this.bridgeDress || (this.bridgeT += dt) < 0.3) return; this.bridgeT = 0;
+    const Z = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const { im, list } of this.bridgeDress) { let ch = false; for (const it of list) if (!it.gone && !it.cell.alive) { it.gone = true; im.setMatrixAt(it.n, Z); ch = true; } if (ch) im.instanceMatrix.needsUpdate = true; }
   }
   addFenceRing(cx, cz, rx, rz, h = 1.3) {
     const seg = 2.6;
@@ -341,7 +422,7 @@ export class World {
   addModelBuildings(gltf) {
     const mb = this.mb = new ModelBuildings(this, gltf);
     let sd = 4242; const r = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
-    const put = (k, x, z, rot) => { const T = mb.T[k]; if (!T) return null; const ext = Math.max(T.bb.max.x - T.bb.min.x, T.bb.max.z - T.bb.min.z) / 2; if (roadDist(x, z).d < ext * 0.6 + 2) return null; if (this.reserved && this.reserved.some(q => Math.abs(q.x - x) < q.hx + ext && Math.abs(q.z - z) < q.hz + ext)) return null; return mb.add(k, x, z, rot); };
+    const put = (k, x, z, rot) => { const T = mb.T[k]; if (!T) return null; const ext = Math.max(T.bb.max.x - T.bb.min.x, T.bb.max.z - T.bb.min.z) / 2; if (roadDist(x, z).d < ext * 0.6 + 2) return null; if (!this.dry(x, z, ext * 0.8, ext * 0.8)) return null; if (this.reserved && this.reserved.some(q => Math.abs(q.x - x) < q.hx + ext && Math.abs(q.z - z) < q.hz + ext)) return null; return mb.add(k, x, z, rot); };
     // try a few spots around (x, z) until one is free
     const near = (k, x, z, rot, R = 40) => { for (let i = 0; i < 24; i++) { const a = i * 2.4, d = i ? R * (0.2 + i / 30) : 0; const o = put(k, x + Math.cos(a) * d, z + Math.sin(a) * d, rot); if (o) return o; } return null; };
     const I = AREAS.find(a => a.id === 'industry'), B = AREAS.find(a => a.id === 'base'), C = AREAS.find(a => a.id === 'city');
@@ -775,6 +856,7 @@ export class World {
   }
   update(dt) {
     if (this.windT) this.windT.value += dt;
+    this.updateBridge(dt);
     if (this.mb) this.mb.update(dt);
     // falling trees
     for (const f of this.falling) {

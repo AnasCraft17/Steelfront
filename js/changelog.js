@@ -2,6 +2,15 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 50, title: 'Jembatan lebar, jalan gunung, gun depression & HUD ringkas', items: [
+    'Jembatan baru selebar 19,5 m: jalur 14 m seperti jalan utama, trotoar, kerb, pagar besi, gelagar beton dan pilar. Tetap bisa dihancurkan.',
+    'Sambungan jalan ke jembatan kini mulus: pelat pendekat 10 m dengan aspal, marka dan trotoar yang landai.',
+    'Jalan ke tepi peta tidak lagi menembus naik gunung: jalannya melewati lembah atau celah.',
+    'Rantai dan roda jalan menapak di medan kasar dan punggung bukit; roda bisa turun lebih jauh dan tanah mengikuti yang terlihat di grafik Rendah.',
+    'Bangunan dan kendaraan tidak lagi ditempatkan di sungai atau di tepi air.',
+    'Kamera bisa menunduk sampai hampir tegak ke bawah. Gun depression sampai -15°, otomatis dibatasi bodi tank (lebih dangkal ke belakang di atas dek mesin).',
+    'HUD bawah (amunisi, item, kecepatan) dibuat lebih kecil dan transparan supaya tidak menghalangi pandangan.',
+  ] },
   { id: 49, title: 'Torsi lebih besar & rem lewat analog', items: [
     'Torsi turbin dinaikkan ±40 %: 0–32 km/j kini ±4,6 detik (dulu ±6,4).',
     'Tombol REM dihapus: tarik analog ke arah berlawanan untuk mengerem; makin jauh ditarik makin pakem. Tahan terus dan tank otomatis mundur.',

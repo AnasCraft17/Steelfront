@@ -27,7 +27,7 @@ export function onBridge(x, z) { return Math.abs(x - BRIDGE.x) < BRIDGE.len / 2 
 
 // asphalt texture: u across the carriageway (0..1), v along it (one tile = 16 m). Wheel paths polished darker,
 // aggregate speckle, a few cracks and patch repairs. Markings are separate meshes.
-function asphaltTexture() {
+export function asphaltTexture() {
   const W = 256, H = 512, c = document.createElement('canvas'); c.width = W; c.height = H;
   const g = c.getContext('2d'); if (!g || !g.createImageData) return null;
   const im = g.createImageData(W, H), d = im.data;
@@ -121,7 +121,9 @@ export function buildRoads(T, scene, step = 1) {
   for (const r of ROADS) {
     if (r.surf < 0) continue;
     const S = sampleRoad(r), w = r.w;
-    const wet = p => onBridge(p.x, p.z) || T.heightAt(p.x, p.z) < WATER_Y + 0.1;
+    // stop on the bridge deck itself (overlapping its first cells so the road surface runs on seamlessly), not before it
+    const deck = p => Math.abs(p.x - BRIDGE.x) < BRIDGE.len / 2 + 9 && Math.abs(p.z - BRIDGE.z) < BRIDGE.w / 2; // the bridge's own approach slabs take over 10 m out
+    const wet = p => deck(p) || (!onBridge(p.x, p.z) && T.heightAt(p.x, p.z) < WATER_Y + 0.1);
     asph.push(strip(T, step, S, -w, w, wet, 0, 1, 16, LIFT));
     // shoulders (skipped where they would lie on another road's carriageway)
     const sk = side => p => wet(p) || inOtherRoad(p.x + p.nx * side * (w + 0.6), p.z + p.nz * side * (w + 0.6), r, 0);

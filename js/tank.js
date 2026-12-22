@@ -965,9 +965,9 @@ export class Tank {
     // torsion-bar suspension: every road wheel is its own spring + damper carrying part of the hull. The hull
     // (heave, pitch, roll) moves under the sum of the wheel forces, so it rocks over bumps, squats when it
     // accelerates, dives when it brakes, leans out in turns and sags where a wheel has been shot off.
-    // Per unit mass: 1.25 Hz heave, ~35 % damping, ~15 cm static sag; 38 cm bump travel, 18 cm droop.
+    // Per unit mass: 1.25 Hz heave, ~35 % damping, ~15 cm static sag; 38 cm bump travel, 34 cm droop.
     const W = 2 * Math.PI * 1.25, nW = n, ks = W * W / nW, cs = 2 * 0.35 * W / nW, pre = G / (W * W);
-    const BUMP = 0.38, DROOP = 0.18, Ip = 5.5, Ir = 1.6, hcg = 1.1;
+    const BUMP = 0.38, DROOP = 0.34, Ip = 5.5, Ir = 1.6, hcg = 1.1;
     if (!this.suspD) { this.suspD = new Float32Array(this.wheelGround.length).fill(0); this.suspOn = new Uint8Array(this.wheelGround.length); }
     const gone = this._wGone || (this._wGone = new Uint8Array(this.wheelGround.length)); gone.fill(0);
     for (const wh of this.wheels) if (wh.road && wh.gone) gone[wh.s * 2 + (wh.side === 'L' ? 0 : 1)] = 1;
@@ -1031,7 +1031,7 @@ export class Tank {
       if (wh.road) {
         const gy = this.wheelGround[wh.s * 2 + (wh.side === 'L' ? 0 : 1)];
         p.set(wh.rest.x, 0, wh.rest.z).applyMatrix4(this.body.matrixWorld); p.y = gy; p.applyMatrix4(inv);
-        travel = Math.max(-0.18 / S, Math.min(0.38 / S, p.y - (wh.rest.y - wh.r))); // the lower track run follows (see beltShader)
+        travel = Math.max(-0.34 / S, Math.min(0.38 / S, p.y - (wh.rest.y - wh.r))); // the lower track run follows (see beltShader)
       }
       // the wheel is pushed up fast, comes back down a little slower (rebound damping)
       wh.travel += (travel - wh.travel) * (travel > wh.travel ? 0.6 : 0.3);
@@ -1055,6 +1055,50 @@ export class Tank {
     }
   }
   // ---------------- turret & gun ----------------
+  // Gun depression limited by the hull: lowest elevation (rad) at which the whole barrel still clears the hull top
+  // (deck, fenders, tracks, engine deck) for this turret bearing. Over the sides the barrel reaches past the hull
+  // edge and can dip further, down to the mount's mechanical stop. Computed once per model from its geometry.
+  depressionAt(yaw) {
+    const tab = this.M._depr || (this.M._depr = this.buildDepression());
+    const f = ((yaw / (Math.PI * 2)) % 1 + 1) % 1 * tab.length, i = Math.floor(f) % tab.length, u = f - Math.floor(f);
+    return tab[i] + (tab[(i + 1) % tab.length] - tab[i]) * u;
+  }
+  buildDepression() {
+    const MECH = THREE.MathUtils.degToRad(-15), CLEAR = 0.12, G = 0.15, NA = 72;
+    // hull height map in hull-local metres: highest triangle point per 15 cm cell, turret and gun excluded
+    this.root.updateMatrixWorld(true);
+    const inv = new THREE.Matrix4().copy(this.hull.matrixWorld).invert(), hm = new Map(), A = new THREE.Vector3(), B = new THREE.Vector3(), Cv = new THREE.Vector3(), P = new THREE.Vector3();
+    const skip = new Set(); this.turret.traverse(o => skip.add(o));
+    const key = (x, z) => Math.round(x / G) + ',' + Math.round(z / G);
+    this.body.traverse(o => {
+      if (!o.isMesh || skip.has(o) || !o.visible || o.material.transparent) return;
+      const pos = o.geometry.attributes.position, idx = o.geometry.index, M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
+      const n = idx ? idx.count : pos.count;
+      for (let t = 0; t < n; t += 3) {
+        const ia = idx ? idx.getX(t) : t, ib = idx ? idx.getX(t + 1) : t + 1, ic = idx ? idx.getX(t + 2) : t + 2;
+        A.fromBufferAttribute(pos, ia).applyMatrix4(M); B.fromBufferAttribute(pos, ib).applyMatrix4(M); Cv.fromBufferAttribute(pos, ic).applyMatrix4(M);
+        const e = Math.max(A.distanceTo(B), B.distanceTo(Cv), Cv.distanceTo(A)), k = Math.min(60, Math.max(1, Math.ceil(e / G)));
+        for (let a = 0; a <= k; a++) for (let b = 0; a + b <= k; b++) {
+          const u = a / k, v = b / k; P.copy(A).multiplyScalar(1 - u - v).addScaledVector(B, u).addScaledVector(Cv, v);
+          const kk = key(P.x, P.z), h = hm.get(kk); if (h === undefined || P.y > h) hm.set(kk, P.y);
+        }
+      }
+    });
+    const tp = this.M.turretPivot.clone().multiplyScalar(S), off = this.M.gunPivot.clone().sub(this.M.turretPivot).multiplyScalar(S);
+    const len = this.M.muzzle.clone().sub(this.M.gunPivot).length() * S;
+    const tab = [];
+    for (let a = 0; a < NA; a++) {
+      const yaw = a / NA * Math.PI * 2, sy = Math.sin(yaw), cy = Math.cos(yaw);
+      const px = tp.x + off.x * cy + off.z * sy, pz = tp.z - off.x * sy + off.z * cy, py = tp.y + off.y; // trunnion
+      let lim = MECH;
+      for (let t = 0.6; t <= len; t += G) {
+        const h = hm.get(key(px + sy * t, pz + cy * t)); if (h === undefined) continue;
+        const need = Math.asin(Math.max(-1, Math.min(1, (h + CLEAR - py) / t))); if (need > lim) lim = need;
+      }
+      tab.push(Math.min(lim, THREE.MathUtils.degToRad(-3)));
+    }
+    return tab;
+  }
   turretUpdate(dt) {
     const drive = this.modules.turretDrive.hp, gunnerOK = this.modules.gunner.hp > 0 || this.swap.gunner > 0;
     let rate = THREE.MathUtils.degToRad(40) * (drive <= 0 ? 0.12 : drive < 50 ? 0.5 : 1) * (gunnerOK ? 1 : 0) * (this.modules.gunner.hp <= 0 ? 0.7 : 1);
@@ -1071,7 +1115,7 @@ export class Tank {
     this.turretYaw = wrap(this.turretYaw + st); this.turretRate = st / dt;
     // pitch of hull along the turret direction
     const hullPitchAlong = this.pitch * Math.cos(this.turretYaw) + this.roll * Math.sin(this.turretYaw);
-    const desiredElev = THREE.MathUtils.clamp(this.aimPitch - hullPitchAlong, THREE.MathUtils.degToRad(-9), THREE.MathUtils.degToRad(20));
+    const desiredElev = THREE.MathUtils.clamp(this.aimPitch - hullPitchAlong, this.depressionAt(this.turretYaw), THREE.MathUtils.degToRad(20));
     const de = THREE.MathUtils.clamp(desiredElev - this.gunElev, -erate * dt, erate * dt);
     this.gunElev += de; this.elevRate = de / dt;
     if (!stab) this.aimPitch = this.gunElev + hullPitchAlong + (this.aimPitch - this.gunElev - hullPitchAlong) * 0.98;

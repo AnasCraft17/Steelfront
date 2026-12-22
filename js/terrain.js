@@ -68,7 +68,7 @@ for (const r of ROADS) { // bounding boxes: distance queries skip roads that are
   r.bb = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
 }
 const farFrom = (r, x, z, m) => x < r.bb[0] - m || x > r.bb[2] + m || z < r.bb[1] - m || z > r.bb[3] + m;
-export const BRIDGE = { x: riverX(0), z: 0, len: 126, w: 9 };
+export const BRIDGE = { x: riverX(0), z: 0, len: 126, w: 19.5 }; // total width: 14 m carriageway (= main road) + 2 × 2.3 m footway + parapets
 export const FORD = { x: riverX(272), z: 272 };
 
 function distSeg(px, pz, ax, az, bx, bz) {
@@ -98,7 +98,15 @@ function rawHeight(x, z) {
   if (wd > 0) { const s = Math.sin(x / 23 + 2.5 * fbm(x / 90, z / 90, 3)) * 0.5 + 0.5; h += wd * s * s * 7; }
   const e = Math.max(Math.abs(x), Math.abs(z));
   const m = sstep(540, 770, e);
-  if (m > 0) h += m * (40 + fbm(x / 110, z / 110, 5) * 150);
+  if (m > 0) { // mountains; paved roads run up a valley / pass instead of climbing straight over the ridges
+    let rv = 0;
+    for (const r of ROADS) {
+      if (r.surf < 0 || farFrom(r, x, z, 100)) continue;
+      let d = 1e9; for (let i = 0; i < r.pts.length - 1; i++) d = Math.min(d, distSeg(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]));
+      rv = Math.max(rv, sstep(95, r.w + 6, d));
+    }
+    h += m * (40 + fbm(x / 110, z / 110, 5) * 150) * (1 - 0.88 * rv);
+  }
   for (const a of AREAS) {
     const d = Math.hypot(x - a.x, z - a.z);
     const t = sstep(a.r, a.r * 0.7, d);
@@ -152,10 +160,14 @@ export class Terrain {
     const dx = (g(i + 1, j) - g(i - 1, j)) / (2 * CELL), dz = (g(i, j + 1) - g(i, j - 1)) / (2 * CELL);
     return Math.sqrt(dx * dx + dz * dz);
   }
+  // height of the ground exactly as the terrain mesh draws it: with a coarse mesh (terrainStep 2: a vertex every 8 m)
+  // the triangles are interpolated over the coarse grid too, so tanks, tracks, props and roads sit on what is seen
   heightAt(x, z) {
-    const fx = Math.min(N - 1.001, Math.max(0, (x + HALF) / CELL)), fz = Math.min(N - 1.001, Math.max(0, (z + HALF) / CELL));
-    const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j, h = this.h;
-    const a = h[j * N + i], b = h[j * N + i + 1], c = h[(j + 1) * N + i], d = h[(j + 1) * N + i + 1];
+    const st = this.vstep || 1, M = N - 1;
+    const fx = Math.min(M - 0.001, Math.max(0, (x + HALF) / CELL)) / st, fz = Math.min(M - 0.001, Math.max(0, (z + HALF) / CELL)) / st;
+    const i0 = Math.floor(fx), j0 = Math.floor(fz), u = fx - i0, v = fz - j0, h = this.h;
+    const i = i0 * st, j = j0 * st, i1 = Math.min(M, i + st), j1 = Math.min(M, j + st);
+    const a = h[j * N + i], b = h[j * N + i1], c = h[j1 * N + i], d = h[j1 * N + i1];
     // match the triangle split used by the mesh (diagonal from (i,j+1) to (i+1,j))
     if (u + v <= 1) return a + (b - a) * u + (c - a) * v;
     return d + (c - d) * (1 - u) + (b - d) * (1 - v);
@@ -171,6 +183,7 @@ export class Terrain {
     return out;
   }
   buildMesh(step, texQ) {
+    this.vstep = step;
     const n = Math.floor((N - 1) / step) + 1;
     const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2);
     const splat = new Float32Array(n * n * 4), paved = new Float32Array(n * n);

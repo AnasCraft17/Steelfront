@@ -140,7 +140,7 @@ function motorPool(world) {
   const B = AREAS.find(a => a.id === 'base');
   // keep clear of where the model buildings (hangar, workshop, containers) go: see World.addModelBuildings
   const avoid = [[B.x + 60, B.z + 45, 40], [B.x - 70, B.z + 60, 34], [B.x + 22, B.z - 75, 26]];
-  const clear = (x, z, hx, hz) => !avoid.some(([ax, az, r]) => Math.abs(ax - x) < r + hx && Math.abs(az - z) < r + hz) && !blocked(world, x, z, hx + 0.6, hz + 0.6);
+  const clear = (x, z, hx, hz) => world.dry(x, z, hx + 1, hz + 1) && !avoid.some(([ax, az, r]) => Math.abs(ax - x) < r + hx && Math.abs(az - z) < r + hz) && !blocked(world, x, z, hx + 0.6, hz + 0.6);
   const out = { trucks: 0, jeeps: [], truckList: [] };
   // two rows of trucks side by side (3.6 m apart), nose out, plus a row of jeeps; try a few anchor points
   const anchors = [[B.x - 30, B.z - 20], [B.x + 10, B.z + 5], [B.x - 50, B.z - 45], [B.x + 30, B.z - 30], [B.x - 10, B.z + 30]];

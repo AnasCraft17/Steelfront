@@ -732,7 +732,7 @@ class Game {
     const inv = CFG.invert ? -1 : 1;
     this.camYaw -= (a.dx * k + I.aimRate.x * dt * 1.6 * CFG.sens * zf);
     this.camPitch -= (a.dy * k + I.aimRate.y * dt * 1.0 * CFG.sens * zf) * inv;
-    const minP = this.view === 'third' ? -0.5 : -0.25;
+    const minP = this.view === 'third' ? -1.45 : -0.45; // third person: down until the camera looks almost straight down; sight: past the gun's lowest depression
     this.camPitch = THREE.MathUtils.clamp(this.camPitch, minP, this.view === 'third' ? 0.7 : 0.5);
   }
   setView(v) {
