@@ -2,6 +2,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 55, title: 'Perbaikan: trotoar jembatan tembus ke track', items: [
+    'Di jembatan, tank menapak di atas aspal dan trotoar yang terlihat, termasuk di pelat pendekat yang landai. Trotoar tidak lagi menembus track dan roda.',
+  ] },
   { id: 54, title: 'Perbaikan: jalan tembus ke roda tank', items: [
     'Tank, kendaraan dan puing kini menapak di permukaan aspal yang terlihat, bukan di tanah di bawahnya. Aspal tidak lagi menembus roda dan track.',
   ] },

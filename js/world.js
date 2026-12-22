@@ -309,9 +309,10 @@ export class World {
     }
     // approach slabs: the carriageway, markings, footways and kerbs run on 10 m past each end, sloping from the deck
     // down to the road, footways and kerbs ramping into the ground; parapets end in a sloped concrete wing
-    const L = 10, T = this.T;
+    const L = 10, T = this.T; this.approach = [];
     for (const [i, xe, dir] of [[0, x0, -1], [nx - 1, x0 + nx * C, 1]]) {
       const yd = deckAt(i), xf = xe + dir * L, yr = T.heightAt(xf, 0) + 0.07 - 0.03;
+      this.approach.push({ xe, xf, dir, yd, yr, yg: Math.min(T.heightAt(xf, cw + 1.15), T.heightAt(xf, -cw - 1.15), yr), cw, half });
       const ang = Math.atan2(yr - yd, L) * dir, xm = (xe + xf) / 2 - dir * 0.3, ym = (yd + yr) / 2, len = L + 0.6;
       for (let k = 0; k < nz; k++) { const z = z0 + (k + 0.5) * C; if (Math.abs(z) < cw) put(i, 'asph', z, ym + 0.03, len, 0.06, C + 0.01, xm, ang); }
       for (const s of [-1, 1]) {
@@ -560,7 +561,16 @@ export class World {
     const a = this.hash.get(hkey(Math.floor(x / HC), Math.floor(z / HC)));
     if (a) for (const b of a) {
       if (!b.alive || !b.deck) continue;
-      if (Math.abs(x - b.x) <= b.hx && Math.abs(z - b.z) <= b.hz) { const top = b.y + b.hy; if (top > h && top < refY + 1.2) h = top; }
+      if (Math.abs(x - b.x) <= b.hx && Math.abs(z - b.z) <= b.hz) {
+        // the bridge deck: stand on its asphalt layer (6 cm) or, outside the carriageway, on the raised footway (22 cm)
+        const top = b.y + b.hy + (Math.abs(z - BRIDGE.z) > 7.0 ? 0.22 : 0.06); if (top > h && top < refY + 1.2) h = top;
+      }
+    }
+    if (this.approach) for (const ap of this.approach) { // the sloping approach slabs at both ends of the bridge
+      const t = (x - ap.xe) * ap.dir / Math.abs(ap.xf - ap.xe), az = Math.abs(z - BRIDGE.z);
+      if (t < 0 || t > 1 || az > ap.half) continue;
+      const top = az > ap.cw ? (ap.yd + 0.22) + (ap.yg + 0.02 - ap.yd - 0.22) * t : (ap.yd + 0.06) + (ap.yr + 0.06 - ap.yd - 0.06) * t;
+      if (top > h && top < refY + 1.2) h = top;
     }
     return h;
   }
