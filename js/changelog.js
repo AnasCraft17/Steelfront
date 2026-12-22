@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 43, title: 'Musik perang baru', items: [
+    'BGM pertempuran kini 4 lagu orkestra perang yang diputar bergantian secara acak.',
+    'Menu dan garasi mendapat lagu tambahan bertema perang.',
+  ] },
   { id: 42, title: 'Langit, awan, sunflare & pohon baru', items: [
     'Langit kini biru realistis dengan awan yang bergerak. Awan berwarna kemerahan saat pagi/sore dan kelabu saat mendung.',
     'Ada sunflare (silau lensa) yang mengikuti arah matahari. Hilang bila matahari tertutup bukit, gedung, atau pohon.',

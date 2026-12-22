@@ -15,9 +15,16 @@ const VPRI = { kill: 5, hit: 4, enemy: 3, target: 2, ready: 2, ack: 1, reload: 1
 for (const [k, n] of Object.entries(VOICE)) for (let i = 1; i <= n; i++) FILES['v_' + k + '_' + i] = `assets/audio/voice/${k}_${i}.ogg`;
 for (const [k, n] of Object.entries(SFX)) { if (!n) FILES[k] = `assets/audio/sfx/${k}.ogg`; else for (let i = 1; i <= n; i++) FILES[k + '_' + i] = `assets/audio/sfx/${k}_${i}.ogg`; }
 const rnd = (a, b) => a + Math.random() * (b - a);
-// background music (OpenGameArt, see README): menu = "Military March" (Bogart VGM, CC-BY 4.0),
-// battle = "The Enemy Marches" (Peter Eastman, CC-BY 3.0). Streamed, not decoded up front.
-const BGM = { menu: { url: 'assets/audio/bgm_menu.ogg', level: 0.9 }, battle: { url: 'assets/audio/bgm_battle.ogg', level: 0.5 } };
+// background music (OpenGameArt, credits in README): a playlist per screen, shuffled, the next track starting
+// when one ends. Menu: "Military March" (Bogart VGM, CC-BY 4.0), "Laments of the War" (Cethiel, CC0).
+// Battle: "The Enemy Marches" (Peter Eastman, CC-BY 3.0), "War Theme" (Spring Spring, CC0), "Wasteland Showdown"
+// (Matthew Pablo, CC-BY 3.0), "The Tread of War" (Jonathan Shaw, CC-BY 3.0). Streamed, not decoded up front.
+// The new tracks are loudness-normalised to -16 LUFS; levels even them out with the older two.
+const BGM = {
+  menu: [{ url: 'assets/audio/bgm_menu.ogg', level: 0.9 }, { url: 'assets/audio/bgm_menu2.ogg', level: 0.7 }],
+  battle: [{ url: 'assets/audio/bgm_battle.ogg', level: 0.5 }, { url: 'assets/audio/bgm_battle2.ogg', level: 0.4 },
+    { url: 'assets/audio/bgm_battle3.ogg', level: 0.38 }, { url: 'assets/audio/bgm_battle4.ogg', level: 0.42 }],
+};
 
 export class Audio {
   constructor() { this.ctx = null; this.buf = {}; this.ready = false; this.interior = false; this.loops = new Map(); }
@@ -61,24 +68,40 @@ export class Audio {
     if (bg) { this.resumeEls = (this.resumeEls || []).concat(els.filter(e => !e.paused)); for (const e of els) e.pause(); if (this.ctx) this.ctx.suspend().catch(() => {}); }
   }
   // ---------- background music: crossfades between the menu and battle tracks; off when the user plays their own file
-  bgm(kind) { this.bgmWant = kind || null; this.bgmApply(); }
+  bgm(kind) {
+    // coming back to a screen whose music had stopped (e.g. a new battle): start the next track of its playlist
+    const T = this.bgmTracks && this.bgmTracks[kind];
+    if (kind && kind !== this.bgmWant && T && T.el.paused && !this.bg) this.bgmNext(kind);
+    this.bgmWant = kind || null; this.bgmApply();
+  }
   bgmApply() {
     if (this.bg) return; // in the background: picked up again by resume()
     if (!this.ctx) return;
     const want = S.bgm && !this.userMusic ? this.bgmWant : null, t = this.ctx.currentTime;
     this.bgmTracks = this.bgmTracks || {};
-    for (const [k, def] of Object.entries(BGM)) {
+    for (const [k, list] of Object.entries(BGM)) {
       let T = this.bgmTracks[k];
       if (k === want && !T) {
-        const el = new window.Audio(); el.src = def.url; el.loop = true; el.preload = 'auto';
+        const el = new window.Audio(); el.loop = false; el.preload = 'auto';
         const g = this.ctx.createGain(); g.gain.value = 0;
         try { this.ctx.createMediaElementSource(el).connect(g); g.connect(this.musicGain); } catch (e) { console.warn('bgm', e); continue; }
-        T = this.bgmTracks[k] = { el, g };
+        T = this.bgmTracks[k] = { el, g, i: -1, order: [] };
+        // a track that ends (or fails to load) hands over to the next one of the shuffled playlist
+        const next = () => { this.bgmNext(k); if (this.bgmWant === k && S.bgm && !this.userMusic && !this.bg) T.el.play().catch(() => {}); };
+        el.addEventListener('ended', next); el.addEventListener('error', () => { if (T.order.length > 1 && !T.err) { T.err = true; setTimeout(() => { T.err = false; next(); }, 500); } });
+        this.bgmNext(k);
       }
       if (!T) continue;
-      if (k === want) { T.g.gain.setTargetAtTime(def.level, t, 0.6); if (T.el.paused) T.el.play().catch(() => {}); clearTimeout(T.stopT); }
+      if (k === want) { T.g.gain.setTargetAtTime(list[T.i].level, t, 0.6); if (T.el.paused) T.el.play().catch(() => {}); clearTimeout(T.stopT); }
       else { T.g.gain.setTargetAtTime(0, t, 0.5); clearTimeout(T.stopT); T.stopT = setTimeout(() => { if (this.bgmWant !== k || !S.bgm || this.userMusic) T.el.pause(); }, 3000); }
     }
+  }
+  // next track of a screen's playlist: shuffled, never the same one twice in a row
+  bgmNext(k) {
+    const T = this.bgmTracks[k], list = BGM[k];
+    if (!T.order.length) { const o = list.map((_, i) => i).sort(() => Math.random() - 0.5); if (o[0] === T.i && o.length > 1) o.push(o.shift()); T.order = o; }
+    T.i = T.order.shift(); T.el.src = list[T.i].url;
+    if (this.ctx) T.g.gain.setTargetAtTime(this.bgmWant === k && S.bgm && !this.userMusic ? list[T.i].level : 0, this.ctx.currentTime, 0.3);
   }
   setVolumes() { if (!this.ctx) return; this.master.gain.value = S.vol; this.musicGain.gain.value = S.music; }
   setInterior(on) {
