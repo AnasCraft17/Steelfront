@@ -151,7 +151,7 @@ Gamepad (mapping standar, bisa diubah): stik kiri jalan, stik kanan bidik, RT te
 
 ## Cara bermain efektif
 
-Di sight penembak, komputer tembak mengukur jarak ke apa pun yang ada di tengah reticle secara otomatis (RNG AUTO, 10x per detik) dan mengarahkan laras dari moncongnya tepat ke titik itu (koreksi paralaks teropong–laras + superelevasi), jadi peluru jatuh di tengah reticle. LASER tetap bisa dipakai untuk mengunci jarak saat reticle menunjuk langit/kabut. Saat masuk mode aim, teropong langsung melihat titik yang sama dengan reticle kamera luar. APFSDS untuk tank, HEAT untuk sisi/belakang, HE untuk bangunan dan merusak track/optik, SMOKE untuk menutup pandangan AI. Depan turret M1 tahan APFSDS musuh, jadi hadapkan bagian depan ke musuh.
+Di sight penembak, laras diarahkan dari moncongnya ke titik di tengah reticle (koreksi paralaks teropong–laras). **Bullet drop**: peluru kena gravitasi & hambatan udara; komputer tembak hanya mengkompensasinya untuk jarak yang di-LASER. Tanpa laser dipakai battlesight (APFSDS 1200 m, lainnya 800 m): lebih jauh dari itu peluru jatuh di bawah tengah reticle (pakai tanda holdover 2 mil di bawah titik bidik, atau LASER), lebih dekat peluru kena sedikit di atas. Di kamera luar laras tidak dinaikkan sama sekali sampai Anda me-LASER, jadi sasaran jauh harus dibidik di atasnya. HEAT/HE lebih lambat sehingga jatuhnya lebih banyak daripada APFSDS. Saat masuk mode aim, teropong langsung melihat titik yang sama dengan reticle kamera luar. APFSDS untuk tank, HEAT untuk sisi/belakang, HE untuk bangunan dan merusak track/optik, SMOKE untuk menutup pandangan AI. Depan turret M1 tahan APFSDS musuh, jadi hadapkan bagian depan ke musuh.
 
 ## Pengujian yang sudah dilakukan
 

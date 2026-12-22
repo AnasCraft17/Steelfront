@@ -751,20 +751,25 @@ class Game {
       const tp = P.turret.getWorldPosition(new THREE.Vector3()), dt0 = target.clone().sub(tp), hp = Math.hypot(dt0.x, dt0.z);
       const yawP = Math.atan2(dt0.x, dt0.z), camY = Math.atan2(rayDir.x, rayDir.z);
       P.aimYaw = hp > 4 ? yawP : camY; // right under the turret: follow the camera heading
-      P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, hd));
+      // bullet drop: the gun is raised for the drop only at a lased range (LASER); unlased, the round falls below
+      // the aim point the further away the target is (aim above it, or lase)
+      P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, this.lasedRange || 0));
     } else if (v === 'gunner') {
       cam.position.copy(P.sightWorld());
       cam.lookAt(cam.position.clone().add(dir));
       fov = 60 / this.zoom;
-      // fire control: the sight sits ~0.6 m above and beside the gun, so a gun kept parallel to the sight line
-      // shoots low at short range. The computer converges the gun on the point under the reticle centre: range
-      // from what the sight line hits (refreshed 10x a second), else the lased range, else battlesight
+      // fire control: the sight sits ~0.6 m above and beside the gun; the gun is pointed from its muzzle at the
+      // point under the reticle (parallax, distance from what the sight line hits, 10x a second). Bullet drop is
+      // only allowed for at the lased range, else at battlesight (APFSDS 1200 m, others 800 m): past that range
+      // the round falls below the reticle centre (use the holdover marks or LASER), closer it strikes a bit high
       if ((this.sightRangeT = (this.sightRangeT || 0) - dt) <= 0) { this.sightRangeT = 0.1; const h = this.raycastAll(cam.position, dir, 4000, P); this.sightRange = h ? h.t : 0; }
       const R = this.sightRange || this.lasedRange || ((P.loaded || P.selAmmo) === 'APFSDS' ? 1200 : 800);
       const tgt = cam.position.clone().addScaledVector(dir, R); this.aimPoint = tgt;
       const mz = P.muzzleWorld(), tp = P.turret.getWorldPosition(new THREE.Vector3()), dd = tgt.clone().sub(mz), dt0 = tgt.clone().sub(tp), hd = Math.hypot(dd.x, dd.z);
       P.aimYaw = Math.hypot(dt0.x, dt0.z) > 4 ? Math.atan2(dt0.x, dt0.z) : this.camYaw;
-      P.aimPitch = Math.atan2(dd.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, hd)); this.aimRange = hd;
+      const typ = P.loaded || P.selAmmo, bs = this.lasedRange || (typ === 'APFSDS' ? 1200 : 800);
+      this.aimSuper = this.ballistics.superelevation(typ, Math.min(3000, bs));
+      P.aimPitch = Math.atan2(dd.y, hd) + this.aimSuper; this.aimRange = hd;
     } else if (v === 'commander') {
       cam.position.copy(P.turretMesh.localToWorld(new THREE.Vector3(-0.8, 3.55, -0.8)));
       cam.lookAt(cam.position.clone().add(dir));
@@ -796,7 +801,7 @@ class Game {
     let gR = 1500;
     if (v === 'gunner') { // aim mode: where the round lands at the aimed range: gun line from the muzzle, superelevation taken out
       gR = this.aimRange || 1200;
-      const yw = Math.atan2(gd.x, gd.z), pt = Math.asin(THREE.MathUtils.clamp(gd.y, -1, 1)) - this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, gR));
+      const yw = Math.atan2(gd.x, gd.z), pt = Math.asin(THREE.MathUtils.clamp(gd.y, -1, 1)) - (this.aimSuper || 0);
       gd = new THREE.Vector3(Math.sin(yw) * Math.cos(pt), Math.sin(pt), Math.cos(yw) * Math.cos(pt));
     }
     // screen point of a world point, kept when it lies beyond the far plane (draw distance < 1500 m used to hide the circle)

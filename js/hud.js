@@ -288,23 +288,27 @@ export class HUD {
     for (let m = numStep; m * mil < inner - 8 * r; m += numStep) { c.fillText(String(m), cx + m * mil, cy - 9 * r); c.fillText(String(m), cx - m * mil, cy - 9 * r); }
     const accent = '#ff3b2f'; c.fillStyle = accent; c.strokeStyle = accent;
     // data block
-    c.font = `600 ${16 * r}px "Barlow Condensed",monospace`; c.textBaseline = 'alphabetic';
+    c.font = `600 ${13 * r}px "Barlow Condensed",monospace`; c.textBaseline = 'alphabetic';
     const L = cx - R * 1.05, B = cy + R * 0.86;
     c.textAlign = 'left';
     c.fillText(`${g.zoom.toFixed(0)}x ${g.thermal ? 'TIS' : 'DAY'}`, L, cy - R * 0.78);
     c.fillText(P.modules.turretDrive.hp > 30 && P.engineOn ? 'STAB ON' : 'STAB OFF', L, cy - R * 0.68);
+    // sight data line just under the horizontal posts, close to the aiming point (as in a real gunner's
+    // primary sight) and clear of the touch HUD: loaded round + ready / reload countdown on the left, range on the right
+    const yD = cy + 20 * r, xl = cx - inner - 8 * r, xr = cx + inner + 8 * r;
+    const lbl = P.loaded ? AMMO[P.loaded].name : P.loading ? AMMO[P.loading].name : '---';
+    c.textBaseline = 'middle'; c.font = `600 ${13 * r}px "Barlow Condensed",monospace`;
     c.textAlign = 'right';
-    const auto = !g.lasedRange && g.sightRange ? Math.round(g.sightRange / 5) * 5 : 0, rv = g.lasedRange || auto;
-    const rng = rv ? String(rv).padStart(4, '0') : '----';
-    c.font = `700 ${24 * r}px "Barlow Condensed",monospace`;
-    c.fillText(rng, cx + R * 1.05, B);
-    c.font = `600 ${16 * r}px "Barlow Condensed",monospace`;
-    c.fillText(g.lasedRange ? 'RNG LASE' : auto ? 'RNG AUTO' : 'RNG BATTLESIGHT', cx + R * 1.05, B - 26 * r);
+    if (ready) { c.fillText(lbl + '  SIAP', xl, yD); c.beginPath(); c.arc(xl - c.measureText(lbl + '  SIAP').width - 7 * r, yD, 3 * r, 0, 7); c.fill(); }
+    else {
+      const left = Math.max(0, P.reloadT || 0);
+      c.fillText(lbl + (P.loaded || P.loading ? '  ' + left.toFixed(1) + ' s' : ''), xl, yD);
+      const bw = 70 * r; c.globalAlpha = 0.3; c.fillRect(xl - bw, yD + 9 * r, bw, 2 * r); c.globalAlpha = 1; c.fillRect(xl - bw, yD + 9 * r, bw * relF, 2 * r);
+    }
+    const auto = 0, rv = g.lasedRange; // no range until lased: battlesight (bullet drop is not allowed for)
     c.textAlign = 'left';
-    const lbl = P.loaded ? AMMO[P.loaded].name : P.loading ? AMMO[P.loading].name : 'KOSONG';
-    c.fillText(`${lbl}  ${ready ? 'READY TO FIRE' : 'LOADING'}`, L, B);
-    // reload bar
-    c.fillStyle = 'rgba(255,59,47,.25)'; c.fillRect(L, B + 8 * r, 140 * r, 5 * r); c.fillStyle = accent; c.fillRect(L, B + 8 * r, 140 * r * relF, 5 * r);
+    c.fillText((rv ? String(rv).padStart(4, '0') + ' m' : '---- m') + '  ' + (g.lasedRange ? 'LASE' : auto ? 'AUTO' : 'BS'), xr, yD);
+    c.textBaseline = 'alphabetic'; c.textAlign = 'left';
     if (P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0) { c.textAlign = 'center'; c.font = `700 ${22 * r}px "Barlow Condensed"`; c.fillText('MERIAM TIDAK BERFUNGSI', cx, cy + R * 0.5); }
   }
   driverPanel(c, W, H, r) {

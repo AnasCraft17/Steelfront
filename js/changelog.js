@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 28, title: 'Reload di sight, laras stabil, bullet drop', items: [
+    'Info isi ulang di mode aim pindah ke dekat reticle (kiri, di bawah garis horizontal): jenis peluru + hitung mundur detik + garis tipis; "SIAP" saat siap tembak. Jarak pindah ke kanan. Tidak lagi menumpuk dengan tombol peluru.',
+    'Perbaikan: laras tidak lagi bergetar saat tank berjalan; stabilizer menahan laras terhadap getaran lambung (tanpa stabilizer laras tetap ikut bergetar).',
+    'Bullet drop: peluru jatuh sesuai jarak. Komputer tembak hanya mengkompensasi setelah LASER; tanpa laser dipakai battlesight (APFSDS 1200 m, lainnya 800 m). Sasaran jauh: bidik di atasnya atau pakai LASER.',
+  ] },
   { id: 27, title: 'Suara berhenti di latar belakang', items: [
     'Saat aplikasi ditinggal (tombol home, pindah aplikasi, layar mati) semua suara berhenti: mesin, efek, BGM dan musik Anda.',
     'Pertempuran otomatis di-pause; suara kembali saat Anda melanjutkan. Di menu, musik langsung lanjut saat kembali.',

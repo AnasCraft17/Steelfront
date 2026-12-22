@@ -843,14 +843,18 @@ export class Tank {
     } else { this.pitch += this.pv * dt; this.roll += this.rv * dt; }
     // terrain vibration
     const sp = Math.abs(this.v);
-    this.vib = sp > 0.5 ? (Math.random() - 0.5) * 0.0025 * Math.min(1, sp / 8) * (this.game.world.T.surfaceAt(this.pos.x, this.pos.z) === 1 ? 0.4 : 1.3) : 0;
+    // hull vibration from the tracks: filtered noise (a rumble, not a per-frame flicker)
+    this.vibT = sp > 0.5 ? (Math.random() - 0.5) * 0.0025 * Math.min(1, sp / 8) * (this.game.world.T.surfaceAt(this.pos.x, this.pos.z) === 1 ? 0.4 : 1.3) : 0;
+    this.vib = (this.vib || 0) + (this.vibT - (this.vib || 0)) * 0.35;
   }
   sync() {
     this.root.position.set(this.pos.x, this.y, this.pos.z);
     this.root.rotation.set(0, this.yaw, 0);
     this.hull.rotation.set(-this.pitch + (this.vib || 0), 0, this.roll, 'YXZ');
     this.turret.rotation.y = this.turretYaw;
-    this.gun.rotation.x = -this.gunElev;
+    // the stabiliser also holds the gun against the hull vibration (the part along the gun's line), so the
+    // barrel stays steady in the world while the hull rumbles; without stabiliser it shakes with the hull
+    this.gun.rotation.x = -this.gunElev - (this.stab ? (this.vib || 0) * Math.cos(this.turretYaw) : 0);
     this.barrelRecoil.position.z = -this.recoil;
     this.root.updateMatrixWorld(true);
     // per-wheel suspension travel & rotation
@@ -888,7 +892,7 @@ export class Tank {
     let rate = THREE.MathUtils.degToRad(40) * (drive <= 0 ? 0.12 : drive < 50 ? 0.5 : 1) * (gunnerOK ? 1 : 0) * (this.modules.gunner.hp <= 0 ? 0.7 : 1);
     let erate = THREE.MathUtils.degToRad(25) * (drive <= 0 ? 0.3 : 1) * (gunnerOK ? 1 : 0);
     if (!this.alive) rate = erate = 0;
-    const stab = drive > 30 && this.engineOn;
+    const stab = drive > 30 && this.engineOn; this.stab = stab;
     if (!stab) { // without stabiliser, aim is carried by the hull
       this.aimYaw += -this.yawRate * dt;
     }
