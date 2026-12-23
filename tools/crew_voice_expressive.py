@@ -8,10 +8,10 @@ D = sys.argv[1]; WAV = sys.argv[2]; OUT = sys.argv[3]; os.makedirs(OUT, exist_ok
 SEMI = {'C': -1.0, 'G': -0.5, 'L': 0.0, 'D': -1.0, 'R': -0.5}
 ROLE = json.load(open(D + '/roles.json'))   # {line key: crew role}, from the L table in tools/build_crew_voice.py
 CALM = ('ack', 'ready', 'repaired', 'restock', 'radio', 'low', 'sel_', 'med', 'back', 'loading', 'repair', 'upA')
-EXAG = 1.8; FORM = 0.93
+EXAG = 2.0; FORM = 0.93; FAST = 1.1
 rng = random.Random(5)
-AF = ("highpass=f=140,equalizer=f=180:t=q:w=1.0:g=3,equalizer=f=2600:t=q:w=1.0:g=6,equalizer=f=700:t=q:w=1.2:g=-2,"
-      "acompressor=threshold=-26dB:ratio=8:attack=2:release=60:makeup=8,volume=7dB,asoftclip=type=atan,volume=-5dB,"
+AF = ("silenceremove=stop_periods=-1:stop_threshold=-40dB:stop_duration=0.07:start_periods=1:start_threshold=-45dB,highpass=f=140,equalizer=f=180:t=q:w=1.0:g=3,equalizer=f=2600:t=q:w=1.0:g=6,equalizer=f=700:t=q:w=1.2:g=-2,"
+      "acompressor=threshold=-26dB:ratio=8:attack=12:release=70:makeup=8,volume=9dB,asoftclip=type=atan,volume=-6dB,"
       "highpass=f=170,lowpass=f=3900,apad=pad_dur=0.05,loudnorm=I=-14:TP=-1.2")
 for f in sorted(glob.glob(WAV + '/*.wav')):
     name = os.path.basename(f)[:-4]
@@ -25,15 +25,19 @@ for f in sorted(glob.glob(WAV + '/*.wav')):
         m = np.median(lf[v]); lfs = lf.copy()
         lfs[v] = gaussian_filter1d(median_filter(lf[v], 5), 1.5)
         urgent = not key.startswith(CALM)
-        lift = (SEMI[role] + (2.5 if urgent else 0.5) + rng.uniform(-0.4, 0.4)) / 12 * np.log(2)
-        ex = EXAG if urgent else 1.4
+        lift = (SEMI[role] + (4.0 if urgent else 1.0) + rng.uniform(-0.4, 0.4)) / 12 * np.log(2)
+        ex = EXAG if urgent else 1.5
         new = m + ex * (lfs - m) + lift
         # end-of-line fall softened into a clipped bark on urgent lines
         f0n = np.where(v, np.exp(np.clip(new, np.log(65), np.log(420))), 0)
     else: f0n = f0
     n = sp.shape[1]; idx = np.clip(np.arange(n) / FORM, 0, n - 1)
     sp2 = np.stack([np.interp(idx, np.arange(n), r) for r in sp])
-    fr = np.linspace(0, sr / 2, n); ap2 = np.clip(ap + np.where(fr > 1800, 0.12, 0.0)[None, :], 0, 1)   # rasp up top
+    fr = np.linspace(0, sr / 2, n); ap2 = np.clip(ap + np.where(fr > 1500, 0.18 if not key.startswith(CALM) else 0.1, 0.0)[None, :], 0, 1)   # rasp up top
+    # battle tempo: urgent lines 10% quicker (frames resampled in time; pitch and timbre kept)
+    if not key.startswith(CALM):
+        nf = len(f0n); src = np.clip(np.arange(int(nf / FAST)) * FAST, 0, nf - 1).astype(int)
+        f0n, sp2, ap2 = f0n[src], sp2[src], ap2[src]
     y = pw.synthesize(f0n, sp2, ap2, sr, frame_period=5); y = y / (np.abs(y).max() + 1e-9) * 0.9
     tmp = f'{TMP}/{name}.wav'; sf.write(tmp, y, sr)
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', tmp, '-af', AF, '-ar', '44100', '-ac', '1', tmp[:-4] + '_p.wav'], check=True)

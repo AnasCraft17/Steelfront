@@ -5,7 +5,8 @@ export const CHANGES = [
   { id: 80, title: 'Suara kru baru: AI Kokoro, sangar & ekspresif', items: [
     'Semua 107 baris suara kru dibuat ulang dengan model suara AI Kokoro-82M: suara pria yang berat dan natural, berbeda untuk tiap awak.',
     'Lebih sangar: nada lebih rendah, suara lebih "besar", sedikit serak, lewat interkom tank yang kasar.',
-    'Lebih ekspresif: naik-turun intonasi dibesarkan hampir 2×, dan teriakan pada saat genting (kontak, perintah tembak, tertembak, kebakaran).',
+    'Lebih ekspresif: naik-turun intonasi dibesarkan 2×, dan teriakan pada saat genting (kontak, perintah tembak, tertembak, kebakaran).',
+    'Lebih tegas seperti di medan perang: perintah diucapkan cepat dan menghentak, jeda antarkata dipersingkat.',
   ] },
   { id: 79, title: 'Atap turret & kubah komandan diperbaiki', items: [
     'Atap turret tidak lagi terbalik/tenggelam ke bawah (terjadi pada turret kotak bersudut terpotong, mis. Panser roda 8x8 dan kasemat): tepi yang tersalip pelat tetangga kini dilipat dengan benar.',
