@@ -276,6 +276,7 @@ class Game {
     $('chkInvert').checked = CFG.invert; $('chkInvert').onchange = e => { CFG.invert = e.target.checked; save(); };
     $('selGear').value = CFG.gearMode; $('selGear').onchange = e => { CFG.gearMode = e.target.value; save(); if (this.player) this.player.manual = CFG.gearMode === 'manual'; this.input.setGearButtons(CFG.gearMode === 'manual'); };
     $('selVoice').value = String(CFG.voice ?? 1); $('selVoice').onchange = e => { CFG.voice = +e.target.value; save(); this.audio.resume(); this.audio.voice('ack'); };
+    $('selCmdDir').value = CFG.cmdDir === 0 ? '0' : '1'; $('selCmdDir').onchange = e => { CFG.cmdDir = +e.target.value; save(); };
     $('selBgm').value = CFG.bgm ? '1' : '0'; $('selBgm').onchange = e => { CFG.bgm = +e.target.value; save(); this.audio.resume(); this.audio.bgmApply(); };
     $('musFile').onchange = e => { const f = e.target.files[0]; if (f) { this.audio.resume(); this.audio.setMusicFile(f); $('musName').textContent = 'Diputar: ' + f.name; } };
     // HUD Kustom: from settings returns to settings, from the pause menu returns to the (still paused) game
@@ -1271,7 +1272,7 @@ class Game {
       if (this.trackMarks) this.trackMarks.update(this.tanks, simDt);
       this.coop.update(simDt);
       this.fx.update(simDt, this.camera.position); this.fx.updateTrails(simDt); this.parts.update(simDt);
-      if (this.running) { this.checkObjectives(simDt); this.updateSpotting(simDt); if (this.respawnT > 0) { this.respawnT -= simDt; if (this.respawnT <= 0) this.respawnPlayer(); } }
+      if (this.running) { this.checkObjectives(simDt); this.updateSpotting(simDt); this.updateLaying(simDt); if (this.respawnT > 0) { this.respawnT -= simDt; if (this.respawnT <= 0) this.respawnPlayer(); } }
       if (!this.running && this.menuTank) { this.menuTank.input.throttle = 0; }
     }
     if (this.inGarage) { if (this.skyfx) { this.skyfx.vis = 0; this.skyfx.box.style.opacity = '0'; } this.renderGarage(dt); return; }
@@ -1324,14 +1325,18 @@ class Game {
   }
   tankCollisions() { collideTanks(this.tanks, this.audio); }
   updateSpotting(dt) {
+    this.cmdClock = (this.cmdClock || 0) + dt; // game time for the commander's calls (pauses with the game)
     this.spotT = (this.spotT || 0) - dt; if (this.spotT > 0) return; this.spotT = 0.5;
     const P = this.player; if (!P) return;
     const eye = P.sightWorld();
-    const tmpAI = this.ais[0];
+    const los = { g: this }, now = this.cmdClock; // (line of sight test without needing an AI: a co-op client has none)
     for (const t of this.tanks) {
       if (t.team === P.team) continue;
       const d = t.pos.distanceTo(P.pos);
-      if (d < 120 || (d < 2000 && tmpAI && tmpAI.hasLOS(eye, t.root.position.clone().setY(t.y + 1.6)))) { if (!this.spotted.has(t) && t.alive && P.alive) { // "Tank, two o'clock!": bearing from the hull's nose
+      if (d < 120 || (d < 2000 && AI.prototype.hasLOS.call(los, eye, t.root.position.clone().setY(t.y + 1.6)))) {
+        if (t._seenT && now - t._seenT > 8 && this.spotted.has(t)) t._back = true; // in sight again after a while: report it again
+        t._seenT = now;
+        if (!this.spotted.has(t) && t.alive && P.alive) { t._repT = now; // "Tank, two o'clock!": bearing from the hull's nose
         const a = Math.atan2(t.pos.x - P.pos.x, t.pos.z - P.pos.z) - P.yaw, rel = ((-a / (Math.PI / 6)) % 12 + 12) % 12;
         // US crew fire command, once per sighting: "Tank! Two o'clock!" -> "Gunner! Sabot! Tank!" (the round in the
         // breech) -> gunner "Identified!", each line after the previous one
@@ -1346,6 +1351,73 @@ class Game {
       else if (d > 2000) this.spotted.delete(t);
     }
   }
+  // the commander's other calls: (1) an enemy has had us in its sights for 3 s while we sit still -> "Driver, back
+  // up! They've spotted us!" + the driver's "Roger, backing up!" (every 20 s at most); (2) position reports: an
+  // enemy back in sight after > 8 s out of it, or the nearest visible enemy the gun is not on, every ~12 s:
+  // "Tank! Eight o'clock!" + "Eight hundred!" (bearing from the hull's nose, range rounded)
+  commanderCalls(P, L) {
+    const now = this.cmdClock || 0;
+    const seen = this.ais.some(a => a.t.alive && a.target === P && a.los && a.t.pos.distanceTo(P.pos) < 2300);
+    L.seenT = seen ? (L.seenT || 0) + 0.3 : 0; L.relT = (L.relT || 0) - 0.3;
+    if (L.seenT > 3 && Math.abs(P.v) < 1.5 && L.relT <= 0 && P.engineOn) {
+      L.relT = 20; L.seenT = 0; this.audio.voiceSeq(this.crewSays('driver') ? ['relocate', 'drv_move'] : ['relocate']); return;
+    }
+    if ((L.repT = (L.repT || 0) - 0.3) > 0) return;
+    const ty = P.yaw + P.turretYaw; let pick = null, pd = 1e9;
+    for (const t of this.spotted) {
+      if (!t.alive || t.team === P.team || !t._seenT || now - t._seenT > 1.2) continue; // in sight right now
+      const d = t.pos.distanceTo(P.pos), b = Math.atan2(t.pos.x - P.pos.x, t.pos.z - P.pos.z);
+      const onGun = Math.abs(wrap(b - ty)) < 0.61;
+      const due = t._back || (!onGun && now - (t._repT || 0) > 12);
+      if (due && d < pd) { pd = d; pick = t; }
+    }
+    if (!pick) return;
+    pick._back = false; pick._repT = now; L.repT = 3;
+    const a = Math.atan2(pick.pos.x - P.pos.x, pick.pos.z - P.pos.z) - P.yaw, rel = ((-a / (Math.PI / 6)) % 12 + 12) % 12;
+    const R = [200, 400, 600, 800, 1000, 1500, 2000], r = R.reduce((p, q) => Math.abs(q - pd) < Math.abs(p - pd) ? q : p);
+    this.audio.voiceSeq([pd < 120 ? 'enemy' : 'clk' + (Math.round(rel) % 12), 'rng_' + r]);
+  }
+  // the commander lays the gunner onto the visible enemy nearest the gun's line: "Left!", "Right!", "Higher!",
+  // "Lower!" while the bore is off it (by the target's bearing and the elevation the range needs), "On target!" once
+  // it is laid. Only while the player is actually aiming at something (the gun within 35° of a visible enemy)
+  updateLaying(dt) {
+    const L = this.lay || (this.lay = { t: 0, tgt: null, on: false, los: false, losT: 0 });
+    L.t -= dt; if (L.t > 0) return; L.t = 0.3;
+    const P = this.player; if (CFG.cmdDir === 0 || !P || !P.alive || !this.crewSays('commander')) return;
+    this.commanderCalls(P, L);
+    if (!this.crewSays('gunner')) return;
+    const ty = P.yaw + P.turretYaw, gp = P.gunElev + P.pitch * Math.cos(P.turretYaw) + P.roll * Math.sin(P.turretYaw);
+    const from = P.muzzleWorld(new THREE.Vector3());
+    let best = null, bs = 1e9, rear = null, rd = 1e9;
+    for (const t of this.spotted) {
+      if (!t.alive || t.team === P.team) continue;
+      const d = t.pos.distanceTo(P.pos); if (d > 2200 || d < 25) continue;
+      const ey = wrap(Math.atan2(t.pos.x - P.pos.x, t.pos.z - P.pos.z) - ty);
+      if (Math.abs(ey) > 1.92) { if (d < rd) { rd = d; rear = { t, ey }; } continue; } // more than 110 deg off the gun: behind us
+      if (Math.abs(ey) > 0.61) continue;
+      if (Math.abs(ey) < bs) { bs = Math.abs(ey); best = t; }
+    }
+    // an enemy in sight behind the gun (and none in front of it): warn, then the short way round
+    if (!best && rear && d1500(rear.t, P)) {
+      if ((L.rearT = (L.rearT || 0) - 0.3) <= 0) { L.rearT = 1.2; const eye = P.sightWorld(); L.rearLos = AI.prototype.hasLOS.call({ g: this }, eye, rear.t.root.position.clone().setY(rear.t.y + 1.6)) || rd < 120; }
+      L.backT = (L.backT || 0) - 0.3;
+      if (L.rearLos && L.backT <= 0) { L.backT = 7; this.audio.voiceSeq(['dir_back', rear.ey > 0 ? 'dir_l' : 'dir_r']); }
+    }
+    if (!best) { L.tgt = null; return; }
+    if (best !== L.tgt) { L.tgt = best; L.on = false; L.losT = 0; }
+    // still in sight? (checked every ~1 s: the line of sight test costs a few ray casts)
+    if ((L.losT -= 0.3) <= 0) { L.losT = 1; const eye = P.sightWorld(); L.los = AI.prototype.hasLOS.call({ g: this }, eye, best.root.position.clone().setY(best.y + 1.6)); }
+    if (!L.los) return;
+    const to = best.root.position.clone(); to.y += 1.25;
+    const dx = to.x - from.x, dz = to.z - from.z, hd = Math.hypot(dx, dz), typ = P.loaded || P.selAmmo || 'APFSDS';
+    const needP = Math.atan2(to.y - from.y, hd) + this.ballistics.superelevation(typ, hd, P.vMul(typ));
+    const ey = wrap(Math.atan2(dx, dz) - ty), ep = needP - gp;
+    // what a target of ~3.5 m x 2.4 m subtends at this range: the commander only talks while the gun is off it
+    const tolY = Math.max(0.0035, 1.4 / hd), tolP = Math.max(0.0025, 0.7 / hd);
+    if (Math.abs(ey) > tolY * 2.2) { L.on = false; this.crewVoice(ey > 0 ? 'dir_l' : 'dir_r'); }
+    else if (Math.abs(ep) > tolP * 2.2) { L.on = false; this.crewVoice(ep > 0 ? 'dir_u' : 'dir_d'); }
+    else if (!L.on && Math.abs(ey) < tolY && Math.abs(ep) < tolP) { L.on = true; this.crewVoice('dir_on'); }
+  }
   respawnPlayer(here) {
     const P = this.player; let x = P.pos.x + (here ? 0 : 20), z = P.pos.z + (here ? 0 : 20), yaw = P.yaw;
     if (this.mode === 'pvp' || (this.mode === 'coopc' && this.coop.pvp)) { const b = this.teamBase(this.mode === 'pvp' ? 0 : this.coop.myTeam, Math.floor(Math.random() * 6)); x = b.x; z = b.z; yaw = b.yaw; }
@@ -1357,6 +1429,7 @@ class Game {
 }
 
 // bush camouflage is placed per tank model (the surfaces differ)
+const d1500 = (t, P) => t.pos.distanceTo(P.pos) < 1500; // a threat behind us close enough to matter
 function bushesFor(m) { return m === 'b' ? CFG.bushesB : m === 'c' ? (CFG.bushesC || (CFG.bushesC = [])) : CFG.bushes; }
 // ---- armour colouring for the garage x-ray (geometry is in model coordinates, same frame as PLATES)
 const ARMOR_STOPS = [[0, [0.16, 0.4, 1]], [60, [0.1, 0.8, 0.95]], [150, [0.25, 0.85, 0.3]], [300, [1, 0.88, 0.2]], [500, [1, 0.5, 0.12]], [800, [0.95, 0.12, 0.1]]];

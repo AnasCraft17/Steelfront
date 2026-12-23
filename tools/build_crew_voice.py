@@ -17,6 +17,20 @@ L = {
  'fc_HEAT': ('C', ["Gunner! Heat! Tank!", "Gunner, heat, tank!"]),
  'fc_HE':   ('C', ["Gunner! H E! Troops!", "Gunner, H E, target!"]),
  'fc_AP':   ('C', ["Gunner! A P! Tank!"]),
+ # commander laying the gunner onto the target (the direction the gun still has to go)
+ 'dir_l':   ('C', ["Left! Traverse left!", "Left! Left!", "More left!"]),
+ 'dir_r':   ('C', ["Right! Traverse right!", "Right! Right!", "More right!"]),
+ 'dir_u':   ('C', ["Higher! Up a bit!", "Elevate! Higher!"]),
+ 'dir_d':   ('C', ["Lower! Down a bit!", "Drop it! Lower!"]),
+ # the enemy has us: commander moves the driver, the driver answers
+ 'relocate': ('C', ["Driver, back up! They've spotted us!", "Driver, move! Move! We're spotted!", "Driver, reverse! Get us into cover!"]),
+ 'drv_move': ('D', ["Moving!", "Roger, backing up!"]),
+ # range in a position report ("Tank! Eight o'clock!" + "Eight hundred!")
+ 'rng_200': ('C', ["Two hundred! Close!"]), 'rng_400': ('C', ["Four hundred!"]), 'rng_600': ('C', ["Six hundred!"]),
+ 'rng_800': ('C', ["Eight hundred!"]), 'rng_1000': ('C', ["One thousand!"]), 'rng_1500': ('C', ["Fifteen hundred!"]),
+ 'rng_2000': ('C', ["Two thousand! Far!"]),
+ 'dir_back': ('C', ["Behind us! Enemy behind!", "Contact rear! Traverse rear!", "Six o'clock! Behind us!"]),
+ 'dir_on':  ('C', ["On! On target!", "That's it! On him!", "Steady! You're on!"]),
  'ident':   ('G', ["Identified!", "Identified! Target!", "Got him! Identified!"]),
  'fire':    ('G', ["On the way!", "On the way!", "Firing! On the way!"]),
  'loading': ('L', ["Loading!", "Loading sabot!"]),
