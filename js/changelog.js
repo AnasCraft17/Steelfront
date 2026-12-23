@@ -2,6 +2,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 72, title: 'Bengkel tank: tombol lebih simpel dan rapi', items: [
+    'Tab bagian (Lambung, Bentuk, Gerak, Mesin, Turret, Meriam, Armor, Ekstra, Kru, Statistik) kini satu baris yang bisa digeser, bukan lagi 3 baris tombol. Tab aktif bergaris bawah, tetap terlihat di atas saat panel digulir, dan otomatis bergeser ke tengah.',
+    'Pilihan tampilan (Eksterior / Tebal armor / Modul & kru) menjadi satu tombol segmen.',
+    '"Kendarai di Jelajah bebas & Latihan" kini berupa sakelar geser.',
+    'Templat awal dilipat di bawah "Mulai dari templat".',
+    'Semua tombol di dalam bengkel berbentuk kapsul kecil dengan warna lembut; panel berlatar gelap-buram dengan sudut membulat.',
+  ] },
   { id: 71, title: 'HUD Kustom: bilah editor baru yang ringkas dan bisa dilipat', items: [
     'Bilah tombol HUD Kustom kini berupa satu kapsul ringkas. Tanpa pilihan, isinya hanya petunjuk, opasitas semua HUD, ↺ dan Selesai. Setelah sebuah elemen diketuk, isinya berganti menjadi ukuran, pudar dan 👁 sembunyikan.',
     'Tombol "–" melipat bilah menjadi tombol kecil "✎ HUD Kustom" agar tidak menutupi layar; ketuk lagi untuk membukanya. Pilihan ini diingat.',

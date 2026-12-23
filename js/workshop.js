@@ -9,7 +9,7 @@ import { AMMO } from './tank.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const f1 = v => (Math.round(v * 10) / 10).toLocaleString('id-ID');
-const TABS = [['hull', 'Lambung'], ['shape', 'Bentuk bebas'], ['run', 'Penggerak'], ['power', 'Mesin'], ['tur', 'Turret'], ['gun', 'Meriam'], ['arm', 'Armor'], ['add', 'Tambahan'], ['crew', 'Kru'], ['stat', 'Statistik']];
+const TABS = [['hull', 'Lambung'], ['shape', 'Bentuk'], ['run', 'Gerak'], ['power', 'Mesin'], ['tur', 'Turret'], ['gun', 'Meriam'], ['arm', 'Armor'], ['add', 'Ekstra'], ['crew', 'Kru'], ['stat', 'Statistik']];
 const CREW = { driver: 'Pengemudi', radio: 'Operator radio', gunner: 'Penembak', commander: 'Komandan', loader: 'Pengisi' };
 const EDGE_H = ['Sisi bawah', 'Sisi sponson (lantai)', 'Sisi atas', 'Atap'], EDGE_T = ['Sisi bawah', 'Sisi atas', 'Atap'];
 
@@ -46,13 +46,14 @@ export class Workshop {
     $('wsUse').closest('label').style.display = this.g.wsInGame ? 'none' : ''; // in a running game the design is used on return
     $('wsUse').checked = !!CFG.useBp; $('wsUse').onchange = () => { CFG.useBp = $('wsUse').checked; save(); this.g.drawGarageTitle && this.g.drawGarageTitle(); };
     $('wsBack').onclick = () => this.hide();
-    const insp = [['normal', 'Eksterior'], ['armor', 'Ketebalan armor'], ['modules', 'Modul & kru']];
+    const insp = [['normal', 'Eksterior'], ['armor', 'Tebal armor'], ['modules', 'Modul & kru']];
     $('wsInsp').innerHTML = insp.map(([k, l]) => `<button class="chip ${(this.g.gInspect || 'normal') === k ? 'on' : ''}" data-i="${k}">${l}</button>`).join('');
     $('wsInsp').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { this.g.setInspect(b.dataset.i); this.draw(); });
     $('wsPre').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button class="chip" data-p="${k}">${esc(p.name)}</button>`).join('');
     $('wsPre').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { if (!confirm(`Ganti rancangan dengan templat "${PRESETS[b.dataset.p].name}"? Rancangan sekarang akan hilang.`)) return; CFG.bp = newBlueprint(b.dataset.p); save(); this.changed(true); });
     $('wsTabs').innerHTML = TABS.map(([k, l]) => `<button class="chip ${this.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('');
     $('wsTabs').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.draw(); });
+    { const on = $('wsTabs').querySelector('.on'), w = $('wsTabs'); if (on) w.scrollLeft = on.offsetLeft - (w.clientWidth - on.offsetWidth) / 2; } // keep the active tab in view
     $('wsBody').innerHTML = this.body(bp);
     this.wire();
     if (this.tab === 'shape') this.wireShape();
