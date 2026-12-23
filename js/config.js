@@ -41,8 +41,9 @@ const defaults = () => ({
   bushesB: [], // bush camouflage placed on model 'b'
   bushes: [], // bush camouflage: { p: 'hull'|'turret', x, y, z (model coords), nx, ny, nz (surface normal), s (size), r (turn), v (variant) }
   upg: { engine: 0, armor: 0, reload: 0, optics: 0 },
-  load: { APFSDS: 18, HEAT: 10, HE: 8, SMOKE: 4 },
-  rack: { APFSDS: 14, HEAT: 8, HE: 5, SMOKE: 3 }, // rounds of each type in the turret bustle (rest in the hull)
+  load: { APFSDS: 30, HEAT: 14, HE: 10, SMOKE: 6 },
+  rack: { APFSDS: 18, HEAT: 9, HE: 6, SMOKE: 3 }, // rounds of each type in the turret bustle (rest in the hull)
+  ammoV: 2, // 2: the bigger ammo racks (36 bustle + 24 hull)
   inv: { repair: 0, ext: 0, med: 0, halon: 0, belt: 0 }, // equipment bought in the shop
 });
 
@@ -54,16 +55,27 @@ function guessPreset() {
 }
 
 export const S = defaults();
+let oldAmmo = false; // a saved loadout from before the bigger racks
 try {
   const raw = localStorage.getItem(KEY);
   if (raw) {
     const o = JSON.parse(raw);
+    oldAmmo = o.ammoV !== 2 && !!o.load;
     for (const k of Object.keys(o)) {
       if (typeof S[k] === 'object' && S[k] && !Array.isArray(S[k])) Object.assign(S[k], o[k]);
       else S[k] = o[k];
     }
   }
 } catch (e) { /* storage unavailable */ }
+// saved loadouts from the old 30 + 10 racks: scale them up to the new 36 + 24 (same mix of rounds)
+if (oldAmmo) {
+  const T = ['APFSDS', 'HEAT', 'HE', 'SMOKE'], L = S.load, R = S.rack;
+  for (const k of T) { const r = Math.min(R[k] || 0, L[k] || 0), h = (L[k] || 0) - r; R[k] = Math.floor(r * 36 / 30); L[k] = R[k] + Math.floor(h * 24 / 10); }
+  const fill = (cap, get, add) => { let n = T.reduce((s, k) => s + get(k), 0); for (let i = 0; n < cap && i < 400; i++) { const k = T[i % 4]; if (get(k) > 0 || i >= 4) { add(k); n++; } } };
+  fill(36, k => R[k], k => { R[k]++; L[k]++; });                 // round-off leftovers: top the bustle up ...
+  fill(24, k => L[k] - R[k], k => { L[k]++; });                  // ... and the hull
+  S.ammoV = 2;
+}
 
 export const saveHooks = []; // e.g. the cloud account uploads the progress shortly after each save
 export function save() {

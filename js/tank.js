@@ -406,7 +406,7 @@ const REPAIR_TIME = 8;
 // M1A1-style stowage: ready rack in the turret bustle behind blast doors (fast loading, vents upward through
 // blow-off panels if hit) and a hull rack (slow: the loader has to reach down into the hull; a hit there can
 // destroy the tank). Rounds can be moved from the hull to the bustle while the tank stands still.
-export const RACK_READY = 30, RACK_HULL = 10;
+export const RACK_READY = 36, RACK_HULL = 24; // 60 rounds in all (was 30 + 10)
 export const MED_TIME = 6;
 // split a loadout into bustle / hull: given ready counts where possible, else fill the bustle first
 export function splitRack(L, R) {
@@ -731,7 +731,7 @@ export class Tank {
     this.modules = {}; for (const m of this.M.modules) this.modules[m.id] = { ...m, hp: m.hp, max: m.hp };
     for (const k of Object.keys(EXT_MODULES)) this.modules[k] = { id: k, name: EXT_MODULES[k], hp: 100, max: 100, ext: true };
     this.fire = null; this.extinguishers = 2; this.autoHalon = true; this.repairKits = 2; this.repairing = 0;
-    const L = opts.load || { APFSDS: 18, HEAT: 10, HE: 8, SMOKE: 4 };
+    const L = opts.load || { APFSDS: 30, HEAT: 14, HE: 10, SMOKE: 6 };
     const rk = splitRack(L, opts.rack); this.ammo = rk.ready; this.hullAmmo = rk.hull; this.mgAmmo = 2400; this.xferT = 0;
     // bought equipment brought into this battle (player only)
     const X = opts.extra || {};

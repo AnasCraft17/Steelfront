@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 64, title: 'Amunisi lebih banyak', items: [
+    'Kapasitas amunisi tank naik dari 40 menjadi 60 peluru: rak bustle turret 36 (dari 30) dan rak lambung 24 (dari 10).',
+    'Muatan yang sudah Anda atur di garasi otomatis ditambah sampai penuh dengan perbandingan jenis peluru yang sama; tetap bisa diatur ulang di Garasi › Rak amunisi.',
+    'Ingat: peluru di lambung isinya lebih lama dan bisa meledakkan tank bila terkena.',
+  ] },
   { id: 63, title: 'Hit camera tanpa lag', items: [
     'Game tidak lagi tersendat saat hit camera muncul pertama kali: shader-nya kini disiapkan saat pertempuran dimulai (sebelumnya membeku hampir 1 detik).',
     'Tank di hit camera digambar dengan satu material tembus pandang yang ringan, dan hanya tank target yang dirender, bukan seluruh peta: tiap frame hit camera sekitar 3x lebih cepat.',
