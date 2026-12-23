@@ -30,7 +30,9 @@ import { HudEditor } from './hudedit.js';
 import { Coop, AndroidLan, WsRelay } from './net.js';
 import { LooseParts } from './parts.js';
 // how hard each surface (SURF order) sounds under the tracks: grass, asphalt, sand, mud, rock, concrete, water
-const HARD = [0.3, 1, 0.15, 0, 0.75, 1, 0];
+// track noise hardness per terrain SURF entry (grass, asphalt, sand, mud, rock, concrete, water, dirt path); a
+// surface missing here reads as grass (a missing entry once froze the game: NaN into the audio graph each frame)
+const HARD = [0.3, 1, 0.15, 0, 0.75, 1, 0, 0.4], hardOf = i => HARD[i] ?? 0.3;
 import { AI } from './ai.js';
 import { Input, PAD_ACTIONS } from './input.js';
 import { HUD } from './hud.js';
@@ -979,7 +981,7 @@ class Game {
     if (P && this.running) {
       const inside = A.interior;
       A.setEngine('own-engine', P.engineOn || P.startT > 0 ? (0.3 + P.rpm * 0.4) * (inside ? 1.3 : 1) : 0, P.rpm);
-      A.setTrack('own-track', Math.abs(P.v), Math.abs(P.input.throttle || 0), HARD[P.surfIdx ?? 0], Math.min(1, Math.abs(P.yawRate) * 1.5 + P.slip), inside ? 0.75 : 0.6);
+      A.setTrack('own-track', Math.abs(P.v), Math.abs(P.input.throttle || 0), hardOf(P.surfIdx), Math.min(1, Math.abs(P.yawRate) * 1.5 + P.slip), inside ? 0.75 : 0.6);
       A.setMotor('own-motor', Math.min(1, Math.abs(P.turretRate) * 2.5 + Math.abs(P.elevRate) * 3));
     }
     for (const t of this.tanks) {
@@ -989,7 +991,7 @@ class Game {
       if (this.running && d < 380 && (t.engineOn || Math.abs(t.v) > 0.3)) { // battle only: the menu / garage tank stays quiet
         if (!A.loops.has(ide)) { A.loop(ide, 'engine', t.root.position); A.loop(idt, 'track', t.root.position); }
         A.setEngine(ide, 0.6 + t.rpm * 0.5, t.rpm, t.root.position);
-        A.setTrack(idt, Math.abs(t.v), Math.abs(t.input.throttle || 0), HARD[t.surfIdx ?? 0], Math.min(1, Math.abs(t.yawRate) * 1.5 + t.slip), 0.9, t.root.position);
+        A.setTrack(idt, Math.abs(t.v), Math.abs(t.input.throttle || 0), hardOf(t.surfIdx), Math.min(1, Math.abs(t.yawRate) * 1.5 + t.slip), 0.9, t.root.position);
       } else if (A.loops.has(ide)) { A.stopLoop(ide); A.stopLoop(idt); }
     }
   }
@@ -1287,7 +1289,7 @@ class Game {
     this.water.position.x = 0;
     this.fx.setScale(this.renderer.domElement.height, this.camera.fov);
     this.updateEnv();
-    this.updateAudio();
+    try { this.updateAudio(); } catch (e) { if (!this.audioErr) { this.audioErr = true; console.warn('audio update', e); } } // sound must never stop the game
     if (this.running) { this.hud.update(dt); $('tbObj').textContent = this.objective ? this.objective() : ''; }
     if (this.grass) this.grass.update(dt, this.camera, this.vcull);
     if (this.water.material.userData.scroll) { const t = this.water.material.userData.scroll; t.offset.x = (t.offset.x + dt * 0.012) % 1; t.offset.y = (t.offset.y + dt * 0.007) % 1; }
