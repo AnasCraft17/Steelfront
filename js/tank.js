@@ -784,7 +784,7 @@ export class Tank {
   // ---------------- convenience ----------------
   get forward() { return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
   get right() { return new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw)); }
-  crewAlive() { return ['driver', 'gunner', 'commander', 'loader'].filter(k => this.modules[k].hp > 0).length; }
+  crewAlive() { return this.M.modules.filter(m => m.crew && this.modules[m.id] && this.modules[m.id].hp > 0).length; }
   mod(id) { return this.modules[id]; }
   muzzleWorld(out = new THREE.Vector3()) { return this.gunFrame.localToWorld(out.copy(this.M.muzzle)); }
   gunDirWorld(out = new THREE.Vector3()) { const a = this.gunFrame.localToWorld(new THREE.Vector3().copy(this.M.muzzle)); const b = this.gunFrame.localToWorld(new THREE.Vector3(this.M.muzzle.x, this.M.muzzle.y, this.M.muzzle.z - 1)); return out.subVectors(a, b).normalize(); }
@@ -1282,7 +1282,13 @@ export class Tank {
         if (this.reloadStage === 1 && f > 0.55) { this.reloadStage = 2; this.game.audio.reload(1); }
         if (this.reloadStage === 2 && f > 0.92) { this.reloadStage = 3; this.game.audio.reload(2); }
       }
-      if (this.reloadT <= 0) { this.loaded = this.loading; this.loading = null; }
+      if (this.reloadT <= 0) {
+        this.loaded = this.loading; this.loading = null;
+        if (this.isPlayer && this.game.crewVoice) { // "Up!"; the loader also calls the ready rack running low / empty
+          const left = AMMO_ORDER.reduce((a, k) => a + (this.ammo[k] || 0) + (this.hullAmmo ? this.hullAmmo[k] || 0 : 0), 0);
+          this.game.crewVoice(left === 0 ? 'out' : left <= 5 && !this._lowSaid ? 'low' : 'up'); if (left <= 5) this._lowSaid = true;
+        }
+      }
     }
     // coaxial machine gun
     this.mgCd -= dt; this.mgHeat = Math.max(0, this.mgHeat - dt * 0.12);
@@ -1309,6 +1315,22 @@ export class Tank {
       const scale = ld.length(); ld.divideScalar(scale); // model units per metre
       const r = rayAABB(lo, ld, pl.min[0], pl.min[1], pl.min[2], pl.max[0], pl.max[1], pl.max[2], maxT * scale);
       if (!r) continue;
+      if (pl.tris) { // workshop free shapes / add-on armour: triangles; the shell enters through the nearest plate facing it
+        const T = pl.tris, P = T.P, N = T.N; let best = Infinity, bi = -1;
+        for (let k = 0, n = N.length / 3; k < n; k++) {
+          const dn = N[k * 3] * ld.x + N[k * 3 + 1] * ld.y + N[k * 3 + 2] * ld.z; if (dn >= 0) continue;
+          const o = k * 9, ax = P[o], ay = P[o + 1], az = P[o + 2], e1x = P[o + 3] - ax, e1y = P[o + 4] - ay, e1z = P[o + 5] - az, e2x = P[o + 6] - ax, e2y = P[o + 7] - ay, e2z = P[o + 8] - az;
+          const px = ld.y * e2z - ld.z * e2y, py = ld.z * e2x - ld.x * e2z, pz = ld.x * e2y - ld.y * e2x, det = e1x * px + e1y * py + e1z * pz;
+          if (Math.abs(det) < 1e-12) continue; const id = 1 / det, tx = lo.x - ax, ty = lo.y - ay, tz = lo.z - az;
+          const u = (tx * px + ty * py + tz * pz) * id; if (u < -1e-6 || u > 1 + 1e-6) continue;
+          const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, v = (ld.x * qx + ld.y * qy + ld.z * qz) * id; if (v < -1e-6 || u + v > 1 + 1e-6) continue;
+          const t = (e2x * qx + e2y * qy + e2z * qz) * id; if (t > 0 && t < best && t < maxT * scale) { best = t; bi = k; }
+        }
+        if (bi < 0) continue;
+        const nW = new THREE.Vector3(N[bi * 3], N[bi * 3 + 1], N[bi * 3 + 2]).transformDirection(fr.matrixWorld);
+        hits.push({ t: best / scale, plate: pl, nW, face: 'p' + bi, lp: lo.clone().addScaledVector(ld, best), sx: Math.sign(N[bi * 3]), name: T.names[bi], back: T.back[bi] });
+        continue;
+      }
       if (pl.planes) { // workshop armour: a convex solid of real plates; the shell meets the plate it enters through
         let tin = -Infinity, tout = maxT * scale, fi = -1;
         for (let k = 0; k < pl.planes.length; k++) {
@@ -1351,7 +1373,7 @@ export class Tank {
       const cos = Math.max(0.05, -dir.dot(h.nW));
       const angle = THREE.MathUtils.radToDeg(Math.acos(Math.min(1, cos)));
       let thick = pl.t[h.face] * (pl.type === 'main' ? 1 + this.upg.armor * 0.04 : 1) * (A.kind === 'CE' && pl.ceMul ? pl.ceMul : 1); // composite: stronger against shaped charges
-      const eff = thick / cos;
+      const eff = pl.era ? thick * Math.min(1.5, 1 / cos) : thick / cos; // ERA: the flyer plates' effect grows only a little with obliquity
       report.zone = h.name ? h.name : pl.zone + (pl.id === 'hull' || pl.id === 'turret' ? ' ' + ({ f: 'depan', b: 'belakang', s: 'samping', u: 'atas', d: 'bawah' })[h.face] : ''); report.angle = angle; report.eff = eff; report.pen = proj.pen;
       // decal on the struck part
       // mark on the first visible surface along the shot (armour boxes are only the damage model)
@@ -1387,7 +1409,8 @@ export class Tank {
       }
       if (pl.type === 'spaced') {
         if (pl.skirt) this.damageSkirt(pl.id, A.kind === 'CE' ? 100 : A.kind === 'KE' ? 30 + Math.random() * 40 : 50, report, dir);
-        if (A.kind === 'CE') { proj.pen = proj.pen * 0.55 - eff; this.game.fx.explosion(point, 0.6); this.game.audio.explosion(point, 0.5); proj.type === 'HEAT' && (proj.jet = true); }
+        if (A.kind === 'CE' && pl.bolt) proj.pen -= eff; // bolted on: no stand-off for the jet
+        else if (A.kind === 'CE') { proj.pen = proj.pen * (pl.era ? 1 : 0.55) - eff; this.game.fx.explosion(point, pl.era ? 1.0 : 0.6); this.game.audio.explosion(point, pl.era ? 0.8 : 0.5); proj.type === 'HEAT' && (proj.jet = true); }
         else proj.pen -= eff;
         if (proj.pen <= 0) { report.result = 'Tertahan ' + pl.zone; this.game.audio.impact(point, false); return { stop: true, point, report }; }
         t0 = h.t + 0.05; continue;
@@ -1422,7 +1445,7 @@ export class Tank {
   // armour panel (±0.9 m square of one face of a main armour box) under a hit; null for thin faces and weak spots
   armorTile(h) {
     const pl = h.plate, f = h.face;
-    if (pl.planes) return null; // workshop plates: one piece of steel (no knock-off panels)
+    if (pl.planes || pl.tris) return null; // workshop plates: one piece of steel (no knock-off panels)
     if (pl.type !== 'main' || pl.weak || f === 'd' || !(pl.t[f] > 60)) return null;
     const TS = 0.9 / S, lp = h.lp, [a, b] = f === 's' ? ['z', 'y'] : f === 'u' ? ['x', 'z'] : ['x', 'y'];
     const ai = { x: 0, y: 1, z: 2 }, i = Math.floor((lp[a] - pl.min[ai[a]]) / TS), j = Math.floor((lp[b] - pl.min[ai[b]]) / TS);
@@ -1472,7 +1495,7 @@ export class Tank {
       else this.damageModule(pl.module, (A.kind === 'HE' ? (trk ? 110 : 70) : (trk ? 60 : 35)) * k, report);
     }
     if (A.kind === 'HE') { // concussion of crew through thin roof/rear armour
-      for (const id of ['driver', 'gunner', 'commander', 'loader']) if (Math.random() < 0.25) this.damageModule(id, 8, report);
+      for (const id of this.crewIds()) if (Math.random() < 0.25) this.damageModule(id, 8, report);
     }
     this.game.world.explode(point, A.kind === 'HE' ? 5 : 2, A.kind === 'HE' ? 300 : 120);
   }
@@ -1503,7 +1526,7 @@ export class Tank {
       hits.sort((a, b) => a.t - b.t);
       for (let i = 0; i < Math.min(f.pierce, hits.length); i++) this.damageModule(hits[i].id, f.dmg * (i ? 0.6 : 1), report);
     }
-    if (A.kind === 'HE') for (const id of ['driver', 'gunner', 'commander', 'loader']) this.damageModule(id, 30 * Math.random(), report);
+    if (A.kind === 'HE') for (const id of this.crewIds()) this.damageModule(id, 30 * Math.random(), report);
     // internal flash
     const inside = point.clone().addScaledVector(dir, 0.8);
     this.game.fx.flash(inside, 40, 0.15, 0xff8030);
@@ -1550,6 +1573,16 @@ export class Tank {
       case 'driver': if (destroyed && this.modules.loader.hp > 0) this.swap.driver = -5; break;
       case 'gunner': if (destroyed && (this.modules.commander.hp > 0)) this.swap.gunner = -5; break;
     }
+    if (this.isPlayer && this.game.crewVoice) { // damage report over the intercom
+      const half = before >= 50 && m.hp < 50;
+      const say = m.crew ? (destroyed ? 'd_' + id : null) : ({
+        engine: destroyed ? 'engineX' : half ? 'engine' : null, trans: half || destroyed ? 'trans' : null,
+        trackL: destroyed ? (this.M.drive === 'wheel' ? 'wheel' : 'trackL') : null, trackR: destroyed ? (this.M.drive === 'wheel' ? 'wheel' : 'trackR') : null,
+        barrel: destroyed ? 'barrel' : null, breech: half || destroyed ? 'breech' : null, optics: destroyed ? 'optics' : null, turretDrive: destroyed ? 'tdrive' : null,
+        fuelL: half || destroyed ? 'fuel' : null, fuelR: half || destroyed ? 'fuel' : null, hullAmmo: 'ammo', hullAmmo2: 'ammo', ammoRack: destroyed ? 'blowoff' : 'ammo',
+      })[id];
+      if (say && this.alive) this.game.crewVoice(say, 400);
+    }
     if (m.crew && destroyed && this.crewAlive() <= 1) this.knockOut('Kru tidak berdaya');
     if (id === 'engine' && destroyed && this.modules.trans.hp <= 0) this.knockOut('Mesin & transmisi hancur');
     if (this.isPlayer && destroyed) this.game.audio.alarm();
@@ -1558,10 +1591,12 @@ export class Tank {
     if (this.fire || !this.alive && this.catastrophic) return;
     const pos = src === 'engine' ? new THREE.Vector3(0, 1.6, -2.8) : src === 'fuelL' ? new THREE.Vector3(0.9, 1.6, 2.4) : new THREE.Vector3(-0.9, 1.6, 2.4);
     this.fire = { t: 0, src, fx: this.game.fx.fire(this.body, pos, 999, 1.4) };
-    if (this.isPlayer) this.game.msg('KEBAKARAN! Tekan pemadam (X)', 3);
+    if (this.isPlayer) { this.game.msg('KEBAKARAN! Tekan pemadam (X)', 3); this.game.crewVoice && this.game.crewVoice('fireon'); }
   }
   // ---- repair kit: the crew fixes every damaged (non-crew) module and re-fits broken tracks. Needs ~8 s standing still.
-  needsRepair() { return Object.entries(this.modules).some(([id, m]) => !MODULE_DEF[id]?.crew && m.hp < 100) || !this.tracks.L.g || !this.tracks.R.g || this.wheels.some(w => w.gone); }
+  isCrew(id) { const d = this.M.modules.find(m => m.id === id) || MODULE_DEF[id]; return !!(d && d.crew); }
+  crewIds() { return this.M.modules.filter(m => m.crew).map(m => m.id); }
+  needsRepair() { return Object.entries(this.modules).some(([id, m]) => !this.isCrew(id) && m.hp < 100) || !this.tracks.L.g || !this.tracks.R.g || this.wheels.some(w => w.gone); }
   startRepair() {
     if (!this.alive) return 'mati';
     if (this.repairing > 0) return 'sedang';
@@ -1574,16 +1609,16 @@ export class Tank {
   finishRepair() {
     this.repairing = 0;
     for (const [id, m] of Object.entries(this.modules)) {
-      if (MODULE_DEF[id]?.crew) continue; // crew casualties can't be fixed with a toolbox
+      if (this.isCrew(id)) continue; // crew casualties can't be fixed with a toolbox
       m.hp = Math.max(m.hp, m.hp <= 0 ? 60 : 85);
     }
     for (const side of ['L', 'R']) this.restoreTrack(side);
     if (this.barrelMesh) { this.barrelMesh.rotation.x = 0; this.barrelMesh.position.y = 0; }
     if (this.modules.engine.hp > 0 && !this.engineOn && this.isPlayer) this.engineOn = true;
-    if (this.isPlayer) { this.game.msg('Perbaikan selesai', 2.5); this.game.audio.reload && this.game.audio.reload(2); }
+    if (this.isPlayer) { this.game.msg('Perbaikan selesai', 2.5); this.game.audio.reload && this.game.audio.reload(2); this.game.crewVoice && this.game.crewVoice('repaired'); }
   }
   // first-aid kit: a knocked-out (or badly wounded) crew member is patched up and back at his post after ~6 s
-  needsMed() { return ['driver', 'gunner', 'commander', 'loader'].some(k => this.modules[k].hp < 50); }
+  needsMed() { return this.crewIds().some(k => this.modules[k].hp < 50); }
   startMed() {
     if (!this.alive) return 'mati';
     if (this.healing > 0) return 'sedang';
@@ -1595,18 +1630,18 @@ export class Tank {
   }
   finishMed() {
     this.healing = 0;
-    const ids = ['gunner', 'driver', 'loader', 'commander'], k = ids.find(i => this.modules[i].hp <= 0) || ids.reduce((a, b) => this.modules[a].hp <= this.modules[b].hp ? a : b);
+    const ids = ['gunner', 'driver', 'loader', 'commander', 'radio'].filter(i => this.isCrew(i)), k = ids.find(i => this.modules[i].hp <= 0) || ids.reduce((a, b) => this.modules[a].hp <= this.modules[b].hp ? a : b);
     const m = this.modules[k]; m.hp = Math.max(m.hp, m.hp <= 0 ? 55 : 85);
     if (k === 'driver') { this.swap.driver = 0; this.loaderBusy = false; }
     if (k === 'gunner') this.swap.gunner = 0;
-    if (this.isPlayer) this.game.msg(m.name + ' kembali bertugas', 2.5);
+    if (this.isPlayer) { this.game.msg(m.name + ' kembali bertugas', 2.5); this.game.crewVoice && this.game.crewVoice('back'); }
   }
   extinguish(auto) {
     if (!this.fire) return false;
     if (!auto) { if (this.extinguishers <= 0) return false; this.extinguishers--; if (this.isPlayer && this.game.onConsume) this.game.onConsume('ext', this.extinguishers); }
     this.fire.fx.ttl = 0; this.fire = null;
     this.game.fx.dust(this.root.position.clone().add(new THREE.Vector3(0, 2, 0)), [0.9, 0.9, 0.9], 20, 3, 3, 4);
-    if (this.isPlayer) this.game.msg(auto ? 'Pemadam otomatis (Halon) aktif' : 'Api dipadamkan', 2);
+    if (this.isPlayer) { this.game.msg(auto ? 'Pemadam otomatis (Halon) aktif' : 'Api dipadamkan', 2); this.game.crewVoice && this.game.crewVoice('fireout', 600); }
     return true;
   }
   cookOff(catastrophic) {
@@ -1616,7 +1651,7 @@ export class Tank {
     this.game.fx.explosion(p, 3.5); this.game.audio.tankDeath(p, true); this.deathSnd = true;
     this.game.world.explode(p, 8, 380);
     if (catastrophic) this.detachTurret();
-    for (const id of ['driver', 'gunner', 'commander', 'loader']) this.modules[id].hp = 0;
+    for (const id of this.crewIds()) this.modules[id].hp = 0;
     this.knockOut('Amunisi meledak');
   }
   detachTurret() {

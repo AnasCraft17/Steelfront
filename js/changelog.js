@@ -2,6 +2,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 68, title: 'Bengkel tank tahap 2: bentuk bebas, armor tambahan, posisi kru · suara kru gaya War Thunder', items: [
+    'Tab "Bentuk bebas": lambung & turret jadi rangkaian penampang. Geser titik-titiknya, pindahkan/sisipkan/hapus penampang (maks. 16), dan atur tebal SETIAP pelat (ketuk sisi penampang). Bentuk cekung (sponson, turret berpinggang) boleh.',
+    'Peluru dihitung terhadap segitiga pelat yang sebenarnya: sudut & tebal pelat yang kamu bentuk menentukan tembus atau memantul.',
+    'Tab "Tambahan": ERA Kontakt-1 / Kontakt-5, armor slat, pelat applique depan, rantai cadangan di glacis, SMB komandan, pelontar asap.',
+    'Tab "Kru": geser kursi tiap kru; kru ke-5 (operator radio + SMB lambung).',
+    'Suara kru baru (81 kalimat, lewat interkom): komandan menyebut arah jam musuh ("Tank, two o\'clock!"), penembak "On the way!", pengisi "Up!", hasil tembakan, laporan kerusakan tiap modul, kru KO, kebakaran, amunisi habis. Kru yang KO diam.',
+  ] },
   { id: 67, title: 'Bengkel tank: rakit kendaraan sendiri dari nol (sandbox)', items: [
     'Garasi → "🔧 Bengkel tank": rakit lambung dari pelat (panjang, lebar, tinggi, sudut glacis atas/bawah, belakang, samping, sponson), tebal tiap pelat, baja RHA atau komposit, rok samping.',
     'Penggerak: rantai, roda (4x4 s/d 12x12) atau half-track; jumlah & diameter roda, lebar rantai/ban, suspensi (pegas daun, VVSS, Christie, batang torsi, HVSS, hidropneumatik, koil).',

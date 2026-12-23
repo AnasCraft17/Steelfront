@@ -14,7 +14,7 @@ import { CLOUD } from './cloudcfg.js';
 import { Terrain, makeWater, WATER_Y, HALF, riverX, AREAS, SURF } from './terrain.js';
 import { World } from './world.js';
 import { FX } from './fx.js';
-import { Audio } from './audio.js';
+import { Audio, VROLE } from './audio.js';
 import { Tank, prepareModelB, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, S as MS, wrap, splitRack, RACK_READY, RACK_HULL, HULL_STAGE1, collideTanks } from './tank.js';
 // shop: equipment bought with credits; a battle takes up to `take` of each on top of the standard kit
 const SHOP = [
@@ -510,7 +510,7 @@ class Game {
     if (mode === 'campaign') ps = MISSIONS[missionIdx].player;
     else if (!CI && mode !== 'pvp') { const p = this.spawnSpot(ps[0], ps[1]); ps = [p.x, p.z, ps[2]]; } // clear of water, slopes and buildings
     const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
-    P.manual = CFG.gearMode === 'manual'; this.player = P; setTimeout(() => this.player === P && this.audio.voice('ready'), 1200);
+    P.manual = CFG.gearMode === 'manual'; this.player = P; this.crewVoice('ready', 1200);
     this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1;
     if (mode === 'training') {
       this.targets = [[180, 512], [30, 528], [-170, 515], [-470, 525]].map(([x, z]) => this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }));
@@ -606,7 +606,7 @@ class Game {
   selectShell(k) {
     const P = this.player; if (!P || !this.running) return;
     if (P.selAmmo === k) { P.manualReload(); this.msg('Isi ulang: ' + AMMO[k].name, 1.4); }
-    else if (P.ammo[k] > 0 || P.loaded === k) { P.selAmmo = k; this.msg('Peluru berikut: ' + AMMO[k].full, 1.4); this.audio.voice('ack'); }
+    else if (P.ammo[k] > 0 || P.loaded === k) { P.selAmmo = k; this.msg('Peluru berikut: ' + AMMO[k].full, 1.4); this.crewVoice(k === 'APFSDS' && P.M.design && P.M.design.stats.keName === 'AP' ? 'sel_AP' : 'sel_' + k); }
     this.audio.click();
   }
   enemiesAlive() { return this.tanks.filter(t => t.team === 1 && t.alive).length; }
@@ -639,7 +639,7 @@ class Game {
       else setTimeout(() => this.finish(false), 3500);
     } else {
       if (killer && killer.remote && this.coop.host && killer.team !== t.team) this.coop.sendKill(killer, reason);
-      if (killer === this.player) { this.stats.kills++; this.hud.hit(`MUSUH DIHANCURKAN · ${reason}`, '#c8e64a'); this.audio.voice('kill'); }
+      if (killer === this.player) { this.stats.kills++; this.hud.hit(`MUSUH DIHANCURKAN · ${reason}`, '#c8e64a'); this.crewVoice('kill'); }
       if (this.mode === 'training') setTimeout(() => { const i = this.tanks.indexOf(t); if (i >= 0 && this.running && this.mode === 'training') { const x = t.pos.x, z = t.pos.z; t.dispose(); this.tanks.splice(i, 1); this.ais = this.ais.filter(a => a.t !== t); this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }); } }, 6000);
     }
   }
@@ -708,7 +708,8 @@ class Game {
   // ---------------------------------------------------------------- reports
   hitReport(r) {
     if (!r || !r.result) return;
-    if (r.target && r.type !== 'MG') { this.stats.hits++; if (r.result === 'Tembus') { this.stats.pens++; setTimeout(() => r.target.alive && this.audio.voice('target'), 350); } }
+    if (r.target && r.type !== 'MG') { this.stats.hits++; if (r.result === 'Tembus') { this.stats.pens++; setTimeout(() => r.target.alive && this.crewVoice('target'), 350); }
+      else if (r.target.alive && r.type !== 'SMOKE') this.crewVoice(r.result.startsWith('Ricochet') ? 'ric' : 'nopen', 300); }
     const col = r.result === 'Tembus' ? '#7dff8a' : r.result.startsWith('Ricochet') ? '#ffd24a' : r.target ? '#ff8a6a' : '#cfd6cc';
     // short and small (top of the screen, out of the line of sight): result + at most two damaged modules
     if (r.target && r.type !== 'MG' && r.type !== 'SMOKE' && this.hitCam && CFG.hitCam !== false) this.hitCam.show(r); // x-ray picture of the hit (penetration, non-penetration, ricochet)
@@ -721,9 +722,18 @@ class Game {
     const t = (r.result === 'Tembus' ? 'Terkena · tembus' : r.result.startsWith('Ricochet') ? 'Terkena · memantul' : r.result === 'Tidak tembus' || r.result.startsWith('Tertahan') ? 'Terkena · tertahan' : r.result) + (r.modules.length ? ' · ' + r.modules.slice(0, 2).join(', ') : '');
     this.msg(t, 2); if (r.result === 'Tembus') this.audio.alarm(); this.camShake = Math.max(this.camShake, r.result === 'Tembus' ? 1 : 0.5);
     if (from) this.spotted.add(from);
-    if (this.player && this.player.alive && !r.result.startsWith('Ricochet')) this.audio.voice('hit');
+    if (this.player && this.player.alive) this.crewVoice(r.result === 'Tembus' ? 'hit' : 'bounce', 250);
   }
   isOwnView() { return this.view !== 'free'; }
+  // a crew callout from the player's tank, spoken by the crew member whose line it is (only if he is alive and at
+  // his post: an autoloader has no loader to shout "Up!", the gunner reports the gun ready instead)
+  crewVoice(kind, delay = 0) {
+    const P = this.player; if (!P || !P.alive) return;
+    if (kind === 'up' && P.modules.loader && P.M.modules.find(m => m.id === 'loader' && !m.crew)) kind = 'upA';
+    const id = { C: 'commander', G: 'gunner', L: 'loader', D: 'driver', R: 'radio' }[VROLE[kind]];
+    const mod = P.modules[id]; if (!mod || mod.hp <= 0 || (P.M.modules.find(m => m.id === id) || {}).crew === false) return;
+    if (delay) setTimeout(() => this.player === P && P.alive && this.audio.voice(kind), delay); else this.audio.voice(kind);
+  }
   // ---------------------------------------------------------------- input → player
   handleInput(dt) {
     const I = this.input, P = this.player;
@@ -733,7 +743,7 @@ class Game {
       if (e === 'pause') { this.setPaused(!this.paused); continue; }
       if (this.paused || !P) continue;
       switch (e) {
-        case 'fire': if (this.view !== 'free' && this.view !== 'loader') { if (P.fireMain()) { if (Math.random() < 0.5) setTimeout(() => this.audio.voice('reload'), 900); } else if (P.alive && !P.loaded) this.audio.click(); } break;
+        case 'fire': if (this.view !== 'free' && this.view !== 'loader') { if (P.fireMain()) { this.crewVoice('fire'); if (Math.random() < 0.5) this.crewVoice('loading', 1300); } else if (P.alive && !P.loaded) this.audio.click(); } break;
         case 'sight': this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break;
         case 'cam': case 'view': this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break; // only third person + aim (gunner sight)
         case 'zoom': if (this.view === 'gunner') { const max = P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2; this.zoom = this.zoom < 5 ? max : 3; } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.camDist = this.camDist > 10 ? 7 : 13; break;
@@ -746,8 +756,8 @@ class Game {
         case 'gearUp': if (P.manual) P.shift(1); break;
         case 'gearDown': if (P.manual) P.shift(-1); break;
         case 'ext': if (!P.extinguish(false)) this.msg(P.fire ? 'Pemadam habis' : 'Tidak ada api', 1.5); break;
-        case 'med': { const r = P.startMed(); if (r === 'ok') this.audio.voice('ack'); else this.msg({ habis: P.medkits === 0 ? 'Tidak ada P3K (beli di Toko)' : 'P3K habis', utuh: 'Semua kru sehat', sedang: 'Pertolongan sedang berjalan', mati: 'Tank sudah hancur' }[r], 1.5); break; }
-        case 'repair': { const r = P.startRepair(); if (r === 'ok') this.audio.voice('ack'); if (r !== 'ok') this.msg({ habis: 'Repair kit habis', utuh: 'Tidak ada yang rusak', sedang: 'Perbaikan sedang berjalan', mati: 'Tank sudah hancur' }[r], 1.5); break; }
+        case 'med': { const r = P.startMed(); if (r === 'ok') this.crewVoice('med'); else this.msg({ habis: P.medkits === 0 ? 'Tidak ada P3K (beli di Toko)' : 'P3K habis', utuh: 'Semua kru sehat', sedang: 'Pertolongan sedang berjalan', mati: 'Tank sudah hancur' }[r], 1.5); break; }
+        case 'repair': { const r = P.startRepair(); if (r === 'ok') this.crewVoice('repair'); if (r !== 'ok') this.msg({ habis: 'Repair kit habis', utuh: 'Tidak ada yang rusak', sedang: 'Perbaikan sedang berjalan', mati: 'Tank sudah hancur' }[r], 1.5); break; }
       }
     }
     if (!P || this.paused) return;
@@ -1209,7 +1219,11 @@ class Game {
     for (const t of this.tanks) {
       if (t.team === P.team) continue;
       const d = t.pos.distanceTo(P.pos);
-      if (d < 120 || (d < 2000 && tmpAI && tmpAI.hasLOS(eye, t.root.position.clone().setY(t.y + 1.6)))) { if (!this.spotted.has(t) && t.alive && P.alive) this.audio.voice('enemy'); this.spotted.add(t); }
+      if (d < 120 || (d < 2000 && tmpAI && tmpAI.hasLOS(eye, t.root.position.clone().setY(t.y + 1.6)))) { if (!this.spotted.has(t) && t.alive && P.alive) { // "Tank, two o'clock!": bearing from the hull's nose
+        const a = Math.atan2(t.pos.x - P.pos.x, t.pos.z - P.pos.z) - P.yaw, rel = ((-a / (Math.PI / 6)) % 12 + 12) % 12;
+        this.crewVoice(d < 120 ? 'enemy' : 'clk' + (Math.round(rel) % 12));
+        if (P.modules.radio && Math.random() < 0.35) this.crewVoice('radio', 1800);
+      } this.spotted.add(t); }
       else if (d > 2000) this.spotted.delete(t);
     }
   }
@@ -1218,7 +1232,7 @@ class Game {
     if (this.mode === 'pvp' || (this.mode === 'coopc' && this.coop.pvp)) { const b = this.teamBase(this.mode === 'pvp' ? 0 : this.coop.myTeam, Math.floor(Math.random() * 6)); x = b.x; z = b.z; yaw = b.yaw; }
     P.dispose(); this.tanks.splice(this.tanks.indexOf(P), 1);
     const np = this.spawnTank({ team: 0, x, z, yaw, player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(this.mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
-    np.manual = CFG.gearMode === 'manual'; this.player = np; this.view = 'third'; setTimeout(() => this.player === np && this.audio.voice('ready'), 800); this.audio.setInterior(false); this.msg('Tank baru siap', 2);
+    np.manual = CFG.gearMode === 'manual'; this.player = np; this.view = 'third'; this.crewVoice('ready', 800); this.audio.setInterior(false); this.msg('Tank baru siap', 2);
     if (this.coop.client) this.coop.send(0, { t: 'respawn', x: np.pos.x, z: np.pos.z, yaw: np.yaw });
   }
 }
@@ -1237,7 +1251,9 @@ function armorColored(src, PLATES) {
   const g = src.index ? src.toNonIndexed() : src.clone(), p = g.attributes.position, n = p.count / 3, col = new Float32Array(p.count * 3);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), nn = new THREE.Vector3(), ctr = new THREE.Vector3();
   const vol = pl => (pl.max[0] - pl.min[0]) * (pl.max[1] - pl.min[1]) * (pl.max[2] - pl.min[2]);
-  const dist = (pl, v) => pl.planes ? Math.max(0, ...pl.planes.map(q => q.n[0] * v.x + q.n[1] * v.y + q.n[2] * v.z - q.d)) : Math.hypot(Math.max(pl.min[0] - v.x, 0, v.x - pl.max[0]), Math.max(pl.min[1] - v.y, 0, v.y - pl.max[1]), Math.max(pl.min[2] - v.z, 0, v.z - pl.max[2]));
+  const TRI = new THREE.Triangle(), cp = new THREE.Vector3(), triOf = (pl, k) => { const P = pl.tris.P, o = k * 9; TRI.a.set(P[o], P[o + 1], P[o + 2]); TRI.b.set(P[o + 3], P[o + 4], P[o + 5]); TRI.c.set(P[o + 6], P[o + 7], P[o + 8]); return TRI; };
+  const nearTri = (pl, v) => { let bd = Infinity, bk = 0; for (let k = 0, m = pl.tris.N.length / 3; k < m; k++) { triOf(pl, k).closestPointToPoint(v, cp); const d = cp.distanceTo(v); if (d < bd) { bd = d; bk = k; } } return [bd, bk]; };
+  const dist = (pl, v) => pl.tris ? nearTri(pl, v)[0] : pl.planes ? Math.max(0, ...pl.planes.map(q => q.n[0] * v.x + q.n[1] * v.y + q.n[2] * v.z - q.d)) : Math.hypot(Math.max(pl.min[0] - v.x, 0, v.x - pl.max[0]), Math.max(pl.min[1] - v.y, 0, v.y - pl.max[1]), Math.max(pl.min[2] - v.z, 0, v.z - pl.max[2]));
   for (let t = 0; t < n; t++) {
     a.fromBufferAttribute(p, t * 3); b.fromBufferAttribute(p, t * 3 + 1); c.fromBufferAttribute(p, t * 3 + 2);
     ctr.copy(a).add(b).add(c).divideScalar(3); nn.subVectors(c, b).cross(a.clone().sub(b)).normalize();
@@ -1248,6 +1264,7 @@ function armorColored(src, PLATES) {
     let rgb;
     if (!best) rgb = [0.35, 0.37, 0.35];
     else if (best.type === 'ext') rgb = [0.6, 0.65, 0.61];
+    else if (best.tris) rgb = armorRamp(best.t['p' + nearTri(best, ctr)[1]] * (best.ceMul && best.era ? 1 : 1));
     else if (best.planes) { let q0 = best.planes[0], m = -Infinity; for (const q of best.planes) { const e = q.n[0] * ctr.x + q.n[1] * ctr.y + q.n[2] * ctr.z - q.d; if (e > m) { m = e; q0 = q; } } rgb = armorRamp(q0.t); } // workshop plate: the nearest plate's thickness
     else {
       const ax = Math.abs(nn.x), ay = Math.abs(nn.y), az = Math.abs(nn.z);

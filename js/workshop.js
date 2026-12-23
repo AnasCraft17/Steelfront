@@ -1,20 +1,22 @@
 // Workshop UI (garage, sandbox): edits the blueprint in CFG.bp tab by tab, rebuilds the display vehicle live and
 // shows its numbers (mass, power to weight, line-of-sight armour, penetration, ground pressure) and warnings.
 import { S as CFG, save } from './config.js';
-import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, newBlueprint, sanitizeBP, builderModel, getK, setK } from './builder.js';
+import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, newBlueprint, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection } from './builder.js';
 import { GUNS, gunOf } from './design.js';
 import { AMMO } from './tank.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const f1 = v => (Math.round(v * 10) / 10).toLocaleString('id-ID');
-const TABS = [['hull', 'Lambung'], ['run', 'Penggerak'], ['power', 'Mesin'], ['tur', 'Turret'], ['gun', 'Meriam'], ['arm', 'Armor'], ['stat', 'Statistik']];
+const TABS = [['hull', 'Lambung'], ['shape', 'Bentuk bebas'], ['run', 'Penggerak'], ['power', 'Mesin'], ['tur', 'Turret'], ['gun', 'Meriam'], ['arm', 'Armor'], ['add', 'Tambahan'], ['crew', 'Kru'], ['stat', 'Statistik']];
+const CREW = { driver: 'Pengemudi', radio: 'Operator radio', gunner: 'Penembak', commander: 'Komandan', loader: 'Pengisi' };
+const EDGE_H = ['Sisi bawah', 'Sisi sponson (lantai)', 'Sisi atas', 'Atap'], EDGE_T = ['Sisi bawah', 'Sisi atas', 'Atap'];
 
 export function blueprint() { return CFG.bp ? sanitizeBP(CFG.bp) : newBlueprint('mbt'); }
 export function customModel(game) { return builderModel(blueprint(), game.models.b.parts.hull.geos[0].mat); }
 
 export class Workshop {
-  constructor(game) { this.g = game; this.tab = 'hull'; this.open = false; this.t = 0; }
+  constructor(game) { this.g = game; this.tab = 'hull'; this.open = false; this.t = 0; this.part = 'hull'; this.si = 0; this.pi = 1; this.crewSel = 'driver'; }
   show() {
     if (!CFG.bp) { CFG.bp = newBlueprint('mbt'); save(); }
     this.open = true; this.g.wsOpen = true;
@@ -49,6 +51,7 @@ export class Workshop {
     $('wsTabs').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.draw(); });
     $('wsBody').innerHTML = this.body(bp);
     this.wire();
+    if (this.tab === 'shape') this.wireShape();
     this.drawStats();
   }
   // ---- controls
@@ -102,6 +105,24 @@ export class Workshop {
         ${this.chips('tur.mat', ARMOR_MATS, tr === 'casemate' ? 'Material kasemat' : 'Material turret')}
         ${this.slider('tur.t.f', 'Depan', ' mm')}${this.slider('tur.t.s', 'Samping', ' mm')}${this.slider('tur.t.r', 'Belakang', ' mm')}${this.slider('tur.t.u', 'Atap', ' mm')}`;
       case 'stat': return '<div id="wsStatFull"></div>';
+      case 'shape': return this.shapeBody(bp);
+      case 'add': return `<p class="note">Armor tambahan dipasang mengikuti bentuk pelat di bawahnya.</p>
+        ${this.chips('add.era', { none: 'Tanpa ERA', k1: 'ERA Kontakt-1', k5: 'ERA Kontakt-5' }, 'Armor reaktif (ERA)')}
+        <p class="note">Bata ERA meledak ke arah jet HEAT: Kontakt-1 ≈ +400 mm terhadap HEAT (tidak menahan peluru kinetik); Kontakt-5 ≈ +450 mm HEAT dan +60 mm terhadap APFSDS. Di lambung depan dan turret depan/pipi.</p>
+        ${this.slider('add.app', 'Pelat tambahan (applique) depan', ' mm', '0 = tanpa · dibaut di depan lambung & turret', [0, 80, 1])}
+        ${this.toggle('add.slat', 'Armor slat (sangkar batang) di turret & belakang')}<p class="note">Slat ±35 cm dari pelat: hulu ledak HEAT hancur atau meledak terlalu dini (≈ −45% tembus + 240 mm). Tidak berguna terhadap peluru kinetik.</p>
+        ${this.toggle('add.spare', 'Rantai cadangan di glacis (+15 mm)')}${this.toggle('add.mg', 'Senapan mesin berat komandan')}${this.toggle('add.smoke', 'Pelontar granat asap')}`;
+      case 'crew': {
+        const ids = Object.keys(CREW).filter(k => k !== 'radio' || bp.crew.radio).filter(k => k !== 'loader' || !bp.crew.auto);
+        if (!ids.includes(this.crewSel)) this.crewSel = ids[0];
+        const q = (bp.crew.pos || {})[this.crewSel] || [0, 0];
+        return `<p class="note">Geser kursi kru. Kru di belakang armor tebal & jauh dari amunisi lebih selamat; lihat posisinya di "Modul & kru".</p>
+          ${this.toggle('crew.radio', 'Kru ke-5: operator radio + senapan mesin lambung')}${this.toggle('crew.auto', 'Autoloader (tanpa kru pengisi)')}
+          <div class="chips wsc">${ids.map(k => `<button class="chip ${this.crewSel === k ? 'on' : ''}" data-crew="${k}">${CREW[k]}</button>`).join('')}</div>
+          <div class="wsr"><label>Geser kiri (+) / kanan (−)</label><b id="wsCx">${q[0].toFixed(2)} m</b><input type="range" id="wsCxR" min="-1" max="1" step="0.05" value="${q[0]}"></div>
+          <div class="wsr"><label>Geser maju (+) / mundur (−)</label><b id="wsCz">${q[1].toFixed(2)} m</b><input type="range" id="wsCzR" min="-1.5" max="1.5" step="0.05" value="${q[1]}"></div>
+          <div class="chips wsc"><button class="chip" id="wsCrst">Kembalikan posisi</button></div>`;
+      }
     }
     return '';
   }
@@ -119,6 +140,111 @@ export class Workshop {
       save(); this.changed(true);
     });
     B.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.dataset.tg; setK(CFG.bp, k, !getK(CFG.bp, k)); save(); this.changed(true); });
+    B.querySelectorAll('[data-crew]').forEach(b => b.onclick = () => { this.crewSel = b.dataset.crew; this.draw(); });
+    const cs = (i, el, lab) => { if (!el) return; el.oninput = () => { const P = CFG.bp.crew.pos || (CFG.bp.crew.pos = {}); const q = P[this.crewSel] || (P[this.crewSel] = [0, 0]); q[i] = +el.value; $(lab).textContent = (+el.value).toFixed(2) + ' m'; this.changed(false); }; el.onchange = () => save(); };
+    cs(0, $('wsCxR'), 'wsCx'); cs(1, $('wsCzR'), 'wsCz');
+    if ($('wsCrst')) $('wsCrst').onclick = () => { if (CFG.bp.crew.pos) delete CFG.bp.crew.pos[this.crewSel]; save(); this.changed(true); };
+    if (this.tab === 'crew' && this.g.gInspect !== 'modules') { this.g.setInspect('modules'); $('wsInsp').querySelectorAll('[data-i]').forEach(b => b.classList.toggle('on', b.dataset.i === 'modules')); }
+  }
+
+  // ---- free shape editor: side view (sections along the hull, drag sideways to move one) and the cross-section of
+  // the selected one (drag its points; the left half mirrors the right). Tap a side of the outline to pick a plate.
+  freeOf(bp) { return this.part === 'hull' ? bp.hull.free : bp.tur.free; }
+  shapeBody(bp) {
+    const F = this.freeOf(bp), nm = this.part === 'hull' ? 'lambung' : (bp.tur.type === 'casemate' ? 'kasemat' : 'turret');
+    const head = `<div class="chips wsc"><button class="chip ${this.part === 'hull' ? 'on' : ''}" data-part="hull">Lambung</button><button class="chip ${this.part === 'tur' ? 'on' : ''}" data-part="tur">${bp.tur.type === 'casemate' ? 'Kasemat' : 'Turret'}</button></div>`;
+    if (!F) return head + `<p class="note">Bentuk ${nm} sekarang mengikuti slider di tab ${this.part === 'hull' ? 'Lambung' : 'Turret'}. Ubah ke bentuk bebas untuk menggeser titik-titiknya satu per satu, menambah penampang, dan mengatur tebal setiap pelat. Bentuk & tebal sekarang dipakai sebagai awal.</p>
+      <div class="chips wsc"><button class="chip on" id="wsToFree">✏ Ubah ${nm} ke bentuk bebas</button></div>`;
+    const S = sortedSecs(F); this.si = Math.min(this.si, S.length - 1); const sec = S[this.si], N = sec.p.length; this.pi = Math.min(this.pi, N - 1);
+    const E = this.part === 'hull' ? EDGE_H : EDGE_T, e = this.edge ?? N - 1, ft = F.ft || {};
+    const thk = (k, lab) => `<div class="wsr"><label>${lab}</label><b id="wst_${k}">${ft[k] ?? '—'} mm</b><input type="range" data-ft="${k}" min="5" max="${this.part === 'hull' ? 700 : 900}" step="1" value="${ft[k] ?? 20}"></div>`;
+    const eName = e === N ? 'Lantai/dasar' : E[e] || 'Sisi';
+    const p = sec.p[this.pi];
+    return head + `<p class="note">Atas: tampak samping (depan di kanan), ketuk garis penampang untuk memilih, geser ke kiri/kanan untuk memindahkannya. Bawah: penampang terpilih, geser titiknya; ketuk sisi untuk memilih pelat.</p>
+      <canvas id="wsSide" style="width:100%;height:120px;touch-action:none;background:#0d120f;border-radius:6px"></canvas>
+      <canvas id="wsSec" style="width:100%;height:170px;touch-action:none;background:#0d120f;border-radius:6px;margin-top:6px"></canvas>
+      <div class="chips wsc"><button class="chip" id="wsSp">◀</button><b style="align-self:center">Penampang ${this.si + 1}/${S.length}</b><button class="chip" id="wsSn">▶</button>
+        <button class="chip" id="wsIns">+ Sisipkan</button><button class="chip" id="wsDel" ${S.length <= 2 ? 'disabled' : ''}>Hapus</button></div>
+      <div class="wsr"><label>Posisi penampang (maju/mundur)</label><b id="wsZv">${sec.z.toFixed(2)} m</b><input type="range" id="wsZ" min="${this.part === 'hull' ? -6 : -3}" max="${this.part === 'hull' ? 6 : 3}" step="0.01" value="${sec.z}"></div>
+      <div class="wsr"><label>Titik ${this.pi + 1}: lebar (dari tengah)</label><b id="wsXv">${p[0].toFixed(2)} m</b><input type="range" id="wsX" min="0" max="${this.part === 'hull' ? 2.5 : 2.2}" step="0.01" value="${p[0]}"></div>
+      <div class="wsr"><label>Titik ${this.pi + 1}: tinggi</label><b id="wsYv">${p[1].toFixed(2)} m</b><input type="range" id="wsY" min="${this.part === 'hull' ? 0.1 : 0}" max="${this.part === 'hull' ? 3 : 1.6}" step="0.01" value="${p[1]}"></div>
+      <div class="wsl">Tebal pelat terpilih: ${eName}</div>
+      ${this.si > 0 ? thk((this.si - 1) + '_' + e, 'Ke depan dari penampang ini') : ''}${this.si < S.length - 1 ? thk(this.si + '_' + e, 'Ke belakang dari penampang ini') : ''}
+      ${this.si === 0 ? thk('cf', 'Tutup depan') : ''}${this.si === S.length - 1 ? thk('cr', 'Tutup belakang') : ''}
+      <div class="chips wsc"><button class="chip" id="wsAllT">Samakan tebal sisi ini di semua penampang</button><button class="chip" id="wsParam">↺ Kembali ke bentuk slider</button></div>`;
+  }
+  wireShape() {
+    const B = $('wsBody');
+    B.querySelectorAll('[data-part]').forEach(b => b.onclick = () => { this.part = b.dataset.part; this.si = 0; this.edge = null; this.draw(); });
+    if ($('wsToFree')) { $('wsToFree').onclick = () => { const f = toFree(CFG.bp, this.part); if (this.part === 'hull') CFG.bp.hull.free = f; else CFG.bp.tur.free = f; this.si = 0; save(); this.changed(true); }; return; }
+    const F = () => this.freeOf(CFG.bp), S = () => sortedSecs(F()), redraw = () => this.drawShape();
+    const bump = () => { save(); this.changed(false); redraw(); };
+    $('wsSp').onclick = () => { this.si = Math.max(0, this.si - 1); this.draw(); };
+    $('wsSn').onclick = () => { this.si = Math.min(S().length - 1, this.si + 1); this.draw(); };
+    $('wsIns').onclick = () => { if (S().length >= 16) return; const i = this.si < S().length - 1 ? this.si : this.si - 1; insertSection(F(), i); this.si = i + 1; save(); this.changed(true); };
+    $('wsDel').onclick = () => { removeSection(F(), this.si); this.si = Math.max(0, this.si - 1); save(); this.changed(true); };
+    $('wsParam').onclick = () => { if (!confirm('Buang bentuk bebas dan kembali ke bentuk dari slider?')) return; if (this.part === 'hull') CFG.bp.hull.free = null; else CFG.bp.tur.free = null; save(); this.changed(true); };
+    $('wsAllT').onclick = () => { const e = this.edge ?? S()[0].p.length - 1, v = F().ft[this.si + '_' + e] ?? F().ft[(this.si - 1) + '_' + e]; if (v === undefined) return; for (let i = 0; i + 1 < S().length; i++) F().ft[i + '_' + e] = v; if (this.part === 'hull' && e < S()[0].p.length - 1) { /* both sides share keys */ } save(); this.changed(true); };
+    const zr = (i) => [i < S().length - 1 ? S()[i + 1].z + 0.02 : -9, i > 0 ? S()[i - 1].z - 0.02 : 9];
+    $('wsZ').oninput = () => { const [a, b] = zr(this.si); S()[this.si].z = Math.min(b, Math.max(a, +$('wsZ').value)); $('wsZv').textContent = S()[this.si].z.toFixed(2) + ' m'; bump(); };
+    const setP = (k, v) => { S()[this.si].p[this.pi][k] = v; this.keepOrder(S()[this.si].p, this.pi); bump(); $('wsXv').textContent = S()[this.si].p[this.pi][0].toFixed(2) + ' m'; $('wsYv').textContent = S()[this.si].p[this.pi][1].toFixed(2) + ' m'; };
+    $('wsX').oninput = () => setP(0, +$('wsX').value); $('wsY').oninput = () => setP(1, +$('wsY').value);
+    B.querySelectorAll('[data-ft]').forEach(el => { el.oninput = () => { F().ft[el.dataset.ft] = +el.value; $('wst_' + el.dataset.ft).textContent = el.value + ' mm'; this.changed(false); }; el.onchange = () => save(); });
+    // pointer editing on the two canvases
+    const side = $('wsSide'), cs = $('wsSec');
+    const drag = (cv, down, move) => {
+      let on = false;
+      cv.onpointerdown = ev => { on = true; cv.setPointerCapture(ev.pointerId); down(this.cvPos(cv, ev)); };
+      cv.onpointermove = ev => { if (on) move(this.cvPos(cv, ev)); };
+      cv.onpointerup = cv.onpointercancel = () => { if (on) { on = false; save(); this.draw(); } };
+    };
+    drag(side, q => { const m = this.sideMap; if (!m) return; let bi = this.si, bd = 1e9; S().forEach((s2, i) => { const d = Math.abs(m.X(s2.z) - q.x); if (d < bd) { bd = d; bi = i; } }); if (bi !== this.si) { this.si = bi; this.pi = Math.min(this.pi, S()[bi].p.length - 1); } this.dragZ = bd < 18; redraw(); },
+      q => { if (!this.dragZ) return; const m = this.sideMap, [a, b] = zr(this.si); S()[this.si].z = Math.min(b, Math.max(a, m.iX(q.x))); bump(); });
+    drag(cs, q => { const m = this.secMap; if (!m) return; const P = S()[this.si].p; let bi = -1, bd = 1e9;
+        P.forEach((v, i) => { const d = Math.hypot(m.X(v[0]) - Math.abs(q.x - m.cx) - m.cx, m.Y(v[1]) - q.y); if (d < bd) { bd = d; bi = i; } });
+        if (bd < 22) { this.pi = bi; this.dragP = true; } else { this.dragP = false; this.edge = this.pickEdge(P, q, m); } redraw(); this.syncShapeLabels(); },
+      q => { if (!this.dragP) return; const m = this.secMap, P = S()[this.si].p; P[this.pi][0] = Math.max(0, Math.min(this.part === 'hull' ? 2.5 : 2.2, Math.abs(m.iX(q.x)))); P[this.pi][1] = Math.max(this.part === 'hull' ? 0.1 : 0, Math.min(this.part === 'hull' ? 3 : 1.6, m.iY(q.y))); this.keepOrder(P, this.pi); bump(); this.syncShapeLabels(); });
+    redraw();
+  }
+  // points stay ordered bottom to top (an outline that folds over itself is not a solid)
+  keepOrder(P, i) { for (let k = i + 1; k < P.length; k++) P[k][1] = Math.max(P[k][1], P[k - 1][1]); for (let k = i - 1; k >= 0; k--) P[k][1] = Math.min(P[k][1], P[k + 1][1]); }
+  syncShapeLabels() { const S = sortedSecs(this.freeOf(CFG.bp)), p = S[this.si].p[this.pi]; if ($('wsXv')) { $('wsXv').textContent = p[0].toFixed(2) + ' m'; $('wsYv').textContent = p[1].toFixed(2) + ' m'; $('wsX').value = p[0]; $('wsY').value = p[1]; } }
+  cvPos(cv, ev) { const r = cv.getBoundingClientRect(); return { x: (ev.clientX - r.left) * cv.width / r.width, y: (ev.clientY - r.top) * cv.height / r.height }; }
+  pickEdge(P, q, m) { // nearest side of the outline (mirrored): 0..N-2 sides, N-1 roof, N floor
+    const N = P.length, pts = P.map(v => [m.X(v[0]), m.Y(v[1])]), mx = x => 2 * m.cx - x, segs = [];
+    for (let i = 0; i + 1 < N; i++) { segs.push([pts[i], pts[i + 1], i]); segs.push([[mx(pts[i][0]), pts[i][1]], [mx(pts[i + 1][0]), pts[i + 1][1]], i]); }
+    segs.push([pts[N - 1], [mx(pts[N - 1][0]), pts[N - 1][1]], N - 1], [pts[0], [mx(pts[0][0]), pts[0][1]], N]);
+    let best = N - 1, bd = 1e9;
+    for (const [a, b, k] of segs) { const dx = b[0] - a[0], dy = b[1] - a[1], L = dx * dx + dy * dy || 1, t = Math.max(0, Math.min(1, ((q.x - a[0]) * dx + (q.y - a[1]) * dy) / L)), d = Math.hypot(a[0] + dx * t - q.x, a[1] + dy * t - q.y); if (d < bd) { bd = d; best = k; } }
+    return best;
+  }
+  drawShape() {
+    const F = this.freeOf(CFG.bp); if (!F) return; const S = sortedSecs(F), side = $('wsSide'), cs = $('wsSec'); if (!side || !cs) return;
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    for (const cv of [side, cs]) { const r = cv.getBoundingClientRect(); cv.width = Math.max(200, r.width * dpr); cv.height = Math.max(80, r.height * dpr); }
+    const col = { line: '#c8e64a', dim: '#4d5a50', sel: '#ffd24a', pt: '#e9f0e6', plate: '#ff8a4a' };
+    // side view: top and bottom of every section, joined
+    let c = side.getContext('2d'), W = side.width, H = side.height; c.clearRect(0, 0, W, H);
+    const zs = S.map(q => q.z), ys = S.flatMap(q => q.p.map(v => v[1])), z0 = Math.min(...zs) - 0.4, z1 = Math.max(...zs) + 0.4, y1 = Math.max(...ys) + 0.3;
+    const k = Math.min(W / (z1 - z0), H / (y1 + 0.1)), ox = (W - (z1 - z0) * k) / 2, X = z => ox + (z - z0) * k, Y = y => H - 6 - y * k;
+    this.sideMap = { X, iX: x => (x - ox) / k + z0 };
+    c.strokeStyle = col.dim; c.beginPath(); c.moveTo(0, Y(0)); c.lineTo(W, Y(0)); c.stroke();
+    for (let j = 0; j < S[0].p.length; j++) { c.strokeStyle = j === S[0].p.length - 1 || j === 0 ? col.line : col.dim; c.lineWidth = dpr * (j === 0 || j === S[0].p.length - 1 ? 2 : 1); c.beginPath(); S.forEach((q, i) => { const x = X(q.z), y = Y(q.p[j][1]); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); }
+    S.forEach((q, i) => { c.strokeStyle = i === this.si ? col.sel : col.dim; c.lineWidth = dpr * (i === this.si ? 2.5 : 1); c.beginPath(); c.moveTo(X(q.z), Y(q.p[0][1])); c.lineTo(X(q.z), Y(q.p[q.p.length - 1][1])); c.stroke(); });
+    c.fillStyle = col.dim; c.font = `${11 * dpr}px sans-serif`; c.fillText('depan →', W - 60 * dpr, 14 * dpr);
+    // cross-section: neighbours faint, the selected one bright with its points; the picked plate in orange
+    c = cs.getContext('2d'); W = cs.width; H = cs.height; c.clearRect(0, 0, W, H);
+    const xs = S.flatMap(q => q.p.map(v => v[0])), xm = Math.max(...xs) + 0.25, k2 = Math.min(W / (2 * xm), (H - 12) / (y1 + 0.1)), cx = W / 2, X2 = x => cx + x * k2, Y2 = y => H - 6 - y * k2;
+    this.secMap = { X: X2, Y: Y2, cx, iX: x => (x - cx) / k2, iY: y => (H - 6 - y) / k2 };
+    const outline = (P, st, lw) => { c.strokeStyle = st; c.lineWidth = lw; c.beginPath(); P.forEach((v, i) => i ? c.lineTo(X2(v[0]), Y2(v[1])) : c.moveTo(X2(v[0]), Y2(v[1]))); for (let i = P.length - 1; i >= 0; i--) c.lineTo(X2(-P[i][0]), Y2(P[i][1])); c.closePath(); c.stroke(); };
+    c.strokeStyle = col.dim; c.beginPath(); c.moveTo(0, Y2(0)); c.lineTo(W, Y2(0)); c.moveTo(cx, 0); c.lineTo(cx, H); c.stroke();
+    S.forEach((q, i) => { if (i !== this.si) outline(q.p, 'rgba(120,140,120,0.35)', dpr); });
+    const P = S[this.si].p, N = P.length; outline(P, col.line, 2 * dpr);
+    const e = this.edge ?? N - 1; c.strokeStyle = col.plate; c.lineWidth = 4 * dpr; c.beginPath();
+    if (e < N - 1) { c.moveTo(X2(P[e][0]), Y2(P[e][1])); c.lineTo(X2(P[e + 1][0]), Y2(P[e + 1][1])); c.moveTo(X2(-P[e][0]), Y2(P[e][1])); c.lineTo(X2(-P[e + 1][0]), Y2(P[e + 1][1])); }
+    else { const v = e === N - 1 ? P[N - 1] : P[0]; c.moveTo(X2(v[0]), Y2(v[1])); c.lineTo(X2(-v[0]), Y2(v[1])); }
+    c.stroke();
+    P.forEach((v, i) => { c.fillStyle = i === this.pi ? col.sel : col.pt; c.beginPath(); c.arc(X2(v[0]), Y2(v[1]), (i === this.pi ? 7 : 5) * dpr, 0, 7); c.fill(); c.fillStyle = '#0d120f'; c.font = `bold ${9 * dpr}px sans-serif`; c.fillText(String(i + 1), X2(v[0]) - 3 * dpr, Y2(v[1]) + 3 * dpr); });
   }
   // ---- numbers
   drawStats() {
