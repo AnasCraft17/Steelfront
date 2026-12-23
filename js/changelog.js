@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 85, title: 'Ford & kamuflase multiplayer', items: [
+    'AI musuh juga menyeberang lewat ford (bagian sungai yang dangkal ~0,5 m) bila ford lebih dekat dari jembatan — titik antre, lurus ke garis tengah, lalu menyeberang.',
+    'Kamuflase dan bush pemain lain di multiplayer: diuji ulang lewat koneksi nyata (host ↔ klien) — pola cat dan bush terlihat di kedua HP.',
+    'Peringatan baru saat bergabung bila versi game host dan pemain berbeda: HP dengan versi lama tidak mengirim cat & bush, sehingga tanknya tampak polos. Perbarui SEMUA HP ke versi terbaru.',
+  ] },
   { id: 84, title: 'AI musuh menyeberang lewat jembatan', items: [
     'Musuh yang targetnya di seberang sungai menuju titik antre di depan jembatan (atau ford), meluruskan diri ke garis tengah, lalu menyeberang lurus mengikuti dek sampai turun di seberang.',
     'Tidak lagi memotong serong dari mulut jembatan (dulu bisa jatuh dari tepi dek ke sungai). Di atas dek, air di samping dan pagar jembatan tidak membuatnya berbelok; bila macet, mundurnya lurus.',

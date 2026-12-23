@@ -8,6 +8,8 @@
 import * as THREE from 'three';
 import { AMMO } from './tank.js';
 import { S as CFG } from './config.js';
+import { CHANGES } from './changelog.js';
+const VER = CHANGES[0].id; // game version for co-op: players on different builds see each other's tanks wrongly (e.g. no paint / bushes)
 
 const SNAP_HZ = 15;
 const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
@@ -79,7 +81,7 @@ export class Coop {
       else if (kind === 'leave') this.dropPeer(peer);
       else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.hostMsg(peer, m); }
     } else if (this.client) {
-      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, bp: (CFG.useBp && CFG.bp) || undefined, paint: CFG.paint, bush: { a: CFG.bushes || [], b: CFG.bushesB || [], c: CFG.bushesC || [] } }); } // bp: the workshop design (used in a sandbox room)
+      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, bp: (CFG.useBp && CFG.bp) || undefined, ver: VER, paint: CFG.paint, bush: { a: CFG.bushes || [], b: CFG.bushesB || [], c: CFG.bushesC || [] } }); } // bp: the workshop design (used in a sandbox room)
       else if (kind === 'leave') { this.status(this.lastErr ? 'Galat: ' + this.lastErr : 'Terputus dari host'); const was = g.running && g.mode === 'coopc'; this.stop(); if (was) { g.msg('Host keluar — sesi co-op berakhir', 4); setTimeout(() => g.endGame(), 2500); } }
       else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.clientMsg(m); }
     }
@@ -91,6 +93,7 @@ export class Coop {
     switch (m.t) {
       case 'hello': {
         P.name = String(m.name || 'Pemain').slice(0, 20); P.hello = m;
+        if (m.ver !== VER) g.msg(`⚠ ${P.name} memakai versi game ${m.ver ? 'berbeda' : 'lama'} — perbarui kedua HP ke versi terbaru agar kamuflase & bush saling terlihat`, 7);
         if (!g.running || (g.mode !== 'coop' && g.mode !== 'pvp' && g.mode !== 'sbox')) { this.send(peer, { t: 'deny', why: 'Host belum memulai sesi' }); return; }
         const inGame = [...this.peers.values()].filter(q => q.tank).length + 1;
         if (inGame >= this.max) { this.send(peer, { t: 'deny', why: `Room penuh (${this.max} pemain)` }); return; }
@@ -103,7 +106,7 @@ export class Coop {
           sp = g.findLand(base.x + 14 * Math.cos(peer), base.z + 14 * Math.sin(peer)); yaw = g.player ? g.player.yaw : 0;
         }
         this.spawnPuppet(peer, sp.x, sp.z, yaw);
-        this.send(peer, { t: 'welcome', you: P.tank.id, kind: this.kind, team: P.team, x: sp.x, z: sp.z, yaw, hour: g.hour, weather: g.weather, diff: g.diff, wave: g.wave, log: this.log });
+        this.send(peer, { t: 'welcome', ver: VER, you: P.tank.id, kind: this.kind, team: P.team, x: sp.x, z: sp.z, yaw, hour: g.hour, weather: g.weather, diff: g.diff, wave: g.wave, log: this.log });
         this.sendRoster(); g.msg(P.name + ' bergabung', 3);
         break;
       }
@@ -194,6 +197,7 @@ export class Coop {
       case 'welcome': {
         this.myId = m.you; this.kind = m.kind || 'coop'; this.myTeam = m.team || 0; this.status('Bergabung');
         g.startCoopClient(m);
+        if (m.ver !== VER) setTimeout(() => g.msg(`⚠ Host memakai versi game ${m.ver ? 'berbeda' : 'lama'} — perbarui kedua HP ke versi terbaru agar kamuflase & bush saling terlihat`, 7), 1500);
         this.hookClientWorld();
         this.applyEvents(m.log || [], true);
         break;
