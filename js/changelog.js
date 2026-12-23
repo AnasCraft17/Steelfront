@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 71, title: 'HUD Kustom: bilah editor baru yang ringkas dan bisa dilipat', items: [
+    'Bilah tombol HUD Kustom kini berupa satu kapsul ringkas. Tanpa pilihan, isinya hanya petunjuk, opasitas semua HUD, ↺ dan Selesai. Setelah sebuah elemen diketuk, isinya berganti menjadi ukuran, pudar dan 👁 sembunyikan.',
+    'Tombol "–" melipat bilah menjadi tombol kecil "✎ HUD Kustom" agar tidak menutupi layar; ketuk lagi untuk membukanya. Pilihan ini diingat.',
+    'Bilah pindah sendiri ke bawah layar bila elemen yang sedang diedit ada di atas, supaya tidak menutupinya.',
+    'Reset meminta konfirmasi (ketuk ↺ dua kali), jadi tata letak tidak terhapus karena salah sentuh.',
+  ] },
   { id: 70, title: 'Bengkel: geser kamera, pilih pelat dengan menyentuh tank, slogan baru', items: [
     'Garasi & Bengkel: tombol "✥ Geser" untuk menggeser kamera dengan satu jari; dua jari juga menggeser sambil zoom. "⟲ Pusat" mengembalikan kamera.',
     'Gambar tank sekarang berada di tengah ruang yang tidak tertutup panel.',

@@ -28,18 +28,27 @@ export class HudEditor {
     this.input = input; this.on = false; this.selId = null;
     if (!S.hud) S.hud = {}; if (S.hudOpacity === undefined) S.hudOpacity = 1;
     this.bar = document.getElementById('editBar');
-    this.bar.innerHTML = `<b id="heName">Ketuk elemen HUD</b>
-      <label>Ukuran <input type="range" id="heSize" min="0.5" max="2" step="0.05"></label>
-      <label>Opasitas <input type="range" id="heAlpha" min="0.15" max="1" step="0.05"></label>
-      <button id="heHide">Sembunyikan</button>
-      <label>Semua HUD <input type="range" id="heGlobal" min="0.2" max="1" step="0.05"></label>
-      <button id="editReset">Reset</button><button id="editDone" class="pri">Selesai</button>`;
+    this.bar.innerHTML = `<button id="heFold" title="Lipat / buka bilah">✎</button>
+      <b id="heName" class="hint">Ketuk elemen HUD</b>
+      <span class="grp" id="heSel">
+        <label class="heSl" title="Ukuran"><span>Ukuran</span><input type="range" id="heSize" min="0.5" max="2" step="0.05"></label>
+        <label class="heSl" title="Opasitas"><span>Pudar</span><input type="range" id="heAlpha" min="0.15" max="1" step="0.05"></label>
+        <button id="heHide" title="Sembunyikan / tampilkan elemen">👁</button>
+      </span>
+      <label class="heSl" id="heAll" title="Opasitas semua HUD"><span>Semua</span><input type="range" id="heGlobal" min="0.2" max="1" step="0.05"></label>
+      <i class="sep"></i>
+      <button id="editReset" title="Kembalikan tata letak awal">↺</button><button id="editDone" class="pri">Selesai</button>`;
     const $ = id => document.getElementById(id);
     $('heSize').oninput = e => { if (!this.selId) return; cfg(this.selId).s = +e.target.value; this.apply(); };
     $('heAlpha').oninput = e => { if (!this.selId) return; cfg(this.selId).o = +e.target.value; this.apply(); };
     $('heHide').onclick = () => { if (!this.selId) return; const c = cfg(this.selId); c.h = !c.h; this.apply(); this.syncBar(); };
     $('heGlobal').oninput = e => { S.hudOpacity = +e.target.value; this.apply(); };
-    $('editReset').onclick = () => { S.hud = {}; S.hudOpacity = 1; S.layoutWT = {}; this.apply(); this.syncBar(); };
+    // reset asks once: a second tap within 3 s confirms
+    $('editReset').onclick = () => { const r = $('editReset');
+      if (!r.classList.contains('on')) { r.classList.add('on'); r.textContent = 'Reset?'; clearTimeout(this.rT); this.rT = setTimeout(() => { r.classList.remove('on'); r.textContent = '↺'; }, 3000); return; }
+      clearTimeout(this.rT); r.classList.remove('on'); r.textContent = '↺'; S.hud = {}; S.hudOpacity = 1; S.layoutWT = {}; this.apply(); this.syncBar(); };
+    // fold the bar into a small pill so it covers nothing; the choice is remembered
+    $('heFold').onclick = () => { S.hudBarMini = !S.hudBarMini; this.syncBar(); save(); };
     $('editDone').onclick = () => this.setEditing(false);
     // capture phase: while editing, a touch on any HUD element selects/drags it instead of triggering it
     addEventListener('pointerdown', e => this.down(e), true);
@@ -68,10 +77,17 @@ export class HudEditor {
   syncBar() {
     const it = this.items().find(i => i.id === this.selId), c = (this.selId && S.hud[this.selId]) || {};
     const $ = id => document.getElementById(id);
-    $('heName').textContent = it ? it.label : 'Ketuk elemen HUD';
+    // one element selected: its own size / opacity / hide; nothing selected: a hint and the opacity of the whole HUD
+    $('heName').textContent = it ? it.label : 'Ketuk elemen HUD'; $('heName').classList.toggle('hint', !it);
+    $('heSel').style.display = it ? '' : 'none'; $('heAll').style.display = it ? 'none' : '';
     for (const id of ['heSize', 'heAlpha', 'heHide']) $(id).disabled = !it;
-    $('heSize').value = c.s || 1; $('heAlpha').value = c.o ?? 1; $('heHide').textContent = c.h ? 'Tampilkan' : 'Sembunyikan';
+    $('heSize').value = c.s || 1; $('heAlpha').value = c.o ?? 1;
+    $('heHide').textContent = c.h ? '🚫' : '👁'; $('heHide').classList.toggle('on', !!c.h); $('heHide').title = c.h ? 'Tampilkan lagi' : 'Sembunyikan';
     $('heGlobal').value = S.hudOpacity ?? 1;
+    this.bar.classList.toggle('mini', !!S.hudBarMini); $('heFold').textContent = S.hudBarMini ? '✎ HUD Kustom' : '–'; $('heFold').title = S.hudBarMini ? 'Buka bilah' : 'Lipat bilah';
+    // keep the bar off the element being edited: drop it to the bottom when that element sits near the top
+    let low = false; if (it && it.el) { const r = it.el.getBoundingClientRect(); low = r.top < 90; }
+    this.bar.classList.toggle('low', low);
   }
   down(e) {
     if (!this.on) return;
@@ -87,7 +103,7 @@ export class HudEditor {
       else { const c = cfg(it.id); c.x = x; c.y = y; }
       this.apply();
     };
-    const up = () => { removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); };
+    const up = () => { this.syncBar(); removeEventListener('pointermove', move, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); };
     addEventListener('pointermove', move, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
   }
   // write the saved layout into the DOM
