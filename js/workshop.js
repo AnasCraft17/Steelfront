@@ -1,5 +1,6 @@
 // Workshop UI (garage, sandbox): edits the blueprint in CFG.bp tab by tab, rebuilds the display vehicle live and
 // shows its numbers (mass, power to weight, line-of-sight armour, penetration, ground pressure) and warnings.
+import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
 import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, newBlueprint, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection } from './builder.js';
 import { GUNS, gunOf } from './design.js';
@@ -24,7 +25,7 @@ export class Workshop {
     this.g.setInspect('normal'); this.g.gBushSel = null; this.g.makeGTank(); this.g.bushRebuild(); this.g.drawGarageTitle(); this.draw();
   }
   hide() {
-    this.open = false; this.g.wsOpen = false;
+    this.open = false; this.g.wsOpen = false; this.highlight();
     if (this.g.wsInGame) { $('wsPanel').classList.add('hidden'); $('garagePanel').classList.remove('hidden'); $('wsBtn').classList.remove('hidden'); this.g.closeWorkshopInGame(); return; }
     $('garagePanel').classList.remove('hidden'); $('wsPanel').classList.add('hidden'); $('wsBtn').classList.remove('hidden');
     this.g.setInspect('normal'); this.g.makeGTank(); this.g.bushRebuild(); this.g.drawGarage();
@@ -36,6 +37,7 @@ export class Workshop {
       CFG.bp = sanitizeBP(CFG.bp);
       const insp = this.g.gInspect; this.g.setInspect('normal'); this.g.makeGTank(); this.g.bushRebuild(); if (insp && insp !== 'normal') this.g.setInspect(insp);
       this.g.drawGarageTitle(); if (full) this.draw(); else this.drawStats();
+      this.highlight();
     }, 90);
   }
   draw() {
@@ -54,6 +56,7 @@ export class Workshop {
     $('wsBody').innerHTML = this.body(bp);
     this.wire();
     if (this.tab === 'shape') this.wireShape();
+    this.highlight();
     this.drawStats();
   }
   // ---- controls
@@ -208,6 +211,58 @@ export class Workshop {
       q => { if (!this.dragP) return; const m = this.secMap, P = S()[this.si].p; P[this.pi][0] = Math.max(0, Math.min(this.part === 'hull' ? 2.5 : 2.2, Math.abs(m.iX(q.x)))); P[this.pi][1] = Math.max(this.part === 'hull' ? 0.1 : 0, Math.min(this.part === 'hull' ? 3 : 1.6, m.iY(q.y))); this.keepOrder(P, this.pi); bump(); this.syncShapeLabels(); });
     redraw();
   }
+
+  // ---- touch the tank: the armour plate under the finger becomes the one being reshaped
+  pick(e) {
+    const g = this.g, T = g.gTank; if (!T) return;
+    const r = g.rayFrom(e).ray; T.root.updateMatrixWorld(true);
+    const body = ['hull', 'hullU', 'turret', 'turretTop', 'casemate'];
+    const h = T.raycastPlates(r.origin, r.direction, 120).find(q => body.includes(q.plate.id));
+    if (!h) return;
+    const part = h.plate.id === 'casemate' || h.plate.part === 'turret' ? 'tur' : 'hull', bp = CFG.bp;
+    this.tab = 'shape'; this.part = part; this.edge = null;
+    const F = this.freeOf(bp);
+    if (F && h.plate.tris) {
+      const k = +h.face.slice(1), key = h.plate.tris.keys[k], S = sortedSecs(F), N = S[0].p.length;
+      // hit point in metres, in the frame the sections are written in
+      const sh = T.M.design.shape, lp = h.lp.clone().multiplyScalar(0.92); if (part === 'tur') { lp.z -= sh.tz; lp.y -= sh.ty0; }
+      if (key === 'cf') { this.si = 0; this.edge = null; }
+      else if (key === 'cr') { this.si = S.length - 1; this.edge = null; }
+      else {
+        const [i, m] = key.split('_').map(Number);
+        this.si = Math.abs(S[i].z - lp.z) <= Math.abs(S[Math.min(i + 1, S.length - 1)].z - lp.z) ? i : Math.min(i + 1, S.length - 1);
+        this.edge = m;
+        const P = S[this.si].p, near = j => Math.hypot(P[j][0] - Math.abs(lp.x), P[j][1] - lp.y);
+        this.pi = m === N ? 0 : m === N - 1 ? N - 1 : near(m) <= near(m + 1) ? m : m + 1;
+      }
+      g.msg && g.msg(`Penampang ${this.si + 1} · ${h.name || 'pelat'} dipilih`, 1.6);
+    } else g.msg && g.msg(`${part === 'hull' ? 'Lambung' : 'Turret'} dipilih — ubah ke bentuk bebas untuk menggeser pelatnya`, 2.4);
+    this.draw();
+    const el = $('wsSec') || $('wsToFree'); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); // show the editor of the picked plate
+  }
+  // orange overlay on the selected plate(s) of a free shape + the selected cross-section as a yellow outline
+  highlight() {
+    const T = this.g.gTank; if (this.hl) { this.hl.forEach(o => { o.parent && o.parent.remove(o); o.geometry.dispose(); }); this.hl = null; }
+    if (!T || !this.open || this.tab !== 'shape') return;
+    const F = this.freeOf(CFG.bp); if (!F) return;
+    const S = sortedSecs(F), N = S[0].p.length, e = this.edge ?? N - 1, si = Math.min(this.si, S.length - 1);
+    const keys = new Set([si + '_' + e, (si - 1) + '_' + e]); if (si === 0 && this.edge == null) keys.add('cf'); if (si === S.length - 1 && this.edge == null) keys.add('cr');
+    const id = this.part === 'hull' ? 'hull' : CFG.bp.tur.type === 'casemate' ? 'casemate' : 'turret';
+    const pl = T.M.plates.find(q => q.id === id && q.tris); if (!pl) return;
+    const P = pl.tris.P, Nn = pl.tris.N, pos = [];
+    for (let k = 0; k < pl.tris.keys.length; k++) if (keys.has(pl.tris.keys[k])) for (let v = 0; v < 3; v++) { const o = k * 9 + v * 3; pos.push(P[o] + Nn[k * 3] * 0.02, P[o + 1] + Nn[k * 3 + 1] * 0.02, P[o + 2] + Nn[k * 3 + 2] * 0.02); }
+    const fr = T.frames[pl.part]; this.hl = [];
+    if (pos.length) {
+      const gq = new THREE.BufferGeometry(); gq.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const m = new THREE.Mesh(gq, new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+      m.renderOrder = 5; fr.add(m); this.hl.push(m);
+    }
+    const sh = T.M.design.shape, K = 1 / 0.92, sec = S[si], dz = this.part === 'tur' ? sh.tz : 0, dy = this.part === 'tur' ? sh.ty0 : 0, ln = [];
+    const R = sec.p.map(([x, y]) => [x, y]), O = R.concat(R.slice().reverse().map(([x, y]) => [-x, y]));
+    for (const [x, y] of O) ln.push(new THREE.Vector3(x * K * 1.004, (y + dy) * K, (sec.z + dz) * K));
+    const lg = new THREE.BufferGeometry().setFromPoints(ln), loop = new THREE.LineLoop(lg, new THREE.LineBasicMaterial({ color: 0xffd24a, depthTest: false, transparent: true }));
+    loop.renderOrder = 6; fr.add(loop); this.hl.push(loop);
+  }
   // points stay ordered bottom to top (an outline that folds over itself is not a solid)
   keepOrder(P, i) { for (let k = i + 1; k < P.length; k++) P[k][1] = Math.max(P[k][1], P[k - 1][1]); for (let k = i - 1; k >= 0; k--) P[k][1] = Math.min(P[k][1], P[k + 1][1]); }
   syncShapeLabels() { const S = sortedSecs(this.freeOf(CFG.bp)), p = S[this.si].p[this.pi]; if ($('wsXv')) { $('wsXv').textContent = p[0].toFixed(2) + ' m'; $('wsYv').textContent = p[1].toFixed(2) + ' m'; $('wsX').value = p[0]; $('wsY').value = p[1]; } }
@@ -221,7 +276,7 @@ export class Workshop {
     return best;
   }
   drawShape() {
-    const F = this.freeOf(CFG.bp); if (!F) return; const S = sortedSecs(F), side = $('wsSide'), cs = $('wsSec'); if (!side || !cs) return;
+    const F = this.freeOf(CFG.bp); if (!F) return; this.highlight(); const S = sortedSecs(F), side = $('wsSide'), cs = $('wsSec'); if (!side || !cs) return;
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     for (const cv of [side, cs]) { const r = cv.getBoundingClientRect(); cv.width = Math.max(200, r.width * dpr); cv.height = Math.max(80, r.height * dpr); }
     const col = { line: '#c8e64a', dim: '#4d5a50', sel: '#ffd24a', pt: '#e9f0e6', plate: '#ff8a4a' };

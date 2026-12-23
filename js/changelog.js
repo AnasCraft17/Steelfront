@@ -2,6 +2,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 70, title: 'Bengkel: geser kamera, pilih pelat dengan menyentuh tank, slogan baru', items: [
+    'Garasi & Bengkel: tombol "✥ Geser" untuk menggeser kamera dengan satu jari; dua jari juga menggeser sambil zoom. "⟲ Pusat" mengembalikan kamera.',
+    'Gambar tank sekarang berada di tengah ruang yang tidak tertutup panel.',
+    'Bengkel: sentuh pelat armor langsung pada model tank (lambung atau turret) untuk memilihnya. Tab "Bentuk bebas" terbuka di penampang dan titik terdekat, pelat terpilih menyala oranye pada model dan penampangnya digaris kuning.',
+    'Deretan tab di bengkel kini berlatar pekat, jadi tidak lagi tumpang-tindih dengan isi panel saat digulir.',
+    'Menu utama: slogan baru "RANCANG. TEMBUS. TAKLUKKAN."',
+  ] },
   { id: 69, title: 'Mabar sandbox: main bersama dengan tank rancangan sendiri', items: [
     'Multipemain › Mode: "Mabar sandbox" (LAN Android atau relay, 2–10 pemain). Jelajah bebas bersama tanpa AI, bebas saling uji tembak.',
     'Setiap pemain mengendarai rancangan dari Bengkel tank-nya sendiri. Cetak birunya ikut terkirim, jadi bentuk lambung/turret, tebal pelat, ERA, slat, meriam dan kru sama persis di layar semua pemain, dan tembakan dihitung terhadap armor rancangan itu.',

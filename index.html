@@ -37,6 +37,9 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 .screen{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;background:linear-gradient(90deg,rgba(6,9,7,.94) 0,rgba(6,9,7,.75) 46%,rgba(6,9,7,.15) 100%);padding:max(18px,env(safe-area-inset-top)) 22px 18px max(22px,env(safe-area-inset-left));overflow:auto}
 .screen h2{font:700 clamp(30px,5vw,46px)/1.05 "Barlow Condensed",sans-serif;margin:0 0 4px}
 .screen .sub{color:var(--dim);margin:0 0 16px;max-width:560px}
+.screen .tagline{display:flex;flex-direction:column;gap:2px;max-width:min(560px,92vw);white-space:normal;overflow-wrap:break-word;margin-left:2px}
+.screen .tagline b{font:700 clamp(17px,2.6vw,24px)/1.1 "Barlow Condensed",sans-serif;letter-spacing:.14em;color:var(--acc,#c8e64a);text-shadow:0 2px 10px #000a}
+.screen .tagline span{font-size:13px;font-style:italic;color:var(--dim)}
 .menu{display:flex;flex-direction:column;gap:8px;width:min(340px,100%)}
 .mbtn{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:10px 16px;background:var(--panel);border:1px solid var(--line);border-radius:6px;text-align:left;font:600 18px "Barlow Condensed",sans-serif;letter-spacing:.03em}
 .mbtn small{font:400 13px Barlow,sans-serif;color:var(--dim)}
@@ -76,7 +79,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 
 <div id="scrMain" class="screen hidden">
   <h2 style="display:flex;align-items:center;gap:12px"><img src="assets/ui/logo.webp" alt="" style="width:64px;height:64px;border-radius:14px;box-shadow:0 4px 14px #0008">STEEL FRONT</h2>
-  <p class="sub">M1 Abrams · balistik nyata · kerusakan per modul · lingkungan bisa dihancurkan</p>
+  <p class="sub tagline"><b>RANCANG. TEMBUS. TAKLUKKAN.</b><span>Setiap derajat kemiringan baja menentukan siapa yang pulang.</span></p>
   <div id="updBox" class="warnbox hidden" style="max-width:420px"><span id="updTxt"></span><ul id="updList" class="hidden"></ul>
     <div class="chips" style="margin-top:6px"><button class="chip" id="btnUpdate">Update sekarang</button><button class="chip" id="btnUpdLater">Nanti</button></div></div>
   <div class="menu">
@@ -240,6 +243,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 </style>
 <div id="garageUI" class="hidden">
   <div id="garageTop"><button class="back" id="garageBack" style="margin:0;background:var(--panel)">← Menu</button><b style="font:700 22px 'Barlow Condensed'" id="garageTitle">GARASI · M1 ABRAMS</b><button class="back" id="wsBtn" style="margin:0;background:var(--panel)">🔧 Bengkel tank</button></div>
+  <div id="gCamCtl" style="position:fixed;left:16px;top:74px;display:flex;gap:6px;z-index:5"><button class="chip" id="gPanBtn" title="Geser kamera dengan satu jari (dua jari juga bisa)">✥ Geser</button><button class="chip" id="gCtrBtn" title="Kembalikan kamera">⟲ Pusat</button></div>
   <div id="garagePanel">
     <div class="chips hidden" id="modelChips"></div>
     <h3>Inspeksi</h3>
@@ -274,7 +278,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
     <div id="wsSum"></div>
     <div class="chips wsc" id="wsInsp"></div>
     <details><summary class="wsl" style="cursor:pointer">Templat awal (mulai dari contoh)</summary><div class="chips wsc" id="wsPre"></div></details>
-    <div class="chips wsc" id="wsTabs" style="margin-top:8px;position:sticky;top:-10px;background:var(--panel);padding:4px 0;z-index:1"></div>
+    <div class="chips wsc" id="wsTabs" style="margin-top:8px;position:sticky;top:-10px;background:#0f1612;padding:4px 0 6px;z-index:3;box-shadow:0 6px 8px -6px #000c;border-bottom:1px solid var(--line)"></div>
     <div id="wsBody"></div>
   </div>
   <div id="modLegend" class="hidden"></div>

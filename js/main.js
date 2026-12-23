@@ -954,7 +954,9 @@ class Game {
       const ring = new THREE.Mesh(new THREE.RingGeometry(8.6, 9, 64), new THREE.MeshBasicMaterial({ color: 0xc8e64a })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; s.add(ring);
       this.gScene = s;
       this.makeGTank();
-      this.gCam = { yaw: 0.8, pitch: 0.3, dist: 13 };
+      this.gCam = { yaw: 0.8, pitch: 0.3, dist: 13, pan: new THREE.Vector3() };
+      $('gPanBtn').onclick = () => { this.gPanMode = !this.gPanMode; $('gPanBtn').classList.toggle('on', this.gPanMode); };
+      $('gCtrBtn').onclick = () => { this.gCam.pan.set(0, 0, 0); this.gCam.yaw = 0.8; this.gCam.pitch = 0.3; this.gCam.dist = 13; };
       const cv = this.renderer.domElement; let drag = null, pinch = null; const pts = new Map();
       cv.addEventListener('pointerdown', e => {
         if (!this.inGarage) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
@@ -964,16 +966,23 @@ class Game {
       cv.addEventListener('pointermove', e => {
         if (!this.inGarage || !pts.has(e.pointerId)) return; const p = pts.get(e.pointerId);
         if (this.gDragBush && pts.size === 1) { const h = this.tankPick(e); if (h) { Object.assign(this.gDragBush, h); this.bushRebuild(); } return; }
-        if (pts.size === 2) { const [a, b] = [...pts.values()]; const d0 = Math.hypot(a.x - b.x, a.y - b.y); p.x = e.clientX; p.y = e.clientY; const d1 = Math.hypot(a.x - b.x, a.y - b.y); this.gCam.dist = THREE.MathUtils.clamp(this.gCam.dist * d0 / d1, 6, 22); return; }
+        if (pts.size === 2) { // pinch = zoom, both fingers moving together = pan
+          const [a, b] = [...pts.values()]; const d0 = Math.hypot(a.x - b.x, a.y - b.y), mx0 = (a.x + b.x) / 2, my0 = (a.y + b.y) / 2; p.x = e.clientX; p.y = e.clientY;
+          const d1 = Math.hypot(a.x - b.x, a.y - b.y); this.gCam.dist = THREE.MathUtils.clamp(this.gCam.dist * d0 / d1, 6, 22);
+          this.gPan((a.x + b.x) / 2 - mx0, (a.y + b.y) / 2 - my0); return; }
+        if (this.gPanMode || e.shiftKey || (e.buttons & 2)) { this.gPan(e.clientX - p.x, e.clientY - p.y); p.x = e.clientX; p.y = e.clientY; return; }
         this.gCam.yaw -= (e.clientX - p.x) * 0.008; this.gCam.pitch = THREE.MathUtils.clamp(this.gCam.pitch + (e.clientY - p.y) * 0.005, 0.02, 1.2); p.x = e.clientX; p.y = e.clientY;
       });
       const up = e => {
         const p = pts.get(e.pointerId); pts.delete(e.pointerId);
         if (this.gDragBush) { this.gDragBush = null; save(); return; }
         // a tap (not a drag) while "add bush" is armed places a new bush where the tank was tapped
-        if (p && this.gBushAdd && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 8) { const h = this.tankPick(e); if (h) this.bushAdd(h); }
+        if (p && this.gBushAdd && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 8) { const h = this.tankPick(e); if (h) this.bushAdd(h); return; }
+        // workshop: a tap on the tank picks the armour plate to reshape
+        if (p && this.wsOpen && !pts.size && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 8) this.workshop.pick(e);
       };
       cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+      cv.addEventListener('contextmenu', e => { if (this.inGarage) e.preventDefault(); });
       cv.addEventListener('wheel', e => { if (this.inGarage) this.gCam.dist = THREE.MathUtils.clamp(this.gCam.dist + e.deltaY * 0.01, 6, 22); }, { passive: true });
     }
     if (!this.workshop) { this.workshop = new Workshop(this); $('wsBtn').onclick = () => this.workshop.show(); }
@@ -1164,10 +1173,22 @@ class Game {
       src.parent.add(o); src.visible = false; this.gSkin.push({ o, src });
     }
   }
+  // move the garage camera's target across the screen (dx, dy in pixels)
+  gPan(dx, dy) {
+    const c = this.gCam, k = c.dist * 0.0016, rx = Math.cos(c.yaw), rz = -Math.sin(c.yaw);
+    c.pan.x -= rx * dx * k; c.pan.z -= rz * dx * k; c.pan.y += dy * k;
+    c.pan.x = THREE.MathUtils.clamp(c.pan.x, -6, 6); c.pan.z = THREE.MathUtils.clamp(c.pan.z, -6, 6); c.pan.y = THREE.MathUtils.clamp(c.pan.y, -1.2, 3);
+  }
   renderGarage(dt) {
-    const c = this.gCam, cam = this.camera; this.gTank.turretYaw = this.gBushMode ? 0 : Math.sin(performance.now() / 3000) * 0.4; this.gTank.sync();
-    cam.position.set(Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, 1.6 + Math.sin(c.pitch) * c.dist, Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist);
-    cam.lookAt(0, 1.4, 0); cam.fov = 45; cam.updateProjectionMatrix();
+    const c = this.gCam, cam = this.camera; this.gTank.turretYaw = this.gBushMode || this.wsOpen ? 0 : Math.sin(performance.now() / 3000) * 0.4; this.gTank.sync();
+    const tx = c.pan.x, ty = 1.4 + c.pan.y, tz = c.pan.z;
+    cam.position.set(tx + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, ty + 0.2 + Math.sin(c.pitch) * c.dist, tz + Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist);
+    cam.lookAt(tx, ty, tz); cam.fov = 45;
+    // the side panel covers the right of the screen: centre the picture in the part left free
+    const cv = this.renderer.domElement, W = cv.clientWidth, H = cv.clientHeight, pn = !$('wsPanel').classList.contains('hidden') ? $('wsPanel') : !$('garagePanel').classList.contains('hidden') ? $('garagePanel') : null;
+    const pw = pn ? Math.min(W * 0.6, pn.getBoundingClientRect().width) : 0;
+    if (pw > 0 && W > 0) cam.setViewOffset(W, H, pw / 2, 0, W, H); else if (cam.view && cam.view.enabled) cam.clearViewOffset();
+    cam.updateProjectionMatrix();
     // the battle exposure (0.5) is set for the strong sun and sky; the garage studio lights need a normal one,
     // or every paint looks near black
     const ex = this.renderer.toneMappingExposure; this.renderer.toneMappingExposure = 1.45;
@@ -1199,6 +1220,7 @@ class Game {
       if (!this.running && this.menuTank) { this.menuTank.input.throttle = 0; }
     }
     if (this.inGarage) { if (this.skyfx) { this.skyfx.vis = 0; this.skyfx.box.style.opacity = '0'; } this.renderGarage(dt); return; }
+    if (this.camera.view && this.camera.view.enabled) this.camera.clearViewOffset(); // the garage's off-centre view
     this.updateCamera(dt);
     if (this.skyfx) this.skyfx.update(dt, this.camera, !this.paused);
     this.cullView();
