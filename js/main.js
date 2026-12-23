@@ -685,7 +685,9 @@ class Game {
     if (r.target && r.type !== 'MG') { this.stats.hits++; if (r.result === 'Tembus') { this.stats.pens++; setTimeout(() => r.target.alive && this.audio.voice('target'), 350); } }
     const col = r.result === 'Tembus' ? '#7dff8a' : r.result.startsWith('Ricochet') ? '#ffd24a' : r.target ? '#ff8a6a' : '#cfd6cc';
     // short and small (top of the screen, out of the line of sight): result + at most two damaged modules
-    if (r.target && r.type !== 'MG' && this.hitCam && CFG.hitCam !== false) this.hitCam.show(r); // x-ray picture of the hit
+    if (r.type !== 'MG' && r.type !== 'SMOKE' && this.hitCam && CFG.hitCam !== false) { // x-ray picture of the hit, or of the near miss
+      if (r.target) this.hitCam.show(r); else if (r.point) this.hitCam.showMiss(r);
+    }
     if (!r.target && r.result !== 'Tembus') return; // misses (ground, air, buildings) are not reported
     let t = r.result.startsWith('Ricochet') ? 'Ricochet' : r.result === 'Tembus' ? 'Tembus' : r.result;
     if (r.modules && r.modules.length) t += ' · ' + r.modules.slice(0, 2).join(', ') + (r.modules.length > 2 ? ' +' + (r.modules.length - 2) : '');

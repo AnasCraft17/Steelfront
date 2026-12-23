@@ -11,7 +11,7 @@ export class Ballistics {
   constructor(game) { this.game = game; this.list = []; this.cache = {}; }
   spawn(owner, type, pos, vel, tracer = true) {
     const A = AMMO[type];
-    const p = { owner, type, pos: pos.clone(), vel: vel.clone(), start: pos.clone(), life: 0, traveled: 0, pen: 0, alive: true, hitTanks: new Set(), ricochets: 0 };
+    const p = { owner, type, pos: pos.clone(), vel: vel.clone(), start: pos.clone(), life: 0, traveled: 0, pen: 0, alive: true, hitTanks: new Set(), ricochets: 0, dir0: vel.clone().normalize() };
     if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? 6 : 16, type === 'MG' ? 0.6 : 1.6);
     this.list.push(p);
     const co = this.game.coop; if (co && co.active && !co._spawning) co.onSpawnProjectile(owner, type, pos, vel, tracer);
@@ -24,7 +24,11 @@ export class Ballistics {
   step(p, dt) {
     const A = AMMO[p.type];
     p.life += dt;
-    if (p.life > 7 || Math.abs(p.pos.x) > HALF + 200 || Math.abs(p.pos.z) > HALF + 200 || p.pos.y < -60) { p.alive = false; return; }
+    if (p.life > 7 || Math.abs(p.pos.x) > HALF + 200 || Math.abs(p.pos.z) > HALF + 200 || p.pos.y < -60) {
+      p.alive = false;
+      if (p.owner && p.owner.isPlayer && p.type !== 'MG' && p.type !== 'SMOKE') this.game.hitReport({ result: 'Meleset', type: p.type, point: (p.land || p.pos).clone(), dir: p.dir0.clone(), from: p.start.clone() }); // flew on into the distance
+      return;
+    }
     // integrate (semi-implicit) with drag
     const sp = p.vel.length();
     p.vel.multiplyScalar(Math.max(0, 1 - A.drag * sp * dt)); p.vel.y -= G * dt;
@@ -96,7 +100,7 @@ export class Ballistics {
       case 'water':
         if (p.type === 'MG') g.fx.splash(pt, 2, 0.5); else { g.fx.waterColumn(pt); g.audio.splash(pt); }
         if (A.kind === 'HE' || A.kind === 'CE') g.audio.explosion(pt, 0.4);
-        p.alive = false; if (shooterIsPlayer && p.type !== 'MG') g.hitReport({ result: 'Air', type: p.type }); return null;
+        p.alive = false; if (shooterIsPlayer && p.type !== 'MG') g.hitReport({ result: 'Air', type: p.type, point: (p.land || pt).clone(), dir: p.dir0.clone(), from: p.start.clone() }); return null;
       case 'ground': {
         const s = SURF[g.world.T.surfaceAt(pt.x, pt.z)];
         const nrm = g.world.T.normalAt(pt.x, pt.z, new THREE.Vector3());
@@ -105,11 +109,12 @@ export class Ballistics {
         if (p.type === 'SMOKE') { g.fx.smokeScreen(pt); g.audio.noise(pt, { dur: 1.2, f0: 900, f1: 300, vol: 0.5 }); p.alive = false; return null; }
         if (A.kind === 'KE' && graze < 9 && p.ricochets < 2) { // skip off the ground
           g.fx.dust(pt, s.dust, g.fx.n(8), 2.5, 3, 2); g.audio.ricochet(pt, true);
+          if (!p.land) p.land = pt.clone(); // where it first struck the ground (the hit camera's 'landed' point)
           return { ricochet: { pos: pt.clone().addScaledVector(nrm, 0.2), dir: d.clone().reflect(nrm).normalize() } };
         }
         if (A.kind === 'KE') { g.fx.dust(pt, s.dust, g.fx.n(14), 3, 6, 2); g.audio.ground(pt); }
         else { g.fx.explosion(pt, A.kind === 'HE' ? 1.3 : 0.8, s.dust); g.audio.explosion(pt, A.kind === 'HE' ? 1 : 0.7); g.world.explode(pt, A.blast, A.bpow); this.blastTanks(pt, A, p); }
-        p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Tanah', type: p.type });
+        p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Tanah', type: p.type, point: (p.land || pt).clone(), dir: p.dir0.clone(), from: p.start.clone() });
         return null;
       }
       case 'block': {
@@ -129,18 +134,18 @@ export class Ballistics {
         g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast, A.bpow);
         g.audio.crumble(pt, b.mat);
         this.blastTanks(pt, A, p);
-        p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type });
+        p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type, point: (p.land || pt).clone(), dir: p.dir0.clone(), from: p.start.clone() });
         return null;
       }
       case 'bld': { // model building: chunk takes the hit (KE punches, HE/HEAT blast it via explode)
         const o = hit.obj, mb = g.world.mb;
         if (p.type === 'SMOKE') { g.fx.smokeScreen(pt.clone().addScaledVector(hit.normal, 2)); p.alive = false; return null; }
         if (p.type === 'MG') { mb.hit(o, hit.chunk, 2, d, pt); g.fx.sparks(pt, 2, hit.normal); p.alive = false; return null; }
-        if (A.kind === 'KE') { mb.hit(o, hit.chunk, 320, d, pt); g.fx.dust(pt, [0.6, 0.6, 0.58], g.fx.n(10), 3, 3, 2); g.fx.sparks(pt, 6, hit.normal); g.audio.crumble(pt, 'concrete'); p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type }); return null; }
+        if (A.kind === 'KE') { mb.hit(o, hit.chunk, 320, d, pt); g.fx.dust(pt, [0.6, 0.6, 0.58], g.fx.n(10), 3, 3, 2); g.fx.sparks(pt, 6, hit.normal); g.audio.crumble(pt, 'concrete'); p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type, point: (p.land || pt).clone(), dir: p.dir0.clone(), from: p.start.clone() }); return null; }
         g.fx.explosion(pt, A.kind === 'HE' ? 1.4 : 0.8, [0.6, 0.6, 0.58]); g.audio.explosion(pt, A.kind === 'HE' ? 1 : 0.7);
         mb.hit(o, hit.chunk, A.bpow * 0.6, d, pt); g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast, A.bpow);
         this.blastTanks(pt, A, p);
-        p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type });
+        p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type, point: (p.land || pt).clone(), dir: p.dir0.clone(), from: p.start.clone() });
         return null;
       }
       case 'tree': case 'fence': case 'car': case 'fuel': case 'pole': {

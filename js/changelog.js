@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 58, title: 'Hit camera: tembakan meleset & figur kru', items: [
+    'Hit camera kini juga muncul saat peluru meleset: tank musuh yang dibidik tampil dengan lintasan peluru yang lewat, jaraknya dari tank, dan arah kesalahannya (terlalu tinggi/rendah, ke kiri/kanan, atau jatuh terlalu pendek beserta jaraknya). Kamera dilihat dari samping supaya lintasannya jelas.',
+    'Kru di dalam tank digambar sebagai figur orang duduk (biru = sehat, kuning = luka, merah = KO), menggantikan kotak polos.',
+    'Angka penetrasi negatif tidak lagi ditampilkan.',
+  ] },
   { id: 57, title: 'HUD gaya War Thunder mobile & hit camera', items: [
     'Hit camera di kanan atas: setiap peluru Anda mengenai tank, tampil x-ray tank target dengan lintasan peluru, serpihan (kalau tembus), dan modul/kru berwarna sesuai kondisi (abu = utuh, kuning = rusak, merah = hancur), plus hasil (TEMBUS / TIDAK TEMBUS / RICOCHET), tebal armor vs penetrasi, dan modul yang kena.',
     'Tata letak HUD baru: peta kiri atas, tombol KAMERA & MESIN di kolom kiri, kill feed di kiri tengah, kecepatan + ikon modul rusak di samping joystick, model kerusakan tank di bawah, amunisi di tengah bawah, pemadam/repair di kanan bawah.',
