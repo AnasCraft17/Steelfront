@@ -13,13 +13,15 @@ export class Ballistics {
     const A = AMMO[type];
     const p = { owner, type, pos: pos.clone(), vel: vel.clone(), start: pos.clone(), life: 0, traveled: 0, pen: 0, alive: true, hitTanks: new Set(), ricochets: 0 };
     if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? 6 : 16, type === 'MG' ? 0.6 : 1.6);
+    // main-gun rounds leave a glowing trail of where they have been: the arc of the drop is plain to see
+    if (tracer && type !== 'MG') p.trail = this.game.fx.trail(A.col);
     this.list.push(p);
     const co = this.game.coop; if (co && co.active && !co._spawning) co.onSpawnProjectile(owner, type, pos, vel, tracer);
     return p;
   }
   update(dt) {
     for (const p of this.list) if (p.alive) this.step(p, dt);
-    for (let i = this.list.length - 1; i >= 0; i--) { const p = this.list[i]; if (!p.alive) { if (p.tracer) this.game.fx.removeTracer(p.tracer); this.list.splice(i, 1); } }
+    for (let i = this.list.length - 1; i >= 0; i--) { const p = this.list[i]; if (!p.alive) { if (p.tracer) this.game.fx.removeTracer(p.tracer); if (p.trail) this.game.fx.endTrail(p.trail, p.pos); this.list.splice(i, 1); } }
   }
   step(p, dt) {
     const A = AMMO[p.type];
@@ -55,7 +57,12 @@ export class Ballistics {
       p.tracer.position.copy(p.pos).addScaledVector(p.vel, -0.008);
       p.tracer.lookAt(tmp.copy(p.pos).add(p.vel));
       p.tracer.visible = p.life > 0.012;
+      // keep the tracer at least a few pixels wide however far it is or however much the sight zooms
+      const cam = this.game.camera, dc = cam.position.distanceTo(p.pos), px = dc * Math.tan(cam.fov * Math.PI / 360) * 2 / Math.max(300, innerHeight);
+      const base = p.type === 'MG' ? 0.6 : 1.6, w = Math.max(base, px * (p.type === 'MG' ? 2.5 : 5) / 0.12);
+      p.tracer.scale.x = p.tracer.scale.y = w;
     }
+    if (p.trail) this.game.fx.trailPush(p.trail, p.pos);
   }
   cast(p, a, b, d, len) {
     const g = this.game; let best = null;

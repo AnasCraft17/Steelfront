@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 75, title: 'Sight gunner gaya GHPC & bullet drop terlihat', items: [
+    'Sight gunner baru: lensa bulat di rumah hitam, garis bidik merah menyala, jarak laser 4 digit di bawah garis bidik (---- bila tidak ada pantulan, jarak battlesight ditampilkan kecil).',
+    'Skala jatuhnya peluru: tanda 10, 15, 20, 25… (ratusan meter) di bawah titik bidik, dihitung dari balistik peluru yang termuat. Pakai tanda itu bila target lebih jauh dari jarak yang diukur.',
+    'Peluru meriam meninggalkan jejak bercahaya yang memudar dalam 1,6 detik, jadi lengkung jatuhnya peluru terlihat jelas. Tracer tetap terlihat walau jauh atau saat zoom.',
+    'Mode termal kini hijau seperti layar fosfor.',
+  ] },
   { id: 74, title: 'Suara kru lebih ekspresif (gaya GHPC)', items: [
     'Semua suara kru dibuat ulang agar terdengar berteriak lewat interkom: nada lebih tinggi, naik-turun kuat di setiap kata, lebih cepat dan terpotong-potong, dengan desis radio.',
     'Komando tembak ala kru tank AS: komandan "Tank! Two o\'clock!" → "Gunner! Sabot! Tank!" (sesuai peluru yang termuat: Sabot / Heat / H E) → penembak "Identified!" → "On the way!" → pengisi "Up!" → "Target! Cease fire!" atau "Re-engage!".',

@@ -244,6 +244,40 @@ export class FX {
     m.scale.set(w, w, len); this.scene.add(m); return m;
   }
   removeTracer(m) { this.scene.remove(m); m.material.dispose(); }
+  // glowing trail behind a main-gun round: a line through its last ~40 positions, brightest at the head, that
+  // fades out after impact (the arc of the bullet drop stays visible for a moment)
+  trail(color) {
+    const N = 40, pos = new Float32Array(N * 3), col = new Float32Array(N * 3), g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setDrawRange(0, 0);
+    const m = new THREE.Line(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }));
+    m.frustumCulled = false; this.scene.add(m);
+    // a 1-pixel line is lost at range, so glowing dots of a fixed screen size run along it
+    const pt = new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size: 3 * Math.min(2, devicePixelRatio || 1), sizeAttenuation: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    pt.frustumCulled = false; m.add(pt);
+    const tr = { m, pt, n: 0, N, c: new THREE.Color(color), fade: -1, step: 0 }; (this.trails || (this.trails = [])).push(tr); return tr;
+  }
+  trailPush(tr, p) {
+    if ((tr.step++ & 1) && tr.n > 1) { const a = tr.m.geometry.attributes.position.array, i = (tr.n - 1) * 3; a[i] = p.x; a[i + 1] = p.y; a[i + 2] = p.z; } // move the head between samples
+    else {
+      const a = tr.m.geometry.attributes.position.array;
+      if (tr.n === tr.N) { a.copyWithin(0, 3); tr.n--; }
+      a[tr.n * 3] = p.x; a[tr.n * 3 + 1] = p.y; a[tr.n * 3 + 2] = p.z; tr.n++;
+    }
+    this.trailColor(tr, 1);
+    tr.m.geometry.attributes.position.needsUpdate = true; tr.m.geometry.setDrawRange(0, tr.n);
+  }
+  trailColor(tr, k) {
+    const c = tr.m.geometry.attributes.color.array;
+    for (let i = 0; i < tr.n; i++) { const f = Math.pow((i + 1) / tr.n, 1.6) * k; c[i * 3] = tr.c.r * f; c[i * 3 + 1] = tr.c.g * f; c[i * 3 + 2] = tr.c.b * f; }
+    tr.m.geometry.attributes.color.needsUpdate = true;
+  }
+  endTrail(tr, p) { if (p) this.trailPush(tr, p); tr.fade = 1.6; }
+  updateTrails(dt) {
+    if (!this.trails) return;
+    for (let i = this.trails.length - 1; i >= 0; i--) { const tr = this.trails[i]; if (tr.fade < 0) continue;
+      tr.fade -= dt; if (tr.fade <= 0) { this.scene.remove(tr.m); tr.m.geometry.dispose(); tr.m.material.dispose(); tr.pt.material.dispose(); this.trails.splice(i, 1); continue; }
+      this.trailColor(tr, tr.fade / 1.6); }
+  }
   // projected decal: wraps the actual surface of `mesh` (plate edges, wheel rims, turret curves) and is
   // parented to that mesh so it follows wheels, turret, gun and panels that fall off. kind: hit | pen | he
   decal(mesh, worldPos, worldNormal, size, kind = 'hit', burn = false) {

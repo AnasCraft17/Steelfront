@@ -271,67 +271,75 @@ export class HUD {
     if (view === 'loader') this.loaderPanel(c, W, H, r, relF);
   }
   gunnerSight(c, W, H, r, ready, relF) {
-    const g = this.g, P = g.player;
-    // eyepiece vignette: clear centre, edges and corners fall off smoothly to black (no hard ring)
-    const R = Math.min(W, H) * 0.47, cx = W / 2, cy = H / 2, ax = W / H;
-    c.save(); c.translate(cx, cy); c.scale(ax, 1);
-    const vg = c.createRadialGradient(0, 0, H * 0.24, 0, 0, H * 0.6);
-    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(0.3, 'rgba(0,0,0,0.2)'); vg.addColorStop(0.65, 'rgba(0,0,0,0.7)'); vg.addColorStop(1, 'rgba(0,0,0,0.98)');
-    c.fillStyle = vg; c.fillRect(-W / (2 * ax), -H / 2, W / ax, H); c.restore();
-    // reticle in the style of a NATO MBT primary sight: etched black in the day channel (illuminated in
-    // thermal), heavy outer posts on left/right/bottom, thin centre lines broken around a small aiming dot,
-    // and a mil scale for lead (short tick = 2 mil, long tick = 10 mil)
-    const ink = g.thermal ? '#ff4a2a' : '#0b0b0b', halo = g.thermal ? 'rgba(0,0,0,.35)' : 'rgba(235,235,225,.28)';
-    const mil = g.pxPerMil * r, gap = Math.max(6 * r, mil * 2.2), inner = R * 0.48, outer = R * 1.02;
-    const strokeAll = (draw) => { for (const [col, w] of [[halo, 1], [ink, 0]]) { c.strokeStyle = col; c.fillStyle = col; draw(w); } };
-    const step = mil * 2 >= 6 * r ? 2 : 5, numStep = mil * 10 >= 30 * r ? 10 : 20; // keep ticks readable at low zoom
+    const g = this.g, P = g.player, cx = W / 2, cy = H / 2;
+    // gunner's primary sight in the style of an M1 GPS: a round eyepiece in a black housing (hard edge with a
+    // narrow soft rim), an illuminated red reticle and the 4-digit laser range under it
+    const R = Math.min(W * 0.5, H * 0.5) * 0.97;
+    c.save();
+    c.fillStyle = '#000'; c.beginPath(); c.rect(0, 0, W, H); c.arc(cx, cy, R, 0, Math.PI * 2, true); c.fill();
+    const rim = c.createRadialGradient(cx, cy, R * 0.8, cx, cy, R);
+    rim.addColorStop(0, 'rgba(0,0,0,0)'); rim.addColorStop(0.6, 'rgba(0,0,0,0.25)'); rim.addColorStop(1, 'rgba(0,0,0,0.95)');
+    c.fillStyle = rim; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fill();
+    c.restore();
+    const th = g.thermal, red = th ? '#ff5a3c' : '#ff2a1a', halo = 'rgba(0,0,0,.55)';
+    const mil = g.pxPerMil * r, gap = Math.max(5 * r, mil * 1.5), inner = R * 0.42, outer = R * 0.9;
+    const strokeAll = (draw) => { for (const [col, w] of [[halo, 1.6 * r], [red, 0]]) { c.strokeStyle = col; c.fillStyle = col; draw(w); } };
+    const step = mil * 2 >= 6 * r ? 2 : 5;
     c.lineCap = 'butt';
     strokeAll(w => {
-      // heavy posts
-      c.lineWidth = 4.5 * r + w * 2; c.beginPath();
-      c.moveTo(cx - outer * 1.35, cy); c.lineTo(cx - inner, cy); c.moveTo(cx + inner, cy); c.lineTo(cx + outer * 1.35, cy);
-      c.moveTo(cx, cy + inner); c.lineTo(cx, cy + outer); c.stroke();
-      // thin lines towards the centre
-      c.lineWidth = 1.2 * r + w * 2; c.beginPath();
+      // heavy posts left / right / bottom
+      c.lineWidth = 3.5 * r + w; c.beginPath();
+      c.moveTo(cx - outer, cy); c.lineTo(cx - inner, cy); c.moveTo(cx + inner, cy); c.lineTo(cx + outer, cy);
+      c.moveTo(cx, cy + inner); c.lineTo(cx, cy + R * 0.56); c.stroke();
+      // fine cross, broken around the aiming point, and a short stadia above
+      c.lineWidth = 1.2 * r + w; c.beginPath();
       c.moveTo(cx - inner, cy); c.lineTo(cx - gap, cy); c.moveTo(cx + gap, cy); c.lineTo(cx + inner, cy);
-      c.moveTo(cx, cy + gap); c.lineTo(cx, cy + inner); c.moveTo(cx, cy - gap); c.lineTo(cx, cy - inner * 0.55);
-      // mil scale on the horizontal line
+      c.moveTo(cx, cy + gap); c.lineTo(cx, cy + inner); c.moveTo(cx, cy - gap); c.lineTo(cx, cy - gap - Math.max(10 * r, mil * 4));
+      // lead ticks on the horizontal line (2 mil, long every 10)
       for (let m = step; m * mil < inner - 2 * r; m += step) for (const sg of [1, -1]) {
-        const x = cx + sg * m * mil, h = (m % 10 ? 3.5 : 8) * r; if (Math.abs(x - cx) < gap) continue;
-        c.moveTo(x, cy - h); c.lineTo(x, cy + (m % 10 ? 0 : h * 0.5));
+        const x = cx + sg * m * mil, h = (m % 10 ? 3 : 7) * r; if (Math.abs(x - cx) < gap) continue;
+        c.moveTo(x, cy - h); c.lineTo(x, cy);
       }
-      // holdover marks below the aiming point (every 2 mil)
-      for (let m = step; m * mil < inner - 2 * r; m += step) { if (m * mil < gap) continue; const hw = (m % 10 ? 2.5 : 6) * r; c.moveTo(cx - hw, cy + m * mil); c.lineTo(cx + hw, cy + m * mil); }
       c.stroke();
-      c.beginPath(); c.arc(cx, cy, 1.4 * r + w, 0, 7); c.fill();
+      c.beginPath(); c.arc(cx, cy, 1.5 * r + w * 0.5, 0, 7); c.fill();
     });
-    // 10-mil numerals
-    c.fillStyle = ink; c.font = `600 ${10 * r}px "Barlow Condensed",monospace`; c.textAlign = 'center'; c.textBaseline = 'bottom';
-    for (let m = numStep; m * mil < inner - 8 * r; m += numStep) { c.fillText(String(m), cx + m * mil, cy - 9 * r); c.fillText(String(m), cx - m * mil, cy - 9 * r); }
-    const accent = '#ff3b2f'; c.fillStyle = accent; c.strokeStyle = accent;
-    // data block
-    c.font = `600 ${13 * r}px "Barlow Condensed",monospace`; c.textBaseline = 'alphabetic';
-    const L = cx - R * 1.05, B = cy + R * 0.86;
-    c.textAlign = 'left';
-    c.fillText(`${g.zoom.toFixed(0)}x ${g.thermal ? 'TIS' : 'DAY'}`, L, cy - R * 0.78);
-    c.fillText(P.modules.turretDrive.hp > 30 && P.engineOn ? 'STAB ON' : 'STAB OFF', L, cy - R * 0.68);
-    // sight data line just under the horizontal posts, close to the aiming point (as in a real gunner's
-    // primary sight) and clear of the touch HUD: loaded round + ready / reload countdown on the left, range on the right
-    const yD = cy + 20 * r, xl = cx - inner - 8 * r, xr = cx + inner + 8 * r;
-    const lbl = P.loaded ? AMMO[P.loaded].name : P.loading ? AMMO[P.loading].name : '---';
-    c.textBaseline = 'middle'; c.font = `600 ${13 * r}px "Barlow Condensed",monospace`;
-    c.textAlign = 'right';
-    if (ready) { c.fillText(lbl + '  SIAP', xl, yD); c.beginPath(); c.arc(xl - c.measureText(lbl + '  SIAP').width - 7 * r, yD, 3 * r, 0, 7); c.fill(); }
-    else {
-      const left = Math.max(0, P.reloadT || 0);
-      c.fillText(lbl + (P.loaded || P.loading ? '  ' + left.toFixed(1) + ' s' : ''), xl, yD);
-      const bw = 70 * r; c.globalAlpha = 0.3; c.fillRect(xl - bw, yD + 9 * r, bw, 2 * r); c.globalAlpha = 1; c.fillRect(xl - bw, yD + 9 * r, bw * relF, 2 * r);
+    // bullet drop: range stadia under the aiming point for the round in the breech, measured from the range the
+    // fire-control computer is set to. Aim mark "15" on a target 1500 m away when the gun is set for less
+    const typ = P.loaded || P.loading || P.selAmmo, set = g.lasedRange || (typ === 'APFSDS' ? 1200 : 800);
+    const B = g.ballistics, s0 = B.superelevation(typ, Math.min(3000, set));
+    c.font = `600 ${10 * r}px "Barlow Condensed",monospace`; c.textBaseline = 'middle'; c.textAlign = 'left';
+    let lastY = cy + gap + 4 * r;
+    for (let k = 1; k <= 8; k++) {
+      const rr = Math.floor(set / 500) * 500 + k * 500; if (rr > 4000) break;
+      const y = cy + (B.superelevation(typ, rr) - s0) * 1000 * mil; if (y < lastY + 11 * r) continue; if (y > cy + R * 0.54) break; lastY = y;
+      const hw = (rr % 1000 ? 4 : 7) * r;
+      strokeAll(w => { c.lineWidth = 1.4 * r + w; c.beginPath(); c.moveTo(cx - hw - 6 * r, y); c.lineTo(cx - 6 * r, y); c.stroke(); });
+      c.fillStyle = halo; c.fillText(String(rr / 100), cx - hw - 6 * r - c.measureText(String(rr / 100)).width - 3 * r + 1, y + 1);
+      c.fillStyle = red; c.fillText(String(rr / 100), cx - hw - 6 * r - c.measureText(String(rr / 100)).width - 3 * r, y);
     }
-    const auto = 1, rv = g.lasedRange; // automatic rangefinder; no return (sky) = battlesight
-    c.textAlign = 'left';
-    c.fillText((rv ? String(rv).padStart(4, '0') + ' m' : '---- m') + '  ' + (g.lasedRange ? 'AUTO' : 'BS'), xr, yD);
+    // range readout: four digits under the reticle; no return = battlesight (dashes), set range shown small
+    const yR = cy + R * 0.7;
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.font = `700 ${22 * r}px "Share Tech Mono","Barlow Condensed",monospace`;
+    const rv = g.lasedRange, txt = rv ? String(rv).padStart(4, '0') : '----';
+    c.fillStyle = halo; c.fillText(txt, cx + 1, yR + 1); c.fillStyle = red; c.fillText(txt, cx, yR);
+    c.font = `600 ${11 * r}px "Barlow Condensed",monospace`;
+    if (!rv) c.fillText('BS ' + set, cx, yR + 16 * r);
+    // round + ready / reload on the left, magnification + channel on the right (inside the eyepiece)
+    const lbl = P.loaded ? AMMO[P.loaded].name : P.loading ? AMMO[P.loading].name : '---';
+    const yD = cy + R * 0.3, xl = cx - R * 0.58, xr = cx + R * 0.58;
+    c.font = `600 ${13 * r}px "Barlow Condensed",monospace`; c.textAlign = 'center';
+    c.fillText(lbl, xl, yD);
+    if (ready) { c.fillText('SIAP', xl, yD + 15 * r); }
+    else {
+      const left = Math.max(0, P.reloadT || 0), bw = 56 * r;
+      c.fillText(P.loaded || P.loading ? left.toFixed(1) + ' s' : '', xl, yD + 15 * r);
+      c.globalAlpha = 0.3; c.fillRect(xl - bw / 2, yD + 25 * r, bw, 2 * r); c.globalAlpha = 1; c.fillRect(xl - bw / 2, yD + 25 * r, bw * relF, 2 * r);
+    }
+    c.fillText(`${g.zoom.toFixed(0)}x ${th ? 'TIS' : 'DAY'}`, xr, yD);
+    c.fillText(P.modules.turretDrive.hp > 30 && P.engineOn ? 'STAB' : 'STAB OFF', xr, yD + 15 * r);
     c.textBaseline = 'alphabetic'; c.textAlign = 'left';
-    if (P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0) { c.textAlign = 'center'; c.font = `700 ${22 * r}px "Barlow Condensed"`; c.fillText('MERIAM TIDAK BERFUNGSI', cx, cy + R * 0.5); }
+    if (P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0) { c.textAlign = 'center'; c.font = `700 ${20 * r}px "Barlow Condensed"`; c.fillText('MERIAM TIDAK BERFUNGSI', cx, cy - R * 0.4); }
   }
   driverPanel(c, W, H, r) {
     const P = this.g.player;

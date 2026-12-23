@@ -915,7 +915,7 @@ class Game {
       const w = mz.addScaledVector(md, D); w.y -= 0.5 * 9.81 * tf * tf;
       this.mgPointScreen = P.mgAmmo > 0 ? toScreen(w) : null; this.mgPointRange = D; }
     // thermal sight at night
-    const th = this.night && v === 'gunner'; if (th !== this.thermal) { this.thermal = th; this.renderer.domElement.style.filter = th ? 'grayscale(1) brightness(2.6) contrast(1.4)' : ''; }
+    const th = this.night && v === 'gunner'; if (th !== this.thermal) { this.thermal = th; this.renderer.domElement.style.filter = th ? 'grayscale(1) brightness(2.4) contrast(1.5) sepia(1) hue-rotate(55deg) saturate(2.2)' : ''; /* green phosphor thermal */ }
     const hideTank = v === 'gunner' || v === 'loader';
     P.root.visible = !hideTank;
   }
@@ -1219,7 +1219,7 @@ class Game {
       this.world.update(simDt);
       if (this.trackMarks) this.trackMarks.update(this.tanks, simDt);
       this.coop.update(simDt);
-      this.fx.update(simDt, this.camera.position); this.parts.update(simDt);
+      this.fx.update(simDt, this.camera.position); this.fx.updateTrails(simDt); this.parts.update(simDt);
       if (this.running) { this.checkObjectives(simDt); this.updateSpotting(simDt); if (this.respawnT > 0) { this.respawnT -= simDt; if (this.respawnT <= 0) this.respawnPlayer(); } }
       if (!this.running && this.menuTank) { this.menuTank.input.throttle = 0; }
     }
