@@ -334,13 +334,16 @@ const MODULES = [
   { id: 'trans', name: 'Transmisi', part: 'hull', min: [-1.1, 0.5, -3.95], max: [1.1, 1.3, -3.6], hp: 100 },
   { id: 'fuelL', name: 'Tangki BBM kiri', part: 'hull', min: [0.55, 0.6, 1.7], max: [1.2, 1.45, 3.3], hp: 100 },
   { id: 'fuelR', name: 'Tangki BBM kanan', part: 'hull', min: [-1.2, 0.6, 1.7], max: [-0.55, 1.45, 3.3], hp: 100 },
-  { id: 'hullAmmo', name: 'Amunisi lambung', part: 'hull', min: [0.4, 0.6, -1.6], max: [1.15, 1.3, -0.7], hp: 100 },
+  { id: 'hullAmmo', name: 'Amunisi lambung', part: 'hull', min: [0.4, 0.6, -1.6], max: [1.15, 1.3, -0.7], hp: 100, rack: 'hull1' },
+  // second hull stage (War Thunder-like): rounds 11-24 of the hull load are stowed in racks along the right of the
+  // turret basket; they only exist (and can be hit) when that many rounds are carried
+  { id: 'hullAmmo2', name: 'Amunisi lambung (rak tambahan)', part: 'hull', min: [-1.15, 0.55, -1.75], max: [-0.42, 1.3, 0.55], hp: 100, rack: 'hull2' },
   { id: 'turretDrive', name: 'Penggerak turret', part: 'hull', min: [-0.9, 1.3, -1.2], max: [0.9, 1.62, 0.6], hp: 100 },
   { id: 'gunner', name: 'Penembak', part: 'turret', min: [-0.95, 1.7, 0.0], max: [-0.3, 2.6, 1.0], hp: 100, crew: true },
   { id: 'commander', name: 'Komandan', part: 'turret', min: [-1.0, 1.8, -1.2], max: [-0.35, 2.9, -0.1], hp: 100, crew: true },
   { id: 'loader', name: 'Pengisi', part: 'turret', min: [0.35, 1.7, -0.9], max: [1.1, 2.75, 0.3], hp: 100, crew: true },
   { id: 'breech', name: 'Sungsang meriam', part: 'turret', min: [-0.35, 1.75, -0.4], max: [0.35, 2.3, 1.9], hp: 100 },
-  { id: 'ammoRack', name: 'Rak amunisi bustle', part: 'turret', min: [-1.4, 1.9, -3.8], max: [1.4, 2.8, -2.65], hp: 100 },
+  { id: 'ammoRack', name: 'Rak amunisi bustle', part: 'turret', min: [-1.4, 1.9, -3.8], max: [1.4, 2.8, -2.65], hp: 100, rack: 'ready' },
 ];
 export const SKIRT_IDS = skirtPlates().map(p => p.id);
 // ---- model profiles: everything about the running gear, pivots, armour and modules that depends on the model.
@@ -407,6 +410,7 @@ const REPAIR_TIME = 8;
 // blow-off panels if hit) and a hull rack (slow: the loader has to reach down into the hull; a hit there can
 // destroy the tank). Rounds can be moved from the hull to the bustle while the tank stands still.
 export const RACK_READY = 36, RACK_HULL = 24; // 60 rounds in all (was 30 + 10)
+export const HULL_STAGE1 = 10; // hull rounds 1-10 in the rack by the driver, 11-24 in the extra racks (module hullAmmo2)
 export const MED_TIME = 6;
 // split a loadout into bustle / hull: given ready counts where possible, else fill the bustle first
 export function splitRack(L, R) {
@@ -1163,6 +1167,24 @@ export class Tank {
   }
   readyCount() { return AMMO_ORDER.reduce((s, k) => s + (this.ammo[k] || 0), 0); }
   hullCount() { return AMMO_ORDER.reduce((s, k) => s + (this.hullAmmo[k] || 0), 0); }
+  // rounds in one ammo rack module and how full it is (War Thunder-like staged stowage): the extra hull racks are
+  // filled last and emptied first, so carrying fewer rounds leaves them empty
+  rackFill(rack) {
+    if (rack === 'ready') { const n = this.readyCount(); return { n, f: n / RACK_READY }; }
+    const h = this.hullCount(), n = rack === 'hull1' ? Math.min(h, HULL_STAGE1) : Math.max(0, h - HULL_STAGE1);
+    return { n, f: n / (rack === 'hull1' ? HULL_STAGE1 : RACK_HULL - HULL_STAGE1) };
+  }
+  // the box an internal module occupies now: an ammo rack shrinks with the rounds in it (rounds are stowed along
+  // its length) and an empty rack is not there at all (null)
+  moduleBox(M) {
+    if (!M.rack || !this.ammo) return M;
+    const { n, f } = this.rackFill(M.rack); if (n <= 0) return null;
+    const ax = M.rack === 'ready' ? 0 : 2, min = M.min.slice(), max = M.max.slice();
+    min[ax] = max[ax] - (M.max[ax] - M.min[ax]) * Math.max(0.15, Math.min(1, f));
+    return { ...M, min, max };
+  }
+  // drop n hull rounds (a wrecked rack), most numerous type first
+  dropHull(n) { for (let i = 0; i < n; i++) { const k = AMMO_ORDER.reduce((a, b) => (this.hullAmmo[b] || 0) > (this.hullAmmo[a] || 0) ? b : a); if (!(this.hullAmmo[k] > 0)) break; this.hullAmmo[k]--; } }
   // add rounds (resupply): bustle first, then the hull
   addAmmo(k, n) { for (let i = 0; i < n; i++) this.stowRound(k); }
   canFire() { return this.alive && this.loaded && this.modules.barrel.hp > 0 && this.modules.breech.hp > 0 && (this.modules.gunner.hp > 0 || this.swap.gunner > 0); }
@@ -1426,9 +1448,10 @@ export class Tank {
       const hits = [];
       for (const M of this.M.modules) {
         const mod = this.modules[M.id]; if (mod.hp <= 0 && !M.crew) continue;
+        const B = this.moduleBox(M); if (!B) continue; // an empty ammo rack cannot be hit
         const fr = this.frames[M.part]; const inv = fr.matrixWorld.clone().invert();
         lo.copy(point).applyMatrix4(inv); tmp.copy(point).add(f.d).applyMatrix4(inv); ld.subVectors(tmp, lo); const sc = ld.length(); ld.divideScalar(sc);
-        const r = rayAABB(lo, ld, M.min[0], M.min[1], M.min[2], M.max[0], M.max[1], M.max[2], f.range * sc);
+        const r = rayAABB(lo, ld, B.min[0], B.min[1], B.min[2], B.max[0], B.max[1], B.max[2], f.range * sc);
         if (r) hits.push({ t: r.t, id: M.id });
       }
       hits.sort((a, b) => a.t - b.t);
@@ -1449,16 +1472,18 @@ export class Tank {
     switch (id) {
       case 'engine': if (Math.random() < 0.3 || destroyed) this.ignite('engine'); if (destroyed) this.engineOn = false; break;
       case 'fuelL': case 'fuelR': if (Math.random() < 0.45) this.ignite(id); break;
-      case 'hullAmmo': { // risk grows with the rounds stowed down there; an empty hull rack cannot cook off
-        const n = this.hullCount();
-        // a cook-off needs a fragment to strike a propellant case hard: likelier with a heavy blow and a full rack
-        if (n > 0 && dmg > 30 && Math.random() < (dmg >= 100 ? 0.75 : Math.min(0.5, (0.08 + n * 0.03) * Math.min(1.5, dmg / 50)))) this.cookOff(true); // the penetrator itself: usually detonates
-        else if (n > 0 && destroyed) { for (const k of AMMO_ORDER) this.hullAmmo[k] = 0; if (report) report.modules.push('Peluru lambung rusak'); }
+      case 'hullAmmo': case 'hullAmmo2': { // War Thunder-like: the fuller the rack, the likelier it goes up; an empty one cannot
+        const { n, f } = this.rackFill(id === 'hullAmmo' ? 'hull1' : 'hull2');
+        // a cook-off needs a fragment to strike a propellant case hard: the penetrator itself nearly always sets a
+        // full rack off, a stray fragment rarely sets off a near-empty one
+        const p = (dmg >= 100 ? 0.95 : Math.min(0.65, dmg / 80)) * (0.25 + 0.75 * Math.min(1, f));
+        if (n > 0 && dmg > 25 && Math.random() < p) this.cookOff(true);
+        else if (n > 0 && destroyed) { this.dropHull(n); if (report) report.modules.push('Peluru lambung rusak'); }
         break;
       }
       case 'ammoRack':
         // only a heavy blow sets the ready rack off (a few fragments mostly just damage it): chance grows with damage
-        if (destroyed || (dmg > 25 && Math.random() < Math.min(0.45, dmg / 160))) { // blow-off panels vent the explosion upwards
+        if (destroyed || (dmg > 25 && Math.random() < Math.min(0.6, dmg / 160) * (0.3 + 0.7 * this.rackFill('ready').f))) { // blow-off panels vent the explosion upwards; a full rack goes up more easily
           m.hp = 0; for (const k of AMMO_ORDER) this.ammo[k] = 0; // the whole ready rack burns; the hull rack is left
           this.game.fx.fire(this.turretMesh, this.M.bustle.clone(), 7, 2.2);
           this.game.fx.explosion(this.turretMesh.localToWorld(this.M.bustle.clone().setY(this.M.bustle.y + 0.1)), 1);

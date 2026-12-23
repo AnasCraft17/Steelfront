@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 65, title: 'Rak amunisi bertahap: makin banyak peluru, makin rawan', items: [
+    'Seperti War Thunder: rak amunisi hanya bisa terkena bila berisi peluru, dan makin penuh rak makin besar sasarannya serta makin mudah meledak.',
+    'Lambung kini punya 2 tahap: peluru 1–10 di rak dekat pengemudi, peluru 11–24 di rak tambahan di sisi lambung (dikosongkan lebih dulu saat dipindah ke bustle).',
+    'Uji tembak APFSDS dari samping: muatan 20 peluru → 4% tank hancur, 46 peluru → 13%, 60 peluru penuh → 31% (dari 45°: 6%, 27%, 62%).',
+    'Garasi › Modul & kru dan hit camera menampilkan rak sesuai isinya; Rak amunisi memberi peringatan bila rak tambahan terisi.',
+  ] },
   { id: 64, title: 'Amunisi lebih banyak', items: [
     'Kapasitas amunisi tank naik dari 40 menjadi 60 peluru: rak bustle turret 36 (dari 30) dan rak lambung 24 (dari 10).',
     'Muatan yang sudah Anda atur di garasi otomatis ditambah sampai penuh dengan perbandingan jenis peluru yang sama; tetap bisa diatur ulang di Garasi › Rak amunisi.',

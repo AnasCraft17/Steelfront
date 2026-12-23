@@ -100,8 +100,9 @@ export class HitCam {
     const put = o => { o.layers.set(LAYER); o.userData.hc = true; return o; };
     // modules / crew as boxes in their part's frame (model units, like the garage's module view)
     this.boxes = [];
-    for (const M of T.M.modules) {
-      const st = T.modules[M.id]; if (!st) continue;
+    for (const M0 of T.M.modules) {
+      const st = T.modules[M0.id]; if (!st) continue;
+      const M = T.moduleBox ? T.moduleBox(M0) : M0; if (!M) continue; // empty ammo racks are not drawn
       const k = st.hp <= 0 ? 'dead' : st.hp < 99 ? 'dmg' : M.crew ? 'crew' : 'ok';
       const g = new THREE.BoxGeometry(M.max[0] - M.min[0], M.max[1] - M.min[1], M.max[2] - M.min[2]);
       let m;

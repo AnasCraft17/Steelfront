@@ -15,7 +15,7 @@ import { Terrain, makeWater, WATER_Y, HALF, riverX, AREAS, SURF } from './terrai
 import { World } from './world.js';
 import { FX } from './fx.js';
 import { Audio } from './audio.js';
-import { Tank, prepareModelB, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, S as MS, wrap, splitRack, RACK_READY, RACK_HULL, collideTanks } from './tank.js';
+import { Tank, prepareModelB, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, S as MS, wrap, splitRack, RACK_READY, RACK_HULL, HULL_STAGE1, collideTanks } from './tank.js';
 // shop: equipment bought with credits; a battle takes up to `take` of each on top of the standard kit
 const SHOP = [
   { id: 'repair', name: 'Kit perbaikan', price: 400, take: 3, d: 'Satu kit lagi untuk memperbaiki modul & track (standar 2).' },
@@ -964,7 +964,7 @@ class Game {
   // the garage's display tank (rebuilt when another tank model is chosen)
   makeGTank() {
     if (this.gTank) { this.gScene.remove(this.gTank.root); this.gTank.dispose && this.gTank.dispose(); }
-    this.gTank = new Tank({ ...this, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, this.models[CFG.tankModel] || this.models.b, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg });
+    this.gTank = new Tank({ ...this, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, this.models[CFG.tankModel] || this.models.b, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, rack: CFG.rack });
     this.gTank.root.position.set(0, 0, 0); this.gTank.yaw = 0; this.gTank.sync = this.gTank.sync.bind(this.gTank);
     this.gScene.add(this.gTank.root);
     this.gOverlay = new THREE.Group(); this.gTank.body.add(this.gOverlay);
@@ -987,14 +987,16 @@ class Game {
     // ammo rack: per type, rounds in the turret bustle (ready, fast) and in the hull (slow, dangerous if hit)
     const rk = splitRack(CFG.load, CFG.rack), R = rk.ready, H = rk.hull;
     const rt = AMMO_ORDER.reduce((s, k) => s + R[k], 0), ht = AMMO_ORDER.reduce((s, k) => s + H[k], 0);
-    $('rackInfo').innerHTML = `Bustle (siap pakai) <b>${rt}/${RACK_READY}</b> · Lambung <b>${ht}/${RACK_HULL}</b><br>Bustle: isi cepat, bila terkena meledak ke atas lewat panel blow-off (kru selamat, peluru bustle hilang). Lambung: isi ±2x lebih lama; peluru di lambung bisa meledakkan seluruh tank bila terkena. Saat diam, pengisi memindah peluru dari lambung ke bustle (1 per 5 s).`;
+    $('rackInfo').innerHTML = `Bustle (siap pakai) <b>${rt}/${RACK_READY}</b> · Lambung <b>${ht}/${RACK_HULL}</b><br>Bustle: isi cepat, bila terkena meledak ke atas lewat panel blow-off (kru selamat, peluru bustle hilang). Lambung: isi ±2x lebih lama; peluru di lambung bisa meledakkan seluruh tank bila terkena. Saat diam, pengisi memindah peluru dari lambung ke bustle (1 per 5 s).<br><span style="color:${ht > HULL_STAGE1 ? '#ff8a6a' : 'var(--dim)'}">Seperti War Thunder: makin banyak peluru, makin besar rak yang bisa terkena dan makin mudah meledak. Lambung lebih dari ${HULL_STAGE1} peluru mengisi rak tambahan di sisi lambung${ht > HULL_STAGE1 ? ' — sekarang terisi ' + (ht - HULL_STAGE1) + ' peluru, rawan!' : ''}. Rak kosong tidak bisa terkena.</span>`;
     const ctl = (k, rack, n, full) => `<span style="display:flex;gap:4px;align-items:center"><small style="color:var(--dim);min-width:46px;text-align:right">${rack === 'r' ? 'Bustle' : 'Lambung'}</small><button data-k="${k}" data-r="${rack}" data-d="-1" ${n <= 0 ? 'disabled style="opacity:.5"' : ''}>−</button><b style="min-width:20px;text-align:center">${n}</b><button data-k="${k}" data-r="${rack}" data-d="1" ${full ? 'disabled style="opacity:.5"' : ''}>+</button></span>`;
     $('loadRows').innerHTML = AMMO_ORDER.map(k => `<div class="upg" style="flex-wrap:wrap"><span style="flex:1 1 100%">${AMMO[k].full} <small style="color:var(--dim)">· ${R[k] + H[k]}</small></span>${ctl(k, 'r', R[k], rt >= RACK_READY)}${ctl(k, 'h', H[k], ht >= RACK_HULL)}</div>`).join('');
     $('loadRows').querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
       const k = b.dataset.k, d = +b.dataset.d, r = b.dataset.r === 'r';
       if (r) { if (d > 0 && rt >= RACK_READY || d < 0 && R[k] <= 0) return; R[k] += d; } else { if (d > 0 && ht >= RACK_HULL || d < 0 && H[k] <= 0) return; H[k] += d; }
       for (const q of AMMO_ORDER) { CFG.load[q] = R[q] + H[q]; CFG.rack[q] = R[q]; }
-      save(); this.drawGarage();
+      save();
+      if (this.gTank) { const sp = splitRack(CFG.load, CFG.rack); this.gTank.ammo = sp.ready; this.gTank.hullAmmo = sp.hull; if (this.gInspect === 'modules' || this.gInspect === 'interior') this.setInspect(this.gInspect); }
+      this.drawGarage();
     });
   }
   // ---------------------------------------------------------------- camouflage paint (garage)
@@ -1081,7 +1083,8 @@ class Game {
     }
     if (mode === 'modules' || mode === 'interior') {
       const figMat = this.gFigMat || (this.gFigMat = new THREE.MeshLambertMaterial({ color: 0x4aa3ff, emissive: 0x0d2a4a }));
-      for (const M of this.gTank.M.modules) {
+      for (const M0 of this.gTank.M.modules) {
+        const M = this.gTank.moduleBox(M0); if (!M) continue; // ammo racks as full as the loadout (empty ones not shown)
         if (!M.crew) { box(M.min, M.max, M.id.includes('mmo') ? 0xff3b2f : M.id.startsWith('fuel') ? 0xffa53a : 0x7dff8a, M.part, mode === 'interior' ? 0.6 : 0.45); continue; }
         // crew: a seated figure in his station (the station box only as a faint outline)
         box(M.min, M.max, 0x4aa3ff, M.part, 0.06);
