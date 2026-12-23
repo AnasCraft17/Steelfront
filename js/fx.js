@@ -252,7 +252,7 @@ export class FX {
     const m = new THREE.Line(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false }));
     m.frustumCulled = false; this.scene.add(m);
     // a 1-pixel line is lost at range, so glowing dots of a fixed screen size run along it
-    const pt = new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size: 3 * Math.min(2, devicePixelRatio || 1), sizeAttenuation: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const pt = new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, size: 3 * Math.min(2, globalThis.devicePixelRatio || 1), sizeAttenuation: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     pt.frustumCulled = false; m.add(pt);
     const tr = { m, pt, n: 0, N, c: new THREE.Color(color), fade: -1, step: 0 }; (this.trails || (this.trails = [])).push(tr); return tr;
   }

@@ -58,9 +58,11 @@ export class Ballistics {
       p.tracer.lookAt(tmp.copy(p.pos).add(p.vel));
       p.tracer.visible = p.life > 0.012;
       // keep the tracer at least a few pixels wide however far it is or however much the sight zooms
-      const cam = this.game.camera, dc = cam.position.distanceTo(p.pos), px = dc * Math.tan(cam.fov * Math.PI / 360) * 2 / Math.max(300, innerHeight);
-      const base = p.type === 'MG' ? 0.6 : 1.6, w = Math.max(base, px * (p.type === 'MG' ? 2.5 : 5) / 0.12);
-      p.tracer.scale.x = p.tracer.scale.y = w;
+      const cam = this.game.camera;
+      if (cam && cam.isPerspectiveCamera) {
+        const px = cam.position.distanceTo(p.pos) * Math.tan(cam.fov * Math.PI / 360) * 2 / Math.max(300, globalThis.innerHeight || 720);
+        const base = p.type === 'MG' ? 0.6 : 1.6; p.tracer.scale.x = p.tracer.scale.y = Math.max(base, px * (p.type === 'MG' ? 2.5 : 5) / 0.12);
+      }
     }
     if (p.trail) this.game.fx.trailPush(p.trail, p.pos);
   }
