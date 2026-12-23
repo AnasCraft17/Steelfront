@@ -2,6 +2,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 78, title: 'Grafis lebih realistis, tetap ringan', items: [
+    'Kabut ketinggian: lembah dan cakrawala berkabut tipis, bukit lebih jelas; dihitung di shader yang sudah berjalan, tanpa pass tambahan.',
+    'Hamburan cahaya matahari: kabut ke arah matahari berwarna hangat keemasan (paling terasa pagi dan sore), menjauhi matahari tetap kebiruan.',
+    'Gradasi warna sinematik (kontras lembut, bayangan sedikit dingin, sorotan hangat) saat pasca-proses mati, dipasang langsung di shader sehingga gratis di HP low-end.',
+    'Bayangan kontak lembut di bawah semua tank dan kendaraan; di preset tanpa bayangan, tank tidak lagi terlihat melayang (2 draw call untuk semuanya).',
+    'Preset tanpa refleksi langit mendapat cahaya ambien langit (biru dari atas, pantulan hangat dari tanah) sehingga bangunan dan tank tidak gelap datar.',
+    'Warna kabut senja kini mengikuti langit: bukit di kejauhan tidak lagi tampak putih menyala saat matahari terbenam.',
+  ] },
   { id: 77, title: 'Logo baru', items: [
     'Logo dan ikon aplikasi baru yang sesuai tema game: M1 Abrams dari game sendiri saat senja, lingkaran garis bidik merah ala sight gunner, tulisan STEEL (baja) & FRONT (amber) dan slogan "Rancang · Tembus · Taklukkan".',
   ] },

@@ -44,6 +44,8 @@ import { attachBushes, makeBush, placeBush, MAX_BUSHES } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
 import { builderModel, sanitizeBP } from './builder.js';
 import { askConfirm } from './confirm.js';
+import { installAtmosphere, setAtmosphere } from './atmos.js';
+import { ContactShadows } from './contact.js';
 
 const $ = id => document.getElementById(id);
 const bootBar = $('bootBar'), bootMsg = $('bootMsg');
@@ -83,6 +85,7 @@ class Game {
   async boot() {
     progress(0.05, 'Menyiapkan renderer…');
     const canvas = $('gl');
+    installAtmosphere(); // height fog, sun in-scatter, colour grade (shader chunks, before any material compiles)
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !!CFG.gfx.aa, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.55;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -116,6 +119,7 @@ class Game {
     clearGrass(this.terrainData, TN, HALF, CELL, [...this.world.reserved, ...this.world.mb.list]); // no tufts through the bays' asphalt or the buildings' floors
     this.roadside = new Roadside(this.world, this.terrain, this.scene); // street lights & traffic signs
     this.trackMarks = new TrackMarks(this); // track imprints on the ground
+    this.contact = new ContactShadows(this.scene, this.terrain); this.contact.setStrength(CFG.gfx.shadows > 0);
     progress(0.6, 'Memuat model M1 Abrams…'); await nextFrame(); // the newer model is the only tank (the old GLB was removed)
     const b64b = (await import('../assets/models/m1b_glb.js')).default;
     progress(0.67, 'Mendekode model…'); await nextFrame();
@@ -132,6 +136,7 @@ class Game {
     catch (e) { console.warn('jeep model', e); }
     try { const r = await fetch('assets/models/trucks.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.vehicles.setTruckModels(gl); }
     catch (e) { console.warn('truck models', e); }
+    this.contact.setVehicles(this.world.cars);
     progress(0.78, 'Memuat efek suara…'); await nextFrame();
     await this.audio.init(f => progress(0.78 + f * 0.15));
     this.ballistics = new Ballistics(this);
@@ -158,6 +163,10 @@ class Game {
     r.setPixelRatio(Math.min(g.pixel, Math.max(1, devicePixelRatio || 1)));
     r.setSize(innerWidth, innerHeight, false);
     r.shadowMap.enabled = g.shadows > 0;
+    // with post-processing on, its output pass tone-maps (built-in curves only); without it the grade runs in every material
+    r.toneMapping = g.post > 0 ? THREE.ACESFilmicToneMapping : THREE.CustomToneMapping;
+    if (this.contact) this.contact.setStrength(g.shadows > 0);
+    if (this.sky && this.scene.fog && this.hemi && this.hour !== undefined && this._gfxRefl !== g.reflection) { this._gfxRefl = g.reflection; this.setTime(this.hour); }
     if (this.sun) {
       this.sun.castShadow = g.shadows > 0;
       const size = [0, 1024, 2048, 4096][g.shadows] || 1024;
@@ -204,11 +213,17 @@ class Game {
     this.sun.intensity = night ? 0.35 : (0.4 + dayK * 3.4) * (over ? 0.35 : fog ? 0.5 : 1);
     this.hemi.intensity = night ? 0.12 : (0.22 + dayK * 0.5) * (over ? 1.5 : 1);
     this.hemi.color.setHSL(night ? 0.6 : 0.15, night ? 0.4 : 0.12, night ? 0.25 : 0.72);
+    // no sky reflections (low presets): the hemisphere light stands in for the sky's ambient light, so it is
+    // stronger and coloured like it (blue from above, warm bounce from the ground). Costs nothing per pixel
+    if (CFG.gfx.reflection <= 0 && !night) { this.hemi.intensity *= 1.75; this.hemi.color.setHSL(0.58, 0.32 * dayK, 0.74); this.hemi.groundColor.setHSL(0.08, 0.32, 0.3); }
+    else this.hemi.groundColor.setHex(0x4a4030);
     this.renderer.toneMappingExposure = night ? 0.9 : 0.5;
     this.night = night;
     this.sky.visible = !night;
-    const fc = night ? new THREE.Color(0x070b14) : new THREE.Color().setHSL(0.57, over ? 0.05 : 0.32, over ? 0.6 : fog ? 0.72 : 0.7 - (1 - dayK) * 0.3);
-    if (!night && elev < 10) fc.lerp(new THREE.Color(0xd09060), 0.35 * (1 - elev / 10));
+    // haze colour follows the light: bright blue-grey by day, darker and warmer as the sun sets (a near-white haze
+    // under a dusk sky made distant hills glow)
+    const fc = night ? new THREE.Color(0x070b14) : new THREE.Color().setHSL(0.57, over ? 0.05 : 0.32, (over ? 0.6 : fog ? 0.72 : 0.7) * (0.45 + 0.55 * dayK));
+    if (!night && elev < 12) fc.lerp(new THREE.Color(0xb07850).multiplyScalar(0.55 + 0.45 * dayK), 0.45 * (1 - Math.max(0, elev) / 12));
     this.scene.fog.color.copy(fc); this.scene.background = night ? fc : null;
     if (this.roadside) this.roadside.setNight(elev < 3, THREE.MathUtils.clamp((3 - elev) / 7, 0.3, 1)); // street lights on from dusk
     if (this.skyfx) this.skyfx.setEnv(this.sunDir, elev, this.weather, night);
@@ -216,7 +231,8 @@ class Game {
     this.envDirty = true;
   }
   updateFog() {
-    const base = 0.95 / CFG.gfx.view;
+    const base = 0.85 / CFG.gfx.view;
+    if (this.sunDir) { const elev = Math.asin(THREE.MathUtils.clamp(this.sunDir.y, -1, 1)) * 180 / Math.PI; setAtmosphere({ sunDir: this.sunDir, night: !!this.night, dayK: THREE.MathUtils.clamp((elev + 4) / 20, 0, 1), weather: this.weather, view: CFG.gfx.view }); }
     this.scene.fog.density = this.weather === 'fog' ? Math.max(base, 0.011) : this.weather === 'rain' ? Math.max(base, 0.004) : this.weather === 'overcast' ? base * 1.3 : base;
   }
   setWeather(w) {
@@ -1242,6 +1258,7 @@ class Game {
     if (this.water.material.userData.scroll) { const t = this.water.material.userData.scroll; t.offset.x = (t.offset.x + dt * 0.012) % 1; t.offset.y = (t.offset.y + dt * 0.007) % 1; }
     const viz = this.cviz || (this.cviz = new CullViz(this)); const vOn = CFG.gfx.cullviz >= 1 && this.running && !this.paused; if (vOn !== viz.on) viz.setOn(vOn); viz.mode = CFG.gfx.cullviz | 0;
     viz.begin(this.renderer);
+    if (this.contact) { this.contact.update(this.tanks); if ((this.contactT = (this.contactT || 0) - dt) < 0) { this.contactT = 2; this.contact.refreshVehicles && this.contact.cars && this.contact.refreshVehicles(); } }
     if (!(this.post && this.post.render(dt, this.night))) this.renderer.render(this.scene, this.camera);
     if (this.running && this.hitCam) this.hitCam.render(this.renderer, this.paused ? 0 : dt);
     viz.end(this.renderer); viz.render3D(this.renderer, this.scene, this.camera); viz.draw();
