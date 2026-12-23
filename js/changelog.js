@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 84, title: 'AI musuh menyeberang lewat jembatan', items: [
+    'Musuh yang targetnya di seberang sungai menuju titik antre di depan jembatan (atau ford), meluruskan diri ke garis tengah, lalu menyeberang lurus mengikuti dek sampai turun di seberang.',
+    'Tidak lagi memotong serong dari mulut jembatan (dulu bisa jatuh dari tepi dek ke sungai). Di atas dek, air di samping dan pagar jembatan tidak membuatnya berbelok; bila macet, mundurnya lurus.',
+    'Menyeberang satu per satu: musuh menunggu bila ada tank lain < 16 m di depannya di jembatan. Musuh yang sudah di dek tetap menyelesaikan penyeberangan meski sedang bertempur.',
+  ] },
   { id: 83, title: 'AI musuh menghindari air', items: [
     'Musuh melihat lebih jauh ke depan saat melaju (10–30 m, tiga arah) dan berhenti lalu berbelok menjauh bila ada air dalam (> 0,8 m) — tidak lagi menerobos setengah gas.',
     'Musuh tidak mundur ke air, tidak pernah memilih titik tujuan di sungai, dan tetap menyeberang lewat jembatan atau ford (dangkal ~0,5 m).',

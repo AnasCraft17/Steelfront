@@ -66,7 +66,10 @@ export class AI {
       if (this.los && dist > 1100) goal = tgt.pos;
       if (this.los && dist < 180) goal = t.pos.clone().addScaledVector(tmpA.subVectors(t.pos, tgt.pos).normalize(), 60); // back off
       if (this.passive && this.home) goal = this.home.distanceTo(t.pos) > 25 ? this.home : null;
-      if (goal) goal = this.routeRiver(t.pos, goal);
+      if (goal) this.lastGoal = goal;
+      // already on the bridge / in the ford: always finish the crossing first, even when engaged
+      if (!goal && this.onCrossing(t.pos)) goal = this.lastGoal || tgt.pos;
+      if (goal) goal = this.routeRiver(t.pos, goal); else this.crossing = false;
       if (goal && this.wet(goal.x, goal.z)) goal = null; // never aim for a spot in the river
       let desiredYaw, speed;
       if (goal) {
@@ -84,7 +87,8 @@ export class AI {
       if (speed > 0) {
         const look = 10 + Math.min(20, Math.abs(t.v) * 1.2); // further ahead the faster it goes
         const wetA = (ang, d) => { const a = t.yaw + ang; return this.wet(t.pos.x + Math.sin(a) * d, t.pos.z + Math.cos(a) * d); };
-        if (t.inWater < 0.8 && (wetA(0, 8) || wetA(0, look) || wetA(0.35, look * 0.7) || wetA(-0.35, look * 0.7))) {
+        if (this.crossing) { /* on / lining up for the crossing: the river beside the deck and the parapets are not in the way */ }
+        else if (t.inWater < 0.8 && (wetA(0, 8) || wetA(0, look) || wetA(0.35, look * 0.7) || wetA(-0.35, look * 0.7))) {
           // water ahead: stop and swing away towards dry ground (never "half speed on" into the river)
           const a = this.dryHeading(true); if (a !== null) desiredYaw = a; speed = wetA(0, 8) ? 0.01 : 0.3;
         } else if (probe(0, 10) || probe(0, look) || probe(0.25, look * 0.8) || probe(-0.25, look * 0.8)) {
@@ -100,12 +104,18 @@ export class AI {
       // stuck detection
       if (speed > 0.3 && Math.abs(t.v) < 0.4) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
       if (this.stuckT > 2.5) { this.reverseT = 2.2; this.stuckT = 0; this.strafe = -this.strafe; }
-      if (this.reverseT > 0) { this.reverseT -= dt; throttle = -0.7; steer = this.strafe * 0.8;
+      if (this.reverseT > 0) { this.reverseT -= dt; throttle = -0.7; steer = this.crossing ? 0 : this.strafe * 0.8;
         if (probe(Math.PI, 8) || probe(Math.PI, 14)) { throttle = 0.4; this.reverseT = 0; } } // water / wall behind: don't back into it
       // backing off / creeping with the gear in reverse: same check behind
       if (throttle < 0 && (probe(Math.PI, 8) || probe(Math.PI, 14))) throttle = 0;
       // last safety net: never drive on into water just ahead (still allowed to turn on the spot)
-      if (t.inWater < 0.8 && throttle > 0 && this.wet(t.pos.x + Math.sin(t.yaw) * 6, t.pos.z + Math.cos(t.yaw) * 6)) throttle = 0;
+      if (this.crossing && throttle > 0) {
+        if (this.align && Math.abs(err) > 0.35) throttle = 0; // square up to the deck before rolling on
+        // one at a time: wait for a tank just ahead on the crossing instead of shoving it off the side
+        for (const o of g.tanks) if (o !== t && o.alive) { const dx = o.pos.x - t.pos.x, dz = o.pos.z - t.pos.z, d = Math.hypot(dx, dz);
+          if (d < 16 && (dx * Math.sin(t.yaw) + dz * Math.cos(t.yaw)) > 2) { throttle = 0; break; } }
+      }
+      if (!this.crossing && t.inWater < 0.8 && throttle > 0 && this.wet(t.pos.x + Math.sin(t.yaw) * 6, t.pos.z + Math.cos(t.yaw) * 6)) throttle = 0;
       // already in deep water (pushed in, or a bank gave way): head for the nearest dry ground at full power
       if (t.inWater > 0.8) { const a = this.dryHeading(); if (a !== null) { const e = wrap(a - t.yaw); steer = THREE.MathUtils.clamp(-e * 2.5, -1, 1); throttle = Math.abs(e) > 2.2 ? -1 : 1; } }
       // keep inside the map
@@ -167,17 +177,28 @@ export class AI {
     for (const o of g.world.queryProps(x, z, 4)) if (o.kind === 'bld' && Math.abs(o.x - x) < o.hx + 2.5 && Math.abs(o.z - z) < o.hz + 2.5) return true;
     return false;
   }
+  // river crossings, along x (the river runs north-south): bridge deck / ford, half length and the lane half width
+  crossings() { return [{ x: BRIDGE.x, z: BRIDGE.z, hl: BRIDGE.len / 2 + 6, lane: 3.5 }, { x: FORD.x, z: FORD.z, hl: 24, lane: 4 }]; }
+  // the crossing this tank is on (deck / ford), if any
+  onCrossing(p) { for (const c of this.crossings()) if (Math.abs(p.x - c.x) < c.hl && Math.abs(p.z - c.z) < 9) return c; return null; }
   routeRiver(from, to) {
+    this.crossing = false; this.align = false;
+    // on the deck / in the ford: carry straight on along its axis to the bank we want (never cut a corner off the side)
+    const on = this.onCrossing(from);
+    if (on) { const dir = Math.sign(to.x - on.x) || 1; this.crossing = true; this.align = Math.abs(from.z - on.z) > 2; return new THREE.Vector3(from.x + dir * (this.align ? 10 : 20), 0, on.z); }
     const sa = Math.sign(from.x - riverX(from.z)), sb = Math.sign(to.x - riverX(to.z));
     if (sa === sb) return to;
-    // pick the nearer crossing; approach on our side first, then cross
-    const crossings = [{ x: BRIDGE.x, z: BRIDGE.z, ax: 50 }, { x: FORD.x, z: FORD.z, ax: 40 }];
     let best = null, bd = 1e9;
-    for (const c of crossings) { const d = Math.hypot(c.x - from.x, c.z - from.z) + Math.hypot(c.x - to.x, c.z - to.z); if (d < bd) { bd = d; best = c; } }
-    const near = new THREE.Vector3(best.x + sa * best.ax, 0, best.z);
-    const far = new THREE.Vector3(best.x - sa * best.ax, 0, best.z);
-    if (Math.abs(from.z - best.z) < 6 || near.distanceTo(from) < 10 || Math.abs(from.x - riverX(from.z)) < best.ax * 0.9) return far;
-    return near;
+    for (const c of this.crossings()) { const d = Math.hypot(c.x - from.x, c.z - from.z) + Math.hypot(c.x - to.x, c.z - to.z); if (d < bd) { bd = d; best = c; } }
+    const ax = (from.x - best.x) * sa; // distance out from the crossing's centre on our bank
+    // lined up in front of it: pure pursuit onto the centre line, 18 m ahead, then over
+    if (ax > 0 && ax < best.hl + 34 && Math.abs(from.z - best.z) < 14) {
+      const dz = Math.abs(from.z - best.z); this.crossing = true; this.align = dz > 2.5; // off the line: turn onto it on the spot first
+      return new THREE.Vector3(from.x - sa * (dz > 3 ? 10 : 18), 0, best.z);
+    }
+    // otherwise first to the waiting point in front of it, on the centre line
+    return new THREE.Vector3(best.x + sa * (best.hl + 20), 0, best.z);
   }
+
 }
 function gauss() { let u = 0, v = 0; while (u === 0) u = Math.random(); v = Math.random(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); }
