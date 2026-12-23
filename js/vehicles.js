@@ -92,6 +92,8 @@ function blocked(world, x, z, hx, hz) {
 
 // ---------------------------------------------------------------- roadside parking bays (city)
 const STALL_W = 2.6, STALL_D = 5.5;
+// top of a bay's asphalt pad (the pad is a 4 cm slab laid 10 cm over the highest of its corners and centre)
+const padTop = (T, p) => Math.max(T.heightAt(p.cx - p.hx, p.cz - p.hz), T.heightAt(p.cx + p.hx, p.cz + p.hz), T.heightAt(p.cx, p.cz)) + 0.12;
 function parkingBays(world, scene) {
   const T = world.T, pads = [], lines = [], lots = world.reserved;
   const C = AREAS.find(a => a.id === 'city');
@@ -119,14 +121,18 @@ function parkingBays(world, scene) {
         if (rnd() < 0.65) {
           const rot = (Math.abs(dx) > 0.5 ? 0 : Math.PI / 2) + (rnd() < 0.5 ? 0 : Math.PI) + (rnd() - 0.5) * 0.06;
           world.addCar(st.cx + (rnd() - 0.5) * 0.25 * (Math.abs(dx) > 0.5 ? 1 : 0), st.cz + (rnd() - 0.5) * 0.25 * (Math.abs(dx) > 0.5 ? 0 : 1), rot);
-          const car = world.cars[world.cars.length - 1]; if (car) { car.hx = Math.abs(dx) > 0.5 ? 0.95 : 2.3; car.hz = Math.abs(dx) > 0.5 ? 2.3 : 0.95; }
+          const car = world.cars[world.cars.length - 1];
+          if (car && car.g.parent && Math.abs(car.x - st.cx) < 1 && Math.abs(car.z - st.cz) < 1) {
+            car.hx = Math.abs(dx) > 0.5 ? 0.95 : 2.3; car.hz = Math.abs(dx) > 0.5 ? 2.3 : 0.95;
+            car.y = car.g.position.y = padTop(T, st) + 0.005; // tyres on the bay's asphalt, not sunk into it
+          }
         }
       }
     }
   }
   // meshes: asphalt pads (slightly darker than the road), white stall lines
   const pg = [], lg = [];
-  for (const p of pads) { const y = Math.max(T.heightAt(p.cx - p.hx, p.cz - p.hz), T.heightAt(p.cx + p.hx, p.cz + p.hz), T.heightAt(p.cx, p.cz)) + 0.1; pg.push(box(p.hx * 2 + 0.02, 0.04, p.hz * 2 + 0.02, p.cx, y, p.cz)); }
+  for (const p of pads) { const y = padTop(T, p) - 0.02; pg.push(box(p.hx * 2 + 0.02, 0.04, p.hz * 2 + 0.02, p.cx, y, p.cz)); }
   for (const l of lines) { const y = T.heightAt(l.x, l.z) + 0.13; lg.push(l.along === 'z' ? box(0.12, 0.02, STALL_D - 0.4, l.x, y, l.z) : box(STALL_D - 0.4, 0.02, 0.12, l.x, y, l.z)); }
   const out = new THREE.Group();
   if (pg.length) { const m = new THREE.Mesh(mergeGeometries(pg), new THREE.MeshStandardMaterial({ color: 0x2f3032, roughness: 0.95 })); m.receiveShadow = true; out.add(m); }

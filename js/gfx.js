@@ -160,6 +160,16 @@ export function terrainDataTexture(T, N, SURFIDX_GRASS = 0) {
   return t;
 }
 
+// no grass tufts under paved lots and buildings: zero the grass density of every 4 m terrain cell a rect covers
+export function clearGrass(tex, N, half, cell, rects) {
+  const d = tex.image.data, z0 = THREE.DataUtils.toHalfFloat(0);
+  for (const r of rects) {
+    const i0 = Math.max(0, Math.floor((r.x - r.hx + half) / cell)), i1 = Math.min(N - 1, Math.ceil((r.x + r.hx + half) / cell));
+    const j0 = Math.max(0, Math.floor((r.z - r.hz + half) / cell)), j1 = Math.min(N - 1, Math.ceil((r.z + r.hz + half) / cell));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) d[(j * N + i) * 4 + 1] = z0;
+  }
+  tex.needsUpdate = true;
+}
 // grass trampled by tank tracks: one byte per 1.56 m cell over the whole map (written by trackmarks.js)
 export const TRAMPLE_N = 1024;
 export const TRAMPLE = new THREE.DataTexture(new Uint8Array(TRAMPLE_N * TRAMPLE_N), TRAMPLE_N, TRAMPLE_N, THREE.RedFormat, THREE.UnsignedByteType);

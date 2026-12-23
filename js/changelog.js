@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 61, title: 'Bangunan lebih beragam, desa dengan jalan tanah, spawn tetap, parkir rapi', items: [
+    'Jenis bangunan baru: 6 rumah keluarga Eropa, rumah kota 2 lantai, rumah plester tua, gudang kayu, deretan garasi besi gaya Soviet, dan gedung bata (sekolah/klinik) di kota.',
+    'Desa ditata ulang: jalan tanah dengan bekas roda dan rumput di tengah, rumah berjajar menghadap jalan desa dengan pekarangan berpagar dan gudang/garasi di belakangnya; jalan tanah juga menuju ladang dan ke jalan raya.',
+    'Mode Pertempuran: titik spawn tidak acak lagi. Kedua tim muncul di pangkalan tetap di jalan masuk peta (timur/barat atau utara/selatan), menghadap medan, tidak pernah di tepi sungai, di lereng, atau di dalam bangunan.',
+    'Mobil di parkiran tidak terbenam lagi ke aspal, dan rumput tidak tumbuh menembus parkiran atau lantai bangunan.',
+  ] },
   { id: 60, title: 'Armor & kerusakan gaya War Thunder, kru di x-ray, desa lebih renggang', items: [
     'Peluru yang tembus kini jauh lebih mematikan seperti di War Thunder: peluru inti (APFSDS) atau jet HEAT menghancurkan setiap kru dan modul yang dilaluinya, dan semburan serpihan di dalam tank lebih lebar dan lebih kuat.',
     'Armor depan turret diturunkan ke nilai yang lebih realistis (±600 mm untuk peluru kinetik), jadi turret bisa ditembus dari depan dengan APFSDS pada jarak dekat.',

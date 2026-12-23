@@ -17,6 +17,7 @@ export const SURF = [
   { name: 'Batu',   rr: 0.05, mu: 0.70, dust: [0.55, 0.53, 0.50], col: [0.44, 0.42, 0.39] },
   { name: 'Beton',  rr: 0.03, mu: 0.95, dust: [0.55, 0.55, 0.53], col: [0.33, 0.32, 0.30] },
   { name: 'Air',    rr: 0.25, mu: 0.50, dust: [0.60, 0.70, 0.80], col: [0.24, 0.22, 0.17] },
+  { name: 'Jalan tanah', rr: 0.05, mu: 0.78, dust: [0.58, 0.50, 0.38], col: [0.46, 0.38, 0.27] },
 ];
 
 // ---- noise ----
@@ -63,7 +64,26 @@ export const ROADS = [
   { pts: winding([[320, 0], [388, 28], [438, 94], [518, 138], [600, 220]]), w: 5, surf: 1 },
   { pts: [[-560, 520], [400, 520]], w: 30, surf: -1 }, // firing range corridor (flattened, not paved)
 ];
-for (const r of ROADS) { // bounding boxes: distance queries skip roads that are far away
+// Unpaved village streets and farm tracks (packed earth, two wheel ruts, grass in the middle): drawn as their own
+// ribbon by roads.js, surface 7 'Jalan tanah'. Not in ROADS: no asphalt, lamps, signs or parking along them.
+export const DIRT_ROADS = [
+  { pts: winding([[-585, -148], [-530, -160], [-478, -172], [-440, -170], [-398, -186], [-346, -200], [-298, -206]]), w: 3.2 }, // village main street (W-E)
+  { pts: winding([[-458, -305], [-449, -238], [-440, -170], [-458, -112], [-488, -62], [-512, -22], [-522, -6]]), w: 2.8 },    // N-S street, on to the main road
+  { pts: winding([[-530, -160], [-548, -222], [-592, -272], [-660, -300]]), w: 2.3 },                                          // farm track to the fields (SW)
+  { pts: winding([[-398, -186], [-372, -246], [-330, -282], [-268, -300]]), w: 2.3 },                                          // farm track (SE)
+  { pts: winding([[-449, -238], [-505, -250], [-560, -244]]), w: 2.4 },                                                        // back lane
+];
+for (const r of DIRT_ROADS) r.dirt = true;
+// distance from a point to the edge of the nearest dirt road (negative inside it)
+export function dirtDist(x, z) {
+  let best = 1e9;
+  for (const r of DIRT_ROADS) {
+    if (r.bb && (x < r.bb[0] - best - r.w || x > r.bb[2] + best + r.w || z < r.bb[1] - best - r.w || z > r.bb[3] + best + r.w)) continue;
+    for (let i = 0; i < r.pts.length - 1; i++) best = Math.min(best, distSeg(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]) - r.w);
+  }
+  return best;
+}
+for (const r of [...ROADS, ...DIRT_ROADS]) { // bounding boxes: distance queries skip roads that are far away
   const xs = r.pts.map(p => p[0]), zs = r.pts.map(p => p[1]);
   r.bb = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
 }
@@ -115,7 +135,7 @@ function rawHeight(x, z) {
   // roads smooth the ground under them. Where two roads meet, the strongest influence applies once (applying
   // each road in turn took the small-scale relief off twice and left a hump or dip up to ~1.6 m at junctions)
   let tp = 0, tc = 0;
-  for (const r of ROADS) {
+  for (const r of [...ROADS, ...DIRT_ROADS]) {
     if (farFrom(r, x, z, r.w * 2.3)) continue;
     let d = 1e9; for (let i = 0; i < r.pts.length - 1; i++) d = Math.min(d, distSeg(x, z, r.pts[i][0], r.pts[i][1], r.pts[i + 1][0], r.pts[i + 1][1]));
     const t = sstep(r.w * 2.2, r.w * 0.9, d);
@@ -152,6 +172,7 @@ export class Terrain {
       const mount = sstep(540, 770, Math.max(Math.abs(x), Math.abs(z)));
       if (h < WATER_Y + 0.15) s = 6;
       else if (rd < 0) s = 1;
+      else if (dirtDist(x, z) < 0.4) s = 7;
       else if (AREAS.some(a => a.surf === 5 && Math.hypot(x - a.x, z - a.z) < a.r * 0.78)) s = 5;
       else if (dx < 75 && h < 2.2) s = 3;
       else if (sl > 0.55 || mount > 0.45) s = 4;
@@ -193,7 +214,7 @@ export class Terrain {
     const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3), uv = new Float32Array(n * n * 2);
     const splat = new Float32Array(n * n * 4), paved = new Float32Array(n * n);
     // per-surface: splat channel (grass / soil / paved / rock), tint, concrete flag
-    const SPL = [[0, [1, 1, 1], 0], [2, [1, 1, 1], 0], [1, [1.32, 1.18, 0.98], 0], [1, [0.62, 0.52, 0.42], 0], [3, [1, 1, 1], 0], [2, [1, 1, 1], 1], [1, [0.5, 0.45, 0.38], 0]];
+    const SPL = [[0, [1, 1, 1], 0], [2, [1, 1, 1], 0], [1, [1.32, 1.18, 0.98], 0], [1, [0.62, 0.52, 0.42], 0], [3, [1, 1, 1], 0], [2, [1, 1, 1], 1], [1, [0.5, 0.45, 0.38], 0], [2, [0.92, 0.8, 0.66], 0]];
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const gi = i * step, gj = j * step, k = j * n + i, gk = gj * N + gi;
       const x = -HALF + gi * CELL, z = -HALF + gj * CELL;

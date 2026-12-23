@@ -1,6 +1,7 @@
 # tools/build_buildings.py — builds assets/models/buildings.glb from CC0 OpenGameArt building packs (see README credits).
 # usage:  blender -b -P tools/build_buildings.py -- <dir with the unpacked packs> <raw out.glb>
 #         (or a Python with the `bpy` module: python build_buildings.py -- <dir> <out.glb>)
+#         batch 2 sources (family houses, town house, shed, stucco house, Soviet garage, Moscow clinic) in a third dir: -- <dir> <out.glb> <dir2>
 # then:   gltf-transform dedup raw.glb a.glb && gltf-transform prune a.glb b.glb && gltf-transform resize b.glb c.glb --width 512 --height 512 \
 #         && gltf-transform jpeg c.glb d.glb --quality 78 && gltf-transform meshopt d.glb assets/models/buildings.glb
 # Combine the chosen CC0 building models into one GLB: one root node per type (named by its key), metres, Y-up on export.
@@ -105,6 +106,51 @@ for k, names in [('ind-tank', ['big_tank']), ('ind-garage', ['garage', 'garage_d
                 im[0].filepath = p; im[0].reload()
             simple_mat(m, im[0] if im else None); m['fixed'] = 1
     group(k, objs)
+# ======== batch 2: more types (village + town) ========
+import glob
+D2 = sys.argv[sys.argv.index('--')+3] if len(sys.argv) > sys.argv.index('--')+3 else D
+def imp_obj(path):
+    n0 = set(bpy.data.objects); bpy.ops.wm.obj_import(filepath=path)
+    return [o for o in bpy.data.objects if o not in n0 and o.type == 'MESH']
+def tex_all(objs, img, rough=0.92):
+    for o in objs:
+        if not o.material_slots: o.data.materials.append(bpy.data.materials.new('m'))
+        for s in o.material_slots:
+            s.material = (s.material or bpy.data.materials.new('m')).copy(); simple_mat(s.material, img)
+def own_tex(objs):
+    for o in objs:
+        for s in o.material_slots:
+            m = s.material
+            if not m or m.get('fixed'): continue
+            im = [n.image for n in m.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image] if m.use_nodes and m.node_tree else []
+            im = sorted(im, key=lambda i: bool(re.search(r'normal|_n\.|ao|bump|height|spec|rough', i.name.lower())))
+            if not im:
+                im = [t.texture.image for t in getattr(m, 'texture_slots', []) or [] if t and getattr(t.texture, 'image', None)]
+            simple_mat(m, im[0] if im else None); m['fixed'] = 1
+# family houses (drummyfish): baked single-texture versions, three facade variants
+for n in range(1, 7):
+    objs = imp_obj(os.path.join(D2, f'houses_oga_0/house{n}_baked.obj'))
+    img = bpy.data.images.load(os.path.join(D2, 'houses_oga_0/house_%s_bake.png' % 'abc'[(n - 1) % 3]))
+    tex_all(objs, img); group(f'fam-{n}', objs, 4.5)
+# European town house (ordinary-house)
+objs = append(os.path.join(D2, 'house_0/house.blend'), ['house'], images=True); own_tex(objs); group('town-house', objs, 3.3)
+# brick/stone two-storey house (Bancroft)
+# wooden shed (wood-basic-building)
+objs = append(os.path.join(D2, 'house.blend'), ['Plane'], images=True); tex_all(objs, bpy.data.images['house.jpg']); group('shed', objs, 0.5)
+# old windmill
+# stucco old house
+objs = append(os.path.join(D2, 'old_house.blend'), None, images=True); own_tex(objs); group('stucco-house', objs, 1.5)
+# Soviet metal garage row (FBX + tga)
+n0 = set(bpy.data.objects); bpy.ops.import_scene.fbx(filepath=os.path.join(D2, 'SMGarage/SMGarage.FBX'))
+objs = [o for o in bpy.data.objects if o not in n0 and o.type == 'MESH']; tex_all(objs, bpy.data.images.load(os.path.join(D2, 'SMGarage/SMGarage.tga'))); group('garage-row', objs, 0.75)
+# Moscow brick hospital / clinic (OBJ)
+objs = imp_obj(os.path.join(D2, 'hosp/src/medzlujba.obj')); own_tex(objs)
+import bmesh
+for o in objs: # drop the yard fence (its own materials), keep the building
+    fence = {i for i, sl in enumerate(o.material_slots) if sl.material and 'zabor' in sl.material.name.lower()}
+    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in fence or f.calc_center_median().z < 9.5], context='FACES'); bm.to_mesh(o.data); bm.free() # (and the low garage wing behind it)
+print('clinic mats', [sl.material.name for o in objs for sl in o.material_slots])
+group('clinic', objs)
 # textures: at most 512 px (the tall facades 1024 so the windows stay sharp)
 big = {'spah9lvl.png'}
 for i in bpy.data.images:

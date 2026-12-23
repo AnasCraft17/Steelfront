@@ -2,9 +2,9 @@
 // civilian vehicles, fuel tanks, a bridge, and a pooled rigid-body debris system.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ModelBuildings } from './modelbld.js';
+import { ModelBuildings, BLD_TYPES } from './modelbld.js';
 import { asphaltTexture } from './roads.js';
-import { AREAS, BRIDGE, HALF, riverX, roadDist, fbm, WATER_Y } from './terrain.js';
+import { AREAS, BRIDGE, HALF, riverX, roadDist, fbm, WATER_Y, DIRT_ROADS, dirtDist } from './terrain.js';
 import { pineGeometry, leafGeometry, trunkGeometry, foliageMaterial, facadeTextures, worldMappedMaterial, wedgeGeometry, chunkGeometry, CellIM } from './gfx.js';
 
 export const MATS = {
@@ -72,7 +72,7 @@ export class World {
   tryTree(x, z, kind) {
     const T = this.T; const s = T.surfaceAt(x, z);
     if (s === 1 || s === 5 || s === 6) return;
-    if (roadDist(x, z).d < 6) return;
+    if (roadDist(x, z).d < 6 || dirtDist(x, z) < 2.5) return;
     if (Math.abs(x - riverX(z)) < 26) return;
     if (AREAS.some(a => a.id !== 'village' && Math.hypot(x - a.x, z - a.z) < a.r * 0.85)) return;
     if (this.queryBlocks(x, z, 4).length) return;
@@ -105,7 +105,7 @@ export class World {
   }
   // footprint (half sizes hx, hz) keeps ≥ margin metres off every paved road (incl. the diagonal minor roads)
   clearOfRoads(cx, cz, hx, hz, margin = 2) {
-    for (let i = -1; i <= 1.001; i += 0.25) for (let k = -1; k <= 1.001; k += 0.25) if (roadDist(cx + i * hx, cz + k * hz, true).d < margin) return false;
+    for (let i = -1; i <= 1.001; i += 0.25) for (let k = -1; k <= 1.001; k += 0.25) { const x = cx + i * hx, z = cz + k * hz; if (roadDist(x, z, true).d < margin || dirtDist(x, z) < Math.min(margin, 2)) return false; }
     return this.dry(cx, cz, hx, hz);
   }
   // whole footprint on dry land, well above the river (no buildings standing in the water or on the river bank)
@@ -375,7 +375,7 @@ export class World {
       const L = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.round(L / seg));
       for (let i = 0; i < n; i++) {
         const t = (i + 0.5) / n, x = x1 + (x2 - x1) * t, z = z1 + (z2 - z1) * t;
-        if (roadDist(x, z).d < 2) continue;
+        if (roadDist(x, z).d < 2 || dirtDist(x, z) < 0.8) continue;
         const f = { x, z, y: this.T.heightAt(x, z), rot: Math.atan2(x2 - x1, z2 - z1), len: L / n, h, alive: true, idx: this.fences.length, kind: 'fence' };
         this.fences.push(f); this.pinsert(f, x, z);
       }
@@ -434,7 +434,12 @@ export class World {
   layoutBuildings() {
     const mb = this.mb = new ModelBuildings(this);
     const near = (k, x, z, rot, R = 30) => { for (let i = 0; i < 28; i++) { const a = i * 2.4, d = i ? R * (0.15 + i / 28) : 0; const o = mb.add(k, x + Math.cos(a) * d, z + Math.sin(a) * d, rot); if (o) return o; } return null; };
-    const HOUSES = ['house-a', 'house-b', 'house-c', 'house-d'];
+    const HOUSES = ['house-a', 'house-b', 'house-c', 'house-d', 'town-house', 'fam-5', 'fam-6', 'town-house'];
+    near('clinic', 66, -100, 0, 40); near('clinic', -110, 64, 1, 40); // brick public buildings (school / clinic)
+    // rows of Soviet lock-up garages behind the tall blocks and the panel estate
+    for (const [gx, gz, rot] of [[-150, 250, 0], [250, 150, 1], [-100, -205, 0]]) {
+      for (let i = 0; i < 8; i++) mb.add('garage-row', gx + (rot ? 0 : i * 3.35), gz + (rot ? i * 3.35 : 0), rot + 2, 2);
+    }
     // town: a grid of blocks; panel apartment blocks towards the centre, rows of houses further out
     const step = 42;
     for (let x = -176; x <= 176; x += step) for (let z = -176; z <= 176; z += step) {
@@ -442,19 +447,40 @@ export class World {
       const jx = x + (rnd() - 0.5) * 6, jz = z + (rnd() - 0.5) * 6, d = Math.hypot(jx, jz), r = rnd();
       if (d < 150 && r < 0.6 - d / 400 && mb.add('panel-9', jx, jz, rnd() < 0.5 ? 0 : 1)) continue;
       const rot = rnd() < 0.5 ? 0 : 1; // a block of four houses: two rows back to back, each row facing its street
-      for (const s of [-1, 1]) for (const t of [-1, 1]) { const o = rot ? [t * 9, s * 10] : [s * 10, t * 9]; mb.add(HOUSES[Math.floor(rnd() * 4)], jx + o[0], jz + o[1], rot + (t > 0 ? 0 : 2)); }
+      for (const s of [-1, 1]) for (const t of [-1, 1]) { const o = rot ? [t * 9, s * 10] : [s * 10, t * 9]; mb.add(HOUSES[Math.floor(rnd() * HOUSES.length)], jx + o[0], jz + o[1], rot + (t > 0 ? 0 : 2)); }
     }
     // two tall blocks on the edge of town
     for (const [x, z, rot] of [[-150, 215, 0], [215, 120, 1]]) near('flats-16', x, z, rot, 50);
-    // village: houses with gardens and fences
+    // village: farmsteads along the dirt streets (DIRT_ROADS), each house facing its street with a fenced yard and a
+    // shed or garage behind; half-timbered houses, family houses and a stucco cottage, ≥ 30 m apart along a street
     const V = AREAS.find(a => a.id === 'village');
-    // scattered farmsteads: each house keeps ≥ 38 m from the next (a yard and garden around it), spread to ±150 m
-    const homes = [];
-    for (let i = 0; i < 300 && homes.length < 12; i++) {
-      const a = rnd() * Math.PI * 2, r = 25 + Math.sqrt(rnd()) * 125, x = V.x + Math.cos(a) * r, z = V.z + Math.sin(a) * r;
-      if (homes.some(h => Math.hypot(h.x - x, h.z - z) < 38)) continue;
-      const o = mb.add(HOUSES[homes.length % 4], x, z, Math.floor(rnd() * 4), 6); if (!o) continue; homes.push(o);
-      this.addFenceRing(o.x, o.z, o.hx + 6, o.hz + 6);
+    const VH = ['house-a', 'fam-1', 'house-b', 'fam-2', 'stucco-house', 'house-c', 'fam-3', 'house-d', 'fam-4'];
+    const homes = []; let hk = 0;
+    for (const r of DIRT_ROADS) {
+      let acc = 14;
+      for (let i = 0; i < r.pts.length - 1; i++) {
+        const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], L = Math.hypot(bx - ax, bz - az); if (L < 1e-3) continue;
+        const dx = (bx - ax) / L, dz = (bz - az) / L;
+        let t = acc;
+        for (; t < L; t += 34) {
+          const px = ax + dx * t, pz = az + dz * t;
+          if (Math.hypot(px - V.x, pz - V.z) > 165) continue;
+          const along = Math.abs(dx) > Math.abs(dz); // street runs along x: houses face it with their long side (rot 0)
+          for (const side of [-1, 1]) {
+            if (rnd() < 0.18) continue; // an empty plot / meadow
+            const key = VH[hk % VH.length], D = BLD_TYPES[key], hd = (along ? D.sz : D.sx) / 2; // half depth, away from the street
+            const off = r.w + 7 + hd, nx = -dz * side, nz = dx * side, x = px + nx * off, z = pz + nz * off;
+            if (homes.some(h => Math.hypot(h.x - x, h.z - z) < 30)) continue;
+            const o = mb.add(key, x, z, (along ? 0 : 1) + (side > 0 ? 0 : 2), 3); if (!o) continue; homes.push(o); hk++;
+            // yard: fence from the front garden to behind the outbuilding
+            const back = 9 + rnd() * 5, ox = x + nx * back, oz = z + nz * back;
+            mb.add(rnd() < 0.6 ? 'shed' : 'garage-row', ox + nx * (hd + 1), oz + nz * (hd + 1), (along ? 0 : 1) + (side > 0 ? 0 : 2), 1);
+            const cx = x + nx * back / 2, cz = z + nz * back / 2;
+            this.addFenceRing(cx, cz, o.hx + 5 + (along ? 0 : back / 2 + 2), o.hz + 5 + (along ? back / 2 + 2 : 0));
+          }
+        }
+        acc = t - L; // carry the spacing over the polyline's corners
+      }
     }
     // industrial estate: brick halls, a tank farm, smokestack and water tower, sheds, containers
     const I = AREAS.find(a => a.id === 'industry');

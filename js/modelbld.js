@@ -15,6 +15,11 @@ export const BLD_TYPES = {
   'warehouse-a': { sx: 23.8, sz: 52.0, h: 8.2 }, 'warehouse-b': { sx: 23.8, sz: 52.0, h: 8.2 }, 'warehouse-c': { sx: 23.8, sz: 52.0, h: 8.2 },
   'ind-tank': { sx: 16.9, sz: 4.5, h: 17.7 }, 'ind-garage': { sx: 15.9, sz: 28.6, h: 6.9 }, 'ind-garage2': { sx: 15.9, sz: 28.6, h: 6.9 },
   smokestack: { sx: 4.8, sz: 5.1, h: 31.1 }, 'water-tower': { sx: 12.5, sz: 12.5, h: 25.7 }, 'ind-capsule': { sx: 4.7, sz: 4.6, h: 8.8 }, container: { sx: 14.0, sz: 5.1, h: 5.9 },
+  // batch 2: European family houses, town house, shed, stucco house, Soviet garage, brick clinic
+  'fam-1': { sx: 18.5, sz: 12.3, h: 8.4 }, 'fam-2': { sx: 13.3, sz: 12.7, h: 9.6 }, 'fam-3': { sx: 13.3, sz: 9.7, h: 7.7 },
+  'fam-4': { sx: 10.6, sz: 11.5, h: 8.0 }, 'fam-5': { sx: 9.6, sz: 10.9, h: 7.5 }, 'fam-6': { sx: 9.1, sz: 10.1, h: 7.1 },
+  'town-house': { sx: 10.4, sz: 8.4, h: 9.7 }, shed: { sx: 4.1, sz: 5.9, h: 2.7 }, 'stucco-house': { sx: 8.8, sz: 5.3, h: 6.2 },
+  'garage-row': { sx: 3.3, sz: 5.9, h: 2.7 }, clinic: { sx: 39.6, sz: 19.1, h: 12.8 },
 };
 
 export class ModelBuildings {
@@ -26,7 +31,8 @@ export class ModelBuildings {
     const q = ((rot % 4) + 4) % 4, sw = q % 2 === 1, hx = (sw ? D.sz : D.sx) / 2, hz = (sw ? D.sx : D.sz) / 2, W = this.w;
     if (!W.clearOfRoads(x, z, hx + 1, hz + 1, margin)) return null;
     if (W.queryBlocks(x, z, Math.max(hx, hz) + 3).some(b => Math.abs(b.x - x) < hx + b.hx + 2 && Math.abs(b.z - z) < hz + b.hz + 2)) return null;
-    if (this.list.some(o => Math.abs(o.x - x) < hx + o.hx + 3 && Math.abs(o.z - z) < hz + o.hz + 3)) return null;
+    const gap = o => o.key === key && key === 'garage-row' ? 0.02 : 3; // lock-up garages stand wall to wall in a row
+    if (this.list.some(o => Math.abs(o.x - x) < hx + o.hx + gap(o) && Math.abs(o.z - z) < hz + o.hz + gap(o))) return null;
     if (W.queryProps(x, z, Math.max(hx, hz) + 4).some(o => o.kind !== 'tree' && o.kind !== 'bld' && Math.abs(o.x - x) < hx + (o.hx || 1) + 1 && Math.abs(o.z - z) < hz + (o.hz || 1) + 1)) return null;
     // sits on the lowest ground under the footprint (its plinth goes into the slope); a steep site is skipped
     let y = 1e9, y1 = -1e9;

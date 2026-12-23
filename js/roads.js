@@ -5,7 +5,7 @@
 // bridge (it has its own deck) and over water. Heights follow the terrain mesh as drawn at the current quality
 // (coarser triangles at terrainStep 2), lifted a few cm, with polygon offset against z-fighting.
 import * as THREE from 'three';
-import { ROADS, BRIDGE, WATER_Y, HALF, CELL, N } from './terrain.js';
+import { ROADS, DIRT_ROADS, BRIDGE, WATER_Y, HALF, CELL, N } from './terrain.js';
 
 const STEP = 2;          // metres between cross-sections along a road
 export const SHOULDER = 1.3;    // gravel shoulder width (m)
@@ -57,6 +57,27 @@ function gravelTexture() {
   for (let i = 0; i < S * S; i++) { const v = 95 + (rnd() - 0.5) * 60, o = i * 4; d[o] = v * 1.05; d[o + 1] = v; d[o + 2] = v * 0.88; d[o + 3] = 255; }
   g.putImageData(im, 0, 0);
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
+}
+
+// packed-earth track: two worn wheel ruts, a grassy crown between them, grass creeping in from the edges
+function dirtTexture() {
+  const W = 128, H = 256, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); if (!g || !g.createImageData) return null;
+  const im = g.createImageData(W, H), d = im.data; let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const noise = new Float32Array(W * H); for (let i = 0; i < W * H; i++) noise[i] = rnd();
+  const sm = (x, y) => { let a = 0; for (let k = -2; k <= 2; k++) a += noise[((y + H) % H) * W + ((x + k * 3 + W) % W)] + noise[((y + k * 4 + H) % H) * W + x]; return a / 10; };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const u = x / (W - 1), n = noise[y * W + x], m = sm(x, y), wob = Math.sin(y / H * Math.PI * 6 + 1.3) * 0.015;
+    const rut = Math.max(Math.exp(-((u - 0.28 - wob) ** 2) / 0.004), Math.exp(-((u - 0.72 - wob) ** 2) / 0.004));
+    const grassC = Math.exp(-((u - 0.5) ** 2) / 0.006) * (0.55 + m * 0.6), grassE = Math.max(0, 1 - Math.min(u, 1 - u) / 0.12) * (0.7 + m * 0.5);
+    const gr = Math.min(1, Math.max(grassC, grassE) * (n > 0.35 ? 1 : 0.6));
+    let r = 122 + (m - 0.5) * 50 + (n - 0.5) * 22, gg = 102 + (m - 0.5) * 44 + (n - 0.5) * 18, b = 74 + (m - 0.5) * 34 + (n - 0.5) * 14; // earth
+    r -= rut * 26; gg -= rut * 24; b -= rut * 18;                                                              // ruts: darker, compacted
+    if (n > 0.93) { r += 30; gg += 28; b += 24; }                                                              // pebbles
+    const G = [72 + n * 30, 92 + n * 36, 44 + n * 16];
+    const o = (y * W + x) * 4; d[o] = r + (G[0] - r) * gr; d[o + 1] = gg + (G[1] - gg) * gr; d[o + 2] = b + (G[2] - b) * gr; d[o + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
 // cross-section samples of one road polyline: centre point, unit left normal, distance along
@@ -164,6 +185,9 @@ export function buildRoads(T, scene, step = 1) {
     if (w >= 7) marks.push(strip(T, step, S, 0.1, 0.1 + lw, nm, 0, 1, 1, LIFT + 0.015), strip(T, step, S, -0.1 - lw, -0.1, nm, 0, 1, 1, LIFT + 0.015));
     else { const dash = p => nm(p) || (p.s % 9) > 3; marks.push(strip(T, step, S, -lw / 2, lw / 2, dash, 0, 1, 1, LIFT + 0.015)); }
   }
+  // unpaved village streets / farm tracks: a thin earth ribbon just over the ground (tanks drive on the terrain)
+  const dirt = [];
+  for (const r of DIRT_ROADS) { const S = sampleRoad(r), wet = p => T.heightAt(p.x, p.z) < WATER_Y + 0.1; dirt.push(strip(T, step, S, -r.w, r.w, wet, 0, 1, 2 * r.w * 2, 0.04)); }
   roadHeightGrid(T, step);
   const off = (m, f) => { m.polygonOffset = true; m.polygonOffsetFactor = f; m.polygonOffsetUnits = f; return m; };
   const at = asphaltTexture(), gt = gravelTexture();
@@ -171,6 +195,7 @@ export function buildRoads(T, scene, step = 1) {
     [merge(asph), off(new THREE.MeshStandardMaterial({ map: at, color: at ? 0xffffff : 0x3b3b3d, roughness: 0.93, metalness: 0 }), -2)],
     [merge(shoulder), off(new THREE.MeshStandardMaterial({ map: gt, color: gt ? 0xffffff : 0x7a7060, roughness: 1 }), -1)],
     [merge(marks), off(new THREE.MeshStandardMaterial({ color: 0xd8d6cc, roughness: 0.7 }), -4)],
+    [merge(dirt), off(new THREE.MeshStandardMaterial({ map: dirtTexture(), color: 0xffffff, roughness: 1 }), -1)],
   ];
   for (const [g, m] of mats) { if (!g) continue; const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh); }
   scene.add(group);

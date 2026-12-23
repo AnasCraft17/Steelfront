@@ -35,10 +35,10 @@ import { AI } from './ai.js';
 import { Input, PAD_ACTIONS } from './input.js';
 import { HUD } from './hud.js';
 import { HitCam, crewFigure } from './hitcam.js';
-import { Grass, PostFX, terrainDataTexture } from './gfx.js';
+import { Grass, PostFX, terrainDataTexture, clearGrass } from './gfx.js';
 import { ViewCull } from './cull.js';
 import { CullViz } from './cullviz.js';
-import { N as TN } from './terrain.js';
+import { N as TN, CELL } from './terrain.js';
 import { CHANGES, unseen } from './changelog.js';
 import { attachBushes, makeBush, placeBush, MAX_BUSHES } from './bush.js';
 
@@ -67,6 +67,8 @@ const MODES = [
   { id: 'pvp', name: 'PvP tim', desc: '', hidden: true },
 ];
 
+// combat mode team bases: [player, enemy] at the road entries of the map, on dry open ground
+const COMBAT_BASES = [[[430, 12], [-480, -24]], [[-480, -24], [430, 12]], [[12, -440], [-14, 440]], [[-14, 440], [12, -440]]];
 class Game {
   constructor() {
     this.view = 'third'; this.zoom = 1; this.camYaw = 0; this.camPitch = 0.05; this.camDist = 13; this.camShake = 0;
@@ -107,6 +109,7 @@ class Game {
     this.audio = new Audio();
     this.world = new World(this.scene, this.terrain, this.fx, this.audio, CFG.gfx);
     this.vehicles = new Vehicles(this.world, this.scene); // roadside parking bays + military motor pool
+    clearGrass(this.terrainData, TN, HALF, CELL, [...this.world.reserved, ...this.world.mb.list]); // no tufts through the bays' asphalt or the buildings' floors
     this.roadside = new Roadside(this.world, this.terrain, this.scene); // street lights & traffic signs
     this.trackMarks = new TrackMarks(this); // track imprints on the ground
     progress(0.6, 'Memuat model M1 Abrams…'); await nextFrame(); // the newer model is the only tank (the old GLB was removed)
@@ -457,6 +460,21 @@ class Game {
     this.tanks = []; this.ais = []; this.player = null; this.ballistics && (this.ballistics.list.forEach(p => p.tracer && this.fx.removeTracer(p.tracer)), this.ballistics.list = []);
     this.spotted.clear();
   }
+  // nearest good place to put a tank near (x, z): dry and well away from the river, nearly flat, not inside a
+  // building, prop or block. Searches outwards in rings; deterministic.
+  spawnSpot(x, z) {
+    const W = this.world, T = this.terrain;
+    const ok = (px, pz) => {
+      if (Math.abs(px - riverX(pz)) < 70 || T.heightAt(px, pz) < WATER_Y + 2) return false;
+      let lo = 1e9, hi = -1e9; for (const [a, b] of [[-5, -5], [5, -5], [-5, 5], [5, 5], [0, 0]]) { const h = T.heightAt(px + a, pz + b); lo = Math.min(lo, h); hi = Math.max(hi, h); }
+      if (hi - lo > 1.6) return false;
+      if (W.mb && W.mb.list.some(o => Math.abs(o.x - px) < o.hx + 7 && Math.abs(o.z - pz) < o.hz + 7)) return false;
+      if (W.queryBlocks(px, pz, 8).length || W.queryProps(px, pz, 6).some(o => o.kind !== 'tree')) return false;
+      return true;
+    };
+    for (let r = 0; r <= 120; r += 6) for (let k = 0, n = r ? Math.ceil(r / 3) : 1; k < n; k++) { const a = k / n * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (ok(px, pz)) return { x: px, z: pz }; }
+    return { x, z };
+  }
   addEnemy(x, z, yaw, opts = {}) {
     const t = this.spawnTank({ team: 1, x, z, yaw, camo: 'enemy', model: 'b', name: 'Musuh', load: { APFSDS: 24, HEAT: 10, HE: 6, SMOKE: 0 } });
     t.manual = false; const ai = new AI(this, t, { skill: this.diff * (opts.skill || 1), ...opts }); t.ai = ai; this.ais.push(ai);
@@ -480,11 +498,15 @@ class Game {
     this.stats = { shots: 0, hits: 0, pens: 0, kills: 0 }; this.wave = 0; this.waveT = 0; this.ended = false; this.respawnT = 0; this.lasedRange = 0;
     let ps = [60, 40, 0];
     if (mode === 'training') ps = [330, 520, -Math.PI / 2];
-    if (mode === 'combat') { const a = Math.random() * Math.PI * 2; ps = [Math.cos(a) * 380, Math.sin(a) * 380, a + Math.PI]; }
+    // combat: fixed team bases at the map's road entries (as in War Thunder), the enemy at the opposite one; one of
+    // four match-ups. Never a random spot (that could be on a river bank or in a field of trees).
+    let foe = null;
+    if (mode === 'combat') { const [a, b] = COMBAT_BASES[Math.floor(Math.random() * COMBAT_BASES.length)]; const p = this.spawnSpot(a[0], a[1]); ps = [p.x, p.z, Math.atan2(-p.x, -p.z)]; foe = b; }
     if (mode === 'survival' || mode === 'coop') ps = [-40, 260, Math.PI];
     if (mode === 'pvp') { const b = this.teamBase(0, 0); ps = [b.x, b.z, b.yaw]; }
     if (CI) ps = [CI.x, CI.z, CI.yaw];
     if (mode === 'campaign') ps = MISSIONS[missionIdx].player;
+    else if (!CI && mode !== 'pvp') { const p = this.spawnSpot(ps[0], ps[1]); ps = [p.x, p.z, ps[2]]; } // clear of water, slopes and buildings
     const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
     P.manual = CFG.gearMode === 'manual'; this.player = P; setTimeout(() => this.player === P && this.audio.voice('ready'), 1200);
     this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1;
@@ -493,8 +515,9 @@ class Game {
       this.objective = () => `Target tersisa: ${this.tanks.filter(t => t.team === 1 && t.alive).length}/4 · amunisi tak terbatas`;
     } else if (mode === 'free') this.objective = () => '';
     else if (mode === 'combat') {
-      const a = Math.atan2(ps[1], ps[0]);
-      for (let i = 0; i < 4; i++) { const b = a + Math.PI + (i - 1.5) * 0.35; this.addEnemy(Math.cos(b) * 420, Math.sin(b) * 420, b + Math.PI); }
+      // the enemy platoon in a line abreast at its base, facing the centre
+      const fx = foe[0], fz = foe[1], L = Math.hypot(fx, fz), sx = -fz / L, sz = fx / L;
+      for (let i = 0; i < 4; i++) { const p = this.spawnSpot(fx + sx * (i - 1.5) * 22, fz + sz * (i - 1.5) * 22); this.addEnemy(p.x, p.z, Math.atan2(-p.x, -p.z)); }
       this.objective = () => `Musuh tersisa: ${this.enemiesAlive()}`;
     } else if (mode === 'coop') { this.waveT = 6; this.objective = () => `Co-op · gelombang ${this.wave} · musuh ${this.enemiesAlive()} · pemain ${1 + this.coop.peers.size}`; }
     else if (mode === 'pvp') { this.pvpState = { score: [0, 0], target: this.coop.target || 20, end: this.clock + 600 }; this.objective = () => this.pvpText(this.pvpState.score[0], this.pvpState.score[1], this.pvpState.target, this.pvpState.end - this.clock, 0); }
