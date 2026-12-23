@@ -534,6 +534,7 @@ class Game {
     this.hideScreens(); $('hud').classList.remove('hidden'); $('ctl').classList.remove('hidden'); $('garageUI').classList.add('hidden');
     this.input.setTouchVisible(this.coarse); this.input.enabled = true;
     this.running = true; this.paused = false; this.inGarage = false;
+    if (this.hitCam) this.hitCam.warm(this.renderer); // pre-compile its shaders: no freeze on the first hit
     if (mode === 'training') this.msg('Sight · Bidik · Tembak (jarak diukur otomatis)', 3);
     // mode name: shown at the start, then fades out by itself
     const tb = $('tbMode'); tb.classList.remove('gone', 'hide'); clearTimeout(this._tbT); clearTimeout(this._tbT2);

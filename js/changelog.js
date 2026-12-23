@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 63, title: 'Hit camera tanpa lag', items: [
+    'Game tidak lagi tersendat saat hit camera muncul pertama kali: shader-nya kini disiapkan saat pertempuran dimulai (sebelumnya membeku hampir 1 detik).',
+    'Tank di hit camera digambar dengan satu material tembus pandang yang ringan, dan hanya tank target yang dirender, bukan seluruh peta: tiap frame hit camera sekitar 3x lebih cepat.',
+  ] },
   { id: 62, title: 'Kru tank berupa karakter manusia realistis', items: [
     'Kru di hit camera dan x-ray garasi kini model tentara sungguhan (berhelm, rompi, sepatu bot) yang duduk di posisinya, bukan figur sederhana.',
     'Pose realistis: duduk, siku menekuk, kedua tangan menggenggam tuas kendali di depan perut, jari tertutup.',

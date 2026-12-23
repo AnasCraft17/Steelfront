@@ -59,12 +59,38 @@ export class HitCam {
     this.fig = {}; for (const [k, c] of Object.entries(COL)) this.fig[k] = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.85, depthWrite: false });
     this.ricMat = new THREE.MeshBasicMaterial({ color: 0xffd24a });
     this.shellMat = new THREE.MeshBasicMaterial({ color: 0xff5a2a }); this.spallMat = new THREE.MeshBasicMaterial({ color: 0xffd06a, transparent: true, opacity: 0.8 });
-    this.lit = false;
+    // the tank itself in the x-ray: one cheap see-through material for every part (instead of switching the
+    // tank's own PBR materials to transparent, which made the GPU compile a set of new shaders on the first hit)
+    this.ghost = new THREE.MeshBasicMaterial({ color: 0xb4bcc0, transparent: true, opacity: 0.12, depthWrite: false });
+    this.warmed = false;
+  }
+  // compile every shader the hit camera uses ahead of time (call when a battle starts), so its first
+  // appearance does not freeze the game for the shader compile
+  warm(renderer) {
+    if (this.warmed) return; this.warmed = true;
+    const grp = new THREE.Group(), box = new THREE.BoxGeometry(1, 1, 1), edges = new THREE.EdgesGeometry(box);
+    const mats = [this.ghost, this.ricMat, this.shellMat, this.spallMat, ...Object.values(this.mats), ...Object.values(this.fig)];
+    for (const m of mats) grp.add(new THREE.Mesh(box, m));
+    for (const m of [...Object.values(this.edge), ...Object.values(this.edgeFaint)]) grp.add(new THREE.LineSegments(edges, m));
+    grp.add(crewFigure(this.fig.crew, 1, 1.2, 1));
+    grp.traverse(o => o.layers.set(LAYER)); grp.position.z = -4;
+    this.draw(renderer, grp, 0, 0, 1, 1);
+    box.dispose(); edges.dispose();
+  }
+  // render obj (an Object3D: the target tank, or the warm-up group) on its own, without the world and its
+  // lights (everything the hit camera draws is unlit), into the screen rectangle x, y, w, h
+  draw(renderer, obj, x, y, w, h) {
+    const au = renderer.autoClear, sh = renderer.shadowMap.autoUpdate, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
+    renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
+    renderer.setScissorTest(true); renderer.setScissor(x, y, w, h); renderer.setViewport(x, y, w, h);
+    renderer.setClearColor(0x15191b, 0.92); renderer.clear(true, true, false);
+    renderer.render(obj, this.cam);
+    renderer.setScissorTest(false); const s = renderer.getSize(new THREE.Vector2()); renderer.setViewport(0, 0, s.x, s.y);
+    renderer.setClearColor(cc, ca); renderer.autoClear = au; renderer.shadowMap.autoUpdate = sh;
   }
   // r: a hit report of the player's shell (Tank.shellHit) with .target, .point and .dir (world)
   show(r) {
     const T = r.target; if (!T || T === true || !T.root || !r.point || !r.dir || !this.el) return;
-    if (!this.lit) { this.g.scene.traverse(o => { if (o.isLight) o.layers.enable(LAYER); }); this.lit = true; }
     this.clear();
     T.root.updateMatrixWorld(true);
     const inv = T.root.matrixWorld.clone().invert();
@@ -105,6 +131,9 @@ export class HitCam {
       rod(this.lp, this.lp.clone().addScaledVector(n, 5), 0.08, this.ricMat); // the bounce, in yellow
       const m = put(new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), this.ricMat)); m.position.copy(this.lp); m.renderOrder = 4; grp.add(m);
     }
+    // the tank's own meshes, drawn with the ghost material; and every object, for the visibility fix in render()
+    this.ghosted = []; this.all = [];
+    T.root.traverse(o => { this.all.push(o); if (o.isMesh && !o.userData.hc && o.material && !o.material.isLineBasicMaterial && o.material !== this.shellMat && o.material !== this.spallMat && o.material !== this.ricMat) this.ghosted.push(o); });
     // caption
     const col = pen ? '#7dff8a' : ric ? '#ffd24a' : '#ff8a6a';
     const title = pen ? 'TEMBUS' : ric ? 'RICOCHET' : r.result === 'Meleset' ? 'MELESET' : 'TIDAK TEMBUS';
@@ -117,7 +146,7 @@ export class HitCam {
     if (this.T) this.T.root.traverse(o => o.layers.disable(LAYER));
     if (this.group) { this.group.parent && this.group.parent.remove(this.group); this.group.traverse(o => o.geometry && o.geometry.dispose()); }
     if (this.boxes) for (const m of this.boxes) { m.parent && m.parent.remove(m); m.traverse(o => o.geometry && o.geometry.dispose()); }
-    this.group = null; this.boxes = null; this.T = null;
+    this.group = null; this.boxes = null; this.T = null; this.ghosted = this.all = null;
   }
   hide() { this.t = 0; this.clear(); if (this.el) this.el.classList.add('hidden'); }
   render(renderer, dt) {
@@ -136,18 +165,11 @@ export class HitCam {
     const eye = focus.clone().addScaledVector(back, this.side ? 14 : 13);
     this.cam.position.copy(eye.applyMatrix4(T.root.matrixWorld)); this.cam.lookAt(focus.applyMatrix4(T.root.matrixWorld));
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
-    // x-ray: the tank's own meshes see-through for this render only (materials are shared, so restore after)
-    const saved = [];
-    T.root.traverse(o => { if (o.isMesh && o.layers.isEnabled(LAYER) && !o.userData.hc && o.parent !== this.group && o.material && !o.material.isLineBasicMaterial && o.material !== this.shellMat && o.material !== this.spallMat) { const m = o.material; if (saved.find(s => s.m === m)) return; saved.push({ m, tr: m.transparent, op: m.opacity, dw: m.depthWrite }); m.transparent = true; m.opacity = Math.min(m.opacity, 0.16); m.depthWrite = false; } });
-    const vis = []; T.root.traverse(o => { if (!o.visible) { vis.push(o); o.visible = true; } }); // the view culling may have hidden parts
-    const sc = this.g.scene, bg = sc.background, fog = sc.fog, au = renderer.autoClear, sh = renderer.shadowMap.autoUpdate, cc = renderer.getClearColor(new THREE.Color()), ca = renderer.getClearAlpha();
-    sc.background = null; sc.fog = null; renderer.shadowMap.autoUpdate = false; renderer.autoClear = false;
-    renderer.setScissorTest(true); renderer.setScissor(x, y, w, h); renderer.setViewport(x, y, w, h);
-    renderer.setClearColor(0x15191b, 0.92); renderer.clear(true, true, false);
-    renderer.render(sc, this.cam);
-    renderer.setScissorTest(false); const s = renderer.getSize(new THREE.Vector2()); renderer.setViewport(0, 0, s.x, s.y);
-    renderer.setClearColor(cc, ca); renderer.autoClear = au; renderer.shadowMap.autoUpdate = sh; sc.background = bg; sc.fog = fog;
+    // x-ray: the tank's own meshes see-through for this render only (their materials are put back after)
+    const saved = this.ghosted.map(o => o.material); for (const o of this.ghosted) o.material = this.ghost;
+    const vis = []; for (const o of this.all) if (!o.visible) { vis.push(o); o.visible = true; } // the view culling may have hidden parts
+    this.draw(renderer, T.root, x, y, w, h);
     for (const o of vis) o.visible = false;
-    for (const s of saved) { s.m.transparent = s.tr; s.m.opacity = s.op; s.m.depthWrite = s.dw; }
+    this.ghosted.forEach((o, i) => { o.material = saved[i]; });
   }
 }
