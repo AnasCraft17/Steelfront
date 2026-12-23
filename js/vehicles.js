@@ -138,6 +138,8 @@ function parkingBays(world, scene) {
   if (pg.length) { const m = new THREE.Mesh(mergeGeometries(pg), new THREE.MeshStandardMaterial({ color: 0x2f3032, roughness: 0.95 })); m.receiveShadow = true; out.add(m); }
   if (lg.length) { const m = new THREE.Mesh(mergeGeometries(lg), new THREE.MeshStandardMaterial({ color: 0xdedbd0, roughness: 0.7 })); m.receiveShadow = true; out.add(m); }
   scene.add(out);
+  // the pads are 12 cm above the ground: tanks and debris must stand on them, not sink in (World.groundAt)
+  world.pads = (world.pads || []).concat(pads.map(p => ({ x: p.cx, z: p.cz, hx: p.hx + 0.01, hz: p.hz + 0.01, top: padTop(T, p) })));
   return pads.length;
 }
 

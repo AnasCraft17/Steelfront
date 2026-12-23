@@ -615,6 +615,7 @@ export class World {
     let h = this.T.heightAt(x, z);
     if (this.T.roadAt) { const r = this.T.roadAt(x, z); if (r > h) h = r; } // the drawn road surface (see roads.js)
     if (this.mb && this.mb.mounds.length) { const m = this.mb.heightAt(x, z); if (m > h) h = m; } // rubble heaps
+    if (this.pads) for (const p of this.pads) if (Math.abs(x - p.x) <= p.hx && Math.abs(z - p.z) <= p.hz && p.top > h) h = p.top; // raised parking pads
     const a = this.hash.get(hkey(Math.floor(x / HC), Math.floor(z / HC)));
     if (a) for (const b of a) {
       if (!b.alive || !b.deck) continue;

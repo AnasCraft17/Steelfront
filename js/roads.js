@@ -165,6 +165,36 @@ function roadHeightGrid(T, st) {
     return (A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v;
   };
 }
+// T.roadAt from the drawn road triangles themselves: a point on the road gets the height of the asphalt (or
+// shoulder) triangle over it, so a track or tyre stands exactly on the drawn surface. The 2 m height grid this
+// replaces sampled the ground between the strip's vertices, which is lower than the drawn (straight) triangles
+// in dips and at the road's edges: tracks sank 5-12 cm into the asphalt on sloping roads. Triangles are bucketed
+// in 4 m cells; off the road it returns -Infinity (terrain).
+function roadSurface(T, parts) {
+  const C = 4, n = Math.ceil(2 * HALF / C) + 2, cells = new Map();
+  let nt = 0; for (const p of parts) nt += p.idx.length / 3;
+  const tv = new Float32Array(nt * 9); let t = 0;
+  for (const p of parts) for (let i = 0; i < p.idx.length; i += 3, t++) {
+    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (let k = 0; k < 3; k++) { const v = p.idx[i + k] * 3; for (let c = 0; c < 3; c++) tv[t * 9 + k * 3 + c] = p.pos[v + c]; x0 = Math.min(x0, p.pos[v]); x1 = Math.max(x1, p.pos[v]); z0 = Math.min(z0, p.pos[v + 2]); z1 = Math.max(z1, p.pos[v + 2]); }
+    for (let ci = Math.floor((x0 + HALF) / C); ci <= Math.floor((x1 + HALF) / C); ci++) for (let cj = Math.floor((z0 + HALF) / C); cj <= Math.floor((z1 + HALF) / C); cj++) {
+      const key = cj * n + ci; let a = cells.get(key); if (!a) cells.set(key, a = []); a.push(t);
+    }
+  }
+  const grid = T.roadAt;
+  T.roadAt = (x, z) => {
+    const a = cells.get(Math.floor((z + HALF) / C) * n + Math.floor((x + HALF) / C)); if (!a) return -Infinity;
+    let best = -Infinity;
+    for (const i of a) {
+      const o = i * 9, ax = tv[o], ay = tv[o + 1], az = tv[o + 2], bx = tv[o + 3], by = tv[o + 4], bz = tv[o + 5], cx = tv[o + 6], cy = tv[o + 7], cz = tv[o + 8];
+      const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-9) continue;
+      const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, w = 1 - u - v;
+      if (u < -1e-4 || v < -1e-4 || w < -1e-4) continue;
+      const y = u * ay + v * by + w * cy; if (y > best) best = y;
+    }
+    return best === -Infinity && grid ? -Infinity : best;
+  };
+}
 export function buildRoads(T, scene, step = 1) {
   const group = new THREE.Group(); group.name = 'roads';
   const asph = [], shoulder = [], marks = [];
@@ -189,7 +219,11 @@ export function buildRoads(T, scene, step = 1) {
   const dirt = [];
   for (const r of DIRT_ROADS) { const S = sampleRoad(r), wet = p => T.heightAt(p.x, p.z) < WATER_Y + 0.1; dirt.push(strip(T, step, S, -r.w, r.w, wet, 0, 1, 2 * r.w * 2, 0.04)); }
   roadHeightGrid(T, step);
-  const off = (m, f) => { m.polygonOffset = true; m.polygonOffsetFactor = f; m.polygonOffsetUnits = f; return m; };
+  roadSurface(T, [...asph, ...shoulder]); // exact: the height of the drawn asphalt / shoulder triangles
+  // polygon offset: only a little slope factor (the strips already sit 5-7 cm over the terrain); a large factor
+  // pulls the road toward the camera at grazing angles on low-precision mobile depth buffers, so it was drawn over
+  // the bottom of the tracks standing on it
+  const off = (m, f) => { m.polygonOffset = true; m.polygonOffsetFactor = Math.max(f, -1); m.polygonOffsetUnits = f; return m; };
   const at = asphaltTexture(), gt = gravelTexture();
   const mats = [
     [merge(asph), off(new THREE.MeshStandardMaterial({ map: at, color: at ? 0xffffff : 0x3b3b3d, roughness: 0.93, metalness: 0 }), -2)],

@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 66, title: 'Rantai tidak lagi tembus aspal & beton', items: [
+    'Suspensi kini menaruh dasar rantai (bukan pelek roda) di permukaan: sebelumnya roda dan rantai turun ~15 cm sehingga bagian bawah rantai masuk ke aspal dan beton.',
+    'Saat tank miring ke samping, roda di sisi rendah tidak lagi menggantung atau tenggelam (posisi samping roda dulu terbaca 0).',
+    'Tinggi jalan untuk fisika dibaca langsung dari segitiga aspal yang digambar (dulu grid 2 m yang lebih rendah di cekungan dan tepi jalan).',
+    'Tank berdiri di atas pelat parkir beton (12 cm), tidak lagi masuk ke dalamnya; aspal tidak lagi tergambar menutupi rantai di GPU HP.',
+  ] },
   { id: 65, title: 'Rak amunisi bertahap: makin banyak peluru, makin rawan', items: [
     'Seperti War Thunder: rak amunisi hanya bisa terkena bila berisi peluru, dan makin penuh rak makin besar sasarannya serta makin mudah meledak.',
     'Lambung kini punya 2 tahap: peluru 1–10 di rak dekat pengemudi, peluru 11–24 di rak tambahan di sisi lambung (dikosongkan lebih dulu saat dipindah ke bustle).',

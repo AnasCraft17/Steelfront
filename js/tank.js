@@ -699,6 +699,10 @@ export class Tank {
       return g;
     };
     for (const side of ['L', 'R']) { const g = this.makeTrack(side); this.tracks[side] = { g, off: 0, U: this._U }; }
+    // underside of the track's lower run (body units): the suspension puts THIS on the ground, not the wheel rim
+    this.trackBot = Infinity;
+    for (const k of ['trackL', 'trackR']) { const P = model.parts[k]; if (P) for (const g of P.geos) { if (!g.geo.boundingBox) g.geo.computeBoundingBox(); this.trackBot = Math.min(this.trackBot, g.geo.boundingBox.min.y); } }
+    if (!isFinite(this.trackBot)) this.trackBot = 0;
     this.skirts = {};
     for (const id of SKIRT_IDS) this.skirts[id] = { g: mk(id, this.body), hp: 100, gone: false };
     // road wheels, sprocket & idler: individual pivots for rotation and per-wheel suspension travel
@@ -1049,8 +1053,10 @@ export class Tank {
       let travel = 0;
       if (wh.road) {
         const gy = this.wheelGround[wh.s * 2 + (wh.side === 'L' ? 0 : 1)];
-        p.set(wh.rest.x, 0, wh.rest.z).applyMatrix4(this.body.matrixWorld); p.y = gy; p.applyMatrix4(inv);
-        travel = Math.max(-0.34 / S, Math.min(0.38 / S, p.y - (wh.rest.y - wh.r))); // the lower track run follows (see beltShader)
+        // the ground under this wheel's track (at the track's own side: the wheel pivots sit on the centre line in
+        // the model), in the hull frame; the wheel and the lower track run move so the track's underside is on it
+        p.set(wh.side === 'L' ? this.M.trackX : -this.M.trackX, 0, wh.rest.z).applyMatrix4(this.body.matrixWorld); p.y = gy; p.applyMatrix4(inv);
+        travel = Math.max(-0.34 / S, Math.min(0.38 / S, p.y - this.trackBot)); // the lower track run follows (see beltShader)
       }
       // the wheel is pushed up fast, comes back down a little slower (rebound damping)
       wh.travel += (travel - wh.travel) * (travel > wh.travel ? 0.6 : 0.3);
