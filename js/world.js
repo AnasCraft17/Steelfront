@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuildings, BLD_TYPES, mergedClone } from './modelbld.js';
 import { asphaltTexture } from './roads.js';
-import { AREAS, BRIDGE, HALF, riverX, roadDist, fbm, WATER_Y, DIRT_ROADS, dirtDist } from './terrain.js';
+import { AREAS, BRIDGE, HALF, riverX, roadDist, fbm, WATER_Y, DIRT_ROADS, dirtDist, ROADS } from './terrain.js';
 import { pineGeometry, leafGeometry, trunkGeometry, foliageMaterial, facadeTextures, worldMappedMaterial, wedgeGeometry, chunkGeometry, CellIM, TRAMPLE, TRAMPLE_N } from './gfx.js';
 import { onBridge as onBridgeXZ } from './roads.js';
 
@@ -445,7 +445,7 @@ export class World {
     const others = this.mb.list;
     const free = (x, z, hx, hz, self) => {
       for (let i = -1; i <= 1.001; i += 0.5) for (let k = -1; k <= 1.001; k += 0.5) { const px = x + i * hx, pz = z + k * hz;
-        if (T.surfaceAt(px, pz) === 6 || roadDist(px, pz, true).d < 0.6 || dirtDist(px, pz) < 0.6 || onBridgeXZ(px, pz)) return false; }
+        if (T.surfaceAt(px, pz) === 6 || roadDist(px, pz, true).d < 0.15 || dirtDist(px, pz) < 0.3 || onBridgeXZ(px, pz)) return false; }
       for (const o of others) if (o !== self && Math.abs(o.x - x) < o.hx + hx && Math.abs(o.z - z) < o.hz + hz) return false;
       if (this.queryBlocks(x, z, Math.max(hx, hz) + 2).some(b => Math.abs(b.x - x) < b.hx + hx && Math.abs(b.z - z) < b.hz + hz)) return false;
       return true; };
@@ -476,6 +476,11 @@ export class World {
       for (let i = 0; i < n;) { if (!ok[i]) { i++; continue; } let e = i; while (e < n && ok[e]) e++;
         const ta = i / n, tb = e / n, cx = alongX ? x0 + (x1 - x0) * (ta + tb) / 2 : x0, cz = alongX ? z0 : z0 + (z1 - z0) * (ta + tb) / 2, hl = (tb - ta) * L / 2;
         pads.push(alongX ? { x: cx, z: cz, hx: hl, hz: W / 2 } : { x: cx, z: cz, hx: W / 2, hz: hl }); i = e; } };
+    const par = hs.map((_, i) => i), root = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; }, join = (a, b) => { par[root(a)] = root(b); };
+    const Lpath = (ax, az, bx, bz, lastAlongZ) => { // L from a to b; the last leg along z (or x)
+      const cx = lastAlongZ ? bx : ax, cz = lastAlongZ ? az : bz;
+      const ext = (fx, fz, tx, tz) => [tx + Math.sign(tx - fx) * W / 2, tz + Math.sign(tz - fz) * W / 2];
+      const [ex, ez] = ext(ax, az, cx, cz), [sx, sz] = ext(bx, bz, cx, cz); run(ax, az, ex, ez); run(sx, sz, bx, bz); };
     if (hs.length > 1) {
       const inT = new Uint8Array(hs.length), best = hs.map(() => [Infinity, -1]); inT[0] = 1;
       const d2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
@@ -484,7 +489,7 @@ export class World {
         let k = -1; for (let j = 0; j < hs.length; j++) if (!inT[j] && (k < 0 || best[j][0] < best[k][0])) k = j;
         if (k < 0) break; inT[k] = 1;
         const A = hs[best[k][1]], B = hs[k];
-        if (best[k][0] < 55 * 55) { // L-shaped link via the free corner
+        if (best[k][0] < 55 * 55) { join(best[k][1], k); // L-shaped link via the free corner
           const c1 = [B.x, A.z], c2 = [A.x, B.z];
           const inside = ([x, z]) => hs.some(o => Math.abs(o.x - x) < o.hx + W && Math.abs(o.z - z) < o.hz + W);
           const [cx, cz] = inside(c1) && !inside(c2) ? c2 : c1;
@@ -496,6 +501,19 @@ export class World {
         for (let j = 0; j < hs.length; j++) if (!inT[j]) { const d = d2(B, hs[j]); if (d < best[j][0]) best[j] = [d, k]; }
       }
     }
+    // every group of linked houses gets one path out to the nearest paved road (from its house closest to one,
+    // up to 90 m away); the last leg meets the road square on and stops at the asphalt's edge
+    const nearRoad = (x, z) => { let best = null;
+      for (const r of ROADS) { if (r.surf < 0) continue;
+        for (let i = 0; i + 1 < r.pts.length; i++) { const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1;
+          const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L2)), px = ax + dx * t, pz = az + dz * t, d = Math.hypot(px - x, pz - z) - r.w;
+          if (!best || d < best.d) best = { d, x: px, z: pz, alongX: Math.abs(dx) >= Math.abs(dz) }; } }
+      return best; };
+    // ... and every house within 40 m of a road has its own way out to it, like a real front path / driveway
+    const groups = new Map(); hs.forEach((o, i) => { const g = root(i), q = nearRoad(o.x, o.z); if (!q) return;
+      if (q.d < 40 && q.d > 1) { Lpath(o.x, o.z, q.x, q.z, q.alongX); q.done = true; }
+      const cur = groups.get(g); if (!cur || q.d < cur.q.d) groups.set(g, { o, q }); });
+    for (const { o, q } of groups.values()) if (!q.done && q.d < 90 && q.d > 1) Lpath(o.x, o.z, q.x, q.z, q.alongX);
     if (!pads.length) return 0;
     this.paths = pads.map(p => ({ x: p.x, z: p.z, hx: p.hx + 0.01, hz: p.hz + 0.01 })); this.pathG = null;
     // flatten the 3D grass under the paths

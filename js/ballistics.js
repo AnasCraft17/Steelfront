@@ -70,14 +70,15 @@ export class Ballistics {
     const g = this.game; let best = null;
     // terrain & water (march)
     const stepL = 2.5; const n = Math.ceil(len / stepL);
-    let prevAbove = true;
+    let prevAbove = true, wt = null;
     for (let i = 1; i <= n; i++) {
       const t = Math.min(len, i * stepL); const x = a.x + d.x * t, y = a.y + d.y * t, z = a.z + d.z * t;
       const h = g.world.T.heightAt(x, z);
-      if (h < WATER_Y && y < WATER_Y && a.y >= WATER_Y - 0.01) {
-        const tw = (WATER_Y - a.y) / (d.y || -1e-6);
-        if (tw >= 0 && tw <= len) { best = { t: tw, kind: 'water' }; break; }
+      if (wt === null && h < WATER_Y && y < WATER_Y && a.y >= WATER_Y - 0.01) { // into the water: the shell carries on
+        const tw = (WATER_Y - a.y) / (d.y || -1e-6);   // under it (a tank sitting in the river can still be hit)
+        if (tw >= 0 && tw <= len) wt = tw;
       }
+      if (wt !== null && t - wt > 6) break; // ~6 m of water stops it
       if (y < h) {
         // refine
         let lo = (i - 1) * stepL, hi = t;
@@ -96,6 +97,10 @@ export class Ballistics {
       const hits = tk.raycastPlates(a, d, L);
       if (hits.length && hits[0].t < L) best = { t: hits[0].t, kind: 'tank', obj: tk, first: hits[0] };
     }
+    if (wt !== null) { // went into the water: a tank under / in it is still hit (water costs penetration); anything else ends as a splash
+      if (best && best.kind === 'tank') best.water = wt;
+      else if (!best || best.t >= wt) best = { t: wt, kind: 'water' };
+    }
     if (best && !best.point) best.point = a.clone().addScaledVector(d, best.t);
     return best;
   }
@@ -103,6 +108,10 @@ export class Ballistics {
     const g = this.game, A = AMMO[p.type], pt = hit.point;
     p.pen = A.pen(p.start.distanceTo(pt), p.vel.length() / (p.vMul || 1)) * (p.penMul || 1) - (p.penLoss || 0); // striking speed, after drag (a workshop gun: scaled to its own muzzle velocity and penetration)
     const shooterIsPlayer = p.owner && p.owner.isPlayer;
+    if (hit.water !== undefined && hit.kind === 'tank') { // through the surface first: splash there, lose some penetration per metre of water
+      const wp = pt.clone().addScaledVector(d, hit.water - hit.t); if (p.type === 'MG') g.fx.splash(wp, 2, 0.5); else { g.fx.waterColumn(wp); g.audio.splash(wp); }
+      p.pen *= Math.max(0.5, 1 - 0.06 * Math.max(0, hit.t - hit.water));
+    }
     switch (hit.kind) {
       case 'water':
         if (p.type === 'MG') g.fx.splash(pt, 2, 0.5); else { g.fx.waterColumn(pt); g.audio.splash(pt); }

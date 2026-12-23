@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 82, title: 'Tenggelam, tembak ke air, manuver lebih gesit, jalan ke jalan raya', items: [
+    'Tank yang masuk air dalam (>1,2 m) hancur dalam 15 detik: peringatan "TANK TENGGELAM" saat masuk, hitung mundur 10-5-3-2-1 dan penanda TENGGELAM di HUD.',
+    'Peluru kini menembus permukaan air dan bisa mengenai tank musuh di dalam air (sampai ~6 m di bawah air; penetrasi berkurang 6 % per meter air).',
+    'Manuver tank lebih gesit: akselerasi 0-30 km/j 2,8 s (dari 3,8 s), belok saat melaju ~26°/s (dari ~14°/s), putar di tempat ~59°/s (dari ~36°/s).',
+    'Jalan paving rumah kini tersambung ke jalan raya: setiap rumah dalam 40 m dari jalan raya punya jalan masuk sendiri, kelompok rumah yang lebih jauh tetap tersambung (≤ 90 m).',
+  ] },
   { id: 81, title: 'Kota bekas perang, jalan rumah, audio bersih & perbaikan', items: [
     'Semua mobil parkir dihapus: diganti tumpukan puing bangunan (beton, bata, besi beton) dan sedikit bangkai mobil hangus berkarat.',
     'Jalan paving batu di sekeliling setiap rumah dan jalan penghubung antarrumah; paving miring mengikuti tanah, tank berjalan di atasnya (tidak amblas).',

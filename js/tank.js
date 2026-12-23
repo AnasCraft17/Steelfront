@@ -5,7 +5,7 @@ import { unrollTrack } from './trackstrip.js';
 import { SURF, WATER_Y, HALF } from './terrain.js';
 import { rayAABB } from './world.js';
 
-export const WATER_LIMIT = 45;         // seconds a tank can stay in deep water (> 1.2 m) before the engine floods
+export const WATER_LIMIT = 15;         // seconds a tank can stay in deep water (> 1.2 m) before it floods and sinks (crew lost)
 export const S = 0.92;                 // model units -> metres
 const TURRET_PIVOT = new THREE.Vector3(0, 1.6, -0.3);
 const GUN_PIVOT = new THREE.Vector3(0, 2.02, 2.15);
@@ -36,7 +36,8 @@ export function engineTorque(E, n) {
 const TC_STALL = 1.9, TC_COUPLE = 0.85; // torque converter: multiplication at stall, coupling point
 const SPROCKET_R = 0.32;         // m, drive sprocket pitch radius
 const DRIVE_EFF = 0.74;          // converter + gearbox + final drive losses
-const GP_IDLE = 0.12, SPOOL_UP = 1.1, SPOOL_DOWN = 0.35;
+const GP_IDLE = 0.12, SPOOL_UP = 0.6, SPOOL_DOWN = 0.3;
+const AGILITY = 1.3; // game handling: more drive force than the strict drivetrain model (players found it sluggish)
 export { RPM_MAX };
 
 export const AMMO = {
@@ -824,10 +825,13 @@ export class Tank {
     // deep fording: the sealed hull and the snorkel let the tank drive through deep water (river bed) for a
     // limited time; then water reaches the engine and it stalls for good. The time comes back slowly on dry land.
     if (this.waterT === undefined) this.waterT = WATER_LIMIT;
-    if (depth > 1.2 && !this.drowned && this.alive) {
+    if (depth > 1.2 && !this.drowned && this.alive && !this.puppet) { // (a co-op puppet: its own machine decides)
       const was = this.waterT; this.waterT -= dt;
-      if (this.isPlayer) for (const w of [30, 15, 5]) if (was > w && this.waterT <= w) this.game.msg('Air dalam: mesin kebanjiran dalam ' + w + ' detik', 2.5);
-      if (this.waterT <= 0) { this.waterT = 0; this.drowned = true; this.engineOn = false; if (this.isPlayer) this.game.msg('Mesin kemasukan air', 3); }
+      if (this.isPlayer) {
+        if (was >= WATER_LIMIT - 1e-6) { this.game.msg('⚠ TANK TENGGELAM! Keluar dari air dalam ' + WATER_LIMIT + ' detik', 3); }
+        for (const w of [10, 5, 3, 2, 1]) if (was > w && this.waterT <= w) this.game.msg('⚠ TENGGELAM dalam ' + w + ' detik — keluar dari air!', 1.2);
+      }
+      if (this.waterT <= 0) { this.waterT = 0; this.drowned = true; this.engineOn = false; this.knockOut('Tenggelam'); }
     } else if (depth < 0.5) this.waterT = Math.min(WATER_LIMIT, this.waterT + dt * 0.5);
     let thr = this.alive && this.canDrive() ? inp.throttle : 0, steer = this.alive && this.canDrive() ? inp.steer : 0;
     const driverPenalty = this.modules.driver.hp <= 0 ? 0.7 : 1;
@@ -867,7 +871,7 @@ export class Tank {
     let F = 0;
     if (inGear && P > 0) {
       const ratio = (RPM_MAX * Math.PI / 30) * SPROCKET_R / Math.abs(gTop); // overall reduction for this gear
-      F = this.engTorque * tr * ratio * (this.M.eff || DRIVE_EFF) / SPROCKET_R * (this.shiftT > 0 ? 0.45 : 1); // powershift: torque dip, no full interruption
+      F = this.engTorque * tr * ratio * (this.M.eff || DRIVE_EFF) / SPROCKET_R * (this.shiftT > 0 ? 0.45 : 1) * AGILITY; // powershift: torque dip, no full interruption
       if (nDrive > 1.02) F = 0;                                             // governor
     }
     this.sprocketTorque = F * SPROCKET_R; this.tractive = F; this.tcRatio = tr;
@@ -879,14 +883,14 @@ export class Tank {
     const B = this.M.trackX * 2 * S, Lc = 4.6 * S, dv0 = this.M.drive || 'track';
     const skid = dv0 === 'track' ? 1 : dv0 === 'half' ? 0.35 : 0; // wheels steer by turning, not by skidding
     const vMean0 = (this.vL + this.vR) * 0.5;
-    const maxDiff = B * 0.8 / (1 + Math.abs(vMean0) / 6) * (this.M.pivot !== undefined && dv0 === 'track' ? 0.5 + 0.5 * this.M.pivot : 1);
-    const mut = 0.55 * surf.mu / (1 + Math.abs(this.v) / 14);
+    const maxDiff = B * 1.2 / (1 + Math.abs(vMean0) / 11) * (this.M.pivot !== undefined && dv0 === 'track' ? 0.5 + 0.5 * this.M.pivot : 1);
+    const mut = 0.42 * surf.mu / (1 + Math.abs(this.v) / 14);
     const Fs = mut * W * Lc / 4 / B * skid; // Bekker turning resistance, as an equivalent track force
     const diff = this.vL - this.vR;
     if (P > 0 && this.engineOn && !brokenL && !brokenR && skid > 0) {
       const want = skid * steer * maxDiff * (dir < 0 && drive > 0 ? 1 : 1);
-      const cap = Fs + 0.18 * W;
-      const Fst = THREE.MathUtils.clamp((want - diff) * m * 8, -cap, cap);
+      const cap = Fs + 0.3 * W;
+      const Fst = THREE.MathUtils.clamp((want - diff) * m * 12, -cap, cap);
       FL += Fst * 0.5; FR -= Fst * 0.5;
     }
     // traction limit: tyres grip a road as well as tracks but sink and slip on soft ground
