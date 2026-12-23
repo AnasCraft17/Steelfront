@@ -108,7 +108,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
   <button class="back" data-go="scrMain">← Kembali</button>
   <h2>Multiplayer</h2>
   <div class="card" style="max-width:640px;margin-bottom:10px"><h3>Pengaturan room (untuk host)</h3>
-    <div class="row"><label for="mpKind">Mode</label><select id="mpKind" style="flex:1"><option value="coop">Co-op vs AI (2–10 pemain)</option><option value="pvp">PvP tim Biru vs Merah (2–20 pemain)</option></select></div>
+    <div class="row"><label for="mpKind">Mode</label><select id="mpKind" style="flex:1"><option value="coop">Co-op vs AI (2–10 pemain)</option><option value="pvp">PvP tim Biru vs Merah (2–20 pemain)</option><option value="sandbox">Mabar sandbox: rancangan tank sendiri (2–10 pemain)</option></select></div>
     <div class="row"><label for="mpMax">Jumlah pemain maks</label><select id="mpMax" style="flex:1"></select></div>
     <div class="row" id="mpTargetRow"><label for="mpTarget">Target kill tim</label><select id="mpTarget" style="flex:1"><option>10</option><option selected>20</option><option>30</option><option>50</option></select></div>
     <p class="note" id="mpKindNote"></p>
@@ -408,6 +408,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 <div id="pause" class="hidden"><div class="menu">
   <h2 style="margin:0 0 6px;font:700 30px 'Barlow Condensed'">Jeda</h2>
   <button class="mbtn pri" id="pResume">Lanjut</button>
+  <button class="mbtn hidden" id="pWs">🔧 Bengkel tank</button>
   <button class="mbtn" id="pHud">HUD Kustom</button>
   <button class="mbtn" id="pSettings">Pengaturan</button>
   <button class="mbtn" id="pRestart">Ulangi</button>

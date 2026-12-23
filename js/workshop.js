@@ -25,6 +25,7 @@ export class Workshop {
   }
   hide() {
     this.open = false; this.g.wsOpen = false;
+    if (this.g.wsInGame) { $('wsPanel').classList.add('hidden'); $('garagePanel').classList.remove('hidden'); $('wsBtn').classList.remove('hidden'); this.g.closeWorkshopInGame(); return; }
     $('garagePanel').classList.remove('hidden'); $('wsPanel').classList.add('hidden'); $('wsBtn').classList.remove('hidden');
     this.g.setInspect('normal'); this.g.makeGTank(); this.g.bushRebuild(); this.g.drawGarage();
   }
@@ -40,6 +41,7 @@ export class Workshop {
   draw() {
     const bp = CFG.bp = sanitizeBP(CFG.bp);
     $('wsName').value = bp.name; $('wsName').onchange = () => { CFG.bp.name = $('wsName').value.slice(0, 32) || 'Rancangan'; save(); this.g.drawGarageTitle && this.g.drawGarageTitle(); };
+    $('wsUse').closest('label').style.display = this.g.wsInGame ? 'none' : ''; // in a running game the design is used on return
     $('wsUse').checked = !!CFG.useBp; $('wsUse').onchange = () => { CFG.useBp = $('wsUse').checked; save(); this.g.drawGarageTitle && this.g.drawGarageTitle(); };
     $('wsBack').onclick = () => this.hide();
     const insp = [['normal', 'Eksterior'], ['armor', 'Ketebalan armor'], ['modules', 'Modul & kru']];

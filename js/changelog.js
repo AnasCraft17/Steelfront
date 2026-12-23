@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 69, title: 'Mabar sandbox: main bersama dengan tank rancangan sendiri', items: [
+    'Multipemain › Mode: "Mabar sandbox" (LAN Android atau relay, 2–10 pemain). Jelajah bebas bersama tanpa AI, bebas saling uji tembak.',
+    'Setiap pemain mengendarai rancangan dari Bengkel tank-nya sendiri. Cetak birunya ikut terkirim, jadi bentuk lambung/turret, tebal pelat, ERA, slat, meriam dan kru sama persis di layar semua pemain, dan tembakan dihitung terhadap armor rancangan itu.',
+    'Jeda › "🔧 Bengkel tank": ubah tank di tengah sesi (sesi tetap berjalan), lalu "Kembali ke medan": tank baru muncul di tempat yang sama dan pemain lain langsung melihat perubahannya.',
+    'Bengkel di tengah permainan juga bisa dipakai di Jelajah bebas & Latihan (main sendiri).',
+  ] },
   { id: 68, title: 'Bengkel tank tahap 2: bentuk bebas, armor tambahan, posisi kru · suara kru gaya War Thunder', items: [
     'Tab "Bentuk bebas": lambung & turret jadi rangkaian penampang. Geser titik-titiknya, pindahkan/sisipkan/hapus penampang (maks. 16), dan atur tebal SETIAP pelat (ketuk sisi penampang). Bentuk cekung (sponson, turret berpinggang) boleh.',
     'Peluru dihitung terhadap segitiga pelat yang sebenarnya: sudut & tebal pelat yang kamu bentuk menentukan tembus atau memantul.',
