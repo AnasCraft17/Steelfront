@@ -75,12 +75,21 @@ export class ModelBuildings {
     for (const o of this.list) if (!o.g) this.build(o);
     return this.list.length;
   }
+  // Every building of one type is drawn by one InstancedMesh per material: a house is ~12 materials, so 85
+  // houses cost ~100 draw calls instead of ~1,000, with the geometry stored once. o.g is only a transform
+  // (never in the scene); cull() packs the buildings that are in view into the instance lists each frame.
   build(o) {
     const T = this.T[o.key]; if (!T) return;
-    const g = new THREE.Group(); g.position.set(o.x, o.y, o.z); g.rotation.y = o.q * Math.PI / 2;
-    for (const p of T.parts) { const m = new THREE.Mesh(p.g, p.m); m.castShadow = m.receiveShadow = true; g.add(m); }
+    const g = new THREE.Object3D(); g.position.set(o.x, o.y, o.z); g.rotation.y = o.q * Math.PI / 2;
     g.userData.cullR = Math.hypot(o.hx, o.hz, o.h) + 2; // culling tests a sphere at the pivot (the base): radius covers the full height
-    this.w.group.add(g); g.updateMatrixWorld(true); o.g = g;
+    g.updateMatrixWorld(true); o.g = g; o.c = new THREE.Vector3(o.x, o.y + o.h / 2, o.z);
+    if (!T.list) T.list = []; T.list.push(o); T.im = null; // (re)built on the next cull
+  }
+  instances(key) {
+    const T = this.T[key]; if (T.im) return T.im;
+    for (const m of T.ims || []) { m.parent && m.parent.remove(m); m.dispose(); }
+    T.ims = T.parts.map(p => { const m = new THREE.InstancedMesh(p.g, p.m, T.list.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; this.w.group.add(m); return m; });
+    T.sig = ''; return (T.im = T.ims);
   }
   // a shell or a ray against one building: its box (they are solid and never break)
   ray(o, p0, d, max, rayAABB) {
@@ -91,7 +100,48 @@ export class ModelBuildings {
   blast() {}
   update() {}
   heightAt() { return -Infinity; }
-  cull(vc) { for (const o of this.list) if (o.g) vc.object(o.g); }
+  cull(vc) {
+    for (const key in this.T) {
+      const T = this.T[key]; if (!T.list || !T.list.length) continue; const ims = this.instances(key);
+      const vis = []; let sig = '';
+      for (let i = 0; i < T.list.length; i++) { const o = T.list[i], v = vc.sphere(o.c, Math.hypot(o.hx, o.hz, o.h / 2) + 1, o.h); o.g.visible = v; if (v) { vis.push(o); sig += i + ','; } }
+      if (sig === T.sig) continue; T.sig = sig; // same set as last frame: nothing to upload
+      for (const m of ims) { vis.forEach((o, n) => m.setMatrixAt(n, o.g.matrixWorld)); m.count = vis.length; m.instanceMatrix.needsUpdate = true; }
+    }
+  }
+}
+
+// A model made of many meshes -> one mesh per material (same look, far fewer draw calls: a street car
+// drops from ~29 to ~6). The merged geometry is built once per source model and shared by every copy;
+// the returned group carries the source's own transform, like src.clone() would.
+const MERGED = new WeakMap();
+export function mergedClone(src) {
+  let parts = MERGED.get(src);
+  if (!parts) {
+    src.updateMatrixWorld(true); const inv = new THREE.Matrix4().copy(src.matrixWorld).invert(), byMat = new Map();
+    src.traverse(o => {
+      if (!o.isMesh || !o.visible) return;
+      const m = o.material, keep = ['position', 'normal', 'uv'].concat(m.vertexColors ? ['color'] : []);
+      const g = o.geometry.clone(); for (const k of Object.keys(g.attributes)) if (!keep.includes(k)) g.deleteAttribute(k); else g.setAttribute(k, toFloat(g.attributes[k]));
+      for (const k of Object.keys(g.morphAttributes)) delete g.morphAttributes[k];
+      if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+      if (!g.attributes.normal) g.computeVertexNormals();
+      if (m.vertexColors && !g.attributes.color) g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3));
+      g.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld));
+      let l = byMat.get(m); if (!l) byMat.set(m, l = []); l.push(g);
+    });
+    parts = [];
+    for (const [m, list] of byMat) {
+      const same = list.every(g => !!g.index) ? list : list.map(g => g.index ? g.toNonIndexed() : g);
+      const mg = same.length === 1 ? same[0] : mergeGeometries(same, false);
+      if (!mg) { for (const g of same) parts.push({ g, m }); continue; } // attribute mismatch: keep them apart
+      mg.computeBoundingSphere(); mg.computeBoundingBox(); parts.push({ g: mg, m });
+    }
+    MERGED.set(src, parts);
+  }
+  const out = new THREE.Group(); out.name = src.name; out.position.copy(src.position); out.quaternion.copy(src.quaternion); out.scale.copy(src.scale);
+  for (const p of parts) out.add(new THREE.Mesh(p.g, p.m));
+  return out;
 }
 
 // meshopt-compressed GLBs store quantised (int, normalised) attributes: back to plain floats before transforming / merging

@@ -43,13 +43,16 @@ export class Workshop {
   draw() {
     const bp = CFG.bp = sanitizeBP(CFG.bp);
     $('wsName').value = bp.name; $('wsName').onchange = () => { CFG.bp.name = $('wsName').value.slice(0, 32) || 'Rancangan'; save(); this.g.drawGarageTitle && this.g.drawGarageTitle(); };
-    $('wsUse').closest('label').style.display = this.g.wsInGame ? 'none' : ''; // in a running game the design is used on return
-    $('wsUse').checked = !!CFG.useBp; $('wsUse').onchange = () => { CFG.useBp = $('wsUse').checked; save(); this.g.drawGarageTitle && this.g.drawGarageTitle(); };
+    // which vehicle the player drives in the sandbox modes (free roam, training, sandbox multiplayer)
+    $('wsDrive').querySelectorAll('[data-d]').forEach(b => { b.classList.toggle('on', +b.dataset.d === (CFG.useBp ? 1 : 0)); b.onclick = () => { CFG.useBp = b.dataset.d === '1'; save(); this.draw(); }; });
+    $('wsReset').onclick = () => { const base = PRESETS[CFG.bp.base] ? CFG.bp.base : 'mbt';
+      if (!confirm(`Kembalikan rancangan ke model dasar "${PRESETS[base].name}"? Semua perubahan akan hilang.`)) return;
+      CFG.bp = newBlueprint(base); this.si = 0; this.pi = 0; this.edge = null; save(); this.changed(true); this.g.msg && this.g.msg('Model dikembalikan ke awal', 1.6); };
     $('wsBack').onclick = () => this.hide();
     const insp = [['normal', 'Eksterior'], ['armor', 'Tebal armor'], ['modules', 'Modul & kru']];
     $('wsInsp').innerHTML = insp.map(([k, l]) => `<button class="chip ${(this.g.gInspect || 'normal') === k ? 'on' : ''}" data-i="${k}">${l}</button>`).join('');
     $('wsInsp').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { this.g.setInspect(b.dataset.i); this.draw(); });
-    $('wsPre').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button class="chip" data-p="${k}">${esc(p.name)}</button>`).join('');
+    $('wsPre').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button class="chip ${CFG.bp.base === k ? 'on' : ''}" data-p="${k}">${esc(p.name)}</button>`).join('');
     $('wsPre').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { if (!confirm(`Ganti rancangan dengan templat "${PRESETS[b.dataset.p].name}"? Rancangan sekarang akan hilang.`)) return; CFG.bp = newBlueprint(b.dataset.p); save(); this.changed(true); });
     $('wsTabs').innerHTML = TABS.map(([k, l]) => `<button class="chip ${this.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('');
     $('wsTabs').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.draw(); });

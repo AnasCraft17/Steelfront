@@ -2,7 +2,7 @@
 // civilian vehicles, fuel tanks, a bridge, and a pooled rigid-body debris system.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ModelBuildings, BLD_TYPES } from './modelbld.js';
+import { ModelBuildings, BLD_TYPES, mergedClone } from './modelbld.js';
 import { asphaltTexture } from './roads.js';
 import { AREAS, BRIDGE, HALF, riverX, roadDist, fbm, WATER_Y, DIRT_ROADS, dirtDist } from './terrain.js';
 import { pineGeometry, leafGeometry, trunkGeometry, foliageMaterial, facadeTextures, worldMappedMaterial, wedgeGeometry, chunkGeometry, CellIM } from './gfx.js';
@@ -420,7 +420,7 @@ export class World {
     let k = 0;
     for (const car of this.cars) {
       if (car.kind !== 'car' || car.mil) continue; // military vehicles keep their own models
-      const t = T[(k++ * 5 + 3) % T.length], g = t.src.clone(), mats = new Map();
+      const t = T[(k++ * 5 + 3) % T.length], g = mergedClone(t.src), mats = new Map();
       g.traverse(o => { if (!o.isMesh) return; o.castShadow = !o.material.transparent; o.receiveShadow = true;
         if (!mats.has(o.material)) { const m = o.material.clone(); if (!m.transparent) m.roughness = Math.max(m.roughness, 0.45); mats.set(o.material, m); } o.material = mats.get(o.material); });
       g.scale.setScalar(t.s); g.position.y = t.y;

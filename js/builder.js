@@ -107,7 +107,7 @@ export const PRESETS = {
     tur: { type: 'box', ring: 1.3, W: 1.7, Lf: 0.7, Lr: 0.8, H: 0.6, fA: 20, sA: 10, rA: 10, z: -0.6, bustle: 0, mat: 'rha', t: { f: 16, s: 8, r: 8, u: 6 } },
     gun: { id: 'm6_37', L: 53, brake: 'none', evac: 'none', sleeve: false, mrs: false }, crew: { auto: false } }),
 };
-export const newBlueprint = (id = 'mbt') => JSON.parse(JSON.stringify(PRESETS[id] || PRESETS.mbt));
+export const newBlueprint = (id = 'mbt') => Object.assign(JSON.parse(JSON.stringify(PRESETS[id] || PRESETS.mbt)), { base: PRESETS[id] ? id : 'mbt' }); // base: the template it started from (Reset)
 
 // limits for the editor's sliders and for blueprints from old saves / other players
 export const LIMITS = {
@@ -129,6 +129,7 @@ export function sanitizeBP(bp0) {
   const fill = (a, b) => { for (const k in b) { if (b[k] && typeof b[k] === 'object') { if (!a[k] || typeof a[k] !== 'object') a[k] = {}; fill(a[k], b[k]); } else if (a[k] === undefined || typeof a[k] !== typeof b[k]) a[k] = b[k]; } };
   fill(bp, D);
   for (const [k, [a, b, st]] of Object.entries(LIMITS)) { let v = +getK(bp, k); if (!isFinite(v)) v = getK(D, k); v = Math.min(b, Math.max(a, v)); if (st >= 1) v = Math.round(v); setK(bp, k, v); }
+  if (typeof bp.base !== 'string' || !PRESETS[bp.base]) bp.base = 'mbt';
   if (!DRIVES[bp.drive]) bp.drive = 'track'; if (!ENGINES[bp.eng]) bp.eng = D.eng; if (!TRANS[bp.trans]) bp.trans = D.trans; if (!SUSP[bp.run.susp]) bp.run.susp = 'torsion';
   if (!TURRET_TYPES[bp.tur.type]) bp.tur.type = 'box'; if (!GUNS[bp.gun.id]) bp.gun.id = 'rh120';
   const g = gunOf(bp.gun.id); bp.gun.L = Math.min(g.Lmax, Math.max(g.Lmin, +bp.gun.L || g.L));
@@ -879,14 +880,35 @@ export function buildVehicle(bp0, opts = {}) {
   const los = (pl) => { if (!pl || !pl.planes) return 0; const q = pl.planes.find(q => q.lab === 'uf' || q.lab === 'f'); return q ? Math.round(q.t / Math.max(0.05, q.n[2])) : 0; };
   // free shapes: a ray from straight ahead at the given height meets the first plate facing it
   const losRay = (tris, y) => { let best = null, bz = -Infinity; for (const t of tris) { if (t.n.z <= 0.05) continue; const r = new THREE.Ray(V(0, y, 50), V(0, 0, -1)), hit = r.intersectTriangle(t.a, t.b, t.c, false, V(0, 0, 0)); if (hit && hit.z > bz) { bz = hit.z; best = t; } } return best ? Math.round((best.th !== undefined ? best.th : 0) / Math.max(0.05, best.n.z)) : 0; };
-  const stats = { ...gs, massT: total, mass, hpT, kW, groundP: gp, trav, reload, gunName: g.short + ' L/' + Math.round(bp.gun.L), losHull: losRay(hullTris, (yn + yt) / 2 + 0.1), losTur: losRay(turTris, gy + 0.15), warn };
+  // ---------------- centre of gravity & inertia (metres, design frame: z forward, y up from the ground)
+  // Each mass sits where it really is: armour by its plates, engine & gearbox in their bays, the gun's breech at
+  // the trunnion and its tube out along the barrel. A long heavy gun on a short hull drags the CG forward.
+  const triCG = tris => { let m = 0, z = 0, y = 0; for (const t of tris || []) { const w = t.area * (t.th !== undefined ? t.th : 20); m += w; z += w * (t.a.z + t.b.z + t.c.z) / 3; y += w * (t.a.y + t.b.y + t.c.y) / 3; } return m ? [m, z / m, y / m] : [0, 0, 0]; };
+  const [hmA, hzA, hyA] = triCG(hullTris), [tmA, tzA, tyA] = casemate ? [0, tz, ty0] : triCG(turTris);
+  const armH = mass.armour * hmA / Math.max(1e-6, hmA + tmA), armT = mass.armour - armH;
+  const modC = id => { const q = modules.find(q => q.id === id); return q ? [(q.min[2] + q.max[2]) / 2 / K, (q.min[1] + q.max[1]) / 2 / K] : [0, yb + 0.5]; };
+  const muzM = br.muzzleZ / K, tube = mass.gun * 0.45, [ez, ey] = modC('engine'), [xz, xy] = modC('trans');
+  const rest = total - mass.armour - mass.engine - mass.trans - mass.gun - mass.turret;
+  const W8 = [[armH, hzA, hyA], [armT, tzA, tyA], [mass.engine, ez, ey], [mass.trans, xz, xy], [mass.gun - tube, pivZ, gy], [tube, (pivZ + muzM) / 2, gy], [mass.turret, tz, ty0 + 0.3], [rest, (zN + zR0) / 2, yb + 0.35]];
+  const cgZ = W8.reduce((a, [m, z]) => a + m * z, 0) / total, cgY = W8.reduce((a, [m, , y]) => a + m * y, 0) / total;
+  // pitch / roll inertia per kg (m^2) of a box of the vehicle's size, plus the gun's overhang
+  const Lv = Math.max(zN, muzM * 0.6) - zR0, Hv = yt + (casemate ? 0 : tu.H) - 0.2, Wv = 2 * (trackX + tw / 2);
+  const Ip = (Lv * Lv + Hv * Hv) / 12 + mass.gun * 0.45 / total * Math.pow((pivZ + muzM) / 2 - cgZ, 2);
+  const Ir = (Wv * Wv + Hv * Hv) / 12;
+  // recoil: the momentum of shot + gases (M1 120 mm ~ 25 kN·s) acts at the gun's height above the CG
+  const J = 25000 * (gs.recoil || 0), armR = Math.max(0.2, gy - cgY), kick = J * armR / (total * 1000 * Ip); // rad/s of hull pitch
+  const roadZs = stations.filter(q => q.road).map(q => q.z), zfW = Math.max(...roadZs), zrW = Math.min(...roadZs);
+  // an M1 Abrams gets ~0.066 rad/s; from ~0.14 the front road wheels leave the ground
+  if (kick > 0.12) warn.push(`Rekoil terlalu besar untuk lambung ini (${(kick / 0.066).toFixed(1)}× M1 Abrams): bagian depan akan terangkat setiap kali menembak lurus ke depan, dan kendaraan bergoyang keras bila menembak ke samping. Perpanjang lambung, tambah bobot, atau pilih meriam lebih kecil / dengan rem moncong.`);
+  if (cgZ > zfW - 0.15 || cgZ < zrW + 0.15) warn.push(`Titik berat (${cgZ.toFixed(2)} m) hampir di luar roda ${cgZ > 0 ? 'terdepan' : 'terbelakang'}: kendaraan akan menungging.`);
+  const stats = { ...gs, massT: total, mass, hpT, cgZ, cgY, kick, kW, groundP: gp, trav, reload, gunName: g.short + ' L/' + Math.round(bp.gun.L), losHull: losRay(hullTris, (yn + yt) / 2 + 0.1), losTur: losRay(turTris, gy + 0.15), warn };
   const sightP = V(cx * 0.9 * K, (roofY + 0.25) * K, sightZ * K);
   const prof = {
     id: 'c', name: bp.name, custom: true, drive, stations, trackX: trackX * K, trackTop: trackT * K, turretPivot: V(0, ty0 * K, tz * K), gunPivot,
     muzzle: V(0, gy * K, br.muzzleZ), sight: sightP, coax: V((-mw / 2 + 0.08) * K, (gy - 0.05) * K, (mz1 + 0.1) * K), bustle: V(0, roofY * K, (tz - tu.Lr - bl / 2) * K),
     plates, modules, links: null, fenders: false, grime: true,
     gears, gearN: nR, gearNames, eng: { kW, type: E.type }, tcStall: TR.tc, eff: TR.eff, pivot: TR.pivot,
-    massKg: total * 1000, susp: { f: SU.f, z: SU.z, bump: SU.bump, droop: SU.droop }, groundY: 0,
+    massKg: total * 1000, cgZ, cgY, Ip, Ir, gunH: gy, susp: { f: SU.f, z: SU.z, bump: SU.bump, droop: SU.droop }, groundY: 0,
     hl: Math.max(L / 2, zN, -zR0) * K, hw: (drive === 'wheel' ? trackX + tw / 2 : trackX + tw / 2) * K, hh: (yt + H + 0.3) * K,
     trav, travLim: casemate ? 12 * D2R : null, elev: [g.era === 'ww2' ? -8 : -10, casemate ? 15 : 20], reload, recoil: gs.recoil,
     wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.steer), fixed = st.filter(q => !q.steer); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr); })(),

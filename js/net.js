@@ -79,7 +79,7 @@ export class Coop {
       else if (kind === 'leave') this.dropPeer(peer);
       else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.hostMsg(peer, m); }
     } else if (this.client) {
-      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, bp: CFG.bp || undefined }); } // bp: the workshop design (used in a sandbox room)
+      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, bp: (CFG.useBp && CFG.bp) || undefined }); } // bp: the workshop design (used in a sandbox room)
       else if (kind === 'leave') { this.status(this.lastErr ? 'Galat: ' + this.lastErr : 'Terputus dari host'); const was = g.running && g.mode === 'coopc'; this.stop(); if (was) { g.msg('Host keluar — sesi co-op berakhir', 4); setTimeout(() => g.endGame(), 2500); } }
       else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.clientMsg(m); }
     }

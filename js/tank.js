@@ -1012,7 +1012,9 @@ export class Tank {
     // accelerates, dives when it brakes, leans out in turns and sags where a wheel has been shot off.
     // Per unit mass: 1.25 Hz heave, ~35 % damping, ~15 cm static sag; 38 cm bump travel, 34 cm droop.
     const SP = this.M.susp, W = 2 * Math.PI * (SP ? SP.f : 1.25), nW = n, ks = W * W / nW, cs = 2 * (SP ? SP.z : 0.35) * W / nW, pre = G / (W * W);
-    const BUMP = SP ? SP.bump : 0.38, DROOP = SP ? SP.droop : 0.34, Ip = 5.5, Ir = 1.6, hcg = 1.1;
+    const BUMP = SP ? SP.bump : 0.38, DROOP = SP ? SP.droop : 0.34;
+    // pitch / roll inertia per kg and the centre of gravity: the M1's values, or the workshop design's own
+    const Ip = this.M.Ip || 5.5, Ir = this.M.Ir || 1.6, hcg = this.M.cgY || 1.1, zcg = (this.M.cgZ || 0) * S;
     if (!this.suspD) { this.suspD = new Float32Array(this.wheelGround.length).fill(0); this.suspOn = new Uint8Array(this.wheelGround.length); }
     const gone = this._wGone || (this._wGone = new Uint8Array(this.wheelGround.length)); gone.fill(0);
     for (const wh of this.wheels) if (wh.road && wh.gone) gone[wh.s * 2 + (wh.side === 'L' ? 0 : 1)] = 1;
@@ -1024,8 +1026,8 @@ export class Tank {
       for (let i = 0; i < this.M.stations.length; i++) {
         if (!this.M.stations[i].road) continue;
         for (const side of [1, -1]) {
-          const j = i * 2 + (side > 0 ? 0 : 1), lx = side * this.M.trackX * S, lz = this.M.stations[i].z * S;
-          const d = this.wheelGround[j] - (this.y + lz * tp + lx * tr); // >0: wheel pushed up (compressed)
+          const j = i * 2 + (side > 0 ? 0 : 1), lx = side * this.M.trackX * S, lz = this.M.stations[i].z * S - zcg; // lever arm about the CG
+          const d = this.wheelGround[j] - (this.y + (lz + zcg) * tp + lx * tr); // >0: wheel pushed up (compressed)
           const rate = THREE.MathUtils.clamp((d - this.suspD[j]) / h, -4, 4); this.suspD[j] = d;
           if (gone[j] || d < -DROOP) { this.suspOn[j] = 0; continue; } // wheel hangs free (or is missing)
           this.suspOn[j] = 1; contact++;
@@ -1050,7 +1052,7 @@ export class Tank {
     if (contact && this.wasAir && this.yv < -3) { this.shake(Math.min(1, -this.yv / 8)); if (this.isPlayer && !this.game.audio.sfx('thump', null, { vol: 0.9, rate: 0.6, own: true })) this.game.audio.noise(null, { dur: 0.5, f0: 200, f1: 40, vol: 0.8, own: true }); }
     this.wasAir = !contact;
     if (this.y < a - 0.45) { this.y = a - 0.45; this.yv = Math.max(this.yv, 0); }
-    this.pitch = THREE.MathUtils.clamp(this.pitch, -0.6, 0.6); this.roll = THREE.MathUtils.clamp(this.roll, -0.6, 0.6);
+    this.pitch = THREE.MathUtils.clamp(this.pitch, -0.75, 0.75); this.roll = THREE.MathUtils.clamp(this.roll, -0.6, 0.6);
     // terrain vibration
     const sp = Math.abs(this.v);
     // hull vibration from the tracks: filtered noise (a rumble, not a per-frame flicker)
@@ -1247,10 +1249,16 @@ export class Tank {
   recoilImpulse() {
     this.recoilT = 0; this.wispT = 3.5;
     const c = Math.cos(this.turretYaw), s = Math.sin(this.turretYaw), ce = Math.cos(this.gunElev);
-    const k = (this.puppet ? 0 : 1) * (this.M.recoil !== undefined ? Math.min(2.5, this.M.recoil * 62000 / this.mass) : 1); // puppets get their attitude from the network
-    this.pv += 0.5 * c * ce * k; this.rv += 0.5 * s * ce * k;
-    this.yv += 0.35 * Math.abs(c) * k; // the front/back pair of road wheels compresses
-    const back = -0.35 * c * k; this.vL += back; this.vR += back;
+    // Physics: the shot's momentum J (M1 120 mm ~ 25 kN·s) acts at the gun's height above the centre of gravity, so
+    // the hull's pitch rate jumps by J·h / (m·Ip). A short, light hull (small Ip, little mass) with a big gun rears
+    // up and lifts its front wheels off the ground; an M1 only rocks. FEEL keeps the M1's familiar rocking.
+    if (this.puppet) return; // puppets get their attitude from the network
+    const J = 25000 * (this.M.recoil !== undefined ? this.M.recoil : 1), Ip = this.M.Ip || 5.5, Ir = this.M.Ir || 1.6;
+    const arm = Math.max(0.2, this.M.gunH !== undefined ? this.M.gunH - (this.M.cgY || 1.1) : 0.9), FEEL = 7.5;
+    const w = J * arm / this.mass * FEEL * ce, wp = Math.min(6, w / Ip), wr = Math.min(6, w / Ir * 0.3);
+    this.pv += wp * c; this.rv += wr * s;
+    this.yv += 0.35 * Math.abs(c) * Math.min(3, J / this.mass / 0.4); // the front/back pair of road wheels compresses
+    const back = -J / this.mass * c; this.vL += back; this.vR += back; // shoved back (momentum)
     this.recoilKick = 0;
     if (this.isPlayer) this.game.camShake = Math.max(this.game.camShake || 0, 0.9);
   }

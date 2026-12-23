@@ -997,7 +997,7 @@ class Game {
   get sandboxNet() { return this.mode === 'sbox' || (this.mode === 'coopc' && this.coop.kind === 'sandbox'); }
   playerModel(mode) {
     const net = mode === 'sbox' || (mode === 'coopc' && this.coop.kind === 'sandbox');
-    return (CFG.useBp && (mode === 'free' || mode === 'training')) || (net && CFG.bp) ? 'c' : CFG.tankModel;
+    return CFG.useBp && CFG.bp && (net || mode === 'free' || mode === 'training') ? 'c' : CFG.tankModel;
   }
   gKey() { return this.wsOpen || CFG.useBp ? 'c' : CFG.tankModel; } // what the garage shows
   drawGarageTitle() { $('garageTitle').textContent = this.gKey() === 'c' ? 'GARASI · ' + ((CFG.bp && CFG.bp.name) || 'RANCANGAN').toUpperCase() : 'GARASI · M1 ABRAMS'; }
@@ -1015,16 +1015,19 @@ class Game {
     if (!this.running) return;
     this.wsInGame = true; $('pause').classList.add('hidden'); this.paused = false;
     const P = this.player; if (P) { P.input.throttle = 0; P.input.steer = 0; P.input.fire = false; P.input.mg = false; }
-    $('hud').classList.add('hidden'); $('ctl').classList.add('hidden'); this.input.enabled = false;
+    // the joystick and touch buttons (#touch) and the HUD go away while the workshop is open
+    this.wsTouchWas = !$('touch').classList.contains('hidden');
+    for (const id of ['hud', 'ctl', 'touch', 'hitCam']) $(id).classList.add('hidden'); this.input.enabled = false;
+    this.input.resetStick && this.input.resetStick();
     this.openGarage(); this.workshop.show();
+    $('garageBack').classList.add('hidden'); // only "back to the battlefield" leads out, not to the menu
     $('wsBack').textContent = '← Kembali ke medan';
   }
   closeWorkshopInGame() {
     this.wsInGame = false; this.inGarage = false; this.setInspect('normal');
-    $('wsBack').textContent = '← Garasi'; $('garageUI').classList.add('hidden'); this.hideScreens();
-    $('hud').classList.remove('hidden'); $('ctl').classList.remove('hidden'); this.input.enabled = true;
+    $('wsBack').textContent = '← Garasi'; $('garageBack').classList.remove('hidden'); $('garageUI').classList.add('hidden'); this.hideScreens();
+    $('hud').classList.remove('hidden'); $('ctl').classList.remove('hidden'); if (this.wsTouchWas) $('touch').classList.remove('hidden'); this.input.enabled = true;
     this.audio.bgm('battle');
-    if (CFG.bp && !CFG.useBp && (this.mode === 'free' || this.mode === 'training')) { CFG.useBp = true; save(); }
     if (this.player && this.player.alive) this.respawnPlayer(true);
     this.msg('Rancangan baru dipakai', 2.5);
   }

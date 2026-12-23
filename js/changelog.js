@@ -2,6 +2,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 73, title: 'Fisika rekoil nyata, pilihan model di bengkel, grafis lebih ringan', items: [
+    'Fisika: titik berat dan inersia dihitung dari rancangan (letak pelat, mesin, turret, berat laras). Rekoil memutar lambung sebesar momentum peluru × tinggi meriam ÷ (massa × inersia). Meriam besar di lambung pendek dan ringan membuat bagian depan terangkat (uji: Medium PD II 4,2 m + 120 mm L/55 mendongak 22°, roda depan lepas dari tanah 0,55 detik); M1 Abrams tetap seperti sebelumnya.',
+    'Meriam panjang dan berat menggeser titik berat ke depan, sehingga kendaraan menunduk saat diam. Bengkel memberi peringatan bila rekoil terlalu besar atau titik berat hampir keluar dari roda.',
+    'Bengkel: pilihan "Dipakai: M1 Abrams / Rancangan ini" (juga di tengah match dan di Mabar sandbox), daftar model dasar yang bisa dipilih, dan tombol "↺ Reset model" untuk mengembalikan rancangan ke model dasarnya.',
+    'Bengkel di tengah match: joystick, tombol sentuh dan tombol "← Menu" tidak lagi muncul di atas garasi.',
+    'Grafis lebih ringan: mobil, truk dan jip digabung per material (±29 → ±6 draw call per mobil), dan rumah sejenis digambar sekaligus (instancing). Uji di preset Very Low: 4.136 → 1.108 draw call per frame, tampilan sama.',
+  ] },
   { id: 72, title: 'Bengkel tank: tombol lebih simpel dan rapi', items: [
     'Tab bagian (Lambung, Bentuk, Gerak, Mesin, Turret, Meriam, Armor, Ekstra, Kru, Statistik) kini satu baris yang bisa digeser, bukan lagi 3 baris tombol. Tab aktif bergaris bawah, tetap terlihat di atas saat panel digulir, dan otomatis bergeser ke tengah.',
     'Pilihan tampilan (Eksterior / Tebal armor / Modul & kru) menjadi satu tombol segmen.',

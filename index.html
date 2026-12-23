@@ -241,6 +241,14 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 #wsInsp{display:flex;gap:0;background:rgba(255,255,255,.05);border-radius:999px;padding:3px;margin:6px 0}
 #wsPanel #wsInsp .chip{flex:1;min-height:32px;padding:0 6px;border:0;border-radius:999px;background:none;color:var(--dim);font:600 13px "Barlow Condensed",sans-serif;letter-spacing:.03em}
 #wsPanel #wsInsp .chip.on{background:var(--acc);color:#111}
+.wsDrive{display:flex;align-items:center;gap:8px;margin:8px 2px 0;font:600 13px "Barlow Condensed",sans-serif;color:var(--dim);letter-spacing:.04em}
+.wsDrive #wsDrive{flex:1;display:flex;background:rgba(255,255,255,.05);border-radius:999px;padding:3px}
+#wsPanel .wsDrive .chip{flex:1;min-height:32px;padding:0 8px;border:0;border-radius:999px;background:none;color:var(--dim);font:600 14px "Barlow Condensed",sans-serif}
+#wsPanel .wsDrive .chip.on{background:var(--acc);color:#111}
+.wsPreHead{display:flex;align-items:center;justify-content:space-between;margin:6px 2px 4px;font:600 13px "Barlow Condensed",sans-serif;color:var(--dim);letter-spacing:.04em}
+#wsPanel .wsPreHead .chip{min-height:30px;padding:0 12px;border-radius:999px;background:rgba(255,120,80,.1);border:1px solid rgba(255,140,90,.45);color:#ffb08a;font:600 13px "Barlow Condensed",sans-serif}
+#wsPre{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}#wsPre::-webkit-scrollbar{display:none}
+#wsPanel #wsPre .chip{flex:0 0 auto;white-space:nowrap}
 .wsPreBox summary{list-style:none;cursor:pointer;font:600 13px "Barlow Condensed",sans-serif;color:var(--dim);padding:4px 2px;letter-spacing:.04em}
 .wsPreBox summary::-webkit-details-marker{display:none}
 .wsPreBox summary::before{content:"▸ ";color:var(--acc)}.wsPreBox[open] summary::before{content:"▾ "}
@@ -299,10 +307,11 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
   </div>
   <div id="wsPanel" class="hidden">
     <div class="wsHead"><button class="back" id="wsBack" style="margin:0">← Garasi</button><input type="text" id="wsName" maxlength="32" aria-label="Nama rancangan" placeholder="Nama tank"></div>
-    <label class="wsTog"><input type="checkbox" id="wsUse"><i></i><span>Kendarai di Jelajah bebas &amp; Latihan</span></label>
+    <div class="wsDrive"><span>Dipakai</span><div id="wsDrive"><button class="chip" data-d="0">M1 Abrams</button><button class="chip" data-d="1">Rancangan ini</button></div></div>
     <div id="wsSum"></div>
     <div class="chips wsc" id="wsInsp"></div>
-    <details class="wsPreBox"><summary>Mulai dari templat</summary><div class="chips wsc" id="wsPre"></div></details>
+    <div class="wsPreHead"><span>Model dasar</span><button class="chip" id="wsReset" title="Kembalikan rancangan ke model dasarnya">↺ Reset model</button></div>
+    <div class="wsc" id="wsPre"></div>
     <div id="wsTabs"></div>
     <div id="wsBody"></div>
   </div>

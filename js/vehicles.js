@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROADS, AREAS } from './terrain.js';
+import { mergedClone } from './modelbld.js';
 import { inOtherRoad, onBridge } from './roads.js';
 
 let seed = 9137; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -185,7 +186,7 @@ export class Vehicles {
       return { src, s, x: -(bb.min.x + bb.max.x) / 2 * s, y: -bb.min.y * s, z: -(bb.min.z + bb.max.z) / 2 * s, w: sz.x * s, h: sz.y * s }; };
     const F = { a: fit(T.a, 6.9), b: fit(T.b, 8.0) }; let k = 0;
     for (const o of this.pool.truckList) {
-      const f = o.row === 0 ? F.a : F.b, g = f.src.clone(true), mats = new Map();
+      const f = o.row === 0 ? F.a : F.b, g = mergedClone(f.src), mats = new Map();
       g.traverse(m => { if (!m.isMesh) return; m.castShadow = true; m.receiveShadow = true; if (!mats.has(m.material)) { const c = m.material.clone(); c.color.setRGB(0.5, 0.5, 0.46).multiplyScalar((o.row === 0 ? 0.72 : 0.92) + (k % 3) * 0.05); c.roughness = Math.max(c.roughness, 0.75); c.metalness = Math.min(c.metalness, 0.2); mats.set(m.material, c); } m.material = mats.get(m.material); });
       g.position.set(f.x, f.y, f.z); g.scale.multiplyScalar(f.s);
       for (const c of [...o.g.children]) o.g.remove(c);
@@ -200,7 +201,7 @@ export class Vehicles {
     const bb = new THREE.Box3().setFromObject(src), sz = bb.getSize(new THREE.Vector3());
     const long = sz.z >= sz.x ? 'z' : 'x', s = 4.03 / Math.max(sz.x, sz.z); // UAZ-469: 4.03 m long
     for (const o of this.pool.jeeps) {
-      const g = src.clone(true), mats = new Map();
+      const g = mergedClone(src), mats = new Map();
       g.traverse(m => { if (!m.isMesh) return; m.castShadow = true; m.receiveShadow = true; if (!mats.has(m.material)) { const c = m.material.clone(); if (/paint/i.test(c.name)) c.color.setHex(0x3d4228); c.roughness = Math.max(c.roughness, 0.5); mats.set(m.material, c); } m.material = mats.get(m.material); });
       const holder = new THREE.Group(); holder.add(g); g.scale.setScalar(s); if (long === 'x') holder.rotation.y = Math.PI / 2;
       g.position.y = -bb.min.y * s; g.position.x = -(bb.min.x + bb.max.x) / 2 * s; g.position.z = -(bb.min.z + bb.max.z) / 2 * s;
