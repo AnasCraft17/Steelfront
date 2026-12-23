@@ -2,6 +2,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 77, title: 'Logo baru', items: [
+    'Logo dan ikon aplikasi baru yang sesuai tema game: M1 Abrams dari game sendiri saat senja, lingkaran garis bidik merah ala sight gunner, tulisan STEEL (baja) & FRONT (amber) dan slogan "Rancang · Tembus · Taklukkan".',
+  ] },
   { id: 76, title: 'Ganti & reset model diperbaiki, suara kru lebih mirip GHPC', items: [
     'Tombol model dasar (MBT, kasemat, 8x8, half-track, dst.), Reset model, Bentuk bebas dan Hapus semak kini bekerja di HP: konfirmasinya memakai kotak dialog game sendiri (kotak konfirmasi bawaan tidak muncul di aplikasi Android sehingga tombol tidak berbuat apa-apa).',
     'Suara kru disetel ulang mengikuti video: nada teriakan sekitar 340–390 Hz dengan lengkung naik-turun di tiap kata, suara lebih bersih, dan nada radio yang terpusat di 600–2400 Hz.',
