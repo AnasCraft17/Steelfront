@@ -34,7 +34,7 @@ const HARD = [0.3, 1, 0.15, 0, 0.75, 1, 0];
 import { AI } from './ai.js';
 import { Input, PAD_ACTIONS } from './input.js';
 import { HUD } from './hud.js';
-import { HitCam } from './hitcam.js';
+import { HitCam, crewFigure } from './hitcam.js';
 import { Grass, PostFX, terrainDataTexture } from './gfx.js';
 import { ViewCull } from './cull.js';
 import { CullViz } from './cullviz.js';
@@ -1055,7 +1055,17 @@ class Game {
       leg.innerHTML = '<b>Armor (mm RHA ekuivalen, per sisi)</b><div style="height:9px;margin:5px 0 2px;border-radius:2px;background:linear-gradient(90deg,' + ARMOR_STOPS.map(([t, c]) => `rgb(${c.map(v => Math.round(v * 255)).join(',')}) ${Math.round(t / 8)}%`).join(',') + ')"></div><div style="display:flex;justify-content:space-between;font-size:11px"><span>0</span><span>200</span><span>400</span><span>600</span><span>800</span></div><span style="color:#9aa69c">■</span> modul eksternal (track, laras, optik) · <span style="color:#5a5f5a">■</span> roda & detail<br>Depan turret 800 · glacis 600 · sisi lambung 65 + skirt 75';
     }
     if (mode === 'modules' || mode === 'interior') {
-      for (const M of this.gTank.M.modules) box(M.min, M.max, M.crew ? 0x4aa3ff : M.id.includes('mmo') ? 0xff3b2f : M.id.startsWith('fuel') ? 0xffa53a : 0x7dff8a, M.part, mode === 'interior' ? 0.6 : 0.45);
+      const figMat = this.gFigMat || (this.gFigMat = new THREE.MeshLambertMaterial({ color: 0x4aa3ff, emissive: 0x0d2a4a }));
+      for (const M of this.gTank.M.modules) {
+        if (!M.crew) { box(M.min, M.max, M.id.includes('mmo') ? 0xff3b2f : M.id.startsWith('fuel') ? 0xffa53a : 0x7dff8a, M.part, mode === 'interior' ? 0.6 : 0.45); continue; }
+        // crew: a seated figure in his station (the station box only as a faint outline)
+        box(M.min, M.max, 0x4aa3ff, M.part, 0.06);
+        const f = crewFigure(figMat, M.max[0] - M.min[0], M.max[1] - M.min[1], M.max[2] - M.min[2]);
+        f.position.set((M.min[0] + M.max[0]) / 2, (M.min[1] + M.max[1]) / 2, (M.min[2] + M.max[2]) / 2);
+        f.traverse(o => { o.renderOrder = 5; o.userData.extra = true; });
+        const parent = M.part === 'hull' ? this.gOverlay : this.gTank.frames[M.part] || this.gOverlay;
+        if (parent !== this.gOverlay) { f.userData.extra = true; (this.gExtra = this.gExtra || []).push(f); } parent.add(f);
+      }
       leg.innerHTML = '<b>Modul internal</b><br><span style="color:#4aa3ff">■</span> kru (pengemudi, penembak, komandan, pengisi) · <span style="color:#ff3b2f">■</span> amunisi · <span style="color:#ffa53a">■</span> bahan bakar · <span style="color:#7dff8a">■</span> mesin, transmisi, sungsang, penggerak turret';
     }
   }

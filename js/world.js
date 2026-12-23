@@ -448,10 +448,13 @@ export class World {
     for (const [x, z, rot] of [[-150, 215, 0], [215, 120, 1]]) near('flats-16', x, z, rot, 50);
     // village: houses with gardens and fences
     const V = AREAS.find(a => a.id === 'village');
-    for (let i = 0, n = 0; i < 30 && n < 14; i++) {
-      const a = i / 14 * Math.PI * 2 + rnd() * 0.3, r = 30 + rnd() * 60;
-      const o = mb.add(HOUSES[i % 4], V.x + Math.cos(a) * r, V.z + Math.sin(a) * r, Math.floor(rnd() * 4)); if (!o) continue; n++;
-      this.addFenceRing(o.x, o.z, o.hx + 5, o.hz + 5);
+    // scattered farmsteads: each house keeps ≥ 38 m from the next (a yard and garden around it), spread to ±150 m
+    const homes = [];
+    for (let i = 0; i < 300 && homes.length < 12; i++) {
+      const a = rnd() * Math.PI * 2, r = 25 + Math.sqrt(rnd()) * 125, x = V.x + Math.cos(a) * r, z = V.z + Math.sin(a) * r;
+      if (homes.some(h => Math.hypot(h.x - x, h.z - z) < 38)) continue;
+      const o = mb.add(HOUSES[homes.length % 4], x, z, Math.floor(rnd() * 4), 6); if (!o) continue; homes.push(o);
+      this.addFenceRing(o.x, o.z, o.hx + 6, o.hz + 6);
     }
     // industrial estate: brick halls, a tank farm, smokestack and water tower, sheds, containers
     const I = AREAS.find(a => a.id === 'industry');

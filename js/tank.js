@@ -34,8 +34,8 @@ export { RPM_MAX };
 export const AMMO = {
   // pen(range, striking speed): kinetic rounds lose penetration with the speed they lose to drag (de Marre,
   // ~v^1.43), shaped charges do not. ricT: angle from the plate normal where ricochet starts / is certain.
-  APFSDS: { name: 'APFSDS', full: 'APFSDS M829A2 (energi kinetik)', v0: 1650, drag: 3.7e-5, pen: (d, v = 1650 * Math.exp(-3.7e-5 * d)) => 720 * Math.pow(Math.min(1, v / 1650), 1.43), ric: 78, ricT: [75, 82], kind: 'KE', spall: 14, cone: 0.22, blast: 0, bpow: 0, col: 0xffd38a },
-  HEAT:   { name: 'HEAT', full: 'HEAT-MP M830A1 (muatan berbentuk)', v0: 1140, drag: 1.2e-4, pen: () => 600, ric: 72, ricT: [66, 80], kind: 'CE', spall: 10, cone: 0.32, blast: 3, bpow: 220, col: 0xffb070 },
+  APFSDS: { name: 'APFSDS', full: 'APFSDS M829A2 (energi kinetik)', v0: 1650, drag: 3.7e-5, pen: (d, v = 1650 * Math.exp(-3.7e-5 * d)) => 720 * Math.pow(Math.min(1, v / 1650), 1.43), ric: 78, ricT: [75, 82], kind: 'KE', spall: 22, cone: 0.32, blast: 0, bpow: 0, col: 0xffd38a },
+  HEAT:   { name: 'HEAT', full: 'HEAT-MP M830A1 (muatan berbentuk)', v0: 1140, drag: 1.2e-4, pen: () => 600, ric: 72, ricT: [66, 80], kind: 'CE', spall: 14, cone: 0.3, blast: 3, bpow: 220, col: 0xffb070 },
   HE:     { name: 'HE', full: 'HE-FRAG (ledak tinggi)', v0: 900, drag: 1.5e-4, pen: () => 75, ric: 89, ricT: [89, 90], kind: 'HE', spall: 20, cone: 0.9, blast: 7, bpow: 480, col: 0xff9a60 },
   SMOKE:  { name: 'SMOKE', full: 'Asap (penghalang pandang)', v0: 420, drag: 2e-4, pen: () => 0, ric: 89, kind: 'SM', spall: 0, cone: 0, blast: 0, bpow: 0, col: 0xdddddd },
   MG:     { name: 'MG', full: 'Coax 7,62 mm', v0: 850, drag: 4e-4, pen: (d, v = 850 * Math.exp(-4e-4 * d)) => 14 * Math.pow(Math.min(1, v / 850), 1.43), // AP-ball: ~14 mm RHA at short range
@@ -318,9 +318,9 @@ const PLATES = [
   ...skirtPlates(),
   { id: 'trackL', part: 'hull', min: [1.2, 0.0, -4.05], max: [1.72, 1.3, 4.05], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackL', zone: 'Track kiri' },
   { id: 'trackR', part: 'hull', min: [-1.72, 0.0, -4.05], max: [-1.2, 1.3, 4.05], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackR', zone: 'Track kanan' },
-  { id: 'turret', part: 'turret', min: [-1.75, 1.62, -2.55], max: [1.75, 3.05, 2.2], t: { f: 800, b: 60, s: 280, u: 50, d: 120 }, type: 'main', zone: 'Turret' },
-  { id: 'cheekL', part: 'turret', min: [1.0, 1.62, 1.0], max: [1.78, 3.0, 2.25], t: { f: 750, b: 300, s: 520, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kiri' },
-  { id: 'cheekR', part: 'turret', min: [-1.78, 1.62, 1.0], max: [-1.0, 3.0, 2.25], t: { f: 750, b: 300, s: 520, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kanan' },
+  { id: 'turret', part: 'turret', min: [-1.75, 1.62, -2.55], max: [1.75, 3.05, 2.2], t: { f: 600, b: 60, s: 250, u: 50, d: 120 }, type: 'main', zone: 'Turret' },
+  { id: 'cheekL', part: 'turret', min: [1.0, 1.62, 1.0], max: [1.78, 3.0, 2.25], t: { f: 640, b: 300, s: 420, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kiri' },
+  { id: 'cheekR', part: 'turret', min: [-1.78, 1.62, 1.0], max: [-1.0, 3.0, 2.25], t: { f: 640, b: 300, s: 420, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kanan' },
   { id: 'bustle', part: 'turret', min: [-1.65, 1.75, -4.0], max: [1.65, 2.95, -2.55], t: { f: 60, b: 30, s: 60, u: 30, d: 40 }, type: 'main', zone: 'Bustle (rak amunisi)' },
   { id: 'mantlet', part: 'gun', min: [-0.5, 1.6, 2.05], max: [0.5, 2.45, 2.75], t: { f: 620, b: 450, s: 300, u: 300, d: 300 }, type: 'main', module: 'breech', zone: 'Mantlet' },
   { id: 'barrel', part: 'barrel', min: [-0.16, 1.86, 2.75], max: [0.16, 2.18, 7.6], t: { f: 50, b: 50, s: 50, u: 50, d: 50 }, type: 'ext', module: 'barrel', zone: 'Laras meriam' },
@@ -362,9 +362,9 @@ const PLATES_B = [
   ...skirtPlates().filter(p => !p.id.startsWith('fendr')).map(p => ({ ...p, min: [p.min[0], 0.69, p.min[2]], max: [p.max[0], 1.27, p.max[2]] })),
   { id: 'trackL', part: 'hull', min: [1.12, -0.05, -3.65], max: [1.78, 1.2, 4.0], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackL', zone: 'Track kiri' },
   { id: 'trackR', part: 'hull', min: [-1.78, -0.05, -3.65], max: [-1.12, 1.2, 4.0], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackR', zone: 'Track kanan' },
-  { id: 'turret', part: 'turret', min: [-1.74, 1.71, -0.7], max: [1.6, 2.33, 2.36], t: { f: 800, b: 60, s: 280, u: 50, d: 120 }, type: 'main', zone: 'Turret' },
-  { id: 'cheekL', part: 'turret', min: [0.95, 1.71, 1.0], max: [1.62, 2.3, 2.38], t: { f: 750, b: 300, s: 520, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kiri' },
-  { id: 'cheekR', part: 'turret', min: [-1.76, 1.71, 1.0], max: [-0.95, 2.3, 2.38], t: { f: 750, b: 300, s: 520, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kanan' },
+  { id: 'turret', part: 'turret', min: [-1.74, 1.71, -0.7], max: [1.6, 2.33, 2.36], t: { f: 600, b: 60, s: 250, u: 50, d: 120 }, type: 'main', zone: 'Turret' },
+  { id: 'cheekL', part: 'turret', min: [0.95, 1.71, 1.0], max: [1.62, 2.3, 2.38], t: { f: 640, b: 300, s: 420, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kiri' },
+  { id: 'cheekR', part: 'turret', min: [-1.76, 1.71, 1.0], max: [-0.95, 2.3, 2.38], t: { f: 640, b: 300, s: 420, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kanan' },
   { id: 'bustle', part: 'turret', min: [-1.62, 1.75, -2.72], max: [1.5, 2.33, -0.7], t: { f: 60, b: 30, s: 60, u: 30, d: 40 }, type: 'main', zone: 'Bustle (rak amunisi)' },
   { id: 'mantlet', part: 'gun', min: [-0.36, 1.66, 2.02], max: [0.42, 2.06, 2.58], t: { f: 620, b: 450, s: 300, u: 300, d: 300 }, type: 'main', module: 'breech', zone: 'Mantlet' },
   { id: 'barrel', part: 'barrel', min: [-0.12, 1.7, 2.55], max: [0.21, 2.02, 5.62], t: { f: 50, b: 50, s: 50, u: 50, d: 50 }, type: 'ext', module: 'barrel', zone: 'Laras meriam' },
@@ -1413,11 +1413,13 @@ export class Tank {
     const frags = []; const n = A.kind === 'HE' ? 18 : A.spall;
     // through thin rear armour or a gap the penetrator loses little: it goes deeper and the spall spreads wider
     const wk = weak ? 1 : 0;
-    frags.push({ d: dir.clone(), range: 2.6 + residual / 90 + wk * 2, dmg: (A.kind === 'KE' ? 95 : A.kind === 'CE' ? 75 : 50) * (1 + wk * 0.25), pierce: 3 + wk * 2 });
+    // War Thunder-like: the penetrator / jet itself kills every crew member and wrecks every module along its path
+    frags.push({ d: dir.clone(), range: 3.2 + residual / 60 + wk * 2, dmg: (A.kind === 'KE' ? 170 : A.kind === 'CE' ? 130 : 60) * (1 + wk * 0.25), pierce: 6 });
+    // ...and throws a cone of spall: a hit or two from it puts a crewman out
     for (let i = 0; i < n; i++) {
       const d = dir.clone(); const u = new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize();
-      d.addScaledVector(u, Math.tan(A.cone) * Math.random()).normalize();
-      frags.push({ d, range: 1.5 + Math.random() * 2 + residual / 200 + wk, dmg: (14 + residual / 25 + Math.random() * 10) * (1 + wk * 0.2), pierce: 1 + wk });
+      d.addScaledVector(u, Math.tan(A.cone) * Math.sqrt(Math.random())).normalize();
+      frags.push({ d, range: 2.2 + Math.random() * 2.5 + residual / 150 + wk, dmg: (30 + residual / 14 + Math.random() * 20) * (1 + wk * 0.2), pierce: 2 + wk });
     }
     const lo = new THREE.Vector3(), ld = new THREE.Vector3(), tmp = new THREE.Vector3();
     for (const f of frags) {
@@ -1450,7 +1452,7 @@ export class Tank {
       case 'hullAmmo': { // risk grows with the rounds stowed down there; an empty hull rack cannot cook off
         const n = this.hullCount();
         // a cook-off needs a fragment to strike a propellant case hard: likelier with a heavy blow and a full rack
-        if (n > 0 && dmg > 30 && Math.random() < Math.min(0.45, (0.06 + n * 0.025) * Math.min(1.5, dmg / 60))) this.cookOff(true);
+        if (n > 0 && dmg > 30 && Math.random() < (dmg >= 100 ? 0.75 : Math.min(0.5, (0.08 + n * 0.03) * Math.min(1.5, dmg / 50)))) this.cookOff(true); // the penetrator itself: usually detonates
         else if (n > 0 && destroyed) { for (const k of AMMO_ORDER) this.hullAmmo[k] = 0; if (report) report.modules.push('Peluru lambung rusak'); }
         break;
       }

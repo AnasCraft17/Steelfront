@@ -2,6 +2,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 60, title: 'Armor & kerusakan gaya War Thunder, kru di x-ray, desa lebih renggang', items: [
+    'Peluru yang tembus kini jauh lebih mematikan seperti di War Thunder: peluru inti (APFSDS) atau jet HEAT menghancurkan setiap kru dan modul yang dilaluinya, dan semburan serpihan di dalam tank lebih lebar dan lebih kuat.',
+    'Armor depan turret diturunkan ke nilai yang lebih realistis (±600 mm untuk peluru kinetik), jadi turret bisa ditembus dari depan dengan APFSDS pada jarak dekat.',
+    'Amunisi lambung yang terkena langsung oleh peluru inti biasanya meledak.',
+    'Garasi › Interior (x-ray) dan Modul & kru: kru tampil sebagai figur orang duduk di posnya, sama seperti di hit camera.',
+    'Rumah di desa dibuat lebih renggang (minimal 38 m antar rumah, dengan halaman berpagar).',
+  ] },
   { id: 59, title: 'Bangunan realistis, jembatan rangka baja & hit camera ricochet', items: [
     'Semua bangunan diganti model yang lebih realistis (blok panel 9 lantai, apartemen 16 lantai, rumah eropa, gudang, tangki BBM, garasi Quonset, cerobong, menara air, kontainer) dengan tekstur foto.',
     'Bangunan dan jembatan tidak bisa hancur lagi, supaya game lebih ringan. Pagar, rambu jalan, lampu jalan, mobil dan pos karung pasir masih bisa dirusak; pohon tetap bisa tumbang.',

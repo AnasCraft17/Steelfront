@@ -10,7 +10,7 @@ const COL = { ok: 0x9aa4a8, dmg: 0xffc23a, dead: 0xff3b2f, crew: 0x6fb6ff };
 
 // a crew member as a simple seated figure (head, torso, arms, thighs, shins) filling his station's box,
 // facing the front of the tank (+z); w/h/d are the box's width, height and depth in model units
-function crewFigure(mat, w, h, d) {
+export function crewFigure(mat, w, h, d) {
   const g = new THREE.Group(), add = (geo, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.renderOrder = 3; g.add(m); return m; };
   const H = Math.min(h, 1.15), r = H * 0.1, hipY = -h / 2 + H * 0.3, shY = hipY + H * 0.4, z0 = -d * 0.15;
   add(new THREE.SphereGeometry(r, 12, 9), 0, shY + r * 1.45, z0 + 0.03);                               // head
