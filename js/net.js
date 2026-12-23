@@ -79,7 +79,7 @@ export class Coop {
       else if (kind === 'leave') this.dropPeer(peer);
       else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.hostMsg(peer, m); }
     } else if (this.client) {
-      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, bp: (CFG.useBp && CFG.bp) || undefined }); } // bp: the workshop design (used in a sandbox room)
+      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, bp: (CFG.useBp && CFG.bp) || undefined, paint: CFG.paint, bush: { a: CFG.bushes || [], b: CFG.bushesB || [], c: CFG.bushesC || [] } }); } // bp: the workshop design (used in a sandbox room)
       else if (kind === 'leave') { this.status(this.lastErr ? 'Galat: ' + this.lastErr : 'Terputus dari host'); const was = g.running && g.mode === 'coopc'; this.stop(); if (was) { g.msg('Host keluar — sesi co-op berakhir', 4); setTimeout(() => g.endGame(), 2500); } }
       else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.clientMsg(m); }
     }
@@ -122,7 +122,7 @@ export class Coop {
   spawnPuppet(peer, x, z, yaw) {
     const g = this.g, P = this.peers.get(peer), h = P.hello || {};
     const own = this.kind === 'sandbox' && h.bp; // sandbox: the player's own design, rebuilt here from its blueprint
-    const t = g.spawnTank({ team: P.team || 0, x, z, yaw, camo: h.camo || 'nato', model: own ? 'c' : h.model === 'c' ? 'b' : h.model, bp: own ? h.bp : undefined, upg: h.upg, load: h.load, name: P.name });
+    const t = g.spawnTank({ team: P.team || 0, x, z, yaw, camo: h.camo || 'nato', model: own ? 'c' : h.model === 'c' ? 'b' : h.model, bp: own ? h.bp : undefined, upg: h.upg, load: h.load, name: P.name, paint: h.paint || undefined, bushSet: h.bush || undefined });
     t.puppet = true; t.remote = peer; t.manual = true; t.engineOn = true; P.tank = t;
     t.net = { x, y: t.y, z, yaw, pitch: 0, roll: 0, ty: 0, ge: 0, at: performance.now() };
     return t;
@@ -134,7 +134,7 @@ export class Coop {
     this.g.msg((P.name || 'Pemain') + ' keluar', 3);
   }
   sendRoster() {
-    const l = this.g.tanks.map(t => [t.id, t.team, t.camo || 'nato', t.name || '', t.modelId || 'a', t.netBp || 0]); // designs travel with the roster
+    const l = this.g.tanks.map(t => [t.id, t.team, t.camo || 'nato', t.name || '', t.modelId || 'a', t.netBp || 0, t.paint || 0, t.bushList || 0]); // designs, paint and bushes travel with the roster
     for (const [peer, P] of this.peers) if (P.tank) this.send(peer, { t: 'roster', you: P.tank.id, l });
   }
   // a client's tank drove into something: the host decides
@@ -270,11 +270,11 @@ export class Coop {
   }
   syncRoster(list) {
     const g = this.g, ids = new Set();
-    for (const [id, hostTeam, camo, name, model, bp] of list) {
+    for (const [id, hostTeam, camo, name, model, bp, paint, bushes] of list) {
       if (id === this.myId) continue; ids.add(id);
       const team = this.pvp ? hostTeam ^ this.myTeam : hostTeam; // locally our own team is always 0
       if (this.byId.has(id)) continue;
-      const t = g.spawnTank({ team, x: 0, z: 0, yaw: 0, camo: team === 1 ? 'enemy' : camo, model: bp ? 'c' : model === 'c' ? 'b' : model, bp: bp || undefined, name, load: { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } });
+      const t = g.spawnTank({ team, x: 0, z: 0, yaw: 0, camo: team === 1 ? 'enemy' : camo, model: bp ? 'c' : model === 'c' ? 'b' : model, bp: bp || undefined, name, load: { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 }, paint: paint || undefined, bushList: bushes || undefined });
       t.puppet = true; t.netId = id; t.engineOn = true; t.net = null; t.netHidden = true; t.root.visible = false; this.byId.set(id, t);
     }
     for (const [id, t] of this.byId) if (!ids.has(id)) { this.byId.delete(id); this.removeTank(t); }

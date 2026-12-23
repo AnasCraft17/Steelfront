@@ -56,6 +56,7 @@ attribute float aBirth; attribute vec2 aTint; varying float vFade; uniform float
     this.mesh = new THREE.InstancedMesh(geo, mat, MAX); this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.renderOrder = 1;
     const Z = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < MAX; i++) this.mesh.setMatrixAt(i, Z);
     game.scene.add(this.mesh);
+    this.cap = MAX; this.lo = MAX; this.hi = -1; this.level = 2;
     this.last = new WeakMap(); this._m = new THREE.Matrix4(); this._q = new THREE.Quaternion(); this._q2 = new THREE.Quaternion(); this._n = new THREE.Vector3(); this._p = new THREE.Vector3(); this._s = new THREE.Vector3();
   }
   // ground height and normal (from the terrain field)
@@ -77,7 +78,8 @@ attribute float aBirth; attribute vec2 aTint; varying float vFade; uniform float
       y += 0.13;
     } else y += 0.04;
     const strength = paved ? 0.22 : surf === 2 ? 0.6 : surf === 4 ? 0.35 : 0.85; // asphalt scuffs .. soft soil
-    const i = this.next; this.next = (this.next + 1) % MAX;
+    const i = this.next; this.next = (this.next + 1) % this.cap;
+    this.lo = Math.min(this.lo, i); this.hi = Math.max(this.hi, i);
     this._q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), this._n);
     this._q2.setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(dx, dz)); this._q.multiply(this._q2);
     this._m.compose(this._p.set(mx, y, mz), this._q, this._s.set(TRACK_W, 1, L + 0.04));
@@ -95,8 +97,18 @@ attribute float aBirth; attribute vec2 aTint; varying float vFade; uniform float
       const i = z * TRAMPLE_N + x; if (d[i] !== 255) { d[i] = 255; this.tDirty = true; }
     }
   }
+  // graphics setting 'tracks': 0 off (nothing laid or drawn, grass not flattened), 1 short (700 segments: the
+  // newest ~200 m behind each track), 2 normal (3600). Fewer instances = fewer quads drawn every frame.
+  setLevel(l) {
+    l = l ?? 2; if (l === this.level) return; this.level = l;
+    const cap = l === 1 ? 700 : MAX;
+    if (cap !== this.cap) { const Z = new THREE.Matrix4().makeScale(0, 0, 0); for (let i = 0; i < MAX; i++) this.mesh.setMatrixAt(i, Z);
+      this.birth.array.fill(-1e4); this.cap = cap; this.next = 0; this.lo = 0; this.hi = MAX - 1; this.dirty = true; }
+    this.mesh.count = cap; this.mesh.visible = l > 0;
+  }
   update(tanks, dt) {
     this.time += dt; this.uTime.value = this.time;
+    if (this.level === 0) return;
     for (const t of tanks) {
       if (!t.root || (t.inWater > 0.5)) continue;
       const M = t.M, lx = M.trackX * S, back = (M.stations[1].z) * S; // under the rearmost road wheel
@@ -113,6 +125,10 @@ attribute float aBirth; attribute vec2 aTint; varying float vFade; uniform float
     }
     this.tT = (this.tT || 0) + dt;
     if (this.tDirty && this.tT > 0.5) { this.tDirty = false; this.tT = 0; TRAMPLE.needsUpdate = true; } // re-upload at most twice a second
-    if (this.dirty) { this.dirty = false; this.mesh.instanceMatrix.needsUpdate = true; this.birth.needsUpdate = true; this.tint.needsUpdate = true; }
+    if (this.dirty) { // upload only the slots written since the last frame (not the whole 3600-instance buffer)
+      this.dirty = false; const lo = this.lo, n = this.hi - lo + 1; this.lo = MAX; this.hi = -1;
+      const im = this.mesh.instanceMatrix;
+      if (n > 0 && im.addUpdateRange) { im.clearUpdateRanges(); im.addUpdateRange(lo * 16, n * 16); this.birth.clearUpdateRanges(); this.birth.addUpdateRange(lo, n); this.tint.clearUpdateRanges(); this.tint.addUpdateRange(lo * 2, n * 2); }
+      im.needsUpdate = true; this.birth.needsUpdate = true; this.tint.needsUpdate = true; }
   }
 }

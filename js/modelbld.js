@@ -70,7 +70,7 @@ export class ModelBuildings {
       const bb = new THREE.Box3(); for (const p of parts) { p.g.computeBoundingBox(); bb.union(p.g.boundingBox); }
       const D = BLD_TYPES[n.name], s = bb.getSize(new THREE.Vector3());
       if (Math.abs(s.x - D.sx) > 0.6 || Math.abs(s.z - D.sz) > 0.6) console.warn('building size differs from table', n.name, s.toArray());
-      this.T[n.name] = { parts };
+      this.T[n.name] = { parts, solid: solidBoxes(parts.map(p => p.g)) };
     }
     for (const o of this.list) if (!o.g) this.build(o);
     return this.list.length;
@@ -83,6 +83,12 @@ export class ModelBuildings {
     const g = new THREE.Object3D(); g.position.set(o.x, o.y, o.z); g.rotation.y = o.q * Math.PI / 2;
     g.userData.cullR = Math.hypot(o.hx, o.hz, o.h) + 2; // culling tests a sphere at the pivot (the base): radius covers the full height
     g.updateMatrixWorld(true); o.g = g; o.c = new THREE.Vector3(o.x, o.y + o.h / 2, o.z);
+    // the real ground plan (world-space boxes) for tank contact and shells, instead of the whole bounding box
+    const c = Math.round(Math.cos(o.q * Math.PI / 2)), sn = Math.round(Math.sin(o.q * Math.PI / 2));
+    if (T.solid && T.solid.length) o.boxes = T.solid.map(([x0, z0, x1, z1]) => { const xs = [], zs = [];
+      for (const [x, z] of [[x0, z0], [x1, z1]]) { xs.push(o.x + x * c + z * sn); zs.push(o.z - x * sn + z * c); }
+      const ax = Math.min(...xs), bx = Math.max(...xs), az = Math.min(...zs), bz = Math.max(...zs);
+      return { x: (ax + bx) / 2, z: (az + bz) / 2, hx: (bx - ax) / 2, hz: (bz - az) / 2 }; });
     if (!T.list) T.list = []; T.list.push(o); T.im = null; // (re)built on the next cull
   }
   instances(key) {
@@ -94,7 +100,10 @@ export class ModelBuildings {
   // a shell or a ray against one building: its box (they are solid and never break)
   ray(o, p0, d, max, rayAABB) {
     const r = rayAABB(p0, d, o.x - o.hx, o.y, o.z - o.hz, o.x + o.hx, o.y + o.h, o.z + o.hz, max); if (!r) return null;
-    return { t: r.t, n: r.n, chunk: null };
+    if (!o.boxes) return { t: r.t, n: r.n, chunk: null };
+    let best = null; // inside the bounding box: the first of the real ground-plan blocks (full height)
+    for (const b of o.boxes) { const q = rayAABB(p0, d, b.x - b.hx, o.y, b.z - b.hz, b.x + b.hx, o.y + o.h, b.z + b.hz, best ? best.t : max); if (q && (!best || q.t < best.t)) best = q; }
+    return best ? { t: best.t, n: best.n, chunk: null } : null;
   }
   hit() {} // indestructible: the shell leaves dust and sparks only (ballistics.js)
   blast() {}
@@ -157,4 +166,44 @@ function tune(m) {
   n.color = new THREE.Color(0.97, 0.95, 0.92); // a touch of weathering
   if (/window/i.test(m.name || '')) { n.color = new THREE.Color(0.32, 0.36, 0.4); n.roughness = 0.25; n.envMapIntensity = 1; }
   return n;
+}
+
+// A building's solid ground plan, in its own frame: the walls, posts and steps between 0.4 m and 2.6 m (a tank's
+// height) rasterised onto a 0.5 m grid, the enclosed rooms filled (flood fill from outside), then merged into a
+// few rectangles. Roof overhangs, upper-floor balconies and the empty corner of an L-shaped house stay open.
+// Returns [[x0, z0, x1, z1], ...].
+function solidBoxes(geos) {
+  const Y0 = 0.4, Y1 = 2.6, C = 0.5, bb = new THREE.Box3();
+  for (const g of geos) { g.computeBoundingBox(); bb.union(g.boundingBox); }
+  const ox = bb.min.x - C, oz = bb.min.z - C, nx = Math.ceil((bb.max.x - ox) / C) + 2, nz = Math.ceil((bb.max.z - oz) / C) + 2;
+  if (nx * nz > 400000) return null;
+  const G = new Uint8Array(nx * nz), cl = (v, n) => Math.max(0, Math.min(n - 1, v));
+  const A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3();
+  for (const g of geos) { const P = g.attributes.position;
+    for (let i = 0; i + 2 < P.count; i += 3) { A.fromBufferAttribute(P, i); B.fromBufferAttribute(P, i + 1); D.fromBufferAttribute(P, i + 2);
+      const ylo = Math.min(A.y, B.y, D.y), yhi = Math.max(A.y, B.y, D.y); if (yhi < Y0 || ylo > Y1) continue;
+      // the part of the triangle inside the band: clip its x/z extent by how far up the band reaches
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      const V = [A, B, D], add = (x, z) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); };
+      for (let k = 0; k < 3; k++) { const p = V[k], q = V[(k + 1) % 3];
+        if (p.y >= Y0 && p.y <= Y1) add(p.x, p.z);
+        for (const yy of [Y0, Y1]) if ((p.y - yy) * (q.y - yy) < 0) { const t = (yy - p.y) / (q.y - p.y); add(p.x + (q.x - p.x) * t, p.z + (q.z - p.z) * t); } }
+      if (x0 > x1) continue;
+      const i0 = cl(Math.floor((x0 - ox) / C), nx), i1 = cl(Math.floor((x1 - ox) / C), nx), k0 = cl(Math.floor((z0 - oz) / C), nz), k1 = cl(Math.floor((z1 - oz) / C), nz);
+      if ((i1 - i0 + 1) * (k1 - k0 + 1) > 0.5 * nx * nz) continue; // a huge slanted face: skip rather than fill the whole plan
+      for (let k = k0; k <= k1; k++) for (let j = i0; j <= i1; j++) G[k * nx + j] = 1; } }
+  // fill what cannot be reached from outside (rooms behind the walls)
+  const out = new Uint8Array(nx * nz), st = [0]; out[0] = 1;
+  while (st.length) { const c = st.pop(), j = c % nx, k = (c - j) / nx;
+    for (const [dj, dk] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = j + dj, b = k + dk; if (a < 0 || b < 0 || a >= nx || b >= nz) continue; const n = b * nx + a; if (!out[n] && !G[n]) { out[n] = 1; st.push(n); } } }
+  for (let i = 0; i < G.length; i++) G[i] = out[i] ? 0 : 1;
+  // rows of runs, merged downwards when a run repeats exactly
+  const boxes = [], open = new Map();
+  for (let k = 0; k <= nz; k++) {
+    const runs = new Map();
+    if (k < nz) for (let j = 0; j < nx;) { if (!G[k * nx + j]) { j++; continue; } let e = j; while (e < nx && G[k * nx + e]) e++; runs.set(j + ',' + e, [j, e]); j = e; }
+    for (const [key, b] of open) if (!runs.has(key)) { boxes.push([ox + b.j0 * C, oz + b.k0 * C, ox + b.j1 * C, oz + k * C]); open.delete(key); }
+    for (const [key, [j0, j1]] of runs) if (!open.has(key)) open.set(key, { j0, j1, k0: k });
+  }
+  return boxes;
 }

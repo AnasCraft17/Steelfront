@@ -269,6 +269,13 @@ export class HUD {
     if (view === 'driver') this.driverPanel(c, W, H, r);
     if (view === 'commander') this.commanderFrame(c, W, H, r);
     if (view === 'loader') this.loaderPanel(c, W, H, r, relF);
+    // the hit camera is rendered into the 3D canvas underneath this one: keep a window open in the sight housing /
+    // view frames over it, or in the aim views it was drawn but stayed hidden behind the black
+    const hc = g.hitCam && g.hitCam.el;
+    if (hc && g.hitCam.t > 0 && !hc.classList.contains('hidden')) {
+      const a = hc.getBoundingClientRect(), b = this.cv.getBoundingClientRect(), kx = W / (b.width || 1), ky = H / (b.height || 1);
+      if (a.width > 10) c.clearRect((a.left - b.left) * kx - 1, (a.top - b.top) * ky - 1, a.width * kx + 2, a.height * ky + 2);
+    }
   }
   gunnerSight(c, W, H, r, ready, relF) {
     const g = this.g, P = g.player, cx = W / 2, cy = H / 2;

@@ -39,8 +39,11 @@ export class Audio {
     if (!AC) return;
     this.ctx = new AC();
     const c = this.ctx;
-    this.master = c.createGain(); this.master.gain.value = S.vol; this.master.connect(c.destination);
-    this.musicGain = c.createGain(); this.musicGain.gain.value = S.music; this.musicDuck = c.createGain(); this.musicGain.connect(this.musicDuck); this.musicDuck.connect(c.destination);
+    // output limiter: effects and music sum here, so many sounds at once (or loud music + a cannon) never clip,
+    // which on phones is heard as crackle / distortion
+    this.out = c.createDynamicsCompressor(); this.out.threshold.value = -4; this.out.knee.value = 2; this.out.ratio.value = 20; this.out.attack.value = 0.002; this.out.release.value = 0.2; this.out.connect(c.destination);
+    this.master = c.createGain(); this.master.gain.value = S.vol; this.master.connect(this.out);
+    this.musicGain = c.createGain(); this.musicGain.gain.value = S.music; this.musicDuck = c.createGain(); this.musicGain.connect(this.musicDuck); this.musicDuck.connect(this.out);
     // external world bus goes through a low-pass that closes when the camera is inside the tank
     this.world = c.createGain(); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 20000;
     // battle sounds (world + own tank) share a duck stage: it dips while a crew member speaks so the line is heard
@@ -55,8 +58,17 @@ export class Audio {
     this.voiceBus = c.createGain(); this.voiceBus.gain.value = 1.9;
     vhp.connect(vpk); vpk.connect(vcp); vcp.connect(this.voiceBus); this.voiceBus.connect(this.master); this.voiceIn = vhp;
     // simple reverb for interior rumble
-    this.noiseBuf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    this.noiseBuf = c.createBuffer(1, c.sampleRate * 6, c.sampleRate);
     const d = this.noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    // wind: 8 s of brown noise (soft rumble, not static) with slow gusts, made to loop without a seam: the extra
+    // tail is crossfaded (equal power) into the head, and the gust curve's periods divide the loop length
+    { const sr = c.sampleRate, N = sr * 8, F = Math.round(sr * 0.5), a = new Float32Array(N + F); let b = 0;
+      for (let i = 0; i < N + F; i++) { b = b * 0.996 + (Math.random() * 2 - 1) * 0.09; a[i] = b; }
+      this.windBuf = c.createBuffer(1, N, sr); const w = this.windBuf.getChannelData(0); let pk = 0;
+      for (let i = 0; i < N; i++) { let v = a[i]; if (i < F) { const u = i / F; v = a[i] * Math.sqrt(u) + a[N + i] * Math.sqrt(1 - u); }
+        const t = i / N * Math.PI * 2, gust = 0.62 + 0.25 * Math.sin(t + 0.7) + 0.13 * Math.sin(3 * t + 2.1);
+        w[i] = v * gust; pk = Math.max(pk, Math.abs(w[i])); }
+      for (let i = 0; i < N; i++) w[i] *= 0.9 / pk; }
     let n = 0; const keys = Object.keys(FILES);
     await Promise.all(keys.map(async k => {
       try {
@@ -321,7 +333,7 @@ export class Audio {
     let src;
     if (name === 'motor' && this.buf.motor) { src = c.createBufferSource(); src.buffer = this.buf.motor; src.loop = true; src.connect(g); }
     else if (name === 'motor') { src = c.createOscillator(); src.type = 'sawtooth'; src.frequency.value = 90; const f = c.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 500; src.connect(f); f.connect(g); }
-    else if (name === 'wind' || name === 'rain') { src = c.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true; const f = c.createBiquadFilter(); f.type = name === 'rain' ? 'highpass' : 'lowpass'; f.frequency.value = name === 'rain' ? 1800 : 380; src.connect(f); f.connect(g); }
+    else if (name === 'wind' || name === 'rain') { src = c.createBufferSource(); src.buffer = name === 'wind' ? this.windBuf : this.noiseBuf; src.loop = true; const f = c.createBiquadFilter(); f.type = name === 'rain' ? 'highpass' : 'lowpass'; f.frequency.value = name === 'rain' ? 1800 : 520; src.connect(f); f.connect(g); }
     else if (name === 'track' && (this.buf.trackRec || this.synth)) {
       // recorded crawler rattle (rate follows speed) + the synth underneath for surface / skid detail
       src = { stop: () => { for (const q of extra) try { q.stop ? q.stop() : q.disconnect(); } catch (e) { /* stopped */ } } };

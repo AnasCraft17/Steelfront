@@ -119,6 +119,7 @@ class Game {
     clearGrass(this.terrainData, TN, HALF, CELL, [...this.world.reserved, ...this.world.mb.list]); // no tufts through the bays' asphalt or the buildings' floors
     this.roadside = new Roadside(this.world, this.terrain, this.scene); // street lights & traffic signs
     this.trackMarks = new TrackMarks(this); // track imprints on the ground
+    this.trackMarks.setLevel(CFG.gfx.tracks);
     this.contact = new ContactShadows(this.scene, this.terrain); this.contact.setStrength(CFG.gfx.shadows > 0);
     progress(0.6, 'Memuat model M1 Abrams…'); await nextFrame(); // the newer model is the only tank (the old GLB was removed)
     const b64b = (await import('../assets/models/m1b_glb.js')).default;
@@ -166,6 +167,7 @@ class Game {
     // with post-processing on, its output pass tone-maps (built-in curves only); without it the grade runs in every material
     r.toneMapping = g.post > 0 ? THREE.ACESFilmicToneMapping : THREE.CustomToneMapping;
     if (this.contact) this.contact.setStrength(g.shadows > 0);
+    if (this.trackMarks) this.trackMarks.setLevel(g.tracks);
     if (this.sky && this.scene.fog && this.hemi && this.hour !== undefined && this._gfxRefl !== g.reflection) { this._gfxRefl = g.reflection; this.setTime(this.hour); }
     if (this.sun) {
       this.sun.castShadow = g.shadows > 0;
@@ -238,7 +240,7 @@ class Game {
   setWeather(w) {
     this.weather = w; this.rain.visible = w === 'rain';
     this.setTime(this.hour);
-    if (this.audio.ready) { this.audio.loop('amb-wind', 'wind'); this.audio.setLoop('amb-wind', w === 'clear' ? 0.05 : 0.12); if (w === 'rain') { this.audio.loop('amb-rain', 'rain'); this.audio.setLoop('amb-rain', 0.25); } else this.audio.stopLoop('amb-rain'); }
+    if (this.audio.ready) { this.audio.loop('amb-wind', 'wind'); this.audio.setLoop('amb-wind', w === 'clear' ? 0.035 : 0.08); if (w === 'rain') { this.audio.loop('amb-rain', 'rain'); this.audio.setLoop('amb-rain', 0.25); } else this.audio.stopLoop('amb-rain'); }
   }
   makeRain() {
     const n = Math.round(1800 * CFG.gfx.particles), pos = new Float32Array(n * 6);
@@ -450,7 +452,10 @@ class Game {
     const t = new Tank(this, mdl, { ...o, x: p.x, z: p.z });
     t.netBp = o.model === 'c' ? (o.bp ? sanitizeBP(o.bp) : blueprint()) : null;
     t.y = this.world.groundAt(p.x, p.z, 200); t.sync();
-    if (o.player || o.bushes) attachBushes(t, bushesFor(t.modelId)); // player's bushes (also the menu backdrop tank)
+    // bushes: the player's own (also the menu backdrop tank), or another player's received over the network
+    // (o.bushSet: their lists per model; o.bushList: the list a host's roster sent)
+    const bl = o.player || o.bushes ? bushesFor(t.modelId) : o.bushList ? o.bushList : o.bushSet ? o.bushSet[t.modelId] : null;
+    if (Array.isArray(bl) && bl.length) { const l = bl.slice(0, MAX_BUSHES).filter(b => b && typeof b === 'object'); attachBushes(t, l); t.bushList = l; }
     this.scene.add(t.root); this.tanks.push(t);
     return t;
   }
@@ -951,7 +956,7 @@ class Game {
       if (t === P) continue;
       const d = t.root.position.distanceTo(this.camera.position);
       const ide = 'eng' + t.id, idt = 'trk' + t.id;
-      if (d < 380 && (t.engineOn || Math.abs(t.v) > 0.3)) {
+      if (this.running && d < 380 && (t.engineOn || Math.abs(t.v) > 0.3)) { // battle only: the menu / garage tank stays quiet
         if (!A.loops.has(ide)) { A.loop(ide, 'engine', t.root.position); A.loop(idt, 'track', t.root.position); }
         A.setEngine(ide, 0.6 + t.rpm * 0.5, t.rpm, t.root.position);
         A.setTrack(idt, Math.abs(t.v), Math.abs(t.input.throttle || 0), HARD[t.surfIdx ?? 0], Math.min(1, Math.abs(t.yawRate) * 1.5 + t.slip), 0.9, t.root.position);

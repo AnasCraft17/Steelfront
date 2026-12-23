@@ -5,7 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuildings, BLD_TYPES, mergedClone } from './modelbld.js';
 import { asphaltTexture } from './roads.js';
 import { AREAS, BRIDGE, HALF, riverX, roadDist, fbm, WATER_Y, DIRT_ROADS, dirtDist } from './terrain.js';
-import { pineGeometry, leafGeometry, trunkGeometry, foliageMaterial, facadeTextures, worldMappedMaterial, wedgeGeometry, chunkGeometry, CellIM } from './gfx.js';
+import { pineGeometry, leafGeometry, trunkGeometry, foliageMaterial, facadeTextures, worldMappedMaterial, wedgeGeometry, chunkGeometry, CellIM, TRAMPLE, TRAMPLE_N } from './gfx.js';
+import { onBridge as onBridgeXZ } from './roads.js';
 
 export const MATS = {
   concrete: { col: 0x8b8b86, hp: 340, dust: [0.62, 0.61, 0.58], snd: 'concrete' },
@@ -29,6 +30,7 @@ const hkey = (ix, iz) => (ix + 512) * 2048 + (iz + 512);
 let seed = 1337;
 const rnd = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
 
+const PATH_LIFT = 0.07; // house paths: cobbles above the terrain (m)
 export class World {
   constructor(scene, terrain, fx, audio, gfx) {
     this.scene = scene; this.T = terrain; this.fx = fx; this.audio = audio; this.gfx = gfx;
@@ -55,6 +57,7 @@ export class World {
     this.addBridge();
     // Buildings: static models (see modelbld.js / layoutBuildings); fences, sandbag pits and the bridge stay voxel
     this.layoutBuildings();
+    this.housePaths(); // cobbled paths around the houses (raised pads: tanks drive on them)
     // Trees
     for (let i = 0; i < 2600 && this.trees.length < (dense ? 1500 : 900); i++) {
       const x = -560 + rnd() * 800, z = -560 + rnd() * 310; // northern forest
@@ -426,11 +429,95 @@ export class World {
       g.scale.setScalar(t.s); g.position.y = t.y;
       for (const c of [...car.g.children]) car.g.remove(c);
       car.g.add(g); car.mats = [...mats.values()]; car.body = { material: car.mats[0] }; car.model = t.slug;
+      if (car.wreck) { this.burnMats(car); for (const m of car.mats) if (!m.transparent) m.color.setHex(m.map ? 0x4a3a30 : 0x3b2c22); }
     }
     return k;
   }
   // destructible model buildings (loaded after the world is generated; see modelbld.js)
   // where every building stands (deterministic: same on all co-op peers); the meshes come with the GLB (attach)
+  // A cobbled path (2 m) along every side of each house, as round a real house, and paths linking neighbouring
+  // houses. The paving is draped over the ground (it slopes with it, no steps) 7 cm above the terrain; World.groundAt
+  // lifts anything standing on it by the same 7 cm, so tanks and debris ride on the stones and never sink in.
+  // Pieces that would run onto a road, into water or another building are left out.
+  housePaths() {
+    if (!this.mb) return 0;
+    const T = this.T, W = 2.0, SEGL = 4, pads = [], HOUSE = /^(house-|fam-|town-house|stucco-house|clinic)/;
+    const others = this.mb.list;
+    const free = (x, z, hx, hz, self) => {
+      for (let i = -1; i <= 1.001; i += 0.5) for (let k = -1; k <= 1.001; k += 0.5) { const px = x + i * hx, pz = z + k * hz;
+        if (T.surfaceAt(px, pz) === 6 || roadDist(px, pz, true).d < 0.6 || dirtDist(px, pz) < 0.6 || onBridgeXZ(px, pz)) return false; }
+      for (const o of others) if (o !== self && Math.abs(o.x - x) < o.hx + hx && Math.abs(o.z - z) < o.hz + hz) return false;
+      if (this.queryBlocks(x, z, Math.max(hx, hz) + 2).some(b => Math.abs(b.x - x) < b.hx + hx && Math.abs(b.z - z) < b.hz + hz)) return false;
+      return true; };
+    for (const o of others) {
+      if (!HOUSE.test(o.key)) continue;
+      // two long runs along x (corners included), two along z between them
+      const runs = [[o.x, o.z - o.hz - W / 2, o.hx + W, W / 2, 'x'], [o.x, o.z + o.hz + W / 2, o.hx + W, W / 2, 'x'],
+        [o.x - o.hx - W / 2, o.z, W / 2, o.hz, 'z'], [o.x + o.hx + W / 2, o.z, W / 2, o.hz, 'z']];
+      for (const [cx, cz, hx, hz, ax] of runs) {
+        const L = (ax === 'x' ? hx : hz) * 2, n = Math.max(1, Math.round(L / SEGL));
+        for (let i = 0; i < n; i++) {
+          const t = -L / 2 + (i + 0.5) * L / n, x = ax === 'x' ? cx + t : cx, z = ax === 'x' ? cz : cz + t;
+          const phx = ax === 'x' ? L / n / 2 : hx, phz = ax === 'x' ? hz : L / n / 2;
+          if (!free(x, z, phx, phz, o)) continue;
+          pads.push({ x, z, hx: phx, hz: phz });
+        }
+      }
+    }
+    // connecting paths between neighbouring houses: a minimum spanning tree over the houses (links up to 55 m),
+    // each link an L of 2 m slabs; pieces that would cross a house, a road, water or an existing path are left out
+    const hs = others.filter(o => HOUSE.test(o.key));
+    const run = (x0, z0, x1, z1) => { // axis-aligned centreline from (x0,z0) to (x1,z1), 2 m wide, checked per metre
+      const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0), L = alongX ? Math.abs(x1 - x0) : Math.abs(z1 - z0); if (L < 0.5) return;
+      const n = Math.max(1, Math.round(L)), sl = L / n, ok = [];
+      for (let i = 0; i < n; i++) { const t = (i + 0.5) / n, x = alongX ? x0 + (x1 - x0) * t : x0, z = alongX ? z0 : z0 + (z1 - z0) * t;
+        ok.push(free(x, z, alongX ? sl / 2 : W / 2, alongX ? W / 2 : sl / 2, null)); }
+      // consecutive free metres become one piece (it may overlap a house's ring path: same stones, same height)
+      for (let i = 0; i < n;) { if (!ok[i]) { i++; continue; } let e = i; while (e < n && ok[e]) e++;
+        const ta = i / n, tb = e / n, cx = alongX ? x0 + (x1 - x0) * (ta + tb) / 2 : x0, cz = alongX ? z0 : z0 + (z1 - z0) * (ta + tb) / 2, hl = (tb - ta) * L / 2;
+        pads.push(alongX ? { x: cx, z: cz, hx: hl, hz: W / 2 } : { x: cx, z: cz, hx: W / 2, hz: hl }); i = e; } };
+    if (hs.length > 1) {
+      const inT = new Uint8Array(hs.length), best = hs.map(() => [Infinity, -1]); inT[0] = 1;
+      const d2 = (a, b) => (a.x - b.x) ** 2 + (a.z - b.z) ** 2;
+      for (let j = 1; j < hs.length; j++) best[j] = [d2(hs[0], hs[j]), 0];
+      for (let step = 1; step < hs.length; step++) {
+        let k = -1; for (let j = 0; j < hs.length; j++) if (!inT[j] && (k < 0 || best[j][0] < best[k][0])) k = j;
+        if (k < 0) break; inT[k] = 1;
+        const A = hs[best[k][1]], B = hs[k];
+        if (best[k][0] < 55 * 55) { // L-shaped link via the free corner
+          const c1 = [B.x, A.z], c2 = [A.x, B.z];
+          const inside = ([x, z]) => hs.some(o => Math.abs(o.x - x) < o.hx + W && Math.abs(o.z - z) < o.hz + W);
+          const [cx, cz] = inside(c1) && !inside(c2) ? c2 : c1;
+          // both legs run W/2 past the corner so it is paved fully
+          const ext = (fx, fz, tx, tz) => [tx + Math.sign(tx - fx) * W / 2, tz + Math.sign(tz - fz) * W / 2];
+          const [ex, ez] = ext(A.x, A.z, cx, cz), [sx, sz] = ext(B.x, B.z, cx, cz);
+          run(A.x, A.z, ex, ez); run(sx, sz, B.x, B.z);
+        }
+        for (let j = 0; j < hs.length; j++) if (!inT[j]) { const d = d2(B, hs[j]); if (d < best[j][0]) best[j] = [d, k]; }
+      }
+    }
+    if (!pads.length) return 0;
+    this.paths = pads.map(p => ({ x: p.x, z: p.z, hx: p.hx + 0.01, hz: p.hz + 0.01 })); this.pathG = null;
+    // flatten the 3D grass under the paths
+    const d = TRAMPLE.image.data, k = TRAMPLE_N / (2 * HALF);
+    for (const p of pads) for (let x = p.x - p.hx; x <= p.x + p.hx; x += 0.8) for (let z = p.z - p.hz; z <= p.z + p.hz; z += 0.8) {
+      const i = Math.floor((x + HALF) * k), j = Math.floor((z + HALF) * k); if (i >= 0 && j >= 0 && i < TRAMPLE_N && j < TRAMPLE_N) d[j * TRAMPLE_N + i] = 255; }
+    TRAMPLE.needsUpdate = true;
+    // one mesh: each piece a grid (~1 m cells) laid on the terrain + 7 cm, cobbles mapped in world metres
+    const gs = [];
+    for (const p of pads) {
+      const nx = Math.max(1, Math.ceil(p.hx * 2 / 1.0)), nz = Math.max(1, Math.ceil(p.hz * 2 / 1.0));
+      const g = new THREE.PlaneGeometry(p.hx * 2, p.hz * 2, nx, nz); g.rotateX(-Math.PI / 2); g.translate(p.x, 0, p.z);
+      const P = g.attributes.position, uv = g.attributes.uv;
+      for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, T.heightAt(x, z) + PATH_LIFT); uv.setXY(i, x / 1.4, z / 1.4); }
+      g.computeVertexNormals(); gs.push(g.toNonIndexed()); g.dispose();
+    }
+    const mat = new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    if (typeof document !== 'undefined' && document.createElementNS) new THREE.TextureLoader().load('assets/tex/paving.jpg', t => {
+      t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; mat.map = t; mat.needsUpdate = true; });
+    const m = new THREE.Mesh(mergeGeometries(gs), mat); m.receiveShadow = true; m.name = 'housePaths'; this.group.add(m);
+    return pads.length;
+  }
   layoutBuildings() {
     const mb = this.mb = new ModelBuildings(this);
     const near = (k, x, z, rot, R = 30) => { for (let i = 0; i < 28; i++) { const a = i * 2.4, d = i ? R * (0.15 + i / 28) : 0; const o = mb.add(k, x + Math.cos(a) * d, z + Math.sin(a) * d, rot); if (o) return o; } return null; };
@@ -615,7 +702,16 @@ export class World {
     let h = this.T.heightAt(x, z);
     if (this.T.roadAt) { const r = this.T.roadAt(x, z); if (r > h) h = r; } // the drawn road surface (see roads.js)
     if (this.mb && this.mb.mounds.length) { const m = this.mb.heightAt(x, z); if (m > h) h = m; } // rubble heaps
-    if (this.pads) for (const p of this.pads) if (Math.abs(x - p.x) <= p.hx && Math.abs(z - p.z) <= p.hz && p.top > h) h = p.top; // raised parking pads
+    if (this.paths) { // house paths: the stones lie PATH_LIFT above the terrain, sloping with it
+      if (!this.pathG) { const G = this.pathG = new Map();
+        for (const p of this.paths) for (let i = Math.floor((p.x - p.hx) / 8); i <= Math.floor((p.x + p.hx) / 8); i++) for (let k = Math.floor((p.z - p.hz) / 8); k <= Math.floor((p.z + p.hz) / 8); k++) { const key = i * 4096 + k; let l = G.get(key); if (!l) G.set(key, l = []); l.push(p); } }
+      const l = this.pathG.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8));
+      if (l) for (const p of l) if (Math.abs(x - p.x) <= p.hx && Math.abs(z - p.z) <= p.hz) { const t = this.T.heightAt(x, z) + PATH_LIFT; if (t > h) h = t; break; } }
+    if (this.pads) { // raised parking pads, looked up in an 8 m grid (there are hundreds)
+      if (this._padN !== this.pads.length) { this._padN = this.pads.length; const G = this._padG = new Map();
+        for (const p of this.pads) for (let i = Math.floor((p.x - p.hx) / 8); i <= Math.floor((p.x + p.hx) / 8); i++) for (let k = Math.floor((p.z - p.hz) / 8); k <= Math.floor((p.z + p.hz) / 8); k++) { const key = i * 4096 + k; let l = G.get(key); if (!l) G.set(key, l = []); l.push(p); } }
+      const l = this._padG.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8));
+      if (l) for (const p of l) if (Math.abs(x - p.x) <= p.hx && Math.abs(z - p.z) <= p.hz && p.top > h) h = p.top; }
     const a = this.hash.get(hkey(Math.floor(x / HC), Math.floor(z / HC)));
     if (a) for (const b of a) {
       if (!b.alive || !b.deck) continue;
@@ -829,14 +925,27 @@ export class World {
     if (!f.alive) return; f.alive = false; this.fenceIM.setMatrixAt(f.idx, ZERO); this.fenceIM.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < 2; i++) this.spawnDebris(f.x, f.y + 0.6, f.z, dir.x * 5 + (Math.random() - .5) * 3, 2 + Math.random() * 3, dir.z * 5 + (Math.random() - .5) * 3, 0.12, 0.8, f.len * 0.5, MATS.wood.col, 0, true);
   }
+  // a car that burnt out long ago (placed as such): black shell, no glass, low on its rims; no fire, no blast
+  wreckCar(o, rnd = Math.random) {
+    o.wreck = true; o.alive = false; o.dead = true;
+    o.g.position.y = o.y - 0.14; o.g.rotation.z = (rnd() - 0.5) * 0.08; o.g.rotation.x = (rnd() - 0.5) * 0.06;
+    this.burnMats(o);
+    // years-old wreck: rusted, ash-grey rather than the fresh soot black
+    if (o.mats) for (const m of o.mats) if (!m.transparent) m.color.setHex(m.map ? 0x4a3a30 : ((o.x * 7 + o.z * 3) | 0) % 2 ? 0x3b2c22 : 0x2f2924);
+    else if (o.body && o.body.material) o.body.material.color.setHex(0x3b2c22);
+    o.rust = true;
+  }
+  burnMats(o) {
+    if (o.mats) for (const m of o.mats) { if (m.transparent) { m.opacity = 0; m.visible = false; continue; } // glass shattered
+      m.color.setHex(0x0d0b0a); if (m.map) m.color.setHex(0x1a1614); m.metalness = 0.1; m.roughness = 1; m.envMapIntensity = 0.15; if (m.emissive) m.emissive.setHex(0); } // burnt out
+    else if (o.body && o.body.material) { o.body.material.color.setHex(0x1b1715); o.body.material.metalness = 0.1; o.body.material.roughness = 1; }
+  }
   blowCar(o, crushed = false) {
     if (!o.alive) return; o.alive = false;
     const p = new THREE.Vector3(o.x, o.y + 1, o.z);
     const big = o.kind === 'fuel';
     this.fx.explosion(p, big ? 3 : 1.2, [0.2, 0.18, 0.16]); this.audio.explosion(p, big ? 2 : 1);
-    if (o.mats) for (const m of o.mats) { if (m.transparent) { m.opacity = 0; m.visible = false; continue; } // glass shattered
-      m.color.setHex(0x0d0b0a); if (m.map) m.color.setHex(0x1a1614); m.metalness = 0.1; m.roughness = 1; m.envMapIntensity = 0.15; if (m.emissive) m.emissive.setHex(0); } // burnt out
-    else { o.body.material.color.setHex(0x1b1715); o.body.material.metalness = 0.1; }
+    this.burnMats(o);
     if (crushed) o.g.scale.y = 0.45;
     else { o.g.position.y += big ? 0 : 0.6; o.g.rotation.z = (Math.random() - .5) * 0.5; o.g.rotation.x = (Math.random() - .5) * 0.4; setTimeout(() => { o.g.position.y = o.y; }, 260); }
     this.fx.fire(null, p, big ? 40 : 14, big ? 4 : 1.3);
@@ -861,6 +970,8 @@ export class World {
       let res;
       if (o.kind === 'tree') res = obbVsAabb(c.x, c.z, f.x, f.z, rx, rz, hl, hw, o.x, o.z, 0.35, 0.35);
       else if (o.kind === 'fence') res = obbVsAabb(c.x, c.z, f.x, f.z, rx, rz, hl, hw, o.x, o.z, 0.5, 0.5);
+      else if (o.kind === 'bld' && o.boxes) { // model building: its real ground plan, block by block
+        for (const b of o.boxes) { const q = obbVsAabb(c.x, c.z, f.x, f.z, rx, rz, hl, hw, b.x, b.z, b.hx, b.hz); if (q && (!res || q.pen > res.pen)) res = q; } }
       else res = obbVsAabb(c.x, c.z, f.x, f.z, rx, rz, hl, hw, o.x, o.z, o.hx, o.hz);
       if (res) { res.obj = o; res.kind = o.kind; out.push(res); }
     }

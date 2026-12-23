@@ -2,6 +2,15 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 81, title: 'Kota bekas perang, jalan rumah, audio bersih & perbaikan', items: [
+    'Semua mobil parkir dihapus: diganti tumpukan puing bangunan (beton, bata, besi beton) dan sedikit bangkai mobil hangus berkarat.',
+    'Jalan paving batu di sekeliling setiap rumah dan jalan penghubung antarrumah; paving miring mengikuti tanah, tank berjalan di atasnya (tidak amblas).',
+    'Bangunan kini bisa dilewati di sampingnya: area tabrak mengikuti denah dinding sebenarnya, bukan kotak penuh (atap menjorok, teras, sudut rumah L tidak lagi menghalangi).',
+    'Pengaturan grafis baru "Jejak roda": Mati / Pendek / Normal (Very Low & Low: Pendek). Jejak roda juga lebih ringan: hanya bagian yang berubah yang dikirim ke GPU.',
+    'Noise audio diperbaiki: tank di belakang menu tidak lagi menderu, angin dibuat ulang (halus, tanpa desis), limiter di keluaran agar tidak pecah di HP, 4 file suara tembakan/ledakan yang clipping diperbaiki.',
+    'Hit camera kini terlihat saat aim (sebelumnya tertutup bingkai hitam teropong).',
+    'Multiplayer: kamuflase (pola cat) dan bush pemain lain kini terlihat.',
+  ] },
   { id: 80, title: 'Suara kru baru: AI Kokoro, sangar & ekspresif', items: [
     'Semua 107 baris suara kru dibuat ulang dengan model suara AI Kokoro-82M: suara pria yang berat dan natural, berbeda untuk tiap awak.',
     'Lebih sangar: nada lebih rendah, suara lebih "besar", sedikit serak, lewat interkom tank yang kasar.',

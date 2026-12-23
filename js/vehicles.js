@@ -96,7 +96,7 @@ const STALL_W = 2.6, STALL_D = 5.5;
 // top of a bay's asphalt pad (the pad is a 4 cm slab laid 10 cm over the highest of its corners and centre)
 const padTop = (T, p) => Math.max(T.heightAt(p.cx - p.hx, p.cz - p.hz), T.heightAt(p.cx + p.hx, p.cz + p.hz), T.heightAt(p.cx, p.cz)) + 0.12;
 function parkingBays(world, scene) {
-  const T = world.T, pads = [], lines = [], lots = world.reserved;
+  const T = world.T, pads = [], lines = [], lots = world.reserved, heaps = [];
   const C = AREAS.find(a => a.id === 'city');
   // the two main roads (axis aligned) inside the city; bays every ~55 m, 9 stalls each, alternating sides
   const main = ROADS.filter(r => r.surf >= 0 && r.w >= 7);
@@ -118,18 +118,45 @@ function parkingBays(world, scene) {
         pads.push(st);
         // stall lines on both sides of the stall (perpendicular to the road)
         for (const e of [-1, 1]) lines.push({ x: dx * (st.t + e * STALL_W / 2) + nx * side * (r.w + 0.3 + STALL_D / 2), z: dz * (st.t + e * STALL_W / 2) + nz * side * (r.w + 0.3 + STALL_D / 2), along: Math.abs(dx) > 0.5 ? 'z' : 'x' });
-        // a car in ~65 % of the stalls, nose in, never quite straight
-        if (rnd() < 0.65) {
-          const rot = (Math.abs(dx) > 0.5 ? 0 : Math.PI / 2) + (rnd() < 0.5 ? 0 : Math.PI) + (rnd() - 0.5) * 0.06;
-          world.addCar(st.cx + (rnd() - 0.5) * 0.25 * (Math.abs(dx) > 0.5 ? 1 : 0), st.cz + (rnd() - 0.5) * 0.25 * (Math.abs(dx) > 0.5 ? 0 : 1), rot);
+        // a war-torn street: no parked cars, but rubble heaps from the shelled buildings in ~1/4 of the stalls and,
+        // here and there (~7 %), the burnt-out wreck of a car (black, glass gone, sitting low on burst tyres)
+        const r0 = rnd();
+        if (r0 < 0.07) {
+          const rot = (Math.abs(dx) > 0.5 ? 0 : Math.PI / 2) + (rnd() < 0.5 ? 0 : Math.PI) + (rnd() - 0.5) * 0.35;
+          world.addCar(st.cx + (rnd() - 0.5) * 0.4, st.cz + (rnd() - 0.5) * 0.4, rot);
           const car = world.cars[world.cars.length - 1];
-          if (car && car.g.parent && Math.abs(car.x - st.cx) < 1 && Math.abs(car.z - st.cz) < 1) {
+          if (car && car.g.parent && Math.abs(car.x - st.cx) < 1 && Math.abs(car.z - st.cz) < 1 && !car.wreck) {
             car.hx = Math.abs(dx) > 0.5 ? 0.95 : 2.3; car.hz = Math.abs(dx) > 0.5 ? 2.3 : 0.95;
-            car.y = car.g.position.y = padTop(T, st) + 0.005; // tyres on the bay's asphalt, not sunk into it
+            car.y = car.g.position.y = padTop(T, st) + 0.005;
+            world.wreckCar(car, rnd);
           }
-        }
+        } else if (r0 < 0.32) heaps.push({ x: st.cx, z: st.cz, y: padTop(T, st), s: 0.8 + rnd() * 0.5 });
       }
     }
+  }
+  // rubble heaps: broken concrete slabs, bricks and a few bent rebars, merged into one mesh (one draw call)
+  if (heaps.length) {
+    const hg = [], col = [], tmp = new THREE.Color();
+    const PAL = [0x8d8a84, 0x77736c, 0x9c968b, 0xa39e94, 0x6e6a64, 0x8d8a84, 0x6f5b50, 0x7d6255, 0x5a5650];
+    for (const h of heaps) {
+      const n = 24 + Math.floor(rnd() * 10);
+      for (let i = 0; i < n; i++) {
+        const a = rnd() * 6.283, d = Math.sqrt(rnd()) * 1.9 * h.s, w = 0.2 + rnd() * 1.0, hh = 0.1 + rnd() * 0.35, l = 0.2 + rnd() * 0.9;
+        const up = Math.max(0, (1 - d / (2.0 * h.s)) * 0.75 * h.s); // a heap: higher in the middle
+        const g = new THREE.BoxGeometry(w, hh, l); g.rotateX((rnd() - 0.5) * 0.9); g.rotateZ((rnd() - 0.5) * 0.9); g.rotateY(rnd() * 3.14);
+        g.translate(h.x + Math.cos(a) * d, h.y + up + hh * 0.3, h.z + Math.sin(a) * d);
+        const nn = g.toNonIndexed(); g.dispose(); tmp.setHex(PAL[Math.floor(rnd() * PAL.length)]).multiplyScalar(0.8 + rnd() * 0.35);
+        const cc = new Float32Array(nn.attributes.position.count * 3); for (let k = 0; k < cc.length; k += 3) { cc[k] = tmp.r; cc[k + 1] = tmp.g; cc[k + 2] = tmp.b; }
+        nn.setAttribute('color', new THREE.BufferAttribute(cc, 3)); hg.push(nn);
+      }
+      for (let i = 0; i < 2; i++) { // rebar sticking out
+        const g = new THREE.CylinderGeometry(0.02, 0.02, 1.1 + rnd() * 0.6, 4); g.rotateZ(0.6 + rnd() * 0.7); g.rotateY(rnd() * 6.28);
+        g.translate(h.x + (rnd() - 0.5) * 1.2, h.y + 0.45 * h.s, h.z + (rnd() - 0.5) * 1.2); const nn = g.toNonIndexed(); g.dispose();
+        const cc = new Float32Array(nn.attributes.position.count * 3).fill(0.22); nn.setAttribute('color', new THREE.BufferAttribute(cc, 3)); hg.push(nn);
+      }
+    }
+    const m = new THREE.Mesh(mergeGeometries(hg), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+    m.castShadow = m.receiveShadow = true; m.name = 'streetRubble'; scene.add(m);
   }
   // meshes: asphalt pads (slightly darker than the road), white stall lines
   const pg = [], lg = [];
