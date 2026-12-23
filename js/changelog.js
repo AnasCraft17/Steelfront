@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 79, title: 'Atap turret & kubah komandan diperbaiki', items: [
+    'Atap turret tidak lagi terbalik/tenggelam ke bawah (terjadi pada turret kotak bersudut terpotong, mis. Panser roda 8x8 dan kasemat): tepi yang tersalip pelat tetangga kini dilipat dengan benar.',
+    'Kubah komandan, palka pengisi, dan sight penembak kini duduk di permukaan atap yang sebenarnya: ikut naik-turun saat turret ditinggikan/direndahkan atau dibentuk bebas, dan digeser ke tengah bila tempat biasanya di luar atap.',
+  ] },
   { id: 78, title: 'Grafis lebih realistis, tetap ringan', items: [
     'Kabut ketinggian: lembah dan cakrawala berkabut tipis, bukit lebih jelas; dihitung di shader yang sudah berjalan, tanpa pass tambahan.',
     'Hamburan cahaya matahari: kabut ke arah matahari berwarna hangat keemasan (paling terasa pagi dan sore), menjauhi matahari tetap kebiruan.',

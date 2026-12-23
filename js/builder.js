@@ -196,14 +196,28 @@ function frustum(plan, y0, y1, slope, botLab = 'd', topLab = 'u') {
     if ((c[0] - a[0]) * nx + (c[1] - a[1]) * nz < 0) { nx = -nx; nz = -nz; } // inward
     const o = H * Math.tan(slope[i] * D2R); return { p: [a[0] + nx * o, a[1] + nz * o], d: [dx / l, dz / l] };
   });
-  const top = plan.map((_, i) => { // vertex i = edge i-1 line x edge i line
-    const A = lines[(i - 1 + n) % n], B = lines[i], den = A.d[0] * B.d[1] - A.d[1] * B.d[0];
-    if (Math.abs(den) < 1e-6) return B.p;
-    const t = ((B.p[0] - A.p[0]) * B.d[1] - (B.p[1] - A.p[1]) * B.d[0]) / den; return [A.p[0] + A.d[0] * t, A.p[1] + A.d[1] * t];
-  });
+  const meet = (A, B) => { const den = A.d[0] * B.d[1] - A.d[1] * B.d[0]; if (Math.abs(den) < 1e-6) return B.p.slice();
+    const t = ((B.p[0] - A.p[0]) * B.d[1] - (B.p[1] - A.p[1]) * B.d[0]) / den; return [A.p[0] + A.d[0] * t, A.p[1] + A.d[1] * t]; };
+  // vertex i = edge i-1 line x edge i line. A short edge between two more steeply sloped ones (a chamfered
+  // corner) can be overtaken by its neighbours: its top edge then points backwards and the roof polygon folds
+  // over itself (the roof showed as a pit). Such an edge is dropped (its two top vertices merge where the
+  // neighbouring lines meet) and the test repeats until every remaining top edge runs the same way as below
+  const on = plan.map(() => true); let top = [];
+  for (let pass = 0; pass < n; pass++) {
+    const prevOn = i => { for (let k = 0; k < n; k++) { const e = (i - k + n) % n; if (on[e]) return e; } return i; };
+    const nextOn = i => { for (let k = 0; k < n; k++) { const e = (i + k) % n; if (on[e]) return e; } return i; };
+    top = plan.map((_, i) => meet(lines[prevOn((i - 1 + n) % n)], lines[nextOn(i)]));
+    let worst = -1, wv = 0;
+    for (let i = 0; i < n; i++) { if (!on[i]) continue; const j = (i + 1) % n, v = (top[j][0] - top[i][0]) * lines[i].d[0] + (top[j][1] - top[i][1]) * lines[i].d[1];
+      if (v < wv - 1e-6) { wv = v; worst = i; } }
+    if (worst < 0 || on.filter(Boolean).length <= 3) break;
+    on[worst] = false;
+  }
   const bot = plan.map(p => V(p[0], y0, p[1])), tp = top.map(p => V(p[0], y1, p[1])), faces = [];
-  faces.push({ pts: bot, lab: botLab }, { pts: tp, lab: topLab });
-  for (let i = 0; i < n; i++) { const j = (i + 1) % n; faces.push({ pts: [bot[i], bot[j], tp[j], tp[i]], lab: i }); }
+  const same = (a, b) => a.distanceToSquared(b) < 1e-8;
+  const tpU = tp.filter((q, i) => !same(q, tp[(i + 1) % n]));
+  faces.push({ pts: bot, lab: botLab }, { pts: tpU.length >= 3 ? tpU : tp, lab: topLab });
+  for (let i = 0; i < n; i++) { const j = (i + 1) % n; faces.push({ pts: same(tp[i], tp[j]) ? [bot[i], bot[j], tp[i]] : [bot[i], bot[j], tp[j], tp[i]], lab: i }); }
   return { faces, top };
 }
 // triangles of a convex solid, wound outward, flat shaded, one colour
@@ -699,13 +713,30 @@ export function buildVehicle(bp0, opts = {}) {
   if (tu.ring > hw(yt) * 2 + 0.05 && !casemate) warn.push('Cincin turret lebih lebar dari atap lambung.');
   if (tu.ring + 0.2 > Wt && !casemate) warn.push('Turret lebih sempit dari cincinnya.');
   // roof equipment: cupola, hatches, sights, smoke launchers (modern guns), antennas
-  const roofY = ty0 + H, rz = tz - tu.Lr * 0.25, eqG = casemate ? hullG : turG;
-  const cx = -Math.min(Wt * 0.25, 0.65), lx = Math.min(Wt * 0.25, 0.6);
-  eqG.push(cylY(0.36, 0.22, cx, roofY + 0.08, rz, PAINT, 18)); eqG.push(cylY(0.3, 0.05, cx, roofY + 0.21, rz, PAINT, 18));
-  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; eqG.push(boxM(0.1, 0.06, 0.04, cx + Math.sin(a) * 0.34, roofY + 0.14, rz + Math.cos(a) * 0.34, GLASS, a)); }
-  eqG.push(cylY(0.3, 0.05, lx, roofY + 0.0, rz - 0.1, PAINT, 16));
-  const sightZ = Math.min(frontAt(roofY - 0.02) - 0.3, tz + tu.Lf - 0.4);
-  eqG.push(boxM(0.3, 0.24, 0.38, cx * 0.9, roofY + 0.1, sightZ, PAINT)); eqG.push(boxM(0.22, 0.12, 0.02, cx * 0.9, roofY + 0.13, sightZ + 0.2, GLASS));
+  // they sit on the turret's real roof (its height under each one, from the roof triangles), so they follow
+  // the roof up and down as the turret is made taller / lower or reshaped freely, and are pulled in towards the
+  // middle when their usual spot is off the roof (a narrow or steeply sloped top)
+  const upT = turTris.filter(t => t.n.y > 0.3);
+  const roofAt = (x, z) => { let best = null;
+    for (const t of upT) { const { a, b, c } = t, d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z); if (Math.abs(d) < 1e-9) continue;
+      const l1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d, l2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d, l3 = 1 - l1 - l2;
+      if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue; const y = l1 * a.y + l2 * b.y + l3 * c.y; if (best === null || y > best) best = y; }
+    return best; };
+  let roofY = upT.length ? Math.max(...upT.flatMap(t => [t.a.y, t.b.y, t.c.y])) : ty0 + H;
+  const zMid = casemate ? tz : (Math.max(...turTris.flatMap(t => [t.a.z, t.b.z, t.c.z])) + Math.min(...turTris.flatMap(t => [t.a.z, t.b.z, t.c.z]))) / 2;
+  const seat = (x0, z0, r) => { let x = x0, z = z0;
+    for (let k = 0; k <= 12; k++) { const hs = [roofAt(x, z), roofAt(x + r, z), roofAt(x - r, z), roofAt(x, z + r), roofAt(x, z - r)];
+      if (hs.every(h => h !== null)) return { x, z, y: Math.max(...hs) };
+      x = x0 * (1 - (k + 1) / 12); z = z0 + (zMid - z0) * (k + 1) / 12; }
+    const h = roofAt(0, zMid); return { x: 0, z: zMid, y: h !== null ? h : roofY }; };
+  const rz = tz - tu.Lr * 0.25, eqG = casemate ? hullG : turG;
+  const cx0 = -Math.min(Wt * 0.25, 0.65), lx0 = Math.min(Wt * 0.25, 0.6);
+  const cup = seat(cx0, rz, 0.4), hat = seat(lx0, rz - 0.1, 0.32), cx = cup.x;
+  eqG.push(cylY(0.36, 0.22, cup.x, cup.y + 0.08, cup.z, PAINT, 18)); eqG.push(cylY(0.3, 0.05, cup.x, cup.y + 0.21, cup.z, PAINT, 18));
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; eqG.push(boxM(0.1, 0.06, 0.04, cup.x + Math.sin(a) * 0.34, cup.y + 0.14, cup.z + Math.cos(a) * 0.34, GLASS, a)); }
+  eqG.push(cylY(0.3, 0.05, hat.x, hat.y + 0.0, hat.z, PAINT, 16));
+  const sgt = seat(cx0 * 0.9, Math.min(frontAt(roofY - 0.02) - 0.3, tz + tu.Lf - 0.4), 0.22), sightZ = sgt.z;
+  eqG.push(boxM(0.3, 0.24, 0.38, sgt.x, sgt.y + 0.1, sightZ, PAINT)); eqG.push(boxM(0.22, 0.12, 0.02, sgt.x, sgt.y + 0.13, sightZ + 0.2, GLASS));
   // (smoke launchers: an add-on, below)
   for (const s of [1, -1]) eqG.push(cylY(0.012, 1.6, s * Wt * 0.36, roofY + 0.8, tz - tu.Lr + 0.3, DARK, 6));
   if (g.era === 'ww2' && !casemate) eqG.push(cylY(0.06, 0.08, 0, roofY + 0.03, tz - tu.Lr * 0.55, METAL, 10)); // ventilator
@@ -773,7 +804,7 @@ export function buildVehicle(bp0, opts = {}) {
   plates.push({ id: 'mantlet', part: 'gun', min: [-mw / 2 * K, (gy - mh / 2) * K, mz0 * K], max: [mw / 2 * K, (gy + mh / 2) * K, mz1 * K], t: { f: Math.round(tf.f * 0.8), b: 150, s: Math.round(tf.f * 0.4), u: Math.round(tf.f * 0.4), d: Math.round(tf.f * 0.4) }, type: 'main', module: 'breech', zone: 'Mantlet', ceMul: tcMul });
   plates.push({ id: 'barrel', part: 'barrel', min: [-br.rOut, gy * K - br.rOut, mz1 * K], max: [br.rOut, gy * K + br.rOut, br.muzzleZ], t: { f: 50, b: 50, s: 50, u: 50, d: 50 }, type: 'ext', module: 'barrel', zone: 'Laras meriam' });
   if (!casemate) plates.push({ id: 'ring', part: 'turret', min: [-ringR * K, (ty0 - 0.02) * K, (tz - ringR) * K], max: [ringR * K, (ty0 + 0.12) * K, (tz + ringR) * K], t: { f: Math.round(tf.f * 0.25), b: 40, s: Math.round(tf.s * 0.4), u: 60, d: 60 }, type: 'main', weak: true, zone: 'Celah turret ring' });
-  plates.push({ id: 'gps', part: casemate ? 'hull' : 'turret', min: [(cx * 0.9 - 0.18) * K, roofY * K, (sightZ - 0.2) * K], max: [(cx * 0.9 + 0.18) * K, (roofY + 0.24) * K, (sightZ + 0.2) * K], t: { f: 20, b: 20, s: 20, u: 20, d: 20 }, type: 'ext', module: 'optics', zone: 'Optik penembak' });
+  plates.push({ id: 'gps', part: casemate ? 'hull' : 'turret', min: [(sgt.x - 0.18) * K, sgt.y * K, (sightZ - 0.2) * K], max: [(sgt.x + 0.18) * K, (sgt.y + 0.24) * K, (sightZ + 0.2) * K], t: { f: 20, b: 20, s: 20, u: 20, d: 20 }, type: 'ext', module: 'optics', zone: 'Optik penembak' });
   const rgName = drive === 'wheel' ? 'Roda' : 'Track';
   for (const s of [1, -1]) {
     const x0 = (trackX - tw / 2 - 0.02) * s, x1 = (trackX + tw / 2 + 0.02) * s;
@@ -824,7 +855,7 @@ export function buildVehicle(bp0, opts = {}) {
     }
   }
   if (ad.mg) { // commander's heavy machine gun on the cupola
-    const mx = cx, my = roofY + 0.35, mz = rz;
+    const mx = cup.x, my = cup.y + 0.35, mz = cup.z;
     eqG.push(boxM(0.12, 0.14, 0.45, mx, my, mz + 0.05, DARK), cylZ(0.025, 1.15, mx, my + 0.02, mz + 0.78, DARK, 8), cylZ(0.04, 0.3, mx, my + 0.02, mz + 0.35, DARK, 8), cylY(0.025, 0.2, mx, my - 0.15, mz, METAL, 8), boxM(0.18, 0.12, 0.25, mx + 0.16, my - 0.02, mz - 0.05, PAINT));
     mass.misc += 0.06;
   }
@@ -902,7 +933,7 @@ export function buildVehicle(bp0, opts = {}) {
   if (kick > 0.12) warn.push(`Rekoil terlalu besar untuk lambung ini (${(kick / 0.066).toFixed(1)}× M1 Abrams): bagian depan akan terangkat setiap kali menembak lurus ke depan, dan kendaraan bergoyang keras bila menembak ke samping. Perpanjang lambung, tambah bobot, atau pilih meriam lebih kecil / dengan rem moncong.`);
   if (cgZ > zfW - 0.15 || cgZ < zrW + 0.15) warn.push(`Titik berat (${cgZ.toFixed(2)} m) hampir di luar roda ${cgZ > 0 ? 'terdepan' : 'terbelakang'}: kendaraan akan menungging.`);
   const stats = { ...gs, massT: total, mass, hpT, cgZ, cgY, kick, kW, groundP: gp, trav, reload, gunName: g.short + ' L/' + Math.round(bp.gun.L), losHull: losRay(hullTris, (yn + yt) / 2 + 0.1), losTur: losRay(turTris, gy + 0.15), warn };
-  const sightP = V(cx * 0.9 * K, (roofY + 0.25) * K, sightZ * K);
+  const sightP = V(sgt.x * K, (sgt.y + 0.25) * K, sightZ * K);
   const prof = {
     id: 'c', name: bp.name, custom: true, drive, stations, trackX: trackX * K, trackTop: trackT * K, turretPivot: V(0, ty0 * K, tz * K), gunPivot,
     muzzle: V(0, gy * K, br.muzzleZ), sight: sightP, coax: V((-mw / 2 + 0.08) * K, (gy - 0.05) * K, (mz1 + 0.1) * K), bustle: V(0, roofY * K, (tz - tu.Lr - bl / 2) * K),
