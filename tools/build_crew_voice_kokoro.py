@@ -9,7 +9,7 @@ D = sys.argv[1]; OUT = sys.argv[2]; WAV = OUT + '/_wav'; os.makedirs(WAV, exist_
 src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'build_crew_voice.py')).read()
 ns = {}; exec(src[src.index('CLOCK'):src.index('jobs = []')], ns)   # the line list (L) and clock words, shared with gen2
 L = ns['L']
-VOICE = {'C': 'am_michael', 'G': 'am_fenrir', 'L': 'am_puck', 'D': 'am_eric', 'R': 'am_onyx'}
+VOICE = {'C': 'am_onyx', 'G': 'am_fenrir', 'L': 'am_michael', 'D': 'am_eric', 'R': 'am_puck'}
 SEMI = {'C': 2.5, 'G': 2.0, 'L': 3.0, 'D': 2.0, 'R': 1.0}     # shouting raises the voice a little, not an octave
 k = Kokoro(D + '/kokoro-v1.0.onnx', D + '/voices-v1.0.bin'); rng = random.Random(11)
 AF = ("silenceremove=start_periods=1:start_threshold=-45dB:stop_periods=-1:stop_threshold=-45dB:stop_duration=0.15,"
@@ -21,8 +21,8 @@ counts = {}
 for key, (role, lines) in L.items():
     for i, text in enumerate(lines, 1):
         wav, outp = f'{WAV}/{key}_{i}.wav', f'{OUT}/{key}_{i}.ogg'
-        if not os.path.exists(wav):
-            a, sr = k.create(text, voice=VOICE[role], speed=1.12 + rng.uniform(0, 0.1), lang='en-us'); sf.write(wav, a, sr)
+        if not os.path.exists(wav):  # raw takes; the shipped files come from tools/crew_voice_expressive.py <roles.json dir> <this _wav dir> <out>
+            a, sr = k.create(text, voice=VOICE[role], speed=1.22 + rng.uniform(0, 0.1), lang='en-us'); sf.write(wav, a, sr)
         mid = f'{WAV}/{key}_{i}_p.wav'
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', wav, '-af', AF.format(p=round(2 ** ((SEMI[role] + rng.uniform(-0.5, 0.5)) / 12), 4)), '-ar', '44100', '-ac', '1', mid], check=True)
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', mid, '-f', 'lavfi', '-i', 'anoisesrc=c=pink:a=0.0025:r=44100',
