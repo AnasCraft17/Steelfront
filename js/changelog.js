@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 80, title: 'Suara kru baru (AI Kokoro)', items: [
+    'Semua 107 baris suara kru dibuat ulang dengan model suara AI Kokoro-82M: jauh lebih natural dan jelas, tidak lagi terdengar robotik/serak.',
+    'Tiap awak punya suara sendiri (komandan, penembak, pengisi, pengemudi, radio), diucapkan cepat dan tegas, dengan efek interkom yang lebih ringan.',
+  ] },
   { id: 79, title: 'Atap turret & kubah komandan diperbaiki', items: [
     'Atap turret tidak lagi terbalik/tenggelam ke bawah (terjadi pada turret kotak bersudut terpotong, mis. Panser roda 8x8 dan kasemat): tepi yang tersalip pelat tetangga kini dilipat dengan benar.',
     'Kubah komandan, palka pengisi, dan sight penembak kini duduk di permukaan atap yang sebenarnya: ikut naik-turun saat turret ditinggikan/direndahkan atau dibentuk bebas, dan digeser ke tengah bila tempat biasanya di luar atap.',

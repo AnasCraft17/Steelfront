@@ -9,8 +9,8 @@ const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/
 // recorded CC0 one-shots (assets/audio/sfx, see README credits): group -> variation count
 const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5, rock: 5, pebble: 6, wood: 4, splash: 3, metal_fall: 4, gear: 2, dmg: 4, kill: 2, kill_low: 0, cook: 3,
   breech_open: 0, breech_lever: 0, shell_slide: 0, shell_seat: 0, breech_close: 0 };
-// crew voice lines (assets/audio/crew): synthesised with Piper (LibriTTS voices, CC BY 4.0, see README), one
-// speaker per crew position, then put through an intercom chain (telephone band, compressed, soft clipped).
+// crew voice lines (assets/audio/crew): synthesised with Kokoro-82M (Apache-2.0, see README), one voice per
+// crew position, pitched up a little (formants kept) and put through a light intercom chain.
 // kind -> variation count; VROLE: who says it (C commander, G gunner, L loader, D driver, R radio operator):
 // a dead crew member says nothing
 export const VOICE = {'ack': 4, 'ammo': 1, 'back': 1, 'barrel': 1, 'blowoff': 1, 'bounce': 3, 'breech': 1, 'clk0': 2, 'clk1': 2, 'clk10': 2, 'clk11': 2, 'clk2': 2, 'clk3': 2, 'clk4': 2, 'clk5': 2, 'clk6': 2, 'clk7': 2, 'clk8': 2, 'clk9': 2, 'd_commander': 1, 'd_driver': 1, 'd_gunner': 1, 'd_loader': 1, 'd_radio': 1, 'enemy': 3, 'engine': 2, 'engineX': 1, 'fc_AP': 1, 'fc_APFSDS': 2, 'fc_HE': 2, 'fc_HEAT': 2, 'fire': 3, 'fireon': 2, 'fireout': 1, 'fuel': 1, 'hit': 2, 'ident': 3, 'kill': 3, 'loading': 2, 'low': 1, 'med': 1, 'nopen': 3, 'optics': 1, 'out': 1, 'radio': 2, 'ready': 2, 'repair': 1, 'repaired': 1, 'restock': 1, 'ric': 2, 'sel_AP': 1, 'sel_APFSDS': 2, 'sel_HE': 1, 'sel_HEAT': 2, 'sel_SMOKE': 1, 'target': 3, 'tdrive': 1, 'trackL': 1, 'trackR': 1, 'trans': 1, 'up': 3, 'upA': 2, 'wheel': 1};
