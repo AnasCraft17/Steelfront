@@ -34,6 +34,7 @@ const HARD = [0.3, 1, 0.15, 0, 0.75, 1, 0];
 import { AI } from './ai.js';
 import { Input, PAD_ACTIONS } from './input.js';
 import { HUD } from './hud.js';
+import { HitCam } from './hitcam.js';
 import { Grass, PostFX, terrainDataTexture } from './gfx.js';
 import { ViewCull } from './cull.js';
 import { CullViz } from './cullviz.js';
@@ -131,6 +132,7 @@ class Game {
     this.coop = new Coop(this);
     this.parts = new LooseParts(this);
     this.hud = new HUD(this); this.hud.buildMinimap(this.terrain);
+    this.hitCam = new HitCam(this);
     this.coarse = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
     this.rain = this.makeRain();
     this.setTime(13); this.setWeather('clear');
@@ -462,6 +464,7 @@ class Game {
   }
   // ---------------------------------------------------------------- modes
   startMode(mode, missionIdx = 0) {
+    if (this.hitCam) this.hitCam.hide();
     this.audio.resume(); this.audio.bgm('battle');
     this.mode = mode; this.missionIdx = missionIdx;
     this.diff = +$('selDiff').value;
@@ -596,6 +599,11 @@ class Game {
   onTankDestroyed(t, reason) {
     if (!this.running) return;
     const killer = t.lastHitBy;
+    { // kill feed
+      const nm = o => o ? (o === this.player ? (CFG.profile.name || 'Anda') : o.name || (o.team === 0 ? 'Sekutu' : 'Musuh')) : null, cls = o => o && o.team === (this.player ? this.player.team : 0) ? 'a' : 'k';
+      const esc = x => String(x).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]);
+      this.hud.feed(killer && killer !== t ? `<span class="${cls(killer)}">${esc(nm(killer))}</span> ▸ <span class="${cls(t)}">${esc(nm(t))}</span>` : `<span class="${cls(t)}">${esc(nm(t))}</span> hancur · ${esc(reason)}`);
+    }
     if (this.mode === 'pvp' && (t.isPlayer || t.remote)) this.pvpKill(t);
     if (t === this.player) {
       this.msg('Tank Anda hancur — ' + reason, 4);
@@ -631,6 +639,7 @@ class Game {
     if (this.mode === 'training') for (const k of AMMO_ORDER) P.ammo[k] = Math.max(P.ammo[k], 5);
   }
   finish(win, draw = false) {
+    if (this.hitCam) this.hitCam.hide();
     if (!this.running) return;
     const net = this.coop.active;
     const s = this.stats, p = CFG.profile;
@@ -676,6 +685,7 @@ class Game {
     if (r.target && r.type !== 'MG') { this.stats.hits++; if (r.result === 'Tembus') { this.stats.pens++; setTimeout(() => r.target.alive && this.audio.voice('target'), 350); } }
     const col = r.result === 'Tembus' ? '#7dff8a' : r.result.startsWith('Ricochet') ? '#ffd24a' : r.target ? '#ff8a6a' : '#cfd6cc';
     // short and small (top of the screen, out of the line of sight): result + at most two damaged modules
+    if (r.target && r.type !== 'MG' && this.hitCam && CFG.hitCam !== false) this.hitCam.show(r); // x-ray picture of the hit
     if (!r.target && r.result !== 'Tembus') return; // misses (ground, air, buildings) are not reported
     let t = r.result.startsWith('Ricochet') ? 'Ricochet' : r.result === 'Tembus' ? 'Tembus' : r.result;
     if (r.modules && r.modules.length) t += ' · ' + r.modules.slice(0, 2).join(', ') + (r.modules.length > 2 ? ' +' + (r.modules.length - 2) : '');
@@ -1115,6 +1125,7 @@ class Game {
     const viz = this.cviz || (this.cviz = new CullViz(this)); const vOn = CFG.gfx.cullviz >= 1 && this.running && !this.paused; if (vOn !== viz.on) viz.setOn(vOn); viz.mode = CFG.gfx.cullviz | 0;
     viz.begin(this.renderer);
     if (!(this.post && this.post.render(dt, this.night))) this.renderer.render(this.scene, this.camera);
+    if (this.running && this.hitCam) this.hitCam.render(this.renderer, this.paused ? 0 : dt);
     viz.end(this.renderer); viz.render3D(this.renderer, this.scene, this.camera); viz.draw();
   }
   // hide everything that is neither on screen nor throwing a shadow onto it (see cull.js); hidden objects

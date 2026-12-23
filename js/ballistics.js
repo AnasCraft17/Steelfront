@@ -162,6 +162,7 @@ export class Ballistics {
         if (co && co.friendly(p.owner, tk)) { g.fx.sparks(pt, 3, d.clone().negate()); p.alive = false; return null; }
         if (co && co.host && tk.remote) { co.forwardHit(tk, p, pt, d, hit.first); g.fx.sparks(pt, p.type === 'MG' ? 2 : 6, d.clone().negate()); p.alive = false; return null; }
         const pb = p.pen; const res = tk.shellHit(p, p.pos.clone(), d.clone(), hit.first); p.penLoss = (p.penLoss || 0) + Math.max(0, pb - p.pen);
+        res.report.point = (res.point || pt).clone(); res.report.dir = d.clone(); // for the hit camera
         if (res.report.result !== 'Meleset') tk.lastHitBy = p.owner;
         if (res.report.result === 'Meleset' && !res.stop && !res.ricochet) return { continueFrom: pt.clone().addScaledVector(d, 0.3) };
         if (p.type !== 'MG' || !res.silent) {

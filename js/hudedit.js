@@ -9,7 +9,10 @@ export const PANELS = [
   { id: 'tele', sel: '#tele', label: 'Kecepatan / torsi' },
   { id: 'compass', sel: '#compass', label: 'Kompas arah mata angin' },
   { id: 'topbar', sel: '#topbar', label: 'Mode & misi' },
-  { id: 'bottomBar', sel: '#bottomBar', label: 'Amunisi & kerusakan' },
+  { id: 'bottomBar', sel: '#bottomBar', label: 'Amunisi' },
+  { id: 'consBar', sel: '#consBar', label: 'Pemadam / repair / P3K' },
+  { id: 'hitCam', sel: '#hitCam', label: 'Hit camera' },
+  { id: 'feed', sel: '#feed', label: 'Daftar kejadian (kill feed)' },
   { id: 'pauseBtn', sel: '#pauseBtn', label: 'Tombol jeda' },
 ];
 const JOY = { id: 'joy', label: 'Joystick' };

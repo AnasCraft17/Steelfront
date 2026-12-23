@@ -171,7 +171,12 @@ export class Coop {
     this.send(tk.remote, { t: 'hit', type: proj.type, pen: proj.pen, p: [r2(pos.x), r2(pos.y), r2(pos.z)], d: [r3(dir.x), r3(dir.y), r3(dir.z)], o: proj.owner ? proj.owner.id : 0, pl: first && first.plate ? first.plate.id : null });
   }
   forwardBlast(tk, proj, pt) { this.send(tk.remote, { t: 'blast', type: proj.type, p: [r2(pt.x), r2(pt.y), r2(pt.z)], o: proj.owner ? proj.owner.id : 0 }); }
-  sendReport(owner, rep) { const r = { ...rep }; delete r.target; this.send(owner.remote, { t: 'rep', r }); }
+  sendReport(owner, rep) {
+    const r = { ...rep }; delete r.target; delete r.point; delete r.dir;
+    if (rep.target) r.tid = rep.target.id; // the hit camera on the shooter's machine shows that tank
+    if (rep.point && rep.dir) { r.p = rep.point.toArray().map(v => Math.round(v * 100) / 100); r.d = rep.dir.toArray().map(v => Math.round(v * 1000) / 1000); }
+    this.send(owner.remote, { t: 'rep', r });
+  }
   sendKill(owner, reason) { this.send(owner.remote, { t: 'kill', reason }); }
   // pvp: no friendly fire
   friendly(owner, tk) { return this.host && this.pvp && owner && owner !== tk && owner.team === tk.team; }
@@ -209,7 +214,9 @@ export class Coop {
       case 'blast': { const P = g.player; if (!P || !P.alive) return; const A = AMMO[m.type]; const pt = new THREE.Vector3(...m.p);
         const rep = { target: P, type: m.type, zone: 'Ledakan dekat', result: 'Kerusakan ledakan', modules: [] };
         P.detonateOutside({ type: m.type, pen: A.pen || 0, owner: this.byId.get(m.o) || null }, pt, A, rep); if (rep.modules.length) g.playerHit(rep, null); break; }
-      case 'rep': g.hitReport({ ...m.r, target: true }); break;
+      case 'rep': { const r = { ...m.r, target: (m.r.tid != null && this.byId && this.byId.get(m.r.tid)) || true };
+        if (m.r.p && m.r.d) { r.point = new THREE.Vector3().fromArray(m.r.p); r.dir = new THREE.Vector3().fromArray(m.r.d); }
+        g.hitReport(r); break; }
       case 'feed': g.msg(m.k ? `${m.k} ⟶ ${m.v}` : `${m.v} hancur`, 2.5); break;
       case 'end': g.finish(m.w === this.myTeam, m.w < 0); break;
       case 'kill': g.stats.kills++; g.hud.hit(`MUSUH DIHANCURKAN · ${m.reason}`, '#c8e64a'); break;

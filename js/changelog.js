@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 57, title: 'HUD gaya War Thunder mobile & hit camera', items: [
+    'Hit camera di kanan atas: setiap peluru Anda mengenai tank, tampil x-ray tank target dengan lintasan peluru, serpihan (kalau tembus), dan modul/kru berwarna sesuai kondisi (abu = utuh, kuning = rusak, merah = hancur), plus hasil (TEMBUS / TIDAK TEMBUS / RICOCHET), tebal armor vs penetrasi, dan modul yang kena.',
+    'Tata letak HUD baru: peta kiri atas, tombol KAMERA & MESIN di kolom kiri, kill feed di kiri tengah, kecepatan + ikon modul rusak di samping joystick, model kerusakan tank di bawah, amunisi di tengah bawah, pemadam/repair di kanan bawah.',
+    'Hit camera, kill feed dan bar pemadam/repair bisa dipindah atau disembunyikan lewat HUD Kustom.',
+  ] },
   { id: 56, title: 'Tank bisa menyeberang air, tidak melayang & jembatan lebih kuat', items: [
     'Tank bisa masuk dan menyeberang air dalam (sungai) selama 45 detik. Sisa waktunya tampil di HUD ("AIR"), dengan peringatan di 30, 15 dan 5 detik. Kalau habis, mesin kebanjiran dan mati. Waktunya pulih pelan-pelan di darat.',
     'Perbaikan tank melayang: gundukan tanah ±1,6 m di persimpangan jalan dihapus (dulu tank terlempar ke udara saat melaju di sana), dan tank berhenti di tepi peta, tidak lagi melaju keluar lalu mengambang.',

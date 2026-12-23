@@ -102,11 +102,24 @@ export class HUD {
     const rpm = P.engineOn ? Math.round(P.rpm * 3000) : 0;
     const eng = P.engineOn ? `${rpm}<small>rpm</small>` : P.startT > 0 ? 'menyalakan…' : '<span class="warn">MESIN MATI</span>';
     const trq = P.engineOn ? `${Math.round(P.engTorque).toLocaleString('id-ID')}<small>N·m</small>` : '—';
-    const html = `<span><b>${sp.toFixed(0)}</b><small>km/j</small></span><span>${GEAR_NAMES[P.gear]}${P.manual ? '<small>M</small>' : ''}</span><span>${eng}</span><span title="Torsi mesin">${trq}</span>` +
+    // speed block beside the stick (War Thunder mobile layout): speed, gear · rpm, torque, then damaged modules
+    const M = P.modules, tag = (id, lbl) => { const m = M[id]; if (!m || m.hp >= 99) return ''; return `<i class="${m.hp <= 0 ? 'x' : 'd'}">${lbl}</i>`; };
+    const mods = tag('engine', 'MESIN') + tag('trans', 'TRANSMISI') + tag('trackL', 'TRACK K') + tag('trackR', 'TRACK N') + tag('turretDrive', 'TURRET') + tag('breech', 'MERIAM') + tag('barrel', 'LARAS') + tag('optics', 'OPTIK') +
+      (P.fire ? '<i class="x">API</i>' : '') + (P.drowned ? '<i class="x">AIR</i>' : '');
+    const html = `<div class="row"><span><b>${sp.toFixed(0)}</b><small>km/j</small></span>` +
       (this.g.lasedRange ? `<span class="acc">${this.g.lasedRange}<small>m</small></span>` : '') +
-      (P.waterT !== undefined && P.waterT < 45 && !P.drowned ? `<span class="${P.waterT < 15 ? 'warn' : ''}" title="Sisa waktu di air dalam">AIR ${Math.ceil(P.waterT)}<small>s</small></span>` : '');
+      (P.waterT !== undefined && P.waterT < 45 && !P.drowned ? `<span class="${P.waterT < 15 ? 'warn' : ''}" title="Sisa waktu di air dalam">AIR ${Math.ceil(P.waterT)}<small>s</small></span>` : '') + `</div>` +
+      `<div class="row"><span>${GEAR_NAMES[P.gear]}${P.manual ? '<small>M</small>' : ''}</span><span>${eng}</span></div><div class="row"><span title="Torsi mesin">${trq}</span></div>` +
+      (mods ? `<div class="mods">${mods}</div>` : '');
     if (html !== this._tele) { this._tele = html; this.tele.innerHTML = html; }
     this.drawShells();
+  }
+  // kill feed (left, middle): '<killer> ▸ <victim>' lines that fade after a few seconds
+  feed(html) {
+    const el = this.feedEl || (this.feedEl = document.getElementById('feed')); if (!el) return;
+    const d = document.createElement('div'); d.innerHTML = html; el.appendChild(d);
+    while (el.children.length > 5) el.removeChild(el.firstChild);
+    setTimeout(() => d.parentNode && d.remove(), 9000);
   }
   // War Thunder style status ring: top-down tank (hull up), the turret turned as it really is, the camera's
   // view direction, every module and crew member coloured by damage (green ok, yellow damaged, red destroyed,

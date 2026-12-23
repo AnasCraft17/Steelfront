@@ -2,14 +2,14 @@
 import { S, save } from './config.js';
 
 export const BUTTONS = [ // mobile tank-game placement (fractions of the screen); sizes kept small so the view stays clear
-  { id: 'fire', label: 'TEMBAK', big: true, sz: 80, x: 0.895, y: 0.76 },
-  { id: 'mg', label: 'MG', hold: true, sz: 48, x: 0.775, y: 0.86 },
-  { id: 'sight', label: 'SIGHT', sz: 48, x: 0.94, y: 0.5 },
-  { id: 'zoom', label: 'ZOOM', sz: 42, x: 0.845, y: 0.56 },
-  { id: 'gearDown', label: 'GIGI −', sq: true, sz: 40, x: 0.28, y: 0.64 },
-  { id: 'gearUp', label: 'GIGI +', sq: true, sz: 40, x: 0.34, y: 0.64 },
-  { id: 'cam', label: 'KAMERA', sq: true, sz: 40, x: 0.89, y: 0.07 },
-  { id: 'engine', label: 'MESIN', sq: true, sz: 40, x: 0.95, y: 0.07 },
+  { id: 'fire', label: 'TEMBAK', big: true, sz: 80, x: 0.885, y: 0.72 },
+  { id: 'mg', label: 'MG', hold: true, sz: 48, x: 0.76, y: 0.78 },
+  { id: 'sight', label: 'SIGHT', sz: 48, x: 0.955, y: 0.5 },
+  { id: 'zoom', label: 'ZOOM', sz: 42, x: 0.8, y: 0.52 },
+  { id: 'gearDown', label: 'GIGI −', sq: true, sz: 40, x: 0.28, y: 0.6 },
+  { id: 'gearUp', label: 'GIGI +', sq: true, sz: 40, x: 0.34, y: 0.6 },
+  { id: 'cam', label: 'KAMERA', sq: true, sz: 40, x: 0.03, y: 0.24 }, // left column under the pause button (the hit camera has the top right)
+  { id: 'engine', label: 'MESIN', sq: true, sz: 40, x: 0.03, y: 0.36 },
 ];
 export const PAD_ACTIONS = [
   ['fire', 'Tembak'], ['zoom', 'Zoom / sight'], ['mg', 'Senapan mesin'], ['ammo', 'Ganti amunisi'], ['cam', 'Kamera / aim'], ['brake', 'Rem'],
@@ -91,6 +91,8 @@ export class Input {
     const W = innerWidth, H = innerHeight;
     document.getElementById('touch').style.setProperty('--bs', S.btnScale);
     for (const b of BUTTONS) {
+      // a camera / engine key the player had left in the top right (the old default) would sit on the hit camera
+      if ((b.id === 'cam' || b.id === 'engine') && S.layoutWT[b.id] && S.layoutWT[b.id].x > 0.7 && S.layoutWT[b.id].y < 0.32) delete S.layoutWT[b.id];
       const el = this.btnEls[b.id], p = S.layoutWT[b.id] || b;
       const k = (S.hud && S.hud[b.id] && S.hud[b.id].s) || 1, size = (b.sz || 58) * S.btnScale * k;
       el.style.setProperty('--sz', (b.sz || 58) * k + 'px');
