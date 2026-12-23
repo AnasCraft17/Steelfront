@@ -7,14 +7,10 @@ let shots = 0; game.onShot = () => shots++;
 for (let s = 0; s < 120; s++) { game.step(1); if (s % 20 === 19) console.log(`t=${s + 1}s enemies at`, en.map(t => `${t.pos.x.toFixed(0)},${t.pos.z.toFixed(0)} v${t.v.toFixed(1)} los${t.ai ? '' : ''}`).join(' | '), 'player alive', P.alive, 'reports', logs.length); if (!P.alive) break; }
 console.log(logs.slice(0, 12).join('\n'));
 console.log('player modules', Object.values(P.modules).filter(m => m.hp < m.max).map(m => m.id + ':' + Math.round(m.hp)).join(' '));
-// HE on building => progressive collapse
-const B = world.buildings.find(b => b.kind === 'house' && b.blocks.length > 150 && b.blocks[0].x > 20);
-const wall = B.blocks.filter(b => b.gj === 0 && b.alive);
-const before = B.blocks.filter(b => b.alive).length;
-for (let i = 0; i < 6; i++) { const b = wall[i * 3]; world.explode(new THREE.Vector3(b.x, b.y, b.z), 7, 480); }
-console.log('building blocks', before, '->', B.blocks.filter(b => b.alive).length, 'debris active', world.deb.filter(d => d.on).length);
-// bridge demolition
-const BR = world.bridge; const piers = BR.blocks.filter(b => !b.deck && !b.rail && b.alive);
-const deck0 = BR.blocks.filter(b => b.deck && b.alive).length;
-for (const b of piers.filter((_, i) => i % 6 < 3).slice(0, 18)) world.explode(new THREE.Vector3(b.x, b.y, b.z), 3, 500);
-console.log('bridge deck', deck0, '->', BR.blocks.filter(b => b.deck && b.alive).length);
+// HE on a building and on the bridge: both are indestructible now (only fences, signs, lamps and trees break)
+const B = world.mb.list.find(o => o.key.startsWith('house'));
+for (let i = 0; i < 6; i++) world.explode(new THREE.Vector3(B.x - B.hx, B.y + 2, B.z), 7, 480);
+console.log('building after 6 HE: alive', B.alive, 'buildings', world.mb.list.length);
+const BR = world.bridge; const deck0 = BR.blocks.filter(b => b.alive).length;
+for (const b of BR.blocks.filter((_, i) => i % 7 === 0).slice(0, 18)) world.explode(new THREE.Vector3(b.x, b.y, b.z), 3, 500);
+console.log('bridge blocks', deck0, '->', BR.blocks.filter(b => b.alive).length);

@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 59, title: 'Bangunan realistis, jembatan rangka baja & hit camera ricochet', items: [
+    'Semua bangunan diganti model yang lebih realistis (blok panel 9 lantai, apartemen 16 lantai, rumah eropa, gudang, tangki BBM, garasi Quonset, cerobong, menara air, kontainer) dengan tekstur foto.',
+    'Bangunan dan jembatan tidak bisa hancur lagi, supaya game lebih ringan. Pagar, rambu jalan, lampu jalan, mobil dan pos karung pasir masih bisa dirusak; pohon tetap bisa tumbang.',
+    'Jembatan baru: jembatan rangka baja dengan pilar batu.',
+    'Hit camera tidak muncul lagi saat meleset; sekarang muncul saat peluru memantul (ricochet), lengkap dengan garis pantulan kuning.',
+  ] },
   { id: 58, title: 'Hit camera: tembakan meleset & figur kru', items: [
     'Hit camera kini juga muncul saat peluru meleset: tank musuh yang dibidik tampil dengan lintasan peluru yang lewat, jaraknya dari tank, dan arah kesalahannya (terlalu tinggi/rendah, ke kiri/kanan, atau jatuh terlalu pendek beserta jaraknya). Kamera dilihat dari samping supaya lintasannya jelas.',
     'Kru di dalam tank digambar sebagai figur orang duduk (biru = sehat, kuning = luka, merah = KO), menggantikan kotak polos.',

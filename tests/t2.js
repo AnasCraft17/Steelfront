@@ -32,12 +32,11 @@ game.tanks.length = 0;
 t = game.spawn({ team: 0, x: riverX(272) + 70, z: 272, yaw: -Math.PI / 2, player: true }); t.input.throttle = 0.7;
 let maxDepth = 0; for (let s = 0; s < 60; s++) { game.step(0.5); maxDepth = Math.max(maxDepth, t.inWater); if (t.pos.x < riverX(272) - 60) break; }
 console.log('ford: crossed', t.pos.x < riverX(272) - 40, 'maxDepth', f(maxDepth, 2), 'drowned', t.drowned, 'z', f(t.pos.z));
-// 5. ram into a building in the city
+// 5. ram into a building in the city: model buildings are solid and indestructible, the tank stops at the wall
 game.tanks.length = 0;
-const B = world.buildings.find(b => b.kind === 'house' && b.blocks.length > 100);
-const c = B.blocks[0]; console.log('target building block at', f(c.x), f(c.z));
-const bcx = B.blocks.reduce((s, b) => s + b.x, 0) / B.blocks.length, bcz = B.blocks.reduce((s, b) => s + b.z, 0) / B.blocks.length;
-t = game.spawn({ team: 0, x: bcx - 40, z: bcz, yaw: Math.PI / 2, player: true }); t.input.throttle = 1;
-const alive0 = B.blocks.filter(b => b.alive).length;
+const B = world.mb.list.find(o => o.key.startsWith('house') && Math.abs(o.x) < 200 && Math.abs(o.z) < 200);
+console.log('target building', B.key, 'at', f(B.x), f(B.z), 'half', f(B.hx), f(B.hz));
+t = game.spawn({ team: 0, x: B.x - B.hx - 30, z: B.z, yaw: Math.PI / 2, player: true }); t.input.throttle = 1;
+const n0 = world.mb.list.length;
 game.step(12);
-console.log('ram: blocks alive before', alive0, 'after', B.blocks.filter(b => b.alive).length, 'tank x', f(t.pos.x), 'bcx', f(bcx), 'v', f(t.speedKmh()));
+console.log('ram: buildings', n0, '->', world.mb.list.filter(o => o.alive).length, 'tank front x', f(t.pos.x + 3.7), 'wall x', f(B.x - B.hx), 'stopped', t.pos.x + 3.7 < B.x - B.hx + 0.8, 'v', f(t.speedKmh()));

@@ -1,6 +1,7 @@
 // Destructible world: block-built structures with structural support, trees, fences,
 // civilian vehicles, fuel tanks, a bridge, and a pooled rigid-body debris system.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuildings } from './modelbld.js';
 import { asphaltTexture } from './roads.js';
 import { AREAS, BRIDGE, HALF, riverX, roadDist, fbm, WATER_Y } from './terrain.js';
@@ -43,42 +44,7 @@ export class World {
   generate() {
     const T = this.T;
     const dense = true; // layout must not depend on graphics settings (co-op peers share block ids)
-    // City
-    const step = dense ? 42 : 56;
-    for (let x = -176; x <= 176; x += step) for (let z = -176; z <= 176; z += step) {
-      if (Math.abs(x) < 24 || Math.abs(z) < 24) continue;
-      const jx = x + (rnd() - 0.5) * 8, jz = z + (rnd() - 0.5) * 8;
-      const d = Math.hypot(jx, jz);
-      const floors = Math.max(1, Math.min(5, Math.round(4.6 - d / 55 + rnd() * 1.2)));
-      const nx = 5 + Math.floor(rnd() * 5), nz = 5 + Math.floor(rnd() * 4);
-      const mat = floors >= 3 ? (rnd() < 0.6 ? 'concrete' : 'brick') : (rnd() < 0.5 ? 'plaster' : 'brick');
-      this.addBuilding(jx, jz, nx, nz, floors, mat, floors >= 3 ? 'concrete' : 'roof');
-      if (rnd() < 0.55) this.addCar(jx + (nx * C / 2 + 4) * (rnd() < 0.5 ? 1 : -1), jz + (rnd() - 0.5) * 8, rnd() < 0.5 ? 0 : Math.PI / 2);
-    }
-    // cars along the main roads: now in roadside parking bays (see vehicles.js)
-    // Village (low plaster houses with fences and gardens)
-    const V = AREAS.find(a => a.id === 'village');
-    for (let i = 0; i < 12; i++) {
-      const a = i / 12 * Math.PI * 2 + rnd() * 0.3, r = 30 + rnd() * 60;
-      const x = V.x + Math.cos(a) * r, z = V.z + Math.sin(a) * r;
-      if (roadDist(x, z).d < 9) continue;
-      const nx = 4 + Math.floor(rnd() * 3), nz = 4 + Math.floor(rnd() * 2);
-      this.addBuilding(x, z, nx, nz, rnd() < 0.3 ? 2 : 1, rnd() < 0.7 ? 'plaster' : 'brick', 'roof');
-      this.addFenceRing(x, z, nx * C / 2 + 5, nz * C / 2 + 5);
-      if (rnd() < 0.5) this.addCar(x + nx * C / 2 + 3, z, 0);
-    }
-    // Industrial: big steel/concrete halls and fuel tanks
-    const I = AREAS.find(a => a.id === 'industry');
-    for (let i = 0; i < 6; i++) {
-      const x = I.x + ((i % 3) - 1) * 62 + (rnd() - 0.5) * 6, z = I.z + (Math.floor(i / 3) - 0.5) * 60;
-      this.addBuilding(x, z, 12 + Math.floor(rnd() * 4), 8 + Math.floor(rnd() * 3), 2, i % 2 ? 'steel' : 'concrete', 'steel');
-    }
-    // fuel tanks, water tower, chimney and more halls: model buildings, see addModelBuildings()
-    // Military base: hangars, bunkers, sandbag positions, perimeter fence
     const B = AREAS.find(a => a.id === 'base');
-    this.addBuilding(B.x - 40, B.z - 30, 14, 10, 2, 'concrete', 'concrete');
-    this.addBuilding(B.x + 30, B.z - 40, 10, 8, 1, 'concrete', 'concrete');
-    this.addBuilding(B.x + 40, B.z + 30, 6, 6, 1, 'concrete', 'concrete');
     for (let i = 0; i < 8; i++) {
       const a = i / 8 * Math.PI * 2; this.addSandbagPit(B.x + Math.cos(a) * 85, B.z + Math.sin(a) * 85, a);
     }
@@ -87,6 +53,8 @@ export class World {
     this.rangeBoards = [];
     // Bridge across the river on the main road
     this.addBridge();
+    // Buildings: static models (see modelbld.js / layoutBuildings); fences, sandbag pits and the bridge stay voxel
+    this.layoutBuildings();
     // Trees
     for (let i = 0; i < 2600 && this.trees.length < (dense ? 1500 : 900); i++) {
       const x = -560 + rnd() * 800, z = -560 + rnd() * 310; // northern forest
@@ -98,6 +66,7 @@ export class World {
       if (desert || fbm(x / 80, z / 80, 2) < 0.52) continue;
       this.tryTree(x, z, rnd() < 0.5 ? 'pine' : 'leaf');
     }
+    const V = AREAS.find(a => a.id === 'village');
     for (const a of [V]) for (let i = 0; i < 60; i++) { const ang = rnd() * 6.28, r = 20 + rnd() * 110; this.tryTree(a.x + Math.cos(ang) * r, a.z + Math.sin(ang) * r, 'leaf'); }
   }
   tryTree(x, z, kind) {
@@ -107,6 +76,7 @@ export class World {
     if (Math.abs(x - riverX(z)) < 26) return;
     if (AREAS.some(a => a.id !== 'village' && Math.hypot(x - a.x, z - a.z) < a.r * 0.85)) return;
     if (this.queryBlocks(x, z, 4).length) return;
+    if (this.queryProps(x, z, 6).some(o => o.kind === 'bld' && Math.abs(o.x - x) < o.hx + 2 && Math.abs(o.z - z) < o.hz + 2)) return;
     const y = T.heightAt(x, z); if (y > 95) return;
     const t = { x, z, y, kind: 'tree', type: kind, h: kind === 'pine' ? 9 + rnd() * 7 : 6 + rnd() * 4, r: 0.35, alive: true, idx: this.trees.length, rot: rnd() * 6.28 };
     this.trees.push(t); this.pinsert(t, x, z);
@@ -281,14 +251,8 @@ export class World {
     } }
     // parapets (concrete, 0.9 m)
     for (let i = 0; i < nx; i++) for (const k of [0, nz - 1]) this.cell(B, { x: x0 + (i + 0.5) * C, y: deckAt(i) + 0.45, z: z0 + (k + 0.5) * C + (k ? 0.45 : -0.45), hx: C / 2, hy: 0.45, hz: 0.25, mat: 'bridge', slab: true, rail: true }, i, 101, k);
-    // piers: 3 columns down to the riverbed
-    const piers = [];
-    for (let i = 7; i < nx - 4; i += 9) { piers.push(i); for (const k of [2, Math.floor(nz / 2), nz - 3]) {
-      const x = x0 + (i + 0.5) * C, z = z0 + (k + 0.5) * C, deckY = deckAt(i);
-      const bed = T.heightAt(x, z) - 0.5;
-      const n = Math.max(1, Math.ceil((deckY - 1.9 - bed) / C));
-      for (let j = 0; j < n; j++) this.cell(B, { x, y: deckY - 1.9 - (n - j - 0.5) * C, z, hx: 0.6, hy: C / 2, hz: 0.6, mat: 'bridge', slab: false, ground: j === 0 }, i, 100 - n + j, k);
-    } }
+    // piers: stone, every 9 cells (drawn by bridgeDressing; the bridge is indestructible so they need no blocks)
+    const piers = []; for (let i = 7; i < nx - 4; i += 9) piers.push(i);
     this.bridgeDressing(deck, nx, nz, x0, z0, deckAt, piers, W);
   }
   bridgeDressing(deck, nx, nz, x0, z0, deckAt, piers, W) {
@@ -306,7 +270,7 @@ export class World {
         put(i, 'rail', s * (half - 0.2), y + 1.12, C + 0.01, 0.08, 0.1);                                    // steel handrail on the parapet
         if (i % 2 === 0) put(i, 'post', s * (half - 0.2), y + 1.0, 0.08, 0.2, 0.08);
       }
-      for (let g = 0; g < 5; g++) { const z = -cw - 1.5 + g * ((2 * cw + 3) / 4); put(i, 'gird', z, y - 0.7 - 0.6, C + 0.01, 1.2, 0.45); } // precast I-girders
+      for (const z of [-7, -3, 3, 7]) put(i, 'steel', z, y - 0.7 - 0.3, C + 0.01, 0.6, 0.3); // steel stringers under the deck
     }
     // approach slabs: the carriageway, markings, footways and kerbs run on 10 m past each end, sloping from the deck
     // down to the road, footways and kerbs ramping into the ground; parapets end in a sloped concrete wing
@@ -325,21 +289,66 @@ export class World {
         put(i, 'gird', s * (half - 0.3), ph - 0.375 - 0.6, pl, 1.2, 0.5, xe + dir * (pl / 2 - 0.2), pa);
       }
     }
-    for (const i of piers) put(i, 'cap', 0, deckAt(i) - 1.95 + 0.55 - 0.1, 1.6, 1.1, W - 3); // pier cap beam
+    // Through truss (Warren with verticals) on both sides, riveted steel: bottom chord along the deck edge, top chord
+    // 6.5 m up, end posts sloping down to the abutments, diagonals and verticals, cross beams overhead and under the deck
+    { const xs = x0 + 1.2, xe = x0 + nx * C - 1.2, np = Math.round((xe - xs) / 6.2), P = (xe - xs) / np, Ht = 6.5, zt = half + 0.45;
+      const yAt = x => deckAt(Math.max(0, Math.min(nx - 1, (x - x0) / C - 0.5))) + 0.25, iOf = x => Math.max(0, Math.min(nx - 1, Math.floor((x - x0) / C)));
+      const bar = (ax, ay, bx, by, z, t, d) => { const L = Math.hypot(bx - ax, by - ay); put(iOf((ax + bx) / 2), 'steel', z, (ay + by) / 2, L + t * 0.5, t, d, (ax + bx) / 2, Math.atan2(by - ay, bx - ax)); };
+      for (const z of [-zt, zt]) {
+        for (let j = 0; j < np; j++) {
+          const xa = xs + j * P, xb = xa + P, ya = yAt(xa), yb = yAt(xb);
+          bar(xa, ya, xb, yb, z, 0.55, 0.5);                                                       // bottom chord
+          if (j > 0 && j < np - 1) bar(xa, ya + Ht, xb, yb + Ht, z, 0.55, 0.55);                   // top chord
+          if (j === 0) bar(xa, ya, xb, yb + Ht, z, 0.55, 0.55);                                    // end posts
+          else if (j === np - 1) bar(xa, ya + Ht, xb, yb, z, 0.55, 0.55);
+          else if (j % 2) bar(xa, ya + Ht, xb, yb, z, 0.32, 0.4); else bar(xa, ya, xb, yb + Ht, z, 0.32, 0.4); // diagonals
+          if (j > 0) bar(xa, ya, xa, ya + Ht, z, 0.26, 0.36);                                      // verticals
+        }
+      }
+      for (let j = 1; j < np; j++) {
+        const x = xs + j * P, y = yAt(x);
+        put(iOf(x), 'steel', 0, y + Ht + 0.05, 0.4, 0.45, 2 * zt + 0.5, x);                         // top lateral strut
+        if (j === 1 || j === np - 1) put(iOf(x), 'steel', 0, y + Ht - 1.1, 0.35, 0.9, 2 * zt, x); // portal beam
+        put(iOf(x), 'steel', 0, y - 0.25 - 0.7 - 0.45, 0.45, 0.9, 2 * zt + 0.4, x);                // floor beam under the deck
+      }
+    }
+    // stone piers with pointed cutwaters (the river runs along z) and stone abutment walls under the deck ends
+    this.bridgeStone(x0, z0, nx, C, W, deckAt, piers);
     const mats = {
       asph: this.bridgeAsphalt(), line: new THREE.MeshStandardMaterial({ color: 0xe8e6dc, roughness: 0.6 }),
       walk: new THREE.MeshStandardMaterial({ color: 0xa8a59c, roughness: 0.95 }), kerb: new THREE.MeshStandardMaterial({ color: 0xc4c1b8, roughness: 0.85 }),
-      rail: new THREE.MeshStandardMaterial({ color: 0x8e969a, roughness: 0.4, metalness: 0.75 }), gird: new THREE.MeshStandardMaterial({ color: 0x8a877f, roughness: 0.9 }) };
-    mats.post = mats.rail; mats.cap = mats.gird;
+      rail: new THREE.MeshStandardMaterial({ color: 0x8e969a, roughness: 0.4, metalness: 0.75 }), gird: new THREE.MeshStandardMaterial({ color: 0x8a877f, roughness: 0.9 }),
+      steel: new THREE.MeshStandardMaterial({ color: 0x55605a, roughness: 0.62, metalness: 0.45, envMapIntensity: 0.6 }) };
+    mats.post = mats.rail;
     const box = new THREE.BoxGeometry(1, 1, 1), M = new THREE.Matrix4(), q = new THREE.Quaternion(), V = new THREE.Vector3(), Sc = new THREE.Vector3();
     const kinds = {}; for (const it of items) (kinds[it.kind] = kinds[it.kind] || []).push(it);
     this.bridgeDress = [];
     for (const [kind, list] of Object.entries(kinds)) {
-      const im = new THREE.InstancedMesh(box, mats[kind], list.length); im.receiveShadow = true; im.castShadow = kind === 'gird' || kind === 'cap' || kind === 'rail';
+      const im = new THREE.InstancedMesh(box, mats[kind], list.length); im.receiveShadow = true; im.castShadow = kind === 'gird' || kind === 'steel' || kind === 'rail';
       list.forEach((it, n) => { M.compose(V.set(it.x, it.y, it.z), q.setFromAxisAngle(V.set(0, 0, 1), it.rot), Sc.set(it.sx, it.sy, it.sz)); M.setPosition(it.x, it.y, it.z); im.setMatrixAt(n, M); it.cell = deck[it.i][it.k]; it.n = n; });
       im.computeBoundingSphere(); this.group.add(im); this.bridgeDress.push({ im, list });
     }
     this.bridgeT = 0;
+  }
+  bridgeStone(x0, z0, nx, C, W, deckAt, piers) {
+    const T = this.T, geos = [];
+    const box = (x, y, z, sx, sy, sz, ry = 0) => { const g = new THREE.BoxGeometry(sx, sy, sz); if (ry) g.rotateY(ry); g.translate(x, y, z); geos.push(g); };
+    for (const i of piers) {
+      const x = x0 + (i + 0.5) * C, top = deckAt(i) - 0.7 - 0.9 - 0.2, bed = Math.min(T.heightAt(x, 0), T.heightAt(x, W / 2), T.heightAt(x, -W / 2)) - 1.5;
+      const h = top - bed, L = W + 1.5, wd = 2.8;
+      box(x, bed + h / 2, 0, wd, h, L);                                                         // shaft
+      for (const s of [-1, 1]) box(x, bed + h / 2, s * L / 2, wd / Math.SQRT2, h, wd / Math.SQRT2, Math.PI / 4); // cutwaters
+      box(x, top - 0.3, 0, wd + 0.6, 0.6, L + 1.2);                                               // capping course
+    }
+    for (const [xe, i, dir] of [[x0, 0, 1], [x0 + nx * C, nx - 1, -1]]) {                         // abutments
+      const top = deckAt(i) - 0.7, bed = Math.min(T.heightAt(xe, 0), T.heightAt(xe, W / 2), T.heightAt(xe, -W / 2)) - 2;
+      box(xe + dir * 1.0, (top + bed) / 2, 0, 3.0, top - bed, W + 2.2);
+    }
+    const g = mergeGeometries(geos.map(g => g.toNonIndexed()), false);
+    let tex = null; // (no image loading in the Node test harness)
+    if (typeof document !== 'undefined' && document.createElementNS) { tex = new THREE.TextureLoader().load('assets/tex/stone.jpg'); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 4; }
+    const m = new THREE.Mesh(g, worldMappedMaterial(tex, [0.3, 0.3], { roughness: 0.95, env: 0.3 })); m.castShadow = m.receiveShadow = true;
+    this.group.add(m); this.bridgeStoneMesh = m;
   }
   // the road's own asphalt texture, mapped in world space at the road's scale (14 m across, 16 m along) so the
   // surface continues across the joint without a seam
@@ -421,26 +430,44 @@ export class World {
     return k;
   }
   // destructible model buildings (loaded after the world is generated; see modelbld.js)
-  addModelBuildings(gltf) {
-    const mb = this.mb = new ModelBuildings(this, gltf);
-    let sd = 4242; const r = () => { sd = (sd * 16807) % 2147483647; return (sd - 1) / 2147483646; };
-    const put = (k, x, z, rot) => { const T = mb.T[k]; if (!T) return null; const ext = Math.max(T.bb.max.x - T.bb.min.x, T.bb.max.z - T.bb.min.z) / 2; if (roadDist(x, z).d < ext * 0.6 + 2) return null; if (!this.dry(x, z, ext * 0.8, ext * 0.8)) return null; if (this.reserved && this.reserved.some(q => Math.abs(q.x - x) < q.hx + ext && Math.abs(q.z - z) < q.hz + ext)) return null; return mb.add(k, x, z, rot); };
-    // try a few spots around (x, z) until one is free
-    const near = (k, x, z, rot, R = 40) => { for (let i = 0; i < 24; i++) { const a = i * 2.4, d = i ? R * (0.2 + i / 30) : 0; const o = put(k, x + Math.cos(a) * d, z + Math.sin(a) * d, rot); if (o) return o; } return null; };
-    const I = AREAS.find(a => a.id === 'industry'), B = AREAS.find(a => a.id === 'base'), C = AREAS.find(a => a.id === 'city');
-    // industrial estate: tank farm row (where the old cylinders stood), a second row of works, containers, warehouse
-    ['detail-tank-large', 'water-tower', 'detail-tank-large', 'chimney-large', 'detail-tank-large'].forEach((k, i) => put(k, I.x - 70 + i * 34, I.z + 75, 0));
-    ['building-b', 'building-m', 'building-q', 'building-c'].forEach((k, i) => put(k, I.x - 75 + i * 50, I.z - 88, i % 2 * 2));
-    for (let i = 0; i < 6; i++) put(i % 2 ? 'shipping-container-a' : 'shipping-container-b', I.x + 92 + (i % 2) * 8, I.z - 40 + Math.floor(i / 2) * 9, 0);
-    near('warehouse', I.x + 118, I.z + 40, 0); near('building-r', I.x - 120, I.z, 1);
-    // military base: hangar-type warehouse, workshop, containers
-    near('warehouse', B.x + 60, B.z + 45, 1, 60); near('building-n', B.x - 70, B.z + 60, 0, 50);
-    for (let i = 0; i < 4; i++) near('shipping-container-a', B.x + 10 + i * 8, B.z - 75, 0, 20);
-    // city outskirts: a ring of works and offices between the blocks
-    const ks = ['building-a', 'building-e', 'building-f', 'building-g', 'building-l', 'building-t'];
-    for (let i = 0, n = 0; i < 240 && n < 8; i++) { const a = r() * Math.PI * 2, d = C.r * (0.55 + r() * 0.75); if (put(ks[n % ks.length], C.x + Math.cos(a) * d, C.z + Math.sin(a) * d, Math.floor(r() * 4))) n++; }
+  // where every building stands (deterministic: same on all co-op peers); the meshes come with the GLB (attach)
+  layoutBuildings() {
+    const mb = this.mb = new ModelBuildings(this);
+    const near = (k, x, z, rot, R = 30) => { for (let i = 0; i < 28; i++) { const a = i * 2.4, d = i ? R * (0.15 + i / 28) : 0; const o = mb.add(k, x + Math.cos(a) * d, z + Math.sin(a) * d, rot); if (o) return o; } return null; };
+    const HOUSES = ['house-a', 'house-b', 'house-c', 'house-d'];
+    // town: a grid of blocks; panel apartment blocks towards the centre, rows of houses further out
+    const step = 42;
+    for (let x = -176; x <= 176; x += step) for (let z = -176; z <= 176; z += step) {
+      if (Math.abs(x) < 24 || Math.abs(z) < 24) continue;
+      const jx = x + (rnd() - 0.5) * 6, jz = z + (rnd() - 0.5) * 6, d = Math.hypot(jx, jz), r = rnd();
+      if (d < 150 && r < 0.6 - d / 400 && mb.add('panel-9', jx, jz, rnd() < 0.5 ? 0 : 1)) continue;
+      const rot = rnd() < 0.5 ? 0 : 1; // a block of four houses: two rows back to back, each row facing its street
+      for (const s of [-1, 1]) for (const t of [-1, 1]) { const o = rot ? [t * 9, s * 10] : [s * 10, t * 9]; mb.add(HOUSES[Math.floor(rnd() * 4)], jx + o[0], jz + o[1], rot + (t > 0 ? 0 : 2)); }
+    }
+    // two tall blocks on the edge of town
+    for (const [x, z, rot] of [[-150, 215, 0], [215, 120, 1]]) near('flats-16', x, z, rot, 50);
+    // village: houses with gardens and fences
+    const V = AREAS.find(a => a.id === 'village');
+    for (let i = 0, n = 0; i < 30 && n < 14; i++) {
+      const a = i / 14 * Math.PI * 2 + rnd() * 0.3, r = 30 + rnd() * 60;
+      const o = mb.add(HOUSES[i % 4], V.x + Math.cos(a) * r, V.z + Math.sin(a) * r, Math.floor(rnd() * 4)); if (!o) continue; n++;
+      this.addFenceRing(o.x, o.z, o.hx + 5, o.hz + 5);
+    }
+    // industrial estate: brick halls, a tank farm, smokestack and water tower, sheds, containers
+    const I = AREAS.find(a => a.id === 'industry');
+    for (let i = 0; i < 6; i++) near(['warehouse-a', 'warehouse-b', 'warehouse-c'][i % 3], I.x + ((i % 3) - 1) * 62, I.z + (Math.floor(i / 3) - 0.5) * 60, 1, 14);
+    ['ind-tank', 'smokestack', 'ind-tank', 'water-tower', 'ind-tank'].forEach((k, i) => near(k, I.x - 70 + i * 34, I.z + 85, 0, 12));
+    for (let i = 0; i < 4; i++) near('ind-capsule', I.x + 70 + (i % 2) * 9, I.z + 60 + Math.floor(i / 2) * 9, 0, 8);
+    for (let i = 0; i < 6; i++) near('container', I.x + 105 + (i % 2) * 8, I.z - 40 + Math.floor(i / 2) * 18, 1, 10);
+    near('ind-garage', I.x - 120, I.z - 20, 0, 30); near('ind-garage2', I.x - 120, I.z + 30, 0, 30); near('warehouse-a', I.x + 20, I.z - 110, 1, 30);
+    // military base: Quonset sheds, a hall, water tower, containers
+    const B = AREAS.find(a => a.id === 'base');
+    near('ind-garage2', B.x - 50, B.z - 30, 0, 20); near('ind-garage2', B.x - 28, B.z - 30, 0, 20); near('ind-garage', B.x - 6, B.z - 30, 0, 20);
+    near('warehouse-c', B.x + 35, B.z - 40, 1, 25); near('ind-garage', B.x + 40, B.z + 30, 1, 25); near('water-tower', B.x - 45, B.z + 40, 0, 20);
+    for (let i = 0; i < 4; i++) near('container', B.x + 10 + i * 7, B.z - 75, 1, 15);
     return mb.list.length;
   }
+  addModelBuildings(gltf) { return this.mb.attach(gltf); }
   // ---------------- meshes ----------------
   buildMeshes() {
     const geo = new THREE.BoxGeometry(1, 1, 1);
@@ -608,7 +635,7 @@ export class World {
   }
   // ---------------- damage ----------------
   damageBlock(b, dmg, dir) {
-    if (!b.alive) return false;
+    if (!b.alive || (b.bld && b.bld.kind === 'bridge')) return false; // the bridge cannot be destroyed
     b.hp -= dmg;
     if (b.hp > 0) return false;
     this.removeBlock(b, dir, true);
@@ -630,6 +657,7 @@ export class World {
     }
   }
   removeBlock(b, dir, burst) {
+    if (b.bld && b.bld.kind === 'bridge') return;
     b.alive = false;
     const im = this.im[b.rmat]; im.setMatrixAt(b.inst, ZERO); im.instanceMatrix.needsUpdate = true;
     this.hideDecor(b);

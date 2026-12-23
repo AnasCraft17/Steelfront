@@ -36,6 +36,7 @@ export class HitCam {
     this.edge = {}; for (const [k, c] of Object.entries(COL)) this.edge[k] = new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: 0.9 });
     this.edgeFaint = {}; for (const [k, c] of Object.entries(COL)) this.edgeFaint[k] = new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: 0.3 });
     this.fig = {}; for (const [k, c] of Object.entries(COL)) this.fig[k] = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.85, depthWrite: false });
+    this.ricMat = new THREE.MeshBasicMaterial({ color: 0xffd24a });
     this.shellMat = new THREE.MeshBasicMaterial({ color: 0xff5a2a }); this.spallMat = new THREE.MeshBasicMaterial({ color: 0xffd06a, transparent: true, opacity: 0.8 });
     this.lit = false;
   }
@@ -70,11 +71,8 @@ export class HitCam {
     // the shell: a bright rod from 4 m out to the impact, on through the armour when it penetrated
     const pen = r.result === 'Tembus', ric = r.result && r.result.startsWith('Ricochet');
     const rod = (a, b, rad, mat) => { const d = b.clone().sub(a), L = d.length(); if (L < 1e-3) return; const c = put(new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, L, 6), mat)); c.position.copy(a).addScaledVector(d, 0.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); c.renderOrder = 4; grp.add(c); return c; };
-    if (r.miss) { // the shell went past: its path through the point of closest approach, and where it landed
-      rod(this.lp.clone().addScaledVector(this.ld, -8), this.lp.clone().addScaledVector(this.ld, r.short ? 0 : 8), 0.045, this.shellMat);
-      if (r.landed) { const m = put(new THREE.Mesh(new THREE.SphereGeometry(0.35, 10, 8), this.spallMat)); m.position.copy(r.landed.clone().applyMatrix4(inv)); m.renderOrder = 4; grp.add(m); }
-    } else this.rodIn = rod(this.lp.clone().addScaledVector(this.ld, -4), this.lp, 0.045, this.shellMat);
-    if (r.miss) { /* no armour contact */ } else if (pen) {
+    this.rodIn = rod(this.lp.clone().addScaledVector(this.ld, -4), this.lp, 0.045, this.shellMat);
+    if (pen) {
       this.rodOut = rod(this.lp, this.lp.clone().addScaledVector(this.ld, 2.6), 0.035, this.shellMat);
       const up = Math.abs(this.ld.y) < 0.9 ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0), a = new THREE.Vector3().crossVectors(this.ld, up).normalize(), b = new THREE.Vector3().crossVectors(this.ld, a);
       for (let i = 0; i < 14; i++) { // spall: fragments fanning out behind the plate
@@ -82,39 +80,17 @@ export class HitCam {
         rod(this.lp.clone().addScaledVector(this.ld, 0.15), this.lp.clone().addScaledVector(dir, 1.2 + Math.random() * 1.4), 0.012, this.spallMat);
       }
     } else if (ric) {
-      const n = this.ld.clone(); n.y = Math.abs(n.y) + 0.35; rod(this.lp, this.lp.clone().addScaledVector(n.normalize(), 3), 0.03, this.shellMat);
+      const n = r.rdir ? r.rdir.clone().transformDirection(inv).normalize() : (() => { const v = this.ld.clone(); v.y = Math.abs(v.y) + 0.35; return v.normalize(); })();
+      rod(this.lp, this.lp.clone().addScaledVector(n, 5), 0.08, this.ricMat); // the bounce, in yellow
+      const m = put(new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), this.ricMat)); m.position.copy(this.lp); m.renderOrder = 4; grp.add(m);
     }
     // caption
-    const col = r.miss ? '#cfd6cc' : pen ? '#7dff8a' : ric ? '#ffd24a' : '#ff8a6a';
-    const title = r.miss ? 'MELESET' : pen ? 'TEMBUS' : ric ? 'RICOCHET' : r.result === 'Meleset' ? 'MELESET' : 'TIDAK TEMBUS';
+    const col = pen ? '#7dff8a' : ric ? '#ffd24a' : '#ff8a6a';
+    const title = pen ? 'TEMBUS' : ric ? 'RICOCHET' : r.result === 'Meleset' ? 'MELESET' : 'TIDAK TEMBUS';
     const mods = (r.modules || []).slice(0, 4).map(m => `<div>${m}</div>`).join('');
     this.txt.innerHTML = `<b style="color:${col}">${title}</b><small>${r.zone || ''}${r.eff ? ' · ' + Math.round(r.eff) + ' mm' : ''}${r.pen > 0 ? ' / pen ' + Math.round(r.pen) + ' mm' : ''}</small>${mods}`;
     this.el.classList.remove('hidden'); this.el.style.opacity = 1;
-    this.t = LIFE; this.ang = 0; this.miss = !!r.miss;
-  }
-  // a shell that hit no tank (ground, water, a building, or flew on): show the enemy tank its path came closest
-  // to, with the path going past it, how far off it was and in which direction (as seen by the gunner)
-  showMiss(r) {
-    if (!r.point || !r.dir || !r.from) return;
-    // the enemy the shot was aimed at: the one nearest to the line of fire (extended past where the shell landed,
-    // so a shell that fell short still finds its target), in front of the gun and within 35 m of the line
-    const P = this.g.player, a = r.from, dir = r.dir.clone().normalize(), flown = r.point.distanceTo(a);
-    let best = null, bd = 35, bc = null;
-    for (const t of this.g.tanks) {
-      if (t === P || (P && t.team === P.team) || !t.alive && !t.root || !t.root || !t.root.parent) continue;
-      const c = new THREE.Vector3(t.pos.x, t.y + 1.4, t.pos.z), k = c.clone().sub(a).dot(dir); if (k < 5) continue;
-      const q = a.clone().addScaledVector(dir, k), d = q.distanceTo(c);
-      if (d < bd && d < Math.max(6, k * 0.06)) { bd = d; best = t; bc = { q, c, k }; }
-    }
-    if (!best) return;
-    const short = flown < bc.k - 3; // landed before reaching the tank
-    const off = bc.q.clone().sub(bc.c), right = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize();
-    const up = off.y, side = off.dot(right), words = [];
-    if (short) words.push(`jatuh ${Math.round(bc.k - flown)} m terlalu pendek`); else { if (up > 1.2) words.push('terlalu tinggi'); else if (up < -1.2) words.push('terlalu rendah'); }
-    if (side > 1.2) words.push('terlalu ke kanan'); else if (side < -1.2) words.push('terlalu ke kiri');
-    const gap = Math.max(0, bd - 1.9);
-    this.show({ ...r, target: best, point: short ? bc.q.clone().addScaledVector(dir, -Math.min(10, bc.k - flown)) : bc.q, miss: true, short, landed: r.point.distanceTo(bc.c) < 16 ? r.point.clone() : null, modules: [],
-      zone: short ? `${best.name || 'Tank'} · ${words.join(', ')}` : `Lewat ±${gap.toFixed(1).replace('.', ',')} m dari ${best.name || 'tank'}${words.length ? ' · ' + words.join(', ') : ''}`, eff: 0, pen: 0 });
+    this.t = LIFE; this.ang = 0; this.side = ric; // a ricochet is seen from the side, so the bounce shows
   }
   clear() {
     if (this.T) this.T.root.traverse(o => o.layers.disable(LAYER));
@@ -133,10 +109,10 @@ export class HitCam {
     // camera: on the side the shell came from, a little above, circling slowly around the impact
     const T = this.T; T.root.updateMatrixWorld(true);
     this.ang += dt * 0.35;
-    const back = this.miss ? new THREE.Vector3().crossVectors(this.ld, new THREE.Vector3(0, 1, 0)).add(this.ld.clone().multiplyScalar(-0.35)) : this.ld.clone().negate(); // a miss is seen from the side, so the path past the tank shows
+    const back = this.side ? new THREE.Vector3().crossVectors(this.ld, new THREE.Vector3(0, 1, 0)).add(this.ld.clone().multiplyScalar(-0.35)) : this.ld.clone().negate();
     back.y = Math.max(0.25, back.y + 0.35); back.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.sin(this.ang) * 0.6);
-    const focus = this.lp.clone().lerp(new THREE.Vector3(0, 1.6, 0), this.miss ? 0.7 : 0.5);
-    const eye = focus.clone().addScaledVector(back, this.miss ? 17 : 13);
+    const focus = this.lp.clone().lerp(new THREE.Vector3(0, 1.6, 0), 0.5);
+    const eye = focus.clone().addScaledVector(back, this.side ? 14 : 13);
     this.cam.position.copy(eye.applyMatrix4(T.root.matrixWorld)); this.cam.lookAt(focus.applyMatrix4(T.root.matrixWorld));
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
     // x-ray: the tank's own meshes see-through for this render only (materials are shared, so restore after)
