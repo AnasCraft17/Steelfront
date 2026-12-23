@@ -735,6 +735,7 @@ class Game {
   isOwnView() { return this.view !== 'free'; }
   // a crew callout from the player's tank, spoken by the crew member whose line it is (only if he is alive and at
   // his post: an autoloader has no loader to shout "Up!", the gunner reports the gun ready instead)
+  crewSays(id) { const P = this.player, mod = P && P.modules[id]; return !!(P && P.alive && mod && mod.hp > 0 && (P.M.modules.find(m => m.id === id) || {}).crew !== false); }
   crewVoice(kind, delay = 0) {
     const P = this.player; if (!P || !P.alive) return;
     if (kind === 'up' && P.modules.loader && P.M.modules.find(m => m.id === 'loader' && !m.crew)) kind = 'upA';
@@ -1280,8 +1281,15 @@ class Game {
       const d = t.pos.distanceTo(P.pos);
       if (d < 120 || (d < 2000 && tmpAI && tmpAI.hasLOS(eye, t.root.position.clone().setY(t.y + 1.6)))) { if (!this.spotted.has(t) && t.alive && P.alive) { // "Tank, two o'clock!": bearing from the hull's nose
         const a = Math.atan2(t.pos.x - P.pos.x, t.pos.z - P.pos.z) - P.yaw, rel = ((-a / (Math.PI / 6)) % 12 + 12) % 12;
-        this.crewVoice(d < 120 ? 'enemy' : 'clk' + (Math.round(rel) % 12));
-        if (P.modules.radio && Math.random() < 0.35) this.crewVoice('radio', 1800);
+        // US crew fire command, once per sighting: "Tank! Two o'clock!" -> "Gunner! Sabot! Tank!" (the round in the
+        // breech) -> gunner "Identified!", each line after the previous one
+        const call = d < 120 ? 'enemy' : 'clk' + (Math.round(rel) % 12);
+        const am = P.loaded || P.selAmmo, ap = am === 'APFSDS' && P.M.design && P.M.design.stats.keName === 'AP';
+        const fc = am === 'SMOKE' || !am ? null : 'fc_' + (ap ? 'AP' : am);
+        if (!fc || (this.drillT && performance.now() - this.drillT < 8000)) this.crewVoice(call);
+        else if (this.crewSays('commander') && this.crewSays('gunner')) { this.drillT = performance.now(); this.audio.voiceSeq([call, fc, 'ident']); }
+        else this.crewVoice(call);
+        if (P.modules.radio && Math.random() < 0.35) this.crewVoice('radio', 4200);
       } this.spotted.add(t); }
       else if (d > 2000) this.spotted.delete(t);
     }

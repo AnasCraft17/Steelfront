@@ -13,10 +13,10 @@ const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5
 // speaker per crew position, then put through an intercom chain (telephone band, compressed, soft clipped).
 // kind -> variation count; VROLE: who says it (C commander, G gunner, L loader, D driver, R radio operator):
 // a dead crew member says nothing
-export const VOICE = {'ack': 4, 'ammo': 1, 'back': 1, 'barrel': 1, 'blowoff': 1, 'bounce': 3, 'breech': 1, 'clk0': 1, 'clk1': 1, 'clk10': 1, 'clk11': 1, 'clk2': 1, 'clk3': 1, 'clk4': 1, 'clk5': 1, 'clk6': 1, 'clk7': 1, 'clk8': 1, 'clk9': 1, 'd_commander': 1, 'd_driver': 1, 'd_gunner': 1, 'd_loader': 1, 'd_radio': 1, 'enemy': 2, 'engine': 2, 'engineX': 1, 'fire': 2, 'fireon': 2, 'fireout': 1, 'fuel': 1, 'hit': 2, 'kill': 3, 'loading': 2, 'low': 1, 'med': 1, 'nopen': 3, 'optics': 1, 'out': 1, 'radio': 2, 'ready': 2, 'repair': 1, 'repaired': 1, 'restock': 1, 'ric': 2, 'sel_AP': 1, 'sel_APFSDS': 1, 'sel_HE': 1, 'sel_HEAT': 1, 'sel_SMOKE': 1, 'target': 3, 'tdrive': 1, 'trackL': 1, 'trackR': 1, 'trans': 1, 'up': 3, 'upA': 2, 'wheel': 1};
-export const VROLE = {'ack': 'C', 'ammo': 'L', 'back': 'C', 'barrel': 'G', 'blowoff': 'L', 'bounce': 'D', 'breech': 'L', 'clk0': 'C', 'clk1': 'C', 'clk10': 'C', 'clk11': 'C', 'clk2': 'C', 'clk3': 'C', 'clk4': 'C', 'clk5': 'C', 'clk6': 'C', 'clk7': 'C', 'clk8': 'C', 'clk9': 'C', 'd_commander': 'G', 'd_driver': 'C', 'd_gunner': 'C', 'd_loader': 'C', 'd_radio': 'C', 'enemy': 'C', 'engine': 'D', 'engineX': 'D', 'fire': 'G', 'fireon': 'C', 'fireout': 'D', 'fuel': 'D', 'hit': 'C', 'kill': 'C', 'loading': 'L', 'low': 'L', 'med': 'C', 'nopen': 'C', 'optics': 'G', 'out': 'L', 'radio': 'R', 'ready': 'C', 'repair': 'D', 'repaired': 'D', 'restock': 'L', 'ric': 'C', 'sel_AP': 'L', 'sel_APFSDS': 'L', 'sel_HE': 'L', 'sel_HEAT': 'L', 'sel_SMOKE': 'L', 'target': 'C', 'tdrive': 'G', 'trackL': 'D', 'trackR': 'D', 'trans': 'D', 'up': 'L', 'upA': 'G', 'wheel': 'D'};
-const VPRI = {'ack': 1, 'ammo': 5, 'back': 2, 'barrel': 4, 'blowoff': 5, 'bounce': 4, 'breech': 4, 'clk0': 3, 'clk1': 3, 'clk10': 3, 'clk11': 3, 'clk2': 3, 'clk3': 3, 'clk4': 3, 'clk5': 3, 'clk6': 3, 'clk7': 3, 'clk8': 3, 'clk9': 3, 'd_commander': 5, 'd_driver': 5, 'd_gunner': 5, 'd_loader': 5, 'd_radio': 5, 'enemy': 3, 'engine': 4, 'engineX': 5, 'fire': 2, 'fireon': 5, 'fireout': 3, 'fuel': 4, 'hit': 5, 'kill': 6, 'loading': 1, 'low': 3, 'med': 2, 'nopen': 3, 'optics': 4, 'out': 4, 'radio': 1, 'ready': 2, 'repair': 2, 'repaired': 3, 'restock': 1, 'ric': 3, 'sel_AP': 2, 'sel_APFSDS': 2, 'sel_HE': 2, 'sel_HEAT': 2, 'sel_SMOKE': 2, 'target': 3, 'tdrive': 4, 'trackL': 4, 'trackR': 4, 'trans': 4, 'up': 2, 'upA': 2, 'wheel': 4};
-const VGAP = {'enemy': 6, 'bounce': 3, 'hit': 3, 'loading': 6, 'ack': 1.5, 'low': 40, 'radio': 20}; // seconds before the same kind again (default 2)
+export const VOICE = {'ack': 4, 'ammo': 1, 'back': 1, 'barrel': 1, 'blowoff': 1, 'bounce': 3, 'breech': 1, 'clk0': 2, 'clk1': 2, 'clk10': 2, 'clk11': 2, 'clk2': 2, 'clk3': 2, 'clk4': 2, 'clk5': 2, 'clk6': 2, 'clk7': 2, 'clk8': 2, 'clk9': 2, 'd_commander': 1, 'd_driver': 1, 'd_gunner': 1, 'd_loader': 1, 'd_radio': 1, 'enemy': 3, 'engine': 2, 'engineX': 1, 'fc_AP': 1, 'fc_APFSDS': 2, 'fc_HE': 2, 'fc_HEAT': 2, 'fire': 3, 'fireon': 2, 'fireout': 1, 'fuel': 1, 'hit': 2, 'ident': 3, 'kill': 3, 'loading': 2, 'low': 1, 'med': 1, 'nopen': 3, 'optics': 1, 'out': 1, 'radio': 2, 'ready': 2, 'repair': 1, 'repaired': 1, 'restock': 1, 'ric': 2, 'sel_AP': 1, 'sel_APFSDS': 2, 'sel_HE': 1, 'sel_HEAT': 2, 'sel_SMOKE': 1, 'target': 3, 'tdrive': 1, 'trackL': 1, 'trackR': 1, 'trans': 1, 'up': 3, 'upA': 2, 'wheel': 1};
+export const VROLE = {'ack': 'C', 'ammo': 'L', 'back': 'C', 'barrel': 'G', 'blowoff': 'L', 'bounce': 'D', 'breech': 'L', 'clk0': 'C', 'clk1': 'C', 'clk10': 'C', 'clk11': 'C', 'clk2': 'C', 'clk3': 'C', 'clk4': 'C', 'clk5': 'C', 'clk6': 'C', 'clk7': 'C', 'clk8': 'C', 'clk9': 'C', 'd_commander': 'G', 'd_driver': 'C', 'd_gunner': 'C', 'd_loader': 'C', 'd_radio': 'C', 'enemy': 'C', 'engine': 'D', 'engineX': 'D', 'fc_AP': 'C', 'fc_APFSDS': 'C', 'fc_HE': 'C', 'fc_HEAT': 'C', 'fire': 'G', 'fireon': 'C', 'fireout': 'D', 'fuel': 'D', 'hit': 'C', 'ident': 'G', 'kill': 'C', 'loading': 'L', 'low': 'L', 'med': 'C', 'nopen': 'C', 'optics': 'G', 'out': 'L', 'radio': 'R', 'ready': 'C', 'repair': 'D', 'repaired': 'D', 'restock': 'L', 'ric': 'C', 'sel_AP': 'L', 'sel_APFSDS': 'L', 'sel_HE': 'L', 'sel_HEAT': 'L', 'sel_SMOKE': 'L', 'target': 'C', 'tdrive': 'G', 'trackL': 'D', 'trackR': 'D', 'trans': 'D', 'up': 'L', 'upA': 'G', 'wheel': 'D'};
+const VPRI = {'ack': 1, 'ammo': 5, 'back': 2, 'barrel': 4, 'blowoff': 5, 'bounce': 4, 'breech': 4, 'clk0': 3, 'clk1': 3, 'clk10': 3, 'clk11': 3, 'clk2': 3, 'clk3': 3, 'clk4': 3, 'clk5': 3, 'clk6': 3, 'clk7': 3, 'clk8': 3, 'clk9': 3, 'd_commander': 5, 'd_driver': 5, 'd_gunner': 5, 'd_loader': 5, 'd_radio': 5, 'enemy': 3, 'engine': 4, 'engineX': 5, 'fc_AP': 3, 'fc_APFSDS': 3, 'fc_HE': 3, 'fc_HEAT': 3, 'fire': 2, 'fireon': 5, 'fireout': 3, 'fuel': 4, 'hit': 5, 'ident': 2, 'kill': 6, 'loading': 1, 'low': 3, 'med': 2, 'nopen': 3, 'optics': 4, 'out': 4, 'radio': 1, 'ready': 2, 'repair': 2, 'repaired': 3, 'restock': 1, 'ric': 3, 'sel_AP': 2, 'sel_APFSDS': 2, 'sel_HE': 2, 'sel_HEAT': 2, 'sel_SMOKE': 2, 'target': 3, 'tdrive': 4, 'trackL': 4, 'trackR': 4, 'trans': 4, 'up': 2, 'upA': 2, 'wheel': 4};
+const VGAP = {'enemy': 6, 'fc_APFSDS': 8, 'fc_HEAT': 8, 'fc_HE': 8, 'fc_AP': 8, 'ident': 6, 'bounce': 3, 'hit': 3, 'loading': 6, 'ack': 1.5, 'low': 40, 'radio': 20}; // seconds before the same kind again (default 2)
 for (const [k, n] of Object.entries(VOICE)) for (let i = 1; i <= n; i++) FILES['v_' + k + '_' + i] = `assets/audio/crew/${k}_${i}.ogg`;
 for (const [k, n] of Object.entries(SFX)) { if (!n) FILES[k] = `assets/audio/sfx/${k}.ogg`; else for (let i = 1; i <= n; i++) FILES[k + '_' + i] = `assets/audio/sfx/${k}_${i}.ogg`; }
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -273,6 +273,16 @@ export class Audio {
     }
     return this.sayNow(kind);
   }
+  // lines spoken one after another (each after the previous ends): a crew drill
+  voiceSeq(kinds) {
+    if (!this.ready || !S.voice) return false;
+    const L = kinds.filter(k => VOICE[k]); if (!L.length) return false;
+    const t = this.ctx.currentTime, V = this.vState || (this.vState = { last: {}, cur: null, pri: 0, end: 0, q: [] });
+    const first = L.shift(); V.seq = L; V.seqT = t;
+    if (t < V.end) { V.seq = [first, ...L]; return true; } // after the current line
+    for (const k of kinds) V.last[k.startsWith('clk') ? 'enemy' : k] = t;
+    return this.sayNow(first);
+  }
   sayNow(kind) {
     const n = VOICE[kind], t = this.ctx.currentTime, V = this.vState;
     let i = 1 + Math.floor(Math.random() * n); if (n > 1 && i === V.lastI?.[kind]) i = i % n + 1;
@@ -285,8 +295,11 @@ export class Audio {
     for (const [node, lv] of [[this.duck, 0.5], [this.musicDuck, 0.35]]) if (node) { node.gain.cancelScheduledValues(t); node.gain.setTargetAtTime(lv, t, 0.04); node.gain.setTargetAtTime(1, end + 0.05, 0.25); }
     V.cur = { s, g }; V.pri = VPRI[kind]; V.end = end; (V.lastI = V.lastI || {})[kind] = i;
     s.onended = () => { // the next queued line, after a short breath
-      if (V.cur?.s !== s) return;
-      const now = c.currentTime; V.q = V.q.filter(e => now - e.t < 2.5); const nx = V.q.shift();
+      if (V.cur?.s !== s || this.vState !== V) return;
+      const now = c.currentTime;
+      // a drill in progress ("Gunner! Sabot! Tank!" -> "Identified!") goes first, in order
+      if (V.seq && V.seq.length && now - V.seqT < 6) { const k = V.seq.shift(); setTimeout(() => { if (c.currentTime >= V.end) this.sayNow(k); }, 180); return; }
+      V.q = V.q.filter(e => now - e.t < 2.5); const nx = V.q.shift();
       if (nx) setTimeout(() => { if (c.currentTime >= V.end) this.sayNow(nx.k); }, 120);
     };
     return true;

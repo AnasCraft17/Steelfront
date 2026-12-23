@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 74, title: 'Suara kru lebih ekspresif (gaya GHPC)', items: [
+    'Semua suara kru dibuat ulang agar terdengar berteriak lewat interkom: nada lebih tinggi, naik-turun kuat di setiap kata, lebih cepat dan terpotong-potong, dengan desis radio.',
+    'Komando tembak ala kru tank AS: komandan "Tank! Two o\'clock!" → "Gunner! Sabot! Tank!" (sesuai peluru yang termuat: Sabot / Heat / H E) → penembak "Identified!" → "On the way!" → pengisi "Up!" → "Target! Cease fire!" atau "Re-engage!".',
+    'Kalimat baru dan lebih banyak variasi (107 rekaman, sebelumnya 81), mis. "We\'re hit! We\'re hit!", "Fire! Fire! Fire!", "Left track! We lost the left track!".',
+  ] },
   { id: 73, title: 'Fisika rekoil nyata, pilihan model di bengkel, grafis lebih ringan', items: [
     'Fisika: titik berat dan inersia dihitung dari rancangan (letak pelat, mesin, turret, berat laras). Rekoil memutar lambung sebesar momentum peluru × tinggi meriam ÷ (massa × inersia). Meriam besar di lambung pendek dan ringan membuat bagian depan terangkat (uji: Medium PD II 4,2 m + 120 mm L/55 mendongak 22°, roda depan lepas dari tanah 0,55 detik); M1 Abrams tetap seperti sebelumnya.',
     'Meriam panjang dan berat menggeser titik berat ke depan, sehingga kendaraan menunduk saat diam. Bengkel memberi peringatan bila rekoil terlalu besar atau titik berat hampir keluar dari roda.',
