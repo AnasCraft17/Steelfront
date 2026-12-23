@@ -5,6 +5,7 @@ import { S as CFG, save } from './config.js';
 import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, newBlueprint, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection } from './builder.js';
 import { GUNS, gunOf } from './design.js';
 import { AMMO } from './tank.js';
+import { askConfirm } from './confirm.js';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -45,15 +46,15 @@ export class Workshop {
     $('wsName').value = bp.name; $('wsName').onchange = () => { CFG.bp.name = $('wsName').value.slice(0, 32) || 'Rancangan'; save(); this.g.drawGarageTitle && this.g.drawGarageTitle(); };
     // which vehicle the player drives in the sandbox modes (free roam, training, sandbox multiplayer)
     $('wsDrive').querySelectorAll('[data-d]').forEach(b => { b.classList.toggle('on', +b.dataset.d === (CFG.useBp ? 1 : 0)); b.onclick = () => { CFG.useBp = b.dataset.d === '1'; save(); this.draw(); }; });
-    $('wsReset').onclick = () => { const base = PRESETS[CFG.bp.base] ? CFG.bp.base : 'mbt';
-      if (!confirm(`Kembalikan rancangan ke model dasar "${PRESETS[base].name}"? Semua perubahan akan hilang.`)) return;
+    $('wsReset').onclick = async () => { const base = PRESETS[CFG.bp.base] ? CFG.bp.base : 'mbt';
+      if (!await askConfirm(`Kembalikan rancangan ke model dasar "${PRESETS[base].name}"? Semua perubahan akan hilang.`, 'Reset')) return;
       CFG.bp = newBlueprint(base); this.si = 0; this.pi = 0; this.edge = null; save(); this.changed(true); this.g.msg && this.g.msg('Model dikembalikan ke awal', 1.6); };
     $('wsBack').onclick = () => this.hide();
     const insp = [['normal', 'Eksterior'], ['armor', 'Tebal armor'], ['modules', 'Modul & kru']];
     $('wsInsp').innerHTML = insp.map(([k, l]) => `<button class="chip ${(this.g.gInspect || 'normal') === k ? 'on' : ''}" data-i="${k}">${l}</button>`).join('');
     $('wsInsp').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { this.g.setInspect(b.dataset.i); this.draw(); });
     $('wsPre').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button class="chip ${CFG.bp.base === k ? 'on' : ''}" data-p="${k}">${esc(p.name)}</button>`).join('');
-    $('wsPre').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { if (!confirm(`Ganti rancangan dengan templat "${PRESETS[b.dataset.p].name}"? Rancangan sekarang akan hilang.`)) return; CFG.bp = newBlueprint(b.dataset.p); save(); this.changed(true); });
+    $('wsPre').querySelectorAll('[data-p]').forEach(b => b.onclick = async () => { if (!await askConfirm(`Ganti rancangan dengan model "${PRESETS[b.dataset.p].name}"? Rancangan sekarang akan hilang.`, 'Ganti')) return; CFG.bp = newBlueprint(b.dataset.p); this.si = 0; this.pi = 0; this.edge = null; save(); this.changed(true); });
     $('wsTabs').innerHTML = TABS.map(([k, l]) => `<button class="chip ${this.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('');
     $('wsTabs').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.draw(); });
     { const on = $('wsTabs').querySelector('.on'), w = $('wsTabs'); if (on) w.scrollLeft = on.offsetLeft - (w.clientWidth - on.offsetWidth) / 2; } // keep the active tab in view
@@ -192,7 +193,7 @@ export class Workshop {
     $('wsSn').onclick = () => { this.si = Math.min(S().length - 1, this.si + 1); this.draw(); };
     $('wsIns').onclick = () => { if (S().length >= 16) return; const i = this.si < S().length - 1 ? this.si : this.si - 1; insertSection(F(), i); this.si = i + 1; save(); this.changed(true); };
     $('wsDel').onclick = () => { removeSection(F(), this.si); this.si = Math.max(0, this.si - 1); save(); this.changed(true); };
-    $('wsParam').onclick = () => { if (!confirm('Buang bentuk bebas dan kembali ke bentuk dari slider?')) return; if (this.part === 'hull') CFG.bp.hull.free = null; else CFG.bp.tur.free = null; save(); this.changed(true); };
+    $('wsParam').onclick = async () => { if (!await askConfirm('Buang bentuk bebas dan kembali ke bentuk dari slider?', 'Buang')) return; if (this.part === 'hull') CFG.bp.hull.free = null; else CFG.bp.tur.free = null; save(); this.changed(true); };
     $('wsAllT').onclick = () => { const e = this.edge ?? S()[0].p.length - 1, v = F().ft[this.si + '_' + e] ?? F().ft[(this.si - 1) + '_' + e]; if (v === undefined) return; for (let i = 0; i + 1 < S().length; i++) F().ft[i + '_' + e] = v; if (this.part === 'hull' && e < S()[0].p.length - 1) { /* both sides share keys */ } save(); this.changed(true); };
     const zr = (i) => [i < S().length - 1 ? S()[i + 1].z + 0.02 : -9, i > 0 ? S()[i - 1].z - 0.02 : 9];
     $('wsZ').oninput = () => { const [a, b] = zr(this.si); S()[this.si].z = Math.min(b, Math.max(a, +$('wsZ').value)); $('wsZv').textContent = S()[this.si].z.toFixed(2) + ' m'; bump(); };

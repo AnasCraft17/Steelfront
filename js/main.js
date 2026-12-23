@@ -43,6 +43,7 @@ import { CHANGES, unseen } from './changelog.js';
 import { attachBushes, makeBush, placeBush, MAX_BUSHES } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
 import { builderModel, sanitizeBP } from './builder.js';
+import { askConfirm } from './confirm.js';
 
 const $ = id => document.getElementById(id);
 const bootBar = $('bootBar'), bootMsg = $('bootMsg');
@@ -1125,7 +1126,7 @@ class Game {
     $('bushVar').onclick = () => { if (this.gBushSel) { this.gBushSel.v = ((this.gBushSel.v || 0) + 1) % 4; save(); this.bushRebuild(); } };
     $('bushDel').onclick = () => { const i = bushesFor(this.gKey()).indexOf(this.gBushSel); if (i >= 0) bushesFor(this.gKey()).splice(i, 1); this.gBushSel = null; this.gBushMode = !!this.gBushAdd; save(); this.bushRebuild(); this.drawBushUI(); };
     $('bushDone').onclick = () => { this.gBushSel = null; this.gBushMode = !!this.gBushAdd; this.bushRebuild(); this.drawBushUI(); };
-    $('bushClear').onclick = () => { if (!confirm('Hapus semua semak dari tank?')) return; bushesFor(this.gKey()).length = 0; this.gBushSel = null; save(); this.bushRebuild(); this.drawBushUI(); };
+    $('bushClear').onclick = async () => { if (!await askConfirm('Hapus semua semak dari tank?', 'Hapus')) return; bushesFor(this.gKey()).length = 0; this.gBushSel = null; save(); this.bushRebuild(); this.drawBushUI(); };
   }
   setInspect(mode) {
     this.gInspect = mode; if (!this.gTank) return;

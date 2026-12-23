@@ -8,7 +8,8 @@ from scipy.ndimage import median_filter, gaussian_filter1d
 D = os.path.dirname(os.path.abspath(__file__)); OUT = D + '/crew2'; WAV = D + '/wav2'; os.makedirs(WAV, exist_ok=True); os.makedirs(OUT, exist_ok=True)
 SPK = {'C': 380, 'G': 512, 'L': 788, 'D': 132, 'R': 248}
 # target shouting pitch (Hz) and contour expansion per crew member
-TGT = {'C': (250, 1.7), 'G': (232, 1.6), 'L': (270, 1.8), 'D': (225, 1.6), 'R': (200, 1.4)}
+# measured on the GHPC clip: shouted crew F0 ~340-390 Hz, held high with a small arch per word (pyin)
+TGT = {'C': (365, 0.55), 'G': (345, 0.5), 'L': (385, 0.6), 'D': (335, 0.5), 'R': (305, 0.5)}
 CLOCK = ['twelve', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven']
 L = {
  'enemy':   ('C', ["Contact! Tank! Close!", "Tank! Right there! Right there!", "Enemy armor! Close!"]),
@@ -82,7 +83,7 @@ def shout(src, dst, role):
     v = f0 > 0
     if v.sum() < 5: sf.write(dst, x, sr); return
     lf = np.log(f0[v]); med = np.median(lf); tgt, ex = TGT[role]
-    ex *= rng.uniform(0.9, 1.15); tg = np.log(tgt * rng.uniform(0.94, 1.06))
+    ex *= rng.uniform(0.85, 1.15); tg = np.log(tgt * rng.uniform(0.95, 1.05))
     # each voiced run (a word) gets an arch: up into the stressed syllable, falling off at the end (shouted command)
     nf = np.zeros_like(f0); idx = np.where(v)[0]
     runs = np.split(idx, np.where(np.diff(idx) > 8)[0] + 1)
@@ -90,28 +91,30 @@ def shout(src, dst, role):
         n = len(run); u = np.linspace(0, 1, n)
         # smooth WORLD's pitch track (octave slips, jitter) so each word is one clean shouted arc
         lr = median_filter(np.log(f0[run]), size=min(9, n | 1), mode='nearest'); lr = gaussian_filter1d(lr, 3, mode='nearest')
-        arch = 0.10 * np.sin(np.pi * np.clip(u * 1.25, 0, 1)) - 0.06 * np.clip((u - 0.75) / 0.25, 0, 1)
+        # GHPC: ~8% up over the first fifth of the word, held, ~7% down over the last fifth
+        arch = 0.10 * (np.sin(np.pi * np.clip(u * 1.1, 0, 1)) ** 0.7 - 1) if n > 12 else -0.04 * u
         nf[run] = np.exp(tg + (lr - med) * ex + arch)
     # vocal effort: formants ~5% up (spectral envelope stretched), more energy 1.5-3.5 kHz
-    fr = np.arange(sp.shape[1]) * sr / (2 * (sp.shape[1] - 1)); k = 1.05
+    fr = np.arange(sp.shape[1]) * sr / (2 * (sp.shape[1] - 1)); k = 1.10
     sp2 = np.array([np.interp(fr / k, fr, row) for row in sp])
-    tilt = 1 + 1.6 * np.exp(-((fr - 2500) / 1100) ** 2); sp2 *= tilt[None, :] ** 2
-    ap2 = np.clip(ap * 0.85, 0, 1)  # a little less breathy: pressed, strained phonation
+    # GHPC band: energy centred 600-1200 Hz, -3 dB at 1.2-2.4 kHz, steep fall above ~2.4 kHz
+    tilt = (1 + 1.0 * np.exp(-((fr - 1200) / 700) ** 2)) / (1 + (fr / 2900) ** 4); sp2 *= tilt[None, :] ** 2
+    ap2 = np.clip(ap * 0.45, 0, 1)  # a little less breathy: pressed, strained phonation
     y = pw.synthesize(nf, sp2, ap2, sr, 5)
     y /= max(1e-6, np.abs(y).max()) / 0.9
     sf.write(dst, y, sr)
 # CVC intercom: trim, band-limit, hard compression and drive (keyed throat mic), a bit of hiss
 AF = ("silenceremove=start_periods=1:start_threshold=-42dB:stop_periods=-1:stop_threshold=-42dB:stop_duration=0.12,"
-      "atempo=1.04,highpass=f=300,lowpass=f=3400,equalizer=f=1800:t=q:w=1.0:g=4,"
-      "acompressor=threshold=-26dB:ratio=9:attack=2:release=50:makeup=8,volume=3.0,asoftclip=type=atan,"
-      "highpass=f=280,lowpass=f=3600,apad=pad_dur=0.06,loudnorm=I=-15:TP=-1.2")
+      "atempo=1.04,highpass=f=300,lowpass=f=3400,equalizer=f=1300:t=q:w=1.0:g=4,equalizer=f=450:t=q:w=1.0:g=-4,"
+      "acompressor=threshold=-24dB:ratio=6:attack=3:release=60:makeup=6,volume=1.6,asoftclip=type=tanh,"
+      "highpass=f=380,lowpass=f=2900,lowpass=f=3100,apad=pad_dur=0.06,loudnorm=I=-15:TP=-1.2")
 cnt = {}
 for j in jobs:
     src = j['output_file']; base = os.path.basename(src)[:-4]; mid = WAV + '/' + base + '_s.wav'
     shout(src, mid, j['r'])
     mid2 = WAV + '/' + base + '_i.wav'
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', mid, '-af', AF, '-ar', '44100', '-ac', '1', mid2], check=True)
-    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', mid2, '-f', 'lavfi', '-i', 'anoisesrc=c=pink:a=0.012:r=44100',
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', mid2, '-f', 'lavfi', '-i', 'anoisesrc=c=pink:a=0.006:r=44100',
                     '-filter_complex', '[1:a]highpass=f=400,lowpass=f=3000[n];[0:a][n]amix=inputs=2:duration=first:weights=1 0.6:normalize=0,alimiter=limit=0.95',
                     '-ar', '44100', '-ac', '1', '-c:a', 'libvorbis', '-q:a', '3', f'{OUT}/{base}.ogg'], check=True)
     k = base.rsplit('_', 1)[0]; cnt[k] = cnt.get(k, 0) + 1

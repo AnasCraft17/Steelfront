@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 76, title: 'Ganti & reset model diperbaiki, suara kru lebih mirip GHPC', items: [
+    'Tombol model dasar (MBT, kasemat, 8x8, half-track, dst.), Reset model, Bentuk bebas dan Hapus semak kini bekerja di HP: konfirmasinya memakai kotak dialog game sendiri (kotak konfirmasi bawaan tidak muncul di aplikasi Android sehingga tombol tidak berbuat apa-apa).',
+    'Suara kru disetel ulang mengikuti video: nada teriakan sekitar 340–390 Hz dengan lengkung naik-turun di tiap kata, suara lebih bersih, dan nada radio yang terpusat di 600–2400 Hz.',
+  ] },
   { id: 75, title: 'Sight gunner gaya GHPC & bullet drop terlihat', items: [
     'Sight gunner baru: lensa bulat di rumah hitam, garis bidik merah menyala, jarak laser 4 digit di bawah garis bidik (---- bila tidak ada pantulan, jarak battlesight ditampilkan kecil).',
     'Skala jatuhnya peluru: tanda 10, 15, 20, 25… (ratusan meter) di bawah titik bidik, dihitung dari balistik peluru yang termuat. Pakai tanda itu bila target lebih jauh dari jarak yang diukur.',
