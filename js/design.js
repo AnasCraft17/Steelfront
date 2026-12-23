@@ -1,0 +1,316 @@
+// Custom tank designer (sandbox), in the spirit of Sprocket: choose a real tank gun and tune its barrel (length in
+// calibres, bore evacuator, thermal sleeve, muzzle brake, muzzle reference sensor), pick or shape the turret
+// (the original M1 turret, a welded box, a wedge-armoured turret or a cast dome, with its size and slopes), and set
+// the armour thickness of turret and hull. The design changes the model (procedural turret / mantlet / barrel),
+// the armour plates the shells are traced against, and the gun's ballistics, the tank's weight (mobility), the
+// reload time, recoil and turret traverse.
+//
+// Gun data (barrel length, calibre, muzzle velocity, mass) from public references: Rheinmetall Rh-120 (L/44
+// 5.28 m, L/55 +1.3 m, 1,650-1,750 m/s APFSDS), 2A46M (6.0 m, L/48, 1,715-1,800 m/s), Royal Ordnance L7 (L/52,
+// bore evacuator about halfway), Rheinmetall 130 mm (6.6 m, L/51). Values not published are estimates (marked).
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const S = 0.92; // model units -> metres (as tank.js)
+const U = m => m / S; // metres -> model units
+
+// cal mm, L calibres (nominal), v: APFSDS / HEAT / HE muzzle velocity at the nominal length (m/s); keP: APFSDS
+// penetration relative to the game's 120 mm M829A2 at the same velocity; heatP / heP: HEAT penetration and HE
+// blast relative to 120 mm; mass: gun with breech and mount (t); reload: seconds with a human loader
+export const GUNS = {
+  l7: { name: '105 mm L7 (beralur)', short: 'L7 105', cal: 105, L: 52, Lmin: 40, Lmax: 62, v: [1475, 1173, 732], keP: 0.64, heatP: 0.7, heP: 0.7, mass: 2.6, reload: 5.0, evac: 'eccentric', evacPos: 0.5, sleeve: true, mrs: false, note: 'Meriam beralur L/52 (5,5 m) seperti di Leopard 1, M60, Centurion. Bore evacuator eksentrik di tengah laras.' },
+  rh120: { name: '120 mm Rh-120 L/44', short: 'Rh-120', cal: 120, L: 44, Lmin: 38, Lmax: 60, v: [1650, 1140, 900], keP: 1, heatP: 1, heP: 1, mass: 3.3, reload: 6.0, evac: 'concentric', evacPos: 0.4, sleeve: true, mrs: true, note: 'Smoothbore L/44 (5,28 m) seperti M256 di M1A1/M1A2 dan Leopard 2A4.' },
+  rh120l55: { base: 'rh120', name: '120 mm Rh-120 L/55', short: 'L/55', L: 55, note: 'Laras L/55 (6,6 m, +1,3 m): peluru lebih cepat (~1.750 m/s), seperti Leopard 2A6. Laras lebih berat & mudah menyentuh tanah.' },
+  a46: { name: '125 mm 2A46M (L/48)', short: '2A46M', cal: 125, L: 48, Lmin: 40, Lmax: 58, v: [1715, 905, 760], keP: 0.9, heatP: 1.2, heP: 1.25, mass: 2.4, reload: 7.2, evac: 'concentric', evacPos: 0.62, sleeve: true, mrs: false, note: 'Smoothbore 125 mm (6,0 m) seperti T-72/T-90. Peluru dua bagian: isi ulang manual lebih lama.' },
+  rh130: { name: '130 mm Rh-130 L/51', short: 'Rh-130', cal: 130, L: 51, Lmin: 44, Lmax: 58, v: [1750, 1150, 900], keP: 1.32, heatP: 1.25, heP: 1.45, mass: 4.4, reload: 8.0, evac: 'concentric', evacPos: 0.42, sleeve: true, mrs: true, note: 'Meriam generasi baru (6,6 m). Kecepatan & penetrasi: estimasi (+~50% performa vs 120 mm menurut Rheinmetall).' },
+};
+export const gunOf = id => { const g = GUNS[id] || GUNS.rh120; return g.base ? { ...GUNS[g.base], ...g, Lnom: GUNS[g.base].L } : { ...g, Lnom: g.L }; };
+
+export const TURRETS = {
+  orig: 'Asli (M1 Abrams)',
+  box: 'Kotak dilas',
+  wedge: 'Baji (wedge)',
+  cast: 'Cor bulat',
+};
+
+// the stock M1: every number here reproduces the unmodified tank (no change in weight, ballistics, armour)
+export const DEFAULT_DESIGN = () => ({
+  on: false, gun: 'rh120', L: 44, evac: 'auto', evacPos: 0.4, sleeve: true, brake: 'none', mrs: true,
+  turret: 'orig', tw: 3.15, tf: 1.78, tr: 2.85, th: 0.6, bustle: true, slopeF: 30, slopeS: 12,
+  arm: { tf: 600, ts: 250, tb: 60, tu: 50, hf: 330, hs: 65, hb: 32 },
+});
+// a design's numbers kept within their limits (old saves, sliders)
+export function sanitize(d) {
+  const D = DEFAULT_DESIGN(), o = { ...D, ...(d || {}), arm: { ...D.arm, ...((d && d.arm) || {}) } };
+  const g = gunOf(o.gun); if (!GUNS[o.gun]) o.gun = 'rh120';
+  const cl = (v, a, b) => Math.min(b, Math.max(a, +v || 0));
+  o.L = cl(o.L, g.Lmin, g.Lmax); o.evacPos = cl(o.evacPos, 0.25, 0.75);
+  o.tw = cl(o.tw, 2.5, 3.8); o.tf = cl(o.tf, 1.3, 2.3); o.tr = cl(o.tr, 1.2, 3.2); o.th = cl(o.th, 0.5, 1.0);
+  o.slopeF = cl(o.slopeF, 0, 65); o.slopeS = cl(o.slopeS, 0, 35);
+  for (const [k, a, b] of [['tf', 40, 900], ['ts', 20, 600], ['tb', 15, 200], ['tu', 15, 150], ['hf', 40, 700], ['hs', 20, 200], ['hb', 15, 120]]) o.arm[k] = cl(o.arm[k], a, b);
+  if (!TURRETS[o.turret]) o.turret = 'orig';
+  return o;
+}
+
+// ---------------------------------------------------------------------------------------------- gun numbers
+export function gunStats(d) {
+  const g = gunOf(d.gun), lr = d.L / g.Lnom, vk = Math.pow(lr, 0.21); // muzzle velocity grows ~ (barrel length)^0.21 (L/44 -> L/55: +4.8%)
+  const v = { APFSDS: g.v[0] * vk, HEAT: g.v[1] * vk, HE: g.v[2] * vk, SMOKE: 420 };
+  const base = { APFSDS: 1650, HEAT: 1140, HE: 900, SMOKE: 420 };
+  const vMul = {}; for (const k in v) vMul[k] = v[k] / base[k];
+  // long-rod penetration ~ v^1.43 at the same calibre; shaped charge and HE do not depend on velocity
+  const penMul = { APFSDS: g.keP * Math.pow(v.APFSDS / g.v[0], 1.43) * Math.pow(g.v[0] / 1650, 1.43), HEAT: g.heatP, HE: g.heP, SMOKE: 1 };
+  const brake = d.brake === 'baffle' ? 0.7 : d.brake === 'multi' ? 0.62 : 1;
+  const recoil = Math.pow(g.cal / 120, 3) * Math.pow(v.APFSDS / 1650, 2) * brake;
+  const mass = g.mass * (0.55 + 0.45 * lr) + (d.brake !== 'none' ? 0.12 : 0) + (d.sleeve ? 0.05 : 0);
+  const lengthM = g.cal * d.L / 1000;
+  return { g, v, vMul, penMul, blastMul: g.heP, recoil, mass, reload: g.reload, lengthM, cal: g.cal, name: g.short + ' L/' + Math.round(d.L) };
+}
+
+// ---------------------------------------------------------------------------------------------- weights
+// armour mass ~ area x thickness (mm RHA-equivalent) x 7.85 kg/m2/mm x 0.35 (composite / spaced armour is much lighter
+// than solid steel for its protection); the stock design gives 0 so the stock tank keeps its 62 t
+const AK = 7.85 * 0.35 / 1000; // t per m2 per mm
+function turretMass(d) {
+  const W = d.tw, Lt = d.tf + d.tr, H = d.th, a = d.arm;
+  const shape = d.turret === 'cast' ? 0.85 : d.turret === 'wedge' ? 1.12 : 1;
+  const front = W * H * (d.turret === 'orig' ? 1 : 1 / Math.cos(THREE.MathUtils.degToRad(d.slopeF)) * Math.cos(THREE.MathUtils.degToRad(d.slopeF)) ), // weight goes with the LOS thickness the player sets
+    side = 2 * Lt * H, rear = W * H * 0.8, roof = W * Lt * 0.9;
+  return (front * a.tf + side * a.ts + rear * a.tb + roof * a.tu) * AK * shape + W * Lt * H * 0.9; // + structure, crew & equipment
+}
+function hullArmMass(a) { return (2.3 * a.hf + 2 * 7.2 * 1.0 * a.hs + 2.2 * a.hb) * AK; }
+const STOCK = DEFAULT_DESIGN();
+export function designStats(d) {
+  const gs = gunStats(d), g0 = gunStats(STOCK);
+  const tm = turretMass(d), tm0 = turretMass(STOCK);
+  const dm = (tm - tm0) + (hullArmMass(d.arm) - hullArmMass(STOCK.arm)) + (gs.mass - g0.mass);
+  const mass = 62 + dm;
+  return { ...gs, massT: mass, massDelta: dm, turretT: tm + gs.mass, turretT0: tm0 + g0.mass, traverse: Math.max(0.45, Math.min(1.35, Math.sqrt((tm0 + g0.mass) / (tm + gs.mass)))), hpPerT: 1500 / mass };
+}
+
+// ---------------------------------------------------------------------------------------------- geometry helpers
+const PAINT = [0.27, 0.2, 0.095], DARK = [0.035, 0.035, 0.03], METAL = [0.2, 0.19, 0.16], GLASS = [0.06, 0.09, 0.1];
+function prep(g, col) {
+  g = g.index ? g.toNonIndexed() : g;
+  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
+  if (!g.attributes.normal) g.computeVertexNormals();
+  const n = g.attributes.position.count, c = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { c[i * 3] = col[0]; c[i * 3 + 1] = col[1]; c[i * 3 + 2] = col[2]; }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
+}
+// closed solid between rings of points (each ring: same count, Vector3, around the shape), outward winding fixed
+// per triangle against the solid's centre; caps on the first and last ring (fan, convex rings)
+function loft(rings, col, capBottom = true, capTop = true) {
+  const pos = [], C = new THREE.Vector3(); let n = 0;
+  for (const r of rings) for (const p of r) { C.add(p); n++; } C.divideScalar(n);
+  const tri = (a, b, c) => {
+    const ab = b.clone().sub(a), ac = c.clone().sub(a), nn = ab.cross(ac), m = a.clone().add(b).add(c).divideScalar(3);
+    if (nn.dot(m.sub(C)) < 0) pos.push(a, c, b); else pos.push(a, b, c);
+  };
+  for (let k = 0; k + 1 < rings.length; k++) { const A = rings[k], B = rings[k + 1], N = A.length; for (let i = 0; i < N; i++) { const j = (i + 1) % N; tri(A[i], A[j], B[j]); tri(A[i], B[j], B[i]); } }
+  const cap = R => { const c = R.reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(R.length); for (let i = 0; i < R.length; i++) tri(c, R[i], R[(i + 1) % R.length]); };
+  if (capBottom) cap(rings[0]); if (capTop) cap(rings[rings.length - 1]);
+  const g = new THREE.BufferGeometry(); g.setFromPoints(pos); g.computeVertexNormals(); return prep(g, col);
+}
+// solid of revolution along +z: prof = [[radius m, z m], ...], centred on (x, y) model units, z offset z0 (units)
+function lathe(prof, x, y, z0, col, seg = 18, yOff = 0) {
+  const g = new THREE.LatheGeometry(prof.map(([r, z]) => new THREE.Vector2(Math.max(1e-4, U(r)), U(z))), seg);
+  g.rotateX(Math.PI / 2); g.translate(x, y + yOff, z0); return prep(g, col);
+}
+function box(w, h, l, x, y, z, col, rx = 0, ry = 0) { const g = new THREE.BoxGeometry(U(w), U(h), U(l)); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); g.translate(x, y, z); return prep(g, col); }
+function cyl(r, h, x, y, z, col, seg = 14, rx = 0, rz = 0) { const g = new THREE.CylinderGeometry(U(r), U(r), U(h), seg); if (rx) g.rotateX(rx); if (rz) g.rotateZ(rz); g.translate(x, y, z); return prep(g, col); }
+const merge = gs => mergeGeometries(gs.filter(Boolean), false);
+
+// ---------------------------------------------------------------------------------------------- barrel
+// barrel in the gun frame (model units): from z0 (mantlet face) forward along +z on the gun line (x, y)
+export function buildBarrel(d, P, z0) {
+  const gs = gunStats(d), cal = gs.cal / 1000, L = gs.lengthM - (1.0 + cal * 9); // visible length: the chamber, breech and cradle are inside the turret
+  const x = P.gunPivot.x, y = P.gunPivot.y;
+  const rb = cal * 1.35, rm = cal * 0.92, rad = t => rb + (rm - rb) * t; // outer radius: breech end -> muzzle
+  const parts = [];
+  // the tube itself (slight taper; a step down at the muzzle end)
+  parts.push(lathe([[0.001, 0], [rad(0), 0], [rad(0.35), L * 0.35], [rad(0.97), L * 0.97], [rm * 0.96, L], [cal * 0.52, L], [cal * 0.5, L - 0.004]], x, y, z0, PAINT, 20));
+  parts.push(lathe([[cal * 0.5, L - 0.002], [0.001, L - 0.002]], x, y, z0, DARK, 16)); // dark bore
+  const evac = d.evac === 'auto' ? gs.g.evac : d.evac, ep = d.evac === 'auto' ? gs.g.evacPos : d.evacPos;
+  // thermal sleeve: jacket sections with clamp bands, leaving the evacuator and the muzzle bare
+  if (d.sleeve) {
+    const segs = [[0.02, ep - 0.12], [ep + 0.12, 0.93]].filter(([a, b]) => b - a > 0.05);
+    for (const [a, b] of segs) {
+      const n = Math.max(1, Math.round((b - a) * 4));
+      for (let i = 0; i < n; i++) {
+        const s0 = a + (b - a) * i / n, s1 = a + (b - a) * (i + 1) / n - 0.006;
+        parts.push(lathe([[rad(s0) + 0.004, L * s0], [rad(s0) + 0.014, L * s0 + 0.02], [rad(s1) + 0.014, L * s1 - 0.02], [rad(s1) + 0.004, L * s1]], x, y, z0, PAINT, 18));
+        parts.push(lathe([[rad(s1) + 0.018, L * s1 - 0.025], [rad(s1) + 0.018, L * s1 + 0.01]], x, y, z0, METAL, 18)); // clamp band
+      }
+    }
+  }
+  // bore evacuator (fume extractor): concentric, or eccentric (bulging upward, as on the L7)
+  if (evac !== 'none') {
+    const r0 = rad(ep), R = r0 * (evac === 'eccentric' ? 1.4 : 1.55), l = 0.55 + cal * 2.5, zc = L * ep;
+    parts.push(lathe([[r0, zc - l / 2 - 0.08], [R, zc - l / 2 + 0.06], [R, zc + l / 2 - 0.08], [r0, zc + l / 2 + 0.05]], x, y, z0, PAINT, 20, evac === 'eccentric' ? U(R - r0) * 0.75 : 0));
+  }
+  // muzzle brake
+  if (d.brake === 'baffle') { // double baffle: a block with two side windows
+    const r = rm * 1.4, l = 0.5, zc = L + l / 2 - 0.05;
+    parts.push(lathe([[r * 0.8, L - 0.08], [r, L - 0.02], [r, L + l - 0.06], [r * 0.85, L + l]], x, y, z0, PAINT, 16));
+    for (const s of [-1, 1]) for (const k of [0.32, 0.72]) parts.push(box(0.02, r * 1.2, l * 0.26, x + s * U(r * 0.98), y, z0 + U(L - 0.05 + l * k), DARK));
+  } else if (d.brake === 'multi') { // multi-port (pepper-pot)
+    const r = rm * 1.3, l = 0.55;
+    parts.push(lathe([[r * 0.85, L - 0.08], [r, L], [r, L + l - 0.05], [r * 0.9, L + l]], x, y, z0, PAINT, 18));
+    for (let row = 0; row < 4; row++) for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + row * 0.5, zz = L + 0.06 + row * (l - 0.12) / 3;
+      const g = new THREE.CylinderGeometry(U(0.022), U(0.022), U(0.02), 8); g.rotateZ(Math.PI / 2); g.rotateZ(a);
+      g.translate(x + Math.cos(a) * U(r), y + Math.sin(a) * U(r), z0 + U(zz)); parts.push(prep(g, DARK));
+    }
+  }
+  // muzzle reference sensor: a small box on top near the muzzle
+  if (d.mrs) { const zz = L - 0.22; parts.push(box(0.07, 0.05, 0.12, x, y + U(rad(0.95) + 0.045), z0 + U(zz), METAL)); parts.push(box(0.05, 0.035, 0.05, x, y + U(rad(0.95) + 0.03), z0 + U(zz - 0.12), METAL)); }
+  const len = d.brake === 'none' ? L : L + (d.brake === 'baffle' ? 0.45 : 0.5);
+  return { geo: merge(parts), muzzleZ: z0 + U(len), rOut: U(rb * 1.1), len: U(len) };
+}
+
+// ---------------------------------------------------------------------------------------------- turret
+function turretFrame(d, P) {
+  const cx = P.turretPivot.x, cz = P.turretPivot.z, y0 = 1.66, y1 = 1.71 + U(d.th);
+  return { cx, cz, y0, y1, W: U(d.tw), zf: cz + U(d.tf), zr: cz - U(d.tr), zm: cz - U(Math.min(d.tr, 1.05)) };
+}
+export function buildTurret(d, P) {
+  const F = turretFrame(d, P), { cx, cz, y0, y1, W, zf, zr } = F, parts = [], V = (x, y, z) => new THREE.Vector3(x, y, z);
+  const H = y1 - y0, tf = Math.tan(THREE.MathUtils.degToRad(d.slopeF)), ts = Math.tan(THREE.MathUtils.degToRad(d.slopeS));
+  const bustle = d.bustle && d.tr > 1.3, zMainR = bustle ? F.zm : zr;
+  if (d.turret === 'cast') {
+    // cast dome: stacked rounded sections, widest a little above the ring, rounding in toward the roof
+    const rings = [], N = 28, fz = zf - cz, rz = cz - zMainR;
+    for (let k = 0; k <= 6; k++) {
+      const t = k / 6, y = y0 + H * t, sw = (t < 0.2 ? 0.93 + t * 0.35 : 1 - 0.42 * Math.pow((t - 0.2) / 0.8, 2));
+      const sf = 1 - 0.5 * Math.pow(t, 1.6), sr = 1 - 0.28 * t * t, ring = [];
+      for (let i = 0; i < N; i++) { const a = i / N * Math.PI * 2, c = Math.cos(a), s = Math.sin(a), e = 2 / 2.6;
+        ring.push(V(cx + Math.sign(s) * Math.pow(Math.abs(s), e) * W / 2 * sw, y, cz + Math.sign(c) * Math.pow(Math.abs(c), e) * (c > 0 ? fz * sf : rz * sr))); }
+      rings.push(ring);
+    }
+    parts.push(loft(rings, PAINT));
+  } else {
+    // welded box: chamfered plan, front plate sloped back, sides inward, rear slightly
+    const cf = W * 0.16, cr = W * 0.07;
+    const plan = (y, inS, inF, inR) => { const xl = cx + W / 2 - inS, xr = cx - W / 2 + inS, f = zf - inF, r = zMainR + inR;
+      return [V(xr + cf, y, f), V(xl - cf, y, f), V(xl, y, f - cf * 0.8), V(xl, y, r + cr), V(xl - cr, y, r), V(xr + cr, y, r), V(xr, y, r + cr), V(xr, y, f - cf * 0.8)]; };
+    const sf = d.turret === 'wedge' ? Math.min(tf, Math.tan(0.35)) : tf; // behind the wedges the face is near vertical
+    parts.push(loft([plan(y0, 0, 0, 0), plan(y1, H * ts, H * sf, H * 0.18)], PAINT));
+    if (d.turret === 'wedge') {
+      // spaced wedge add-on armour: an arrowhead plate in front of each cheek, its top sloping down to the tip
+      for (const s of [-1, 1]) {
+        const xi = cx + s * U(0.42), xo = cx + s * (W / 2 - U(0.02)), tip = V(cx + s * W * 0.26, 0, zf + U(0.85)), back = zf - cf * 0.4;
+        const lo = [V(xi, y0 + U(0.06), zf + U(0.02)), V(tip.x, y0 + U(0.12), tip.z), V(xo, y0 + U(0.06), back)];
+        const hi = [V(xi, y1 + U(0.02), zf - U(0.02)), V(tip.x, y1 - U(0.28), tip.z - U(0.05)), V(xo, y1 - U(0.02), back - U(0.1))];
+        parts.push(loft([lo, hi], PAINT));
+      }
+    }
+  }
+  if (bustle) { // ammunition bustle: narrower, lower, overhanging the engine deck
+    const bw = W * 0.92 / 2, b0 = 1.8, b1 = y1 - U(0.04), zf2 = F.zm + U(0.15);
+    const pl = (y, inn) => [V(cx - bw + inn, y, zf2), V(cx + bw - inn, y, zf2), V(cx + bw - inn, y, zr + U(0.12) + inn), V(cx + bw - inn - U(0.1), y, zr + inn), V(cx - bw + inn + U(0.1), y, zr + inn), V(cx - bw + inn, y, zr + U(0.12) + inn)];
+    parts.push(loft([pl(b0, U(0.08)), pl(b0 + U(0.08), 0), pl(b1, U(0.03))], PAINT));
+    // stowage rails round the bustle
+    parts.push(box(d.tw * 0.9, 0.04, 0.04, cx, b1 + U(0.12), zr - U(0.02), METAL));
+    for (const s of [-1, 1]) parts.push(box(0.04, 0.04, (F.zm - zr) * S * 0.9, cx + s * (bw + U(0.02)), b1 + U(0.12), (F.zm + zr) / 2, METAL));
+  }
+  // roof equipment: commander's cupola (right, rear of the ring), loader's hatch (left), gunner's sight (right front)
+  const roof = d.turret === 'cast' ? y1 - U(0.02) : y1;
+  const rx = (dx) => cx + dx;
+  parts.push(cyl(0.42, 0.16, rx(-W * 0.24), roof + U(0.08), cz - U(0.35), PAINT, 18));
+  parts.push(cyl(0.36, 0.05, rx(-W * 0.24), roof + U(0.18), cz - U(0.35), PAINT, 18));
+  for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; parts.push(box(0.09, 0.06, 0.05, rx(-W * 0.24) + Math.sin(a) * U(0.4), roof + U(0.12), cz - U(0.35) + Math.cos(a) * U(0.4), GLASS, 0, a)); }
+  parts.push(cyl(0.34, 0.05, rx(W * 0.24), roof + U(0.025), cz - U(0.4), PAINT, 16));
+  const gx = rx(-W * 0.22), gz = Math.min(zf - U(0.35), cz + U(1.0));
+  parts.push(box(0.36, 0.26, 0.46, gx, roof + U(0.13), gz, PAINT));
+  parts.push(box(0.26, 0.14, 0.02, gx, roof + U(0.15), gz + U(0.235), GLASS));
+  // smoke grenade launchers: a bank of 4 tubes on each side of the front, pointing forward and up
+  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+    const g = new THREE.CylinderGeometry(U(0.045), U(0.045), U(0.24), 10); g.rotateX(Math.PI / 2 - 0.45); g.rotateY(s * 0.5);
+    g.translate(cx + s * (W / 2 - U(0.18)) - s * U(i * 0.1), roof + U(0.06), zf - U(0.55) - U(i * 0.03)); parts.push(prep(g, METAL));
+  }
+  // antennas
+  for (const s of [-1, 1]) parts.push(cyl(0.012, 1.6, cx + s * W * 0.36, roof + U(0.8), (bustle ? F.zm : zr) + U(0.25), DARK, 6));
+  return { geo: merge(parts), F };
+}
+// gun mantlet for the procedural turrets (gun frame, moves with elevation)
+export function buildMantlet(d, P, F) {
+  const cal = gunStats(d).cal / 1000, w = 0.42 + cal * 2.6, h = 0.42 + cal * 1.0, x = P.gunPivot.x, y = P.gunPivot.y;
+  const z1 = Math.max(F.zf, P.gunPivot.z) + U(0.22), z0 = P.gunPivot.z - U(0.25), V = (a, b, c) => new THREE.Vector3(a, b, c);
+  const r = (z, s) => [V(x - U(w / 2) * s, y - U(h / 2) * s, z), V(x + U(w / 2) * s, y - U(h / 2) * s, z), V(x + U(w / 2) * s, y + U(h / 2) * s, z), V(x - U(w / 2) * s, y + U(h / 2) * s, z)];
+  return { geo: merge([loft([r(z0, 1), r(z1 - U(0.12), 1), r(z1, 0.82)], PAINT)]), z1, w: U(w), h: U(h) };
+}
+
+// ---------------------------------------------------------------------------------------------- profile
+const TURRET_PLATE_IDS = new Set(['turret', 'cheekL', 'cheekR', 'bustle', 'mantlet', 'barrel', 'gps', 'cits']);
+const scaleT = (t, k) => { const o = {}; for (const f in t) o[f] = Math.round(t[f] * (k[f] !== undefined ? k[f] : 1)); return o; };
+function designProfile(P0, d, geo) {
+  const a = d.arm, st = designStats(d);
+  // hull armour: thickness ratios against the stock values
+  const kh = { f: a.hf / 330, s: a.hs / 65, b: a.hb / 32 };
+  let plates = P0.plates.map(p => {
+    if (p.part !== 'hull' || p.type !== 'main' || p.weak || p.skirt) return p;
+    if (p.id === 'hull' || p.id === 'roof') return { ...p, t: scaleT(p.t, kh) };
+    if (p.id === 'glacis') return { ...p, t: scaleT(p.t, { f: kh.f, b: kh.f, s: kh.f, u: kh.f, d: kh.f }) };
+    if (p.id === 'sponL' || p.id === 'sponR') return { ...p, t: scaleT(p.t, { s: kh.s, b: kh.b }) };
+    return p;
+  });
+  const kt = { f: a.tf / 600, s: a.ts / 250, b: a.tb / 60, u: a.tu / 50 };
+  let modules = P0.modules;
+  const P = { ...P0 };
+  if (d.turret === 'orig') {
+    plates = plates.map(p => p.part === 'turret' && p.type === 'main' && !p.weak ? { ...p, t: scaleT(p.t, kt) } : p);
+  } else {
+    const F = geo.F, W = F.W, mz = geo.mantlet;
+    plates = plates.filter(p => !TURRET_PLATE_IDS.has(p.id));
+    const sf = d.turret === 'cast' ? 45 : d.turret === 'wedge' ? 20 : d.slopeF, ss = d.turret === 'cast' ? 30 : d.slopeS;
+    const zMainR = d.bustle && d.tr > 1.3 ? F.zm : F.zr;
+    plates.push({ id: 'turret', part: 'turret', min: [F.cx - W / 2, 1.71, zMainR], max: [F.cx + W / 2, F.y1, F.zf], t: { f: a.tf, s: a.ts, b: a.tb, u: a.tu, d: 120 }, slope: { f: sf, s: ss }, type: 'main', zone: 'Turret' });
+    if (d.turret === 'wedge') plates.push({ id: 'wedge', part: 'turret', min: [F.cx - W / 2, F.y0, F.zf], max: [F.cx + W / 2, F.y1, F.zf + U(0.85)], t: { f: 160, s: 60, b: 60, u: 40, d: 40 }, slope: { f: 58 }, type: 'main', zone: 'Armor baji' });
+    if (d.bustle && d.tr > 1.3) plates.push({ id: 'bustle', part: 'turret', min: [F.cx - W * 0.46, 1.8, F.zr], max: [F.cx + W * 0.46, F.y1 - U(0.04), F.zm], t: { f: 60, b: a.tb * 0.5, s: Math.min(a.ts, 60), u: Math.min(a.tu, 30), d: 40 }, type: 'main', zone: 'Bustle (rak amunisi)' });
+    plates.push({ id: 'mantlet', part: 'gun', min: [P0.gunPivot.x - mz.w / 2, P0.gunPivot.y - mz.h / 2, P0.gunPivot.z - U(0.25)], max: [P0.gunPivot.x + mz.w / 2, P0.gunPivot.y + mz.h / 2, mz.z1], t: { f: Math.round(a.tf * 0.85), b: 300, s: 250, u: 250, d: 250 }, type: 'main', module: 'breech', zone: 'Mantlet' });
+    plates.push({ id: 'gps', part: 'turret', min: [F.cx - W * 0.22 - U(0.2), F.y1, Math.min(F.zf - U(0.35), F.cz + U(1.0)) - U(0.25)], max: [F.cx - W * 0.22 + U(0.2), F.y1 + U(0.28), Math.min(F.zf - U(0.35), F.cz + U(1.0)) + U(0.25)], t: { f: 20, b: 20, s: 20, u: 20, d: 20 }, type: 'ext', module: 'optics', zone: 'Optik penembak' });
+    // turret modules kept inside the new shell: crew and breech clamped to the turret, the ready rack in the bustle
+    // (or in the rear of the turret when it has none)
+    const x0 = F.cx - W / 2 + U(0.12), x1 = F.cx + W / 2 - U(0.12), zr0 = zMainR + U(0.1), zf0 = F.zf - U(0.1);
+    modules = P0.modules.map(m => {
+      if (m.part !== 'turret') return m;
+      if (m.id === 'ammoRack') return d.bustle && d.tr > 1.3 ? { ...m, min: [F.cx - W * 0.4, 1.85, F.zr + U(0.12)], max: [F.cx + W * 0.4, F.y1 - U(0.08), F.zm - U(0.05)] } : { ...m, min: [F.cx - W * 0.35, 1.85, zr0], max: [F.cx + W * 0.35, F.y1 - U(0.08), zr0 + U(0.6)] };
+      const c = v => [Math.min(x1, Math.max(x0, v[0])), v[1], Math.min(zf0, Math.max(zr0, v[2]))];
+      return { ...m, min: c(m.min), max: c(m.max).map((v, i) => i === 1 ? Math.min(v, F.y1 - U(0.02)) : v) };
+    });
+    P.sight = new THREE.Vector3(F.cx - W * 0.22, F.y1 + U(0.25), Math.min(F.zf - U(0.35), F.cz + U(1.0)));
+    P.bustle = new THREE.Vector3(F.cx, F.y1 + U(0.05), d.bustle ? (F.zr + F.zm) / 2 : zMainR + U(0.4));
+  }
+  // barrel plate & muzzle from the generated gun
+  const b = geo.barrel;
+  plates = plates.filter(p => p.id !== 'barrel');
+  plates.push({ id: 'barrel', part: 'barrel', min: [P0.gunPivot.x - b.rOut, P0.gunPivot.y - b.rOut, b.z0], max: [P0.gunPivot.x + b.rOut, P0.gunPivot.y + b.rOut, b.muzzleZ], t: { f: 50, b: 50, s: 50, u: 50, d: 50 }, type: 'ext', module: 'barrel', zone: 'Laras meriam' });
+  P.plates = plates; P.modules = modules;
+  P.muzzle = new THREE.Vector3(P0.gunPivot.x, P0.gunPivot.y, b.muzzleZ);
+  P.design = { stats: st, d };
+  P.id = 'b'; // same hull and running gear as the M1 ('b' shaders, grime, cache keys)
+  return P;
+}
+
+// a complete tank model ({ parts, prof, trackUV }) for a design, from the stock M1 model; cached per design
+const cache = new Map();
+export function designModel(base, d0) {
+  const d = sanitize(d0), key = JSON.stringify({ ...d, on: true });
+  if (cache.has(key)) return cache.get(key);
+  const P0 = base.prof, mat = base.parts.hull.geos[0].mat, parts = { ...base.parts };
+  const geo = {};
+  let z0 = 2.55; // barrel root: the stock mantlet face
+  if (d.turret !== 'orig') {
+    const t = buildTurret(d, P0); geo.F = t.F;
+    parts.turret = { geos: [{ geo: t.geo, mat, mi: 0 }] };
+    const m = buildMantlet(d, P0, t.F); geo.mantlet = m; z0 = m.z1 - 0.02;
+    parts.mantlet = { geos: [{ geo: m.geo, mat, mi: 0 }] };
+  }
+  const br = buildBarrel(d, P0, z0); geo.barrel = { ...br, z0 };
+  parts.barrel = { geos: [{ geo: br.geo, mat, mi: 0 }] };
+  for (const k of ['turret', 'mantlet', 'barrel']) for (const g of parts[k].geos) g.geo.computeBoundingBox();
+  const M = { parts, trackUV: base.trackUV, prof: designProfile(P0, d, geo) };
+  if (cache.size > 12) cache.delete(cache.keys().next().value);
+  cache.set(key, M); return M;
+}
