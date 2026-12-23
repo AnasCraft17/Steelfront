@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 83, title: 'AI musuh menghindari air', items: [
+    'Musuh melihat lebih jauh ke depan saat melaju (10–30 m, tiga arah) dan berhenti lalu berbelok menjauh bila ada air dalam (> 0,8 m) — tidak lagi menerobos setengah gas.',
+    'Musuh tidak mundur ke air, tidak pernah memilih titik tujuan di sungai, dan tetap menyeberang lewat jembatan atau ford (dangkal ~0,5 m).',
+    'Rem pengaman: gas dimatikan bila air dalam tepat 6 m di depan. Musuh yang terlanjur di air langsung mencari daratan terdekat dengan gas penuh.',
+  ] },
   { id: 82, title: 'Tenggelam, tembak ke air, manuver lebih gesit, jalan ke jalan raya', items: [
     'Tank yang masuk air dalam (>1,2 m) hancur dalam 15 detik: peringatan "TANK TENGGELAM" saat masuk, hitung mundur 10-5-3-2-1 dan penanda TENGGELAM di HUD.',
     'Peluru kini menembus permukaan air dan bisa mengenai tank musuh di dalam air (sampai ~6 m di bawah air; penetrasi berkurang 6 % per meter air).',

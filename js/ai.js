@@ -67,6 +67,7 @@ export class AI {
       if (this.los && dist < 180) goal = t.pos.clone().addScaledVector(tmpA.subVectors(t.pos, tgt.pos).normalize(), 60); // back off
       if (this.passive && this.home) goal = this.home.distanceTo(t.pos) > 25 ? this.home : null;
       if (goal) goal = this.routeRiver(t.pos, goal);
+      if (goal && this.wet(goal.x, goal.z)) goal = null; // never aim for a spot in the river
       let desiredYaw, speed;
       if (goal) {
         desiredYaw = Math.atan2(goal.x - t.pos.x, goal.z - t.pos.z); speed = 0.85;
@@ -81,7 +82,12 @@ export class AI {
       const f = t.forward;
       const probe = (ang, dist) => { const a = t.yaw + ang; const x = t.pos.x + Math.sin(a) * dist, z = t.pos.z + Math.cos(a) * dist; return this.blocked(x, z); };
       if (speed > 0) {
-        if (probe(0, 10) || probe(0, 18)) {
+        const look = 10 + Math.min(20, Math.abs(t.v) * 1.2); // further ahead the faster it goes
+        const wetA = (ang, d) => { const a = t.yaw + ang; return this.wet(t.pos.x + Math.sin(a) * d, t.pos.z + Math.cos(a) * d); };
+        if (t.inWater < 0.8 && (wetA(0, 8) || wetA(0, look) || wetA(0.35, look * 0.7) || wetA(-0.35, look * 0.7))) {
+          // water ahead: stop and swing away towards dry ground (never "half speed on" into the river)
+          const a = this.dryHeading(true); if (a !== null) desiredYaw = a; speed = wetA(0, 8) ? 0.01 : 0.3;
+        } else if (probe(0, 10) || probe(0, look) || probe(0.25, look * 0.8) || probe(-0.25, look * 0.8)) {
           const l = probe(0.6, 14), r = probe(-0.6, 14);
           desiredYaw = t.yaw + (l && !r ? -0.9 : !l && r ? 0.9 : (this.strafe) * 1.2);
           speed *= 0.5;
@@ -94,7 +100,14 @@ export class AI {
       // stuck detection
       if (speed > 0.3 && Math.abs(t.v) < 0.4) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
       if (this.stuckT > 2.5) { this.reverseT = 2.2; this.stuckT = 0; this.strafe = -this.strafe; }
-      if (this.reverseT > 0) { this.reverseT -= dt; throttle = -0.7; steer = this.strafe * 0.8; }
+      if (this.reverseT > 0) { this.reverseT -= dt; throttle = -0.7; steer = this.strafe * 0.8;
+        if (probe(Math.PI, 8) || probe(Math.PI, 14)) { throttle = 0.4; this.reverseT = 0; } } // water / wall behind: don't back into it
+      // backing off / creeping with the gear in reverse: same check behind
+      if (throttle < 0 && (probe(Math.PI, 8) || probe(Math.PI, 14))) throttle = 0;
+      // last safety net: never drive on into water just ahead (still allowed to turn on the spot)
+      if (t.inWater < 0.8 && throttle > 0 && this.wet(t.pos.x + Math.sin(t.yaw) * 6, t.pos.z + Math.cos(t.yaw) * 6)) throttle = 0;
+      // already in deep water (pushed in, or a bank gave way): head for the nearest dry ground at full power
+      if (t.inWater > 0.8) { const a = this.dryHeading(); if (a !== null) { const e = wrap(a - t.yaw); steer = THREE.MathUtils.clamp(-e * 2.5, -1, 1); throttle = Math.abs(e) > 2.2 ? -1 : 1; } }
       // keep inside the map
       if (Math.abs(t.pos.x) > HALF - 120 || Math.abs(t.pos.z) > HALF - 120) { const e = wrap(Math.atan2(-t.pos.x, -t.pos.z) - t.yaw); steer = THREE.MathUtils.clamp(-e * 2, -1, 1); throttle = 0.6; }
     }
@@ -131,9 +144,22 @@ export class AI {
       }
     }
   }
+  // water a tank must not drive into: deeper than 0.8 m (the ford is ~0.5 m; a tank drowns past 1.2 m)
+  wet(x, z) { return this.g.world.groundAt(x, z, 50) < WATER_Y - 0.8; }
+  // the nearest dry heading from here (8 directions, 6..30 m out); null if none
+  // the heading to the nearest dry ground; 'clear' = a heading whose whole 25 m run stays dry (for a tank still on
+  // the bank, turning away from the river), else the closest dry spot (for a tank already in the water)
+  dryHeading(clear) {
+    const t = this.t; let best = null;
+    const ok = a => { for (const r of clear ? [6, 12, 18, 25] : [0]) if (this.wet(t.pos.x + Math.sin(a) * r, t.pos.z + Math.cos(a) * r)) return false; return true; };
+    if (clear) { for (let i = 0; i < 24; i++) { const a = t.yaw + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 12; if (ok(a)) return a; } return null; }
+    for (const r of [6, 12, 20, 30, 45, 60, 80]) { for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2, x = t.pos.x + Math.sin(a) * r, z = t.pos.z + Math.cos(a) * r;
+      if (!this.wet(x, z) && (best === null || Math.abs(wrap(a - t.yaw)) < Math.abs(wrap(best - t.yaw)))) best = a; } if (best !== null) return best; }
+    return null;
+  }
   blocked(x, z) {
     const g = this.g;
-    if (g.world.groundAt(x, z, 50) < WATER_Y - 1.1) return true;
+    if (this.wet(x, z)) return true;
     const h0 = g.world.groundAt(this.t.pos.x, this.t.pos.z, this.t.y + 1), h1 = g.world.groundAt(x, z, this.t.y + 1);
     if (h1 - h0 > 6) return true;
     for (const b of g.world.queryBlocks(x, z, 3)) if (!b.deck && b.y + b.hy > h1 + 0.8 && Math.abs(b.x - x) < b.hx + 2.2 && Math.abs(b.z - z) < b.hz + 2.2 && b.mat !== 'sandbag') return true;
