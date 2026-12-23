@@ -975,9 +975,17 @@ export class Tank {
     const hl = (this.M.hl || 4.0) * S, hw = (this.M.hw || 1.95) * S;
     const c = w.tankContacts(this.pos, this.forward, hl, hw, this.y, this.y + (this.M.hh || 3.0) * S, this.v, this.mass, this.tmpContacts);
     const sp = Math.abs(this.v);
+    // pushing against a tree at a crawl (stuck between trunks, no run-up): a tank leans on it and pushes it over
+    // after about a second of throttle or steering
+    const push = this.alive && this.engineOn && (Math.abs(this.input.throttle || 0) > 0.3 || Math.abs(this.input.steer || 0) > 0.3);
+    let touching = false;
     for (const ct of c) {
       const o = ct.obj;
-      if (ct.kind === 'tree') { if (sp > 0.8) { w.fellTree(o, this.forward.multiplyScalar(Math.sign(this.v) || 1)); this.vL *= 0.93; this.vR *= 0.93; continue; } }
+      if (ct.kind === 'tree') {
+        if (sp > 0.8) { w.fellTree(o, this.forward.multiplyScalar(Math.sign(this.v) || 1)); this.vL *= 0.93; this.vR *= 0.93; continue; }
+        touching = true;
+        if (push && (this.treePush = (this.treePush || 0) + dt) > 1.0) { this.treePush = 0; w.fellTree(o, new THREE.Vector3(o.x - this.pos.x, 0, o.z - this.pos.z)); this.shake && this.shake(0.15); continue; }
+      }
       else if (ct.kind === 'fence') { w.breakFence(o, this.forward); continue; }
       else if (ct.kind === 'pole') { o.knock(this.forward.multiplyScalar(Math.sign(this.v) || 1)); this.vL *= 0.97; this.vR *= 0.97; continue; } // street light / traffic sign
       else if (ct.kind === 'car') { w.blowCar(o, true); this.vL *= 0.85; this.vR *= 0.85; this.shake(0.3); continue; }
@@ -990,6 +998,7 @@ export class Tank {
       const into = this.forward.x * ct.nx + this.forward.z * ct.nz; // <0 means moving forward into it
       if (this.v * into < 0) { this.vL *= 0.2; this.vR *= 0.2; if (sp > 3) this.shake(0.4); }
     }
+    if (!touching) this.treePush = 0;
     w.flush();
   }
   suspension(dt) {

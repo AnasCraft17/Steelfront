@@ -278,7 +278,7 @@ export class Coop {
       if (id === this.myId) continue; ids.add(id);
       const team = this.pvp ? hostTeam ^ this.myTeam : hostTeam; // locally our own team is always 0
       if (this.byId.has(id)) continue;
-      const t = g.spawnTank({ team, x: 0, z: 0, yaw: 0, camo: team === 1 ? 'enemy' : camo, model: bp ? 'c' : model === 'c' ? 'b' : model, bp: bp || undefined, name, load: { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 }, paint: paint || undefined, bushList: bushes || undefined });
+      const t = g.spawnTank({ team, x: 0, z: 0, yaw: 0, puppet: true, /* placed by snapshots: no tree clearing at 0,0 */ camo: team === 1 ? 'enemy' : camo, model: bp ? 'c' : model === 'c' ? 'b' : model, bp: bp || undefined, name, load: { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 }, paint: paint || undefined, bushList: bushes || undefined });
       t.puppet = true; t.netId = id; t.engineOn = true; t.net = null; t.netHidden = true; t.root.visible = false; this.byId.set(id, t);
     }
     for (const [id, t] of this.byId) if (!ids.has(id)) { this.byId.delete(id); this.removeTank(t); }

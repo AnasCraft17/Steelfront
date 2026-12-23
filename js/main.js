@@ -454,6 +454,7 @@ class Game {
     const t = new Tank(this, mdl, { ...o, x: p.x, z: p.z });
     t.netBp = pre ? pre.bp : o.model === 'c' ? (o.bp ? sanitizeBP(o.bp) : blueprint()) : null; // (co-op clients rebuild it from this)
     t.y = this.world.groundAt(p.x, p.z, 200); t.sync();
+    if (!o.puppet) this.clearSpawn(t);
     // bushes: the player's own (also the menu backdrop tank), or another player's received over the network
     // (o.bushSet: their lists per model; o.bushList: the list a host's roster sent)
     const bl = o.player || o.bushes ? bushesFor(t.modelId) : o.bushList ? o.bushList : o.bushSet ? o.bushSet[t.modelId] : null;
@@ -477,14 +478,28 @@ class Game {
     $('shopRows').querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const it = SHOP.find(x => x.id === b.dataset.s); if (!(CFG.inv[it.id] > 0)) return; CFG.inv[it.id]--; CFG.profile.cr += Math.floor(it.price / 2); save(); this.audio.click(); this.drawShop(); });
   }
   findLand(x, z) {
-    for (let i = 0; i < 40; i++) {
+    // prefer a spot clear of trees too (a tank spawned between two trunks could not move); in a dense wood the
+    // first otherwise good spot is used and spawnTank fells the trees in the way
+    let first = null;
+    for (let i = 0; i < 60; i++) {
       const r = i * 6, a = i * 2.4; const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
       if (this.terrain.heightAt(px, pz) < WATER_Y + 0.6) continue;
       if (this.world.queryBlocks(px, pz, 7).some(b => !b.deck)) continue;
       if (this.world.queryProps(px, pz, 8).some(o => o.kind === 'bld' && Math.abs(o.x - px) < o.hx + 5 && Math.abs(o.z - pz) < o.hz + 5)) continue;
+      if (!first) first = { x: px, z: pz };
+      if (this.world.queryProps(px, pz, 8).some(o => o.kind === 'tree' && Math.hypot(o.x - px, o.z - pz) < 6.5)) continue;
       return { x: px, z: pz };
     }
-    return { x, z };
+    return first || { x, z };
+  }
+  // fell every tree standing on / right against a freshly spawned tank, so it can always drive off
+  clearSpawn(t) {
+    const W = this.world, f = t.forward, hl = (t.M.hl || 4) * 1.0 + 1.2, hw = (t.M.hw || 1.95) + 1.2;
+    for (const o of W.queryProps(t.pos.x, t.pos.z, hl + 2)) {
+      if (o.kind !== 'tree') continue;
+      const dx = o.x - t.pos.x, dz = o.z - t.pos.z, al = dx * f.x + dz * f.z, sd = dx * f.z - dz * f.x;
+      if (Math.abs(al) < hl && Math.abs(sd) < hw) W.fellTree(o, new THREE.Vector3(dx, 0, dz));
+    }
   }
   clearTanks() {
     for (const t of this.tanks) t.dispose(); this.parts.clear();

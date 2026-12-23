@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 87, title: 'Tidak lagi terjepit pohon saat spawn', items: [
+    'Titik spawn (pemain, musuh, rekan co-op) kini mencari tempat tanpa pohon dalam 6,5 m. Di hutan lebat yang tidak ada celahnya, pohon yang menempel di badan tank langsung tumbang saat spawn.',
+    'Tank yang terjepit pohon dari posisi diam kini bisa mendorongnya roboh: tahan gas atau belok ~1 detik sambil menempel pohon (dulu pohon hanya roboh bila ditabrak > 3 km/j).',
+  ] },
   { id: 86, title: 'Musuh memakai semua jenis tank dari Bengkel', items: [
     'Musuh kini acak dari 7 jenis: tank standar + semua preset Bengkel (Medium PD II, Heavy PD II, MBT modern, MBT rendah + autoloader, penghancur tank kasemat, panser roda 8x8) — dengan armor, meriam, mesin dan kecepatan masing-masing.',
     'AI menyesuaikan diri: penghancur tank mengarahkan lambung ke target dan mundur dengan gigi mundur; tank dengan turret lambat (PD II) berhenti saat meriam siap lalu menembak.',
