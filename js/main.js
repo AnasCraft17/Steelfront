@@ -42,7 +42,7 @@ import { N as TN, CELL } from './terrain.js';
 import { CHANGES, unseen } from './changelog.js';
 import { attachBushes, makeBush, placeBush, MAX_BUSHES } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
-import { builderModel, sanitizeBP } from './builder.js';
+import { builderModel, sanitizeBP, newBlueprint, PRESETS as BP_PRESETS } from './builder.js';
 import { askConfirm } from './confirm.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
 import { ContactShadows } from './contact.js';
@@ -448,9 +448,11 @@ class Game {
   spawnTank(o) {
     const p = this.findLand(o.x, o.z);
     // a workshop design: the player's own, or another player's blueprint received over the network
-    const mdl = o.model === 'c' ? (o.bp ? builderModel(sanitizeBP(o.bp), this.models.b.parts.hull.geos[0].mat) : customModel(this)) : this.models[o.model] || this.models.b;
+    // o.preset: an enemy built from one of the workshop's preset designs (model + blueprint built once, then shared)
+    const pre = o.preset && BP_PRESETS[o.preset] ? this.presetModel(o.preset) : null;
+    const mdl = pre ? pre.mdl : o.model === 'c' ? (o.bp ? builderModel(sanitizeBP(o.bp), this.models.b.parts.hull.geos[0].mat) : customModel(this)) : this.models[o.model] || this.models.b;
     const t = new Tank(this, mdl, { ...o, x: p.x, z: p.z });
-    t.netBp = o.model === 'c' ? (o.bp ? sanitizeBP(o.bp) : blueprint()) : null;
+    t.netBp = pre ? pre.bp : o.model === 'c' ? (o.bp ? sanitizeBP(o.bp) : blueprint()) : null; // (co-op clients rebuild it from this)
     t.y = this.world.groundAt(p.x, p.z, 200); t.sync();
     // bushes: the player's own (also the menu backdrop tank), or another player's received over the network
     // (o.bushSet: their lists per model; o.bushList: the list a host's roster sent)
@@ -505,8 +507,20 @@ class Game {
     for (let r = 0; r <= 120; r += 6) for (let k = 0, n = r ? Math.ceil(r / 3) : 1; k < n; k++) { const a = k / n * Math.PI * 2, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r; if (ok(px, pz)) return { x: px, z: pz }; }
     return { x, z };
   }
+  presetModel(id) {
+    const C = this._presetMdl || (this._presetMdl = {});
+    if (!C[id]) { const bp = sanitizeBP(newBlueprint(id)); C[id] = { bp, mdl: builderModel(bp, this.models.b.parts.hull.geos[0].mat), name: BP_PRESETS[id].name }; }
+    return C[id];
+  }
+  // enemies come in every type the workshop offers (its preset designs) as well as the standard tank
+  enemyType() {
+    const ids = ['b', ...Object.keys(BP_PRESETS)];
+    return ids[Math.floor(Math.random() * ids.length)];
+  }
   addEnemy(x, z, yaw, opts = {}) {
-    const t = this.spawnTank({ team: 1, x, z, yaw, camo: 'enemy', model: 'b', name: 'Musuh', load: { APFSDS: 24, HEAT: 10, HE: 6, SMOKE: 0 } });
+    const kind = opts.preset || this.enemyType(), pre = kind !== 'b' && BP_PRESETS[kind] ? kind : null;
+    const t = this.spawnTank({ team: 1, x, z, yaw, camo: 'enemy', model: pre ? 'c' : 'b', preset: pre || undefined, name: 'Musuh', load: { APFSDS: 24, HEAT: 10, HE: 6, SMOKE: 0 } });
+    t.enemyKind = pre ? BP_PRESETS[pre].name : 'Standar';
     t.manual = false; const ai = new AI(this, t, { skill: this.diff * (opts.skill || 1), ...opts }); t.ai = ai; this.ais.push(ai);
     return t;
   }
@@ -820,7 +834,7 @@ class Game {
     this.view = v; this.zoom = v === 'gunner' ? 3 : 1;
     this.audio.setInterior(v === 'gunner' || v === 'driver' || v === 'loader' || v === 'commander');
   }
-  superFor(P) { const type = P.loaded || P.loading || P.selAmmo; const r = this.lasedRange || (type === 'APFSDS' ? 1200 : 800); return this.ballistics.superelevation(type, r); }
+  superFor(P) { const type = P.loaded || P.loading || P.selAmmo; const r = this.lasedRange || (type === 'APFSDS' ? 1200 : 800); return this.ballistics.superelevation(type, r, P.vMul(type)); }
   // automatic laser rangefinder (replaces the LASE button): the fire-control computer ranges whatever is under
   // the reticle about 6 times a second, from the gun, and the gun is raised for that range at once. Needs working
   // optics; with nothing under the reticle (sky) or past 4 km it falls back to battlesight
@@ -873,7 +887,7 @@ class Game {
       const yawP = Math.atan2(dt0.x, dt0.z), camY = Math.atan2(rayDir.x, rayDir.z);
       P.aimYaw = hp > 4 ? yawP : camY; // right under the turret: follow the camera heading
       // bullet drop: the gun is raised for the range measured by the automatic rangefinder (autoRange)
-      P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, this.lasedRange || 0));
+      P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, this.lasedRange || 0), P.vMul(P.loaded || P.selAmmo));
     } else if (v === 'gunner') {
       cam.position.copy(P.sightWorld());
       cam.lookAt(cam.position.clone().add(dir));
@@ -889,7 +903,7 @@ class Game {
       const mz = P.muzzleWorld(), tp = P.turret.getWorldPosition(new THREE.Vector3()), dd = tgt.clone().sub(mz), dt0 = tgt.clone().sub(tp), hd = Math.hypot(dd.x, dd.z);
       P.aimYaw = Math.hypot(dt0.x, dt0.z) > 4 ? Math.atan2(dt0.x, dt0.z) : this.camYaw;
       const typ = P.loaded || P.selAmmo, bs = this.lasedRange || (typ === 'APFSDS' ? 1200 : 800);
-      this.aimSuper = this.ballistics.superelevation(typ, Math.min(3000, bs));
+      this.aimSuper = this.ballistics.superelevation(typ, Math.min(3000, bs), this.player ? this.player.vMul(typ) : 1);
       P.aimPitch = Math.atan2(dd.y, hd) + this.aimSuper; this.aimRange = hd;
     } else if (v === 'commander') {
       cam.position.copy(P.turretMesh.localToWorld(new THREE.Vector3(-0.8, 3.55, -0.8)));

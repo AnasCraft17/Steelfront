@@ -214,11 +214,12 @@ export class Ballistics {
     }
   }
   // Fire control: gun elevation (rad, relative to line of sight) needed to hit a target at range r
-  superelevation(type, r) {
+  // vm: a workshop gun's muzzle velocity multiplier for this round (1 = the standard gun)
+  superelevation(type, r, vm = 1) {
     if (!r || r < 50) return 0;
-    const key = type + ':' + Math.round(r / 10);
+    const key = type + ':' + Math.round(r / 10) + (vm !== 1 ? ':' + vm.toFixed(3) : '');
     if (this.cache[key] !== undefined) return this.cache[key];
-    const A = AMMO[type];
+    const A0 = AMMO[type], A = vm !== 1 ? { ...A0, v0: A0.v0 * vm } : A0;
     let lo = -0.01, hi = 0.35;
     for (let it = 0; it < 22; it++) {
       const m = (lo + hi) / 2; const y = this.simulateDrop(A, m, r);
@@ -234,8 +235,8 @@ export class Ballistics {
     }
     return y;
   }
-  timeOfFlight(type, r) {
-    const A = AMMO[type]; let x = 0, v = A.v0, t = 0; const dt = 0.01;
+  timeOfFlight(type, r, vm = 1) {
+    const A = AMMO[type]; let x = 0, v = A.v0 * vm, t = 0; const dt = 0.01;
     while (x < r && t < 10) { v *= Math.max(0, 1 - A.drag * v * dt); x += v * dt; t += dt; }
     return t;
   }

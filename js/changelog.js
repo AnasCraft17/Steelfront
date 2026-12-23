@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 86, title: 'Musuh memakai semua jenis tank dari Bengkel', items: [
+    'Musuh kini acak dari 7 jenis: tank standar + semua preset Bengkel (Medium PD II, Heavy PD II, MBT modern, MBT rendah + autoloader, penghancur tank kasemat, panser roda 8x8) — dengan armor, meriam, mesin dan kecepatan masing-masing.',
+    'AI menyesuaikan diri: penghancur tank mengarahkan lambung ke target dan mundur dengan gigi mundur; tank dengan turret lambat (PD II) berhenti saat meriam siap lalu menembak.',
+    'Bidikan AI dan bidikan pemain (sight, garis jarak) kini memakai kecepatan peluru meriam Bengkel yang sebenarnya — meriam lambat tidak lagi meleset karena elevasi meriam standar.',
+    'Di co-op, rekan melihat jenis tank musuh yang sama (rancangan ikut terkirim).',
+  ] },
   { id: 85, title: 'Ford & kamuflase multiplayer', items: [
     'AI musuh juga menyeberang lewat ford (bagian sungai yang dangkal ~0,5 m) bila ford lebih dekat dari jembatan — titik antre, lurus ke garis tengah, lalu menyeberang.',
     'Kamuflase dan bush pemain lain di multiplayer: diuji ulang lewat koneksi nyata (host ↔ klien) — pola cat dan bush terlihat di kedua HP.',

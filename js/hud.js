@@ -313,12 +313,12 @@ export class HUD {
     // bullet drop: range stadia under the aiming point for the round in the breech, measured from the range the
     // fire-control computer is set to. Aim mark "15" on a target 1500 m away when the gun is set for less
     const typ = P.loaded || P.loading || P.selAmmo, set = g.lasedRange || (typ === 'APFSDS' ? 1200 : 800);
-    const B = g.ballistics, s0 = B.superelevation(typ, Math.min(3000, set));
+    const B = g.ballistics, vmS = P && P.vMul ? P.vMul(typ) : 1, s0 = B.superelevation(typ, Math.min(3000, set), vmS);
     c.font = `600 ${10 * r}px "Barlow Condensed",monospace`; c.textBaseline = 'middle'; c.textAlign = 'left';
     let lastY = cy + gap + 4 * r;
     for (let k = 1; k <= 8; k++) {
       const rr = Math.floor(set / 500) * 500 + k * 500; if (rr > 4000) break;
-      const y = cy + (B.superelevation(typ, rr) - s0) * 1000 * mil; if (y < lastY + 11 * r) continue; if (y > cy + R * 0.54) break; lastY = y;
+      const y = cy + (B.superelevation(typ, rr, vmS) - s0) * 1000 * mil; if (y < lastY + 11 * r) continue; if (y > cy + R * 0.54) break; lastY = y;
       const hw = (rr % 1000 ? 4 : 7) * r;
       strokeAll(w => { c.lineWidth = 1.4 * r + w; c.beginPath(); c.moveTo(cx - hw - 6 * r, y); c.lineTo(cx - 6 * r, y); c.stroke(); });
       c.fillStyle = halo; c.fillText(String(rr / 100), cx - hw - 6 * r - c.measureText(String(rr / 100)).width - 3 * r + 1, y + 1);

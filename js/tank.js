@@ -1153,6 +1153,8 @@ export class Tank {
     }
     return tab;
   }
+  // a workshop gun's muzzle velocity multiplier for a round (the fire control / sight / AI lead must use it)
+  vMul(type) { const DS = this.M.design && this.M.design.stats; return (DS && type && DS.vMul[type]) || 1; }
   turretUpdate(dt) {
     const drive = this.modules.turretDrive.hp, gunnerOK = this.modules.gunner.hp > 0 || this.swap.gunner > 0;
     let rate = THREE.MathUtils.degToRad(this.M.trav || 40) * (drive <= 0 ? 0.12 : drive < 50 ? 0.5 : 1) * (gunnerOK ? 1 : 0) * (this.modules.gunner.hp <= 0 ? 0.7 : 1);

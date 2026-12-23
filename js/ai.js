@@ -64,7 +64,11 @@ export class AI {
       if (!this.searchPt || this.searchT-- <= 0) { this.searchT = 600; const a = Math.random() * 6.28, r = 150 + Math.random() * 200; this.searchPt = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r); }
       let goal = this.los ? null : (this.lastSeen || (this.hiddenBy ? tgt.pos.clone().add(this.searchPt) : tgt.pos));
       if (this.los && dist > 1100) goal = tgt.pos;
-      if (this.los && dist < 180) goal = t.pos.clone().addScaledVector(tmpA.subVectors(t.pos, tgt.pos).normalize(), 60); // back off
+      const backOff = this.los && dist < 180;
+      if (backOff) goal = t.pos.clone().addScaledVector(tmpA.subVectors(t.pos, tgt.pos).normalize(), 60); // back off
+      // a casemate gun cannot look behind: it backs off in reverse, its nose (and gun) kept on the target
+      const casemate = !!t.M.travLim, revOff = casemate && backOff;
+      if (revOff) goal = null;
       if (this.passive && this.home) goal = this.home.distanceTo(t.pos) > 25 ? this.home : null;
       if (goal) this.lastGoal = goal;
       // already on the bridge / in the ford: always finish the crossing first, even when engaged
@@ -80,6 +84,10 @@ export class AI {
         const toT = Math.atan2(tgt.pos.x - t.pos.x, tgt.pos.z - t.pos.z);
         this.strafeT -= dt; if (this.strafeT <= 0) { this.strafeT = 4 + Math.random() * 6; this.strafe = -this.strafe; this.creep = Math.random() < 0.5; }
         desiredYaw = toT + this.strafe * 0.45; speed = this.creep ? 0.35 : 0;
+        // a casemate gun only traverses a few degrees: point the whole hull at the target
+        if (casemate) { desiredYaw = toT; speed = 0.01; }
+        // a slow (hand-cranked / WW2) turret cannot hold the lay on the move: halt when the gun is loaded and fire
+        if ((t.M.trav || 40) < 30 && t.loaded) speed = 0;
       }
       // obstacle & water avoidance
       const f = t.forward;
@@ -107,6 +115,7 @@ export class AI {
       if (this.reverseT > 0) { this.reverseT -= dt; throttle = -0.7; steer = this.crossing ? 0 : this.strafe * 0.8;
         if (probe(Math.PI, 8) || probe(Math.PI, 14)) { throttle = 0.4; this.reverseT = 0; } } // water / wall behind: don't back into it
       // backing off / creeping with the gear in reverse: same check behind
+      if (revOff && Math.abs(err) < 0.3 && !t.loaded) throttle = -0.6; // reversing away while it reloads
       if (throttle < 0 && (probe(Math.PI, 8) || probe(Math.PI, 14))) throttle = 0;
       // last safety net: never drive on into water just ahead (still allowed to turn on the spot)
       if (this.crossing && throttle > 0) {
@@ -133,11 +142,12 @@ export class AI {
     // choose ammunition
     let want = 'APFSDS'; if (!t.ammo.APFSDS && !(t.loaded === 'APFSDS')) want = t.ammo.HEAT ? 'HEAT' : 'HE';
     t.selAmmo = want;
-    const tof = g.ballistics.timeOfFlight(t.loaded || want, dist);
+    const vm = t.vMul(t.loaded || want); // a workshop gun: its own muzzle velocity
+    const tof = g.ballistics.timeOfFlight(t.loaded || want, dist, vm);
     const vel = tgt.forward.multiplyScalar(tgt.v);
     to.addScaledVector(vel, tof * (0.6 + 0.4 * this.skill));
     const dx = to.x - from.x, dz = to.z - from.z, dy = to.y - from.y, hd = Math.hypot(dx, dz);
-    const se = g.ballistics.superelevation(t.loaded || want, hd);
+    const se = g.ballistics.superelevation(t.loaded || want, hd, vm);
     t.aimYaw = Math.atan2(dx, dz) + this.err.x;
     t.aimPitch = Math.atan2(dy, hd) + se + this.err.y;
     if (this.los && !this.static) {
