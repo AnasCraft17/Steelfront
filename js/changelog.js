@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 62, title: 'Kru tank berupa karakter manusia realistis', items: [
+    'Kru di hit camera dan x-ray garasi kini model tentara sungguhan (berhelm, rompi, sepatu bot) yang duduk di posisinya, bukan figur sederhana.',
+    'Pose realistis: duduk, siku menekuk, kedua tangan menggenggam tuas kendali di depan perut, jari tertutup.',
+    'Warna kru tetap menunjukkan kondisinya di hit camera (selamat, terluka, KO).',
+  ] },
   { id: 61, title: 'Bangunan lebih beragam, desa dengan jalan tanah, spawn tetap, parkir rapi', items: [
     'Jenis bangunan baru: 6 rumah keluarga Eropa, rumah kota 2 lantai, rumah plester tua, gudang kayu, deretan garasi besi gaya Soviet, dan gedung bata (sekolah/klinik) di kota.',
     'Desa ditata ulang: jalan tanah dengan bekas roda dan rumput di tengah, rumah berjajar menghadap jalan desa dengan pekarangan berpagar dan gudang/garasi di belakangnya; jalan tanah juga menuju ladang dan ke jalan raya.',

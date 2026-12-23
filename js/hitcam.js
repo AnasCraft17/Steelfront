@@ -10,7 +10,28 @@ const COL = { ok: 0x9aa4a8, dmg: 0xffc23a, dead: 0xff3b2f, crew: 0x6fb6ff };
 
 // a crew member as a simple seated figure (head, torso, arms, thighs, shins) filling his station's box,
 // facing the front of the tank (+z); w/h/d are the box's width, height and depth in model units
+// realistic seated crewman (CC0 "Low Poly Modern Soldier (rigged)" by erik90mx, posed seated in Blender:
+// tools/build_crewman.py). Until it has loaded (or if it fails) the simple procedural figure below is used.
+let crewGeo = null;
+export function setCrewModel(gltf) {
+  let geo = null; gltf.scene.updateMatrixWorld(true);
+  let mw = null; gltf.scene.traverse(o => { if (o.isMesh && !geo) { geo = o.geometry.clone(); mw = o.matrixWorld; } });
+  if (!geo) return;
+  for (const k of Object.keys(geo.attributes)) if (k !== 'position') geo.deleteAttribute(k);
+  // meshopt stores positions quantized: de-quantize to floats before transforming
+  const a = geo.attributes.position; if (a.normalized || !(a.array instanceof Float32Array)) { const f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); } geo.setAttribute('position', new THREE.BufferAttribute(f, 3)); }
+  geo.applyMatrix4(mw);
+  geo.computeBoundingBox(); const b = geo.boundingBox, c = b.getCenter(new THREE.Vector3());
+  geo.translate(-c.x, -b.min.y, -c.z); const s = 1 / (b.max.y - b.min.y); geo.scale(s, s, s); // unit height, feet at y = 0
+  geo.computeVertexNormals(); geo.computeBoundingBox(); crewGeo = geo;
+}
 export function crewFigure(mat, w, h, d) {
+  if (crewGeo) {
+    // seated height ~1.15 m (helmet to boots), shrunk if the crew compartment is smaller; boots on the floor
+    const bs = crewGeo.boundingBox.getSize(new THREE.Vector3()), H = Math.min(h * 0.98, 1.15, w / bs.x, d / bs.z);
+    const m = new THREE.Mesh(crewGeo, mat); m.scale.setScalar(H); m.position.y = -h / 2; m.renderOrder = 3;
+    const g = new THREE.Group(); g.add(m); return g;
+  }
   const g = new THREE.Group(), add = (geo, x, y, z, rx = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.x = rx; m.renderOrder = 3; g.add(m); return m; };
   const H = Math.min(h, 1.15), r = H * 0.1, hipY = -h / 2 + H * 0.3, shY = hipY + H * 0.4, z0 = -d * 0.15;
   add(new THREE.SphereGeometry(r, 12, 9), 0, shY + r * 1.45, z0 + 0.03);                               // head
