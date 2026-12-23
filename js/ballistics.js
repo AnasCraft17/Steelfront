@@ -92,7 +92,7 @@ export class Ballistics {
   }
   impact(p, hit, d) {
     const g = this.game, A = AMMO[p.type], pt = hit.point;
-    p.pen = A.pen(p.start.distanceTo(pt), p.vel.length()) - (p.penLoss || 0); // striking speed, after drag
+    p.pen = A.pen(p.start.distanceTo(pt), p.vel.length() / (p.vMul || 1)) * (p.penMul || 1) - (p.penLoss || 0); // striking speed, after drag (a workshop gun: scaled to its own muzzle velocity and penetration)
     const shooterIsPlayer = p.owner && p.owner.isPlayer;
     switch (hit.kind) {
       case 'water':
@@ -110,7 +110,7 @@ export class Ballistics {
           return { ricochet: { pos: pt.clone().addScaledVector(nrm, 0.2), dir: d.clone().reflect(nrm).normalize() } };
         }
         if (A.kind === 'KE') { g.fx.dust(pt, s.dust, g.fx.n(14), 3, 6, 2); g.audio.ground(pt); }
-        else { g.fx.explosion(pt, A.kind === 'HE' ? 1.3 : 0.8, s.dust); g.audio.explosion(pt, A.kind === 'HE' ? 1 : 0.7); g.world.explode(pt, A.blast, A.bpow); this.blastTanks(pt, A, p); }
+        else { g.fx.explosion(pt, A.kind === 'HE' ? 1.3 : 0.8, s.dust); g.audio.explosion(pt, A.kind === 'HE' ? 1 : 0.7); g.world.explode(pt, A.blast * Math.sqrt(p.blastMul || 1), A.bpow * (p.blastMul || 1)); this.blastTanks(pt, A, p); }
         p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Tanah', type: p.type });
         return null;
       }
@@ -128,7 +128,7 @@ export class Ballistics {
           p.alive = false; return null;
         }
         g.fx.explosion(pt, A.kind === 'HE' ? 1.4 : 0.8, [0.6, 0.6, 0.58]); g.audio.explosion(pt, A.kind === 'HE' ? 1 : 0.7);
-        g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast, A.bpow);
+        g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast * Math.sqrt(p.blastMul || 1), A.bpow * (p.blastMul || 1));
         g.audio.crumble(pt, b.mat);
         this.blastTanks(pt, A, p);
         p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type });
@@ -140,7 +140,7 @@ export class Ballistics {
         if (p.type === 'MG') { mb.hit(o, hit.chunk, 2, d, pt); g.fx.sparks(pt, 2, hit.normal); p.alive = false; return null; }
         if (A.kind === 'KE') { mb.hit(o, hit.chunk, 320, d, pt); g.fx.dust(pt, [0.6, 0.6, 0.58], g.fx.n(10), 3, 3, 2); g.fx.sparks(pt, 6, hit.normal); g.audio.crumble(pt, 'concrete'); p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type }); return null; }
         g.fx.explosion(pt, A.kind === 'HE' ? 1.4 : 0.8, [0.6, 0.6, 0.58]); g.audio.explosion(pt, A.kind === 'HE' ? 1 : 0.7);
-        mb.hit(o, hit.chunk, A.bpow * 0.6, d, pt); g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast, A.bpow);
+        mb.hit(o, hit.chunk, A.bpow * 0.6, d, pt); g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast * Math.sqrt(p.blastMul || 1), A.bpow * (p.blastMul || 1));
         this.blastTanks(pt, A, p);
         p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type });
         return null;
@@ -153,7 +153,7 @@ export class Ballistics {
         if (hit.kind === 'car' || hit.kind === 'fuel') { if (p.type !== 'MG' || Math.random() < 0.08) g.world.blowCar(o); else { g.fx.sparks(pt, 3, hit.normal); p.alive = false; return null; } }
         if (A.kind === 'KE' || hit.kind === 'pole' && A.kind !== 'HE' || (p.type === 'MG' && hit.kind === 'fence')) { p.penLoss = (p.penLoss || 0) + 30; return { continueFrom: pt.clone().addScaledVector(d, 0.1) }; }
         if (p.type === 'SMOKE') { g.fx.smokeScreen(pt); p.alive = false; return null; }
-        g.fx.explosion(pt, A.kind === 'HE' ? 1.2 : 0.7); g.audio.explosion(pt, 0.8); g.world.explode(pt, A.blast, A.bpow); this.blastTanks(pt, A, p);
+        g.fx.explosion(pt, A.kind === 'HE' ? 1.2 : 0.7); g.audio.explosion(pt, 0.8); g.world.explode(pt, A.blast * Math.sqrt(p.blastMul || 1), A.bpow * (p.blastMul || 1)); this.blastTanks(pt, A, p);
         p.alive = false; return null;
       }
       case 'tank': {

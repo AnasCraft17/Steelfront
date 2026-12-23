@@ -2,6 +2,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 67, title: 'Bengkel tank: rakit kendaraan sendiri dari nol (sandbox)', items: [
+    'Garasi → "🔧 Bengkel tank": rakit lambung dari pelat (panjang, lebar, tinggi, sudut glacis atas/bawah, belakang, samping, sponson), tebal tiap pelat, baja RHA atau komposit, rok samping.',
+    'Penggerak: rantai, roda (4x4 s/d 12x12) atau half-track; jumlah & diameter roda, lebar rantai/ban, suspensi (pegas daun, VVSS, Christie, batang torsi, HVSS, hidropneumatik, koil).',
+    'Mesin & transmisi nyata (Maybach HL230, V-2, Meteor, AVDS-1790, MTU MB 873, AGT1500, dll; ZF AK 7-200, OLVAR, X1100, HSWL 354, ...) dan batas kecepatan.',
+    'Turret dilas, cor, atau kasemat; cincin, ukuran, sudut pelat, bustle. Meriam 37 mm s/d 130 mm (KwK 40, KwK 36/43, D-10T, L7, Rh-120, 2A46M, ...) dengan panjang laras, rem moncong, ekstraktor, autoloader.',
+    'Bentuk armor menentukan tembus: peluru dihitung terhadap sudut pelat sebenarnya (tebal ÷ cos sudut, peluru bisa memantul). Massa dihitung dari luas & tebal pelat, jadi armor tebal memperlambat.',
+    'Kendarai rancangan di Jelajah bebas & Latihan (centang di bengkel). Mabar dengan rancangan menyusul di tahap berikutnya.',
+  ] },
   { id: 66, title: 'Rantai tidak lagi tembus aspal & beton', items: [
     'Suspensi kini menaruh dasar rantai (bukan pelek roda) di permukaan: sebelumnya roda dan rantai turun ~15 cm sehingga bagian bawah rantai masuk ke aspal dan beton.',
     'Saat tank miring ke samping, roda di sisi rendah tidak lagi menggantung atau tenggelam (posisi samping roda dulu terbaca 0).',

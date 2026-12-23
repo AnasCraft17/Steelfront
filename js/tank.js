@@ -25,6 +25,14 @@ const RPM_MAX = 3000;            // turbine output shaft at full power
 const RPM_IDLE = 0.3, RPM_STALL = 0.62;
 const T_STALL = 11500;           // N·m at zero output speed; falls linearly with speed (free-turbine behaviour)
 export function turbineTorque(n) { return T_STALL * (1 - 0.58 * Math.min(1.05, Math.max(0, n))); }
+// a workshop engine, scaled to the same power at full speed: a turbine has its most torque at stall; a diesel or a
+// petrol engine has a flat curve that falls a little toward its rated speed (the converter / clutch covers stall)
+export function engineTorque(E, n) {
+  if (!E) return turbineTorque(n);
+  const k = E.kW / 1120, x = Math.min(1.05, Math.max(0, n));
+  if (E.type === 'turbine') return turbineTorque(x) * k;
+  return T_STALL * k * 0.42 / 0.88 * (1.18 - 0.3 * x) * (E.type === 'petrol' ? 0.97 : 1);
+}
 const TC_STALL = 1.9, TC_COUPLE = 0.85; // torque converter: multiplication at stall, coupling point
 const SPROCKET_R = 0.32;         // m, drive sprocket pitch radius
 const DRIVE_EFF = 0.74;          // converter + gearbox + final drive losses
@@ -443,10 +451,10 @@ ${lk ? `{
   for (int i = 0; i < ${n - 1}; i++) {
     if (z >= stZ[i] && z <= stZ[i + 1]) tr = mix(uTr[i], uTr[i + 1], (z - stZ[i]) / (stZ[i + 1] - stZ[i]));
   }
-  transformed.y += tr * (1.0 - smoothstep(${(M.trackTop + 0.1).toFixed(2)}, ${(M.trackTop + 0.53).toFixed(2)}, transformed.y));
+  transformed.y += tr * (1.0 - smoothstep(${(M.beltFade ? M.beltFade[0] : M.trackTop + 0.1).toFixed(3)}, ${(M.beltFade ? M.beltFade[1] : M.trackTop + 0.53).toFixed(3)}, transformed.y));
 }`);
   };
-  mat.customProgramCacheKey = () => 'belt' + M.id;
+  mat.customProgramCacheKey = () => 'belt' + M.id + (M.custom ? stZ + (M.beltFade || '') : '');
 }
 // fragments of a skirt panel's geometry: triangles grouped into a 3 (along) x 2 (high) grid by their centre
 const fragCache = new WeakMap();
@@ -672,7 +680,7 @@ export class Tank {
     this.mats = [];
     this.M = model.prof || PROF_A; this.modelId = this.M.id;
     this.camo = opts.camo || 'desert';
-    this.camoU = { uGrime: { value: this.M.id === 'b' ? 1 : 0 }, uCamoMode: { value: 0 }, uCamoScale: { value: 1 }, uCamoA: { value: new THREE.Color() }, uCamoB: { value: new THREE.Color() }, uCamoC: { value: new THREE.Color() } };
+    this.camoU = { uGrime: { value: this.M.id === 'b' || this.M.grime ? 1 : 0 }, uCamoMode: { value: 0 }, uCamoScale: { value: 1 }, uCamoA: { value: new THREE.Color() }, uCamoB: { value: new THREE.Color() }, uCamoC: { value: new THREE.Color() } };
     this.paint = opts.paint || null;
     const mk = this._mk = (key, parent) => {
       const P = model.parts[key]; if (!P) return null;
@@ -710,6 +718,7 @@ export class Tank {
     for (const side of ['L', 'R']) for (let s = 0; s < this.M.stations.length; s++) {
       const key = 'wheel' + side + s; const P = model.parts[key]; if (!P) continue;
       const pivot = new THREE.Group(); pivot.position.copy(P.pivot); this.body.add(pivot);
+      if (this.M.stations[s].steer) pivot.rotation.order = 'YXZ'; // steered wheel: turn, then spin
       const inner = mk(key, pivot); inner.position.copy(P.pivot).negate();
       // road wheels are lowered onto the inner face of the track pads (the model leaves a ~4 cm gap) and spin
       // with their real radius; sprocket / idler spin at their pitch radius
@@ -732,19 +741,21 @@ export class Tank {
     this.y = 0; this.yv = 0; this.pitch = 0; this.pv = 0; this.roll = 0; this.rv = 0; this.airborne = false;
     this.turretYaw = 0; this.gunElev = 0; this.turretRate = 0; this.elevRate = 0;
     this.aimYaw = this.yaw; this.aimPitch = 0;
-    this.gear = 2; this.shiftT = 0; this.rpm = 0.3; this.gp = GP_IDLE; this.engTorque = 0; this.sprocketTorque = 0; this.tractive = 0; this.tcRatio = 1; this.engineOn = true; this.startT = 0; this.manual = false;
-    this.mass = 62000 * (1 + this.upg.armor * 0.025);
+    // gearbox: the stock tank's X1100 (4 forward, 2 reverse), or a workshop vehicle's own transmission
+    this.GEARS = this.M.gears || GEARS; this.NI = this.M.gearN !== undefined ? this.M.gearN : 2; this.gearNames = this.M.gearNames || GEAR_NAMES;
+    this.gear = this.NI; this.shiftT = 0; this.rpm = 0.3; this.gp = GP_IDLE; this.engTorque = 0; this.sprocketTorque = 0; this.tractive = 0; this.tcRatio = 1; this.engineOn = true; this.startT = 0; this.manual = false;
+    this.mass = (this.M.massKg || 62000) * (1 + this.upg.armor * 0.025);
     this.input = { throttle: 0, steer: 0, brake: false, fire: false, mg: false };
     this.alive = true; this.knocked = false; this.catastrophic = false;
     this.modules = {}; for (const m of this.M.modules) this.modules[m.id] = { ...m, hp: m.hp, max: m.hp };
-    for (const k of Object.keys(EXT_MODULES)) this.modules[k] = { id: k, name: EXT_MODULES[k], hp: 100, max: 100, ext: true };
+    for (const k of Object.keys(EXT_MODULES)) this.modules[k] = { id: k, name: (this.M.extNames && this.M.extNames[k]) || EXT_MODULES[k], hp: 100, max: 100, ext: true };
     this.fire = null; this.extinguishers = 2; this.autoHalon = true; this.repairKits = 2; this.repairing = 0;
     const L = opts.load || { APFSDS: 30, HEAT: 14, HE: 10, SMOKE: 6 };
     const rk = splitRack(L, opts.rack); this.ammo = rk.ready; this.hullAmmo = rk.hull; this.mgAmmo = 2400; this.xferT = 0;
     // bought equipment brought into this battle (player only)
     const X = opts.extra || {};
     this.extinguishers += X.ext || 0; this.repairKits += X.repair || 0; this.medkits = X.med || 0; this.halonSpare = X.halon || 0; this.mgBelts = X.belt || 0; this.healing = 0;
-    this.selAmmo = 'APFSDS'; this.loaded = null; this.reloadT = 0; this.reloadTime = 6.0 - this.upg.reload * 0.45; this.reloadStage = 0;
+    this.selAmmo = 'APFSDS'; this.loaded = null; this.reloadT = 0; this.reloadTime = (this.M.reload || 6.0) * (1 - this.upg.reload * 0.075); this.reloadStage = 0;
     this.startReload();
     this.recoil = 0; this.mgCd = 0; this.mgHeat = 0;
     this.swap = { driver: 0, gunner: 0 }; this.repairT = 0;
@@ -796,7 +807,7 @@ export class Tank {
     else if (this.modules.engine.hp > 0 && !this.drowned) { this.startT = 2.4; if (this.isPlayer) this.game.audio.noise(null, { dur: 2.2, f0: 300, f1: 900, vol: 0.4, own: true, attack: 0.3 }); }
   }
   shift(d) {
-    const max = this.modules.trans.hp < 50 ? 4 : 6;
+    const max = this.modules.trans.hp < 50 ? Math.min(this.GEARS.length - 1, this.NI + 2) : this.GEARS.length - 1;
     const ng = Math.max(0, Math.min(max, this.gear + d));
     if (ng !== this.gear) { this.gear = ng; this.shiftT = 0.35; if (this.isPlayer) this.game.audio.gearShift(); }
   }
@@ -824,60 +835,62 @@ export class Tank {
     // automatic gear selection
     if (!this.manual && this.alive) {
       const v = this.v;
-      if (thr > 0.05 && this.gear <= 2 && v > -0.6) this.shift(3 - this.gear);
-      else if (thr < -0.05 && this.gear >= 2 && v < 0.6) this.shift(1 - this.gear);
-      else if (Math.abs(thr) < 0.05 && Math.abs(v) < 0.3 && this.gear !== 2 && !steer) this.shift(2 - this.gear);
-      const top = GEARS[this.gear];
+      const NI = this.NI, GR = this.GEARS, top0 = GR.length - 1;
+      if (thr > 0.05 && this.gear <= NI && v > -0.6) this.shift(NI + 1 - this.gear);
+      else if (thr < -0.05 && this.gear >= NI && v < 0.6) this.shift(NI - 1 - this.gear);
+      else if (Math.abs(thr) < 0.05 && Math.abs(v) < 0.3 && this.gear !== NI && !steer) this.shift(NI - this.gear);
+      const top = GR[this.gear];
       const r = top ? Math.abs(v / top) : 0;
       if (this.shiftT <= 0) {
-        if (this.gear >= 3 && r > 0.93 && this.gear < 6 && thr > 0.3) this.shift(1);
-        else if (this.gear > 3 && r < Math.abs(GEARS[this.gear - 1] / top) * 0.78) this.shift(-1);
-        else if (this.gear === 1 && r > 0.93 && thr < -0.3) this.shift(-1);
-        else if (this.gear === 0 && r < 0.4) this.shift(1);
+        if (this.gear > NI && r > 0.93 && this.gear < top0 && thr > 0.3) this.shift(1);
+        else if (this.gear > NI + 1 && r < Math.abs(GR[this.gear - 1] / top) * 0.78) this.shift(-1);
+        else if (this.gear < NI && this.gear > 0 && r > 0.93 && thr < -0.3) this.shift(-1);
+        else if (this.gear < NI - 1 && r < Math.abs(GR[this.gear + 1] / top) * 0.78) this.shift(1);
       }
     }
     if (this.shiftT > 0) this.shiftT -= dt;
-    const gTop = GEARS[this.gear] || GEARS[3];
+    const NI = this.NI, gTop = this.GEARS[this.gear] || this.GEARS[NI + 1];
     const P = this.powerFactor();
-    const dir = Math.sign(GEARS[this.gear] || 1);
+    const dir = Math.sign(this.GEARS[this.gear] || 1);
     // ---- drivetrain: AGT1500-like turbine -> torque converter -> X1100 gearbox -> final drive -> sprocket
-    const thrMag = this.gear === 2 ? Math.abs(thr) : dir > 0 ? Math.max(0, thr) : Math.max(0, -thr); // stick against the gear = brake (also in manual)
+    const thrMag = this.gear === NI ? Math.abs(thr) : dir > 0 ? Math.max(0, thr) : Math.max(0, -thr); // stick against the gear = brake (also in manual)
     // gas-producer spool: a turbine answers the throttle with a lag (faster when backing off)
     const gpWant = this.engineOn && P > 0 ? Math.max(GP_IDLE, thrMag) : 0;
     this.gp += (gpWant - this.gp) * Math.min(1, dt / (gpWant > this.gp ? SPOOL_UP : SPOOL_DOWN));
-    const nDrive = this.gear === 2 ? 0 : Math.abs(this.v / gTop);          // gearbox input speed / max output speed
+    const nDrive = this.gear === NI ? 0 : Math.abs(this.v / gTop);          // gearbox input speed / max output speed
     const stallN = RPM_IDLE + this.gp * (RPM_STALL - RPM_IDLE);           // speed the converter lets the engine reach
-    const inGear = this.gear !== 2;
+    const inGear = this.gear !== NI;
     const nEng = this.engineOn ? (inGear ? Math.max(nDrive, stallN) : stallN) : 0;
     const sr = nEng > 0 ? Math.min(1, nDrive / nEng) : 0;                   // converter speed ratio
-    const tr = 1 + (TC_STALL - 1) * Math.max(0, 1 - sr / TC_COUPLE);        // converter torque multiplication
-    this.engTorque = this.engineOn ? turbineTorque(nEng) * this.gp * P : 0; // N·m at the turbine output shaft
+    const tcs = this.M.tcStall || TC_STALL, tr = 1 + (tcs - 1) * Math.max(0, 1 - sr / TC_COUPLE); // converter torque multiplication (1 = clutch)
+    this.engTorque = this.engineOn ? engineTorque(this.M.eng, nEng) * this.gp * P : 0; // N·m at the gearbox input
     let F = 0;
     if (inGear && P > 0) {
       const ratio = (RPM_MAX * Math.PI / 30) * SPROCKET_R / Math.abs(gTop); // overall reduction for this gear
-      F = this.engTorque * tr * ratio * DRIVE_EFF / SPROCKET_R * (this.shiftT > 0 ? 0.45 : 1); // powershift: torque dip, no full interruption
+      F = this.engTorque * tr * ratio * (this.M.eff || DRIVE_EFF) / SPROCKET_R * (this.shiftT > 0 ? 0.45 : 1); // powershift: torque dip, no full interruption
       if (nDrive > 1.02) F = 0;                                             // governor
     }
     this.sprocketTorque = F * SPROCKET_R; this.tractive = F; this.tcRatio = tr;
-    const drive = this.gear === 2 ? 0 : thrMag > 0.02 ? 1 : 0; // force already scales with throttle via the gas producer
+    const drive = this.gear === NI ? 0 : thrMag > 0.02 ? 1 : 0; // force already scales with throttle via the gas producer
     // drive force (both tracks) + regenerative steering that commands a track speed difference
     const brokenL = this.modules.trackL.hp <= 0, brokenR = this.modules.trackR.hp <= 0;
     let FL = brokenL ? 0 : F * 0.5 * dir * drive, FR = brokenR ? 0 : F * 0.5 * dir * drive;
     const cL = brokenL ? 0 : dir * drive + steer, cR = brokenR ? 0 : dir * drive - steer;
-    const B = this.M.trackX * 2 * S, Lc = 4.6 * S;
+    const B = this.M.trackX * 2 * S, Lc = 4.6 * S, dv0 = this.M.drive || 'track';
+    const skid = dv0 === 'track' ? 1 : dv0 === 'half' ? 0.35 : 0; // wheels steer by turning, not by skidding
     const vMean0 = (this.vL + this.vR) * 0.5;
-    const maxDiff = B * 0.8 / (1 + Math.abs(vMean0) / 6);
+    const maxDiff = B * 0.8 / (1 + Math.abs(vMean0) / 6) * (this.M.pivot !== undefined && dv0 === 'track' ? 0.5 + 0.5 * this.M.pivot : 1);
     const mut = 0.55 * surf.mu / (1 + Math.abs(this.v) / 14);
-    const Fs = mut * W * Lc / 4 / B; // Bekker turning resistance, as an equivalent track force
+    const Fs = mut * W * Lc / 4 / B * skid; // Bekker turning resistance, as an equivalent track force
     const diff = this.vL - this.vR;
-    if (P > 0 && this.engineOn && !brokenL && !brokenR) {
-      const want = steer * maxDiff * (dir < 0 && drive > 0 ? 1 : 1);
+    if (P > 0 && this.engineOn && !brokenL && !brokenR && skid > 0) {
+      const want = skid * steer * maxDiff * (dir < 0 && drive > 0 ? 1 : 1);
       const cap = Fs + 0.18 * W;
       const Fst = THREE.MathUtils.clamp((want - diff) * m * 8, -cap, cap);
       FL += Fst * 0.5; FR -= Fst * 0.5;
     }
-    // traction limit
-    const trac = surf.mu * W * 0.5;
+    // traction limit: tyres grip a road as well as tracks but sink and slip on soft ground
+    const soft = surf.mu < 0.75, trac = surf.mu * W * 0.5 * (dv0 === 'wheel' ? (soft ? 0.7 : 1) : dv0 === 'half' ? (soft ? 0.85 : 1) : 1);
     this.slip = 0;
     if (Math.abs(FL) > trac) { this.slip = Math.max(this.slip, Math.abs(FL) / trac - 1); FL = Math.sign(FL) * trac * 0.92; }
     if (Math.abs(FR) > trac) { this.slip = Math.max(this.slip, Math.abs(FR) / trac - 1); FR = Math.sign(FR) * trac * 0.92; }
@@ -890,7 +903,7 @@ export class Tank {
     // analog braking: stick against the direction of travel brakes in proportion to how far it is pulled
     // (full service brake at ~65 % travel); once stopped the gearbox drops into reverse / first and it drives off
     const opposing = !this.manual ? ((dir > 0 && thr < -0.05 && this.v > 0.6) || (dir < 0 && thr > 0.05 && this.v < -0.6))
-      : this.gear !== 2 && ((dir > 0 && thr < -0.05) || (dir < 0 && thr > 0.05));
+      : this.gear !== NI && ((dir > 0 && thr < -0.05) || (dir < 0 && thr > 0.05));
     const brakeK = inp.brake || !this.alive ? 1 : opposing ? Math.min(1, (Math.abs(thr) - 0.05) / 0.6) : 0.1;
     const brakeOn = inp.brake || !this.alive || opposing;
     this.braking = brakeOn ? brakeK : 0;
@@ -898,7 +911,7 @@ export class Tank {
     const hm = m * 0.5;
     for (const [f0, key, c] of both) {
       let f = f0; const v = this[key];
-      let res = surf.rr * W * 0.5 + (depth > 0 ? v * v * 900 * Math.min(depth, 1.5) : 0);
+      let res = surf.rr * W * 0.5 * (dv0 === 'wheel' ? (soft ? 1.8 : 0.4) : dv0 === 'half' ? (soft ? 1.3 : 0.7) : 1) + (depth > 0 ? v * v * 900 * Math.min(depth, 1.5) : 0);
       if (this.modules['track' + (key === 'vL' ? 'L' : 'R')].hp <= 0) res += W * 0.25; // dragging a broken track
       if (brakeOn || (Math.abs(c) < 0.02 && Math.abs(thr) < 0.05 && !steer)) res += 0.85 * surf.mu * W * 0.5 * brakeK;
       // resistance opposes motion; static when nearly stopped
@@ -913,6 +926,15 @@ export class Tank {
       const vMean = (this.vL + this.vR) * 0.5, dv = this.vL - this.vR;
       if (Math.abs(dv) > maxDiff * 1.05) { const h = Math.sign(dv) * maxDiff * 1.05 / 2; this.vL = vMean + h; this.vR = vMean - h; }
     }
+    // wheels / half-track: the front wheels set the turn (Ackermann): yaw rate = v tan(steer angle) / wheelbase,
+    // the steering lock closing up with speed; the half-track's tracks help a little by braking one side
+    if (skid < 1 && !brokenL && !brokenR) {
+      const vm = (this.vL + this.vR) * 0.5, lock = 0.6 / (1 + Math.abs(vm) / 9), ang = steer * lock; // reversing swings the nose the other way, as in a car
+      this.steerAng = steer * lock;
+      const yr = Math.abs(vm) > 0.05 ? vm * Math.tan(ang) / ((this.M.wb || 3) * S) : 0;
+      const dvW = yr * B, cur = this.vL - this.vR, k = Math.min(1, dt * 6);
+      const nd = cur + (dvW + (skid ? steer * 0.15 * Math.min(1, Math.abs(vm) / 2) : 0) - cur) * k; this.vL = vm + nd / 2; this.vR = vm - nd / 2;
+    } else if (skid < 1) this.steerAng = steer * 0.5;
     const prevV = this.v;
     this.v = (this.vL + this.vR) * 0.5;
     this.accel = (this.v - prevV) / dt;
@@ -946,8 +968,8 @@ export class Tank {
   }
   collide(dt) {
     const w = this.game.world;
-    const hl = 4.0 * S, hw = 1.95 * S;
-    const c = w.tankContacts(this.pos, this.forward, hl, hw, this.y, this.y + 3.0 * S, this.v, this.mass, this.tmpContacts);
+    const hl = (this.M.hl || 4.0) * S, hw = (this.M.hw || 1.95) * S;
+    const c = w.tankContacts(this.pos, this.forward, hl, hw, this.y, this.y + (this.M.hh || 3.0) * S, this.v, this.mass, this.tmpContacts);
     const sp = Math.abs(this.v);
     for (const ct of c) {
       const o = ct.obj;
@@ -989,8 +1011,8 @@ export class Tank {
     // (heave, pitch, roll) moves under the sum of the wheel forces, so it rocks over bumps, squats when it
     // accelerates, dives when it brakes, leans out in turns and sags where a wheel has been shot off.
     // Per unit mass: 1.25 Hz heave, ~35 % damping, ~15 cm static sag; 38 cm bump travel, 34 cm droop.
-    const W = 2 * Math.PI * 1.25, nW = n, ks = W * W / nW, cs = 2 * 0.35 * W / nW, pre = G / (W * W);
-    const BUMP = 0.38, DROOP = 0.34, Ip = 5.5, Ir = 1.6, hcg = 1.1;
+    const SP = this.M.susp, W = 2 * Math.PI * (SP ? SP.f : 1.25), nW = n, ks = W * W / nW, cs = 2 * (SP ? SP.z : 0.35) * W / nW, pre = G / (W * W);
+    const BUMP = SP ? SP.bump : 0.38, DROOP = SP ? SP.droop : 0.34, Ip = 5.5, Ir = 1.6, hcg = 1.1;
     if (!this.suspD) { this.suspD = new Float32Array(this.wheelGround.length).fill(0); this.suspOn = new Uint8Array(this.wheelGround.length); }
     const gone = this._wGone || (this._wGone = new Uint8Array(this.wheelGround.length)); gone.fill(0);
     for (const wh of this.wheels) if (wh.road && wh.gone) gone[wh.s * 2 + (wh.side === 'L' ? 0 : 1)] = 1;
@@ -1056,7 +1078,7 @@ export class Tank {
         // the ground under this wheel's track (at the track's own side: the wheel pivots sit on the centre line in
         // the model), in the hull frame; the wheel and the lower track run move so the track's underside is on it
         p.set(wh.side === 'L' ? this.M.trackX : -this.M.trackX, 0, wh.rest.z).applyMatrix4(this.body.matrixWorld); p.y = gy; p.applyMatrix4(inv);
-        travel = Math.max(-0.34 / S, Math.min(0.38 / S, p.y - this.trackBot)); // the lower track run follows (see beltShader)
+        travel = Math.max(-(this.M.susp ? this.M.susp.droop : 0.34) / S, Math.min((this.M.susp ? this.M.susp.bump : 0.38) / S, p.y - this.trackBot)); // the lower track run follows (see beltShader)
       }
       // the wheel is pushed up fast, comes back down a little slower (rebound damping)
       wh.travel += (travel - wh.travel) * (travel > wh.travel ? 0.6 : 0.3);
@@ -1064,6 +1086,7 @@ export class Tank {
       // trailing arm (~0.5 m, pivot ahead of the wheel): the wheel swings on an arc, moving forward as it travels
       if (wh.road) { const arm = 0.5 / S, t = Math.min(Math.abs(wh.travel), arm * 0.95); wh.pivot.position.z = wh.rest.z + (arm - Math.sqrt(arm * arm - t * t)); }
       wh.pivot.rotation.x = wh.ang;
+      const stw = this.M.stations[wh.s]; if (stw.steer) wh.pivot.rotation.y = (this.steerAng || 0) * stw.steer;
       if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = wh.travel; }
     }
     // scroll the track textures
@@ -1126,7 +1149,7 @@ export class Tank {
   }
   turretUpdate(dt) {
     const drive = this.modules.turretDrive.hp, gunnerOK = this.modules.gunner.hp > 0 || this.swap.gunner > 0;
-    let rate = THREE.MathUtils.degToRad(40) * (drive <= 0 ? 0.12 : drive < 50 ? 0.5 : 1) * (gunnerOK ? 1 : 0) * (this.modules.gunner.hp <= 0 ? 0.7 : 1);
+    let rate = THREE.MathUtils.degToRad(this.M.trav || 40) * (drive <= 0 ? 0.12 : drive < 50 ? 0.5 : 1) * (gunnerOK ? 1 : 0) * (this.modules.gunner.hp <= 0 ? 0.7 : 1);
     let erate = THREE.MathUtils.degToRad(25) * (drive <= 0 ? 0.3 : 1) * (gunnerOK ? 1 : 0);
     if (!this.alive) rate = erate = 0;
     const stab = drive > 30 && this.engineOn; this.stab = stab;
@@ -1138,9 +1161,10 @@ export class Tank {
     const dy = wrap(desiredYaw - this.turretYaw);
     const st = THREE.MathUtils.clamp(dy, -rate * dt, rate * dt);
     this.turretYaw = wrap(this.turretYaw + st); this.turretRate = st / dt;
+    if (this.M.travLim) { const l = this.M.travLim, c = THREE.MathUtils.clamp(this.turretYaw, -l, l); if (c !== this.turretYaw) { this.turretYaw = c; this.turretRate = 0; } } // casemate: limited traverse
     // pitch of hull along the turret direction
     const hullPitchAlong = this.pitch * Math.cos(this.turretYaw) + this.roll * Math.sin(this.turretYaw);
-    const desiredElev = THREE.MathUtils.clamp(this.aimPitch - hullPitchAlong, this.depressionAt(this.turretYaw), THREE.MathUtils.degToRad(20));
+    const desiredElev = THREE.MathUtils.clamp(this.aimPitch - hullPitchAlong, Math.max(this.depressionAt(this.turretYaw), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
     const de = THREE.MathUtils.clamp(desiredElev - this.gunElev, -erate * dt, erate * dt);
     this.gunElev += de; this.elevRate = de / dt;
     if (!stab) this.aimPitch = this.gunElev + hullPitchAlong + (this.aimPitch - this.gunElev - hullPitchAlong) * 0.98;
@@ -1201,8 +1225,10 @@ export class Tank {
     const mz = this.muzzleWorld(), dir = this.gunDirWorld();
     let disp = 0.00025 + 0.0003 * Math.min(1, Math.abs(this.v) / 12) + 0.00025 * Math.min(1, Math.abs(this.turretRate || 0) / 0.7) + (this.stab ? 0 : 0.0012 * Math.min(1, Math.abs(this.v) / 4)) + (this.modules.barrel.hp < 50 ? 0.002 : 0) + (this.modules.turretDrive.hp <= 30 ? 0.0006 * Math.min(1, Math.abs(this.v) / 5) : 0);
     dir.x += (Math.random() - .5) * 2 * disp; dir.y += (Math.random() - .5) * 2 * disp; dir.z += (Math.random() - .5) * 2 * disp; dir.normalize();
-    const vel = dir.clone().multiplyScalar(A.v0).addScaledVector(this.forward, this.v);
-    this.game.ballistics.spawn(this, type, mz, vel); this.lastShotT = performance.now() / 1000; // muzzle flash gives the position away
+    const DS = this.M.design && this.M.design.stats, vm = DS && DS.vMul[type] || 1; // a workshop gun: its own muzzle velocity / penetration / HE blast
+    const vel = dir.clone().multiplyScalar(A.v0 * vm).addScaledVector(this.forward, this.v);
+    const pr = this.game.ballistics.spawn(this, type, mz, vel);
+    if (DS && pr) { pr.vMul = vm; pr.penMul = DS.penMul[type] || 1; pr.blastMul = DS.blastMul || 1; } this.lastShotT = performance.now() / 1000; // muzzle flash gives the position away
     this.recoilImpulse();
     const aim = this.isPlayer && this.game.view === 'gunner'; // looking through the sight: keep the view clear
     this.game.fx.muzzle(mz, dir, true, aim);
@@ -1221,7 +1247,7 @@ export class Tank {
   recoilImpulse() {
     this.recoilT = 0; this.wispT = 3.5;
     const c = Math.cos(this.turretYaw), s = Math.sin(this.turretYaw), ce = Math.cos(this.gunElev);
-    const k = this.puppet ? 0 : 1; // puppets get their attitude from the network
+    const k = (this.puppet ? 0 : 1) * (this.M.recoil !== undefined ? Math.min(2.5, this.M.recoil * 62000 / this.mass) : 1); // puppets get their attitude from the network
     this.pv += 0.5 * c * ce * k; this.rv += 0.5 * s * ce * k;
     this.yv += 0.35 * Math.abs(c) * k; // the front/back pair of road wheels compresses
     const back = -0.35 * c * k; this.vL += back; this.vR += back;
@@ -1283,6 +1309,19 @@ export class Tank {
       const scale = ld.length(); ld.divideScalar(scale); // model units per metre
       const r = rayAABB(lo, ld, pl.min[0], pl.min[1], pl.min[2], pl.max[0], pl.max[1], pl.max[2], maxT * scale);
       if (!r) continue;
+      if (pl.planes) { // workshop armour: a convex solid of real plates; the shell meets the plate it enters through
+        let tin = -Infinity, tout = maxT * scale, fi = -1;
+        for (let k = 0; k < pl.planes.length; k++) {
+          const q = pl.planes[k], dn = q.n[0] * ld.x + q.n[1] * ld.y + q.n[2] * ld.z, dist = q.n[0] * lo.x + q.n[1] * lo.y + q.n[2] * lo.z - q.d;
+          if (Math.abs(dn) < 1e-9) { if (dist > 0) { fi = -1; tin = Infinity; break; } continue; }
+          const t = -dist / dn;
+          if (dn < 0) { if (t > tin) { tin = t; fi = k; } } else if (t < tout) tout = t;
+        }
+        if (fi < 0 || tin > tout || tin < 0) continue;
+        const q = pl.planes[fi], nW = new THREE.Vector3(q.n[0], q.n[1], q.n[2]).transformDirection(fr.matrixWorld);
+        hits.push({ t: tin / scale, plate: pl, nW, face: 'p' + fi, lp: lo.clone().addScaledVector(ld, tin), sx: Math.sign(q.n[0]), name: q.name, back: q.lab === 'ur' || q.lab === 'lr' || q.lab === 'r' || q.lab === 'rc' });
+        continue;
+      }
       const ax = Math.abs(r.n.x) > 0.5 ? 's' : Math.abs(r.n.y) > 0.5 ? (r.n.y > 0 ? 'u' : 'd') : (r.n.z > 0 ? 'f' : 'b');
       const lp = lo.clone().addScaledVector(ld, r.t), sx = Math.sign(r.n.x);
       // sloped plates: tilt the face normal upward by the plate's slope angle (from vertical)
@@ -1311,9 +1350,9 @@ export class Tank {
       if (i === 0) this._hitZ = this.root.worldToLocal(point.clone()).z; // where a snapped track breaks
       const cos = Math.max(0.05, -dir.dot(h.nW));
       const angle = THREE.MathUtils.radToDeg(Math.acos(Math.min(1, cos)));
-      let thick = pl.t[h.face] * (pl.type === 'main' ? 1 + this.upg.armor * 0.04 : 1);
+      let thick = pl.t[h.face] * (pl.type === 'main' ? 1 + this.upg.armor * 0.04 : 1) * (A.kind === 'CE' && pl.ceMul ? pl.ceMul : 1); // composite: stronger against shaped charges
       const eff = thick / cos;
-      report.zone = pl.zone + (pl.id === 'hull' || pl.id === 'turret' ? ' ' + ({ f: 'depan', b: 'belakang', s: 'samping', u: 'atas', d: 'bawah' })[h.face] : ''); report.angle = angle; report.eff = eff; report.pen = proj.pen;
+      report.zone = h.name ? h.name : pl.zone + (pl.id === 'hull' || pl.id === 'turret' ? ' ' + ({ f: 'depan', b: 'belakang', s: 'samping', u: 'atas', d: 'bawah' })[h.face] : ''); report.angle = angle; report.eff = eff; report.pen = proj.pen;
       // decal on the struck part
       // mark on the first visible surface along the shot (armour boxes are only the damage model)
       if (proj.type !== 'MG' && i === 0) this.addDecal(point, dir, proj.type === 'HE' ? 1.1 : A.kind === 'CE' ? 0.42 : 0.34, A.kind === 'HE' ? 'he' : 'hit', false, 3);
@@ -1366,7 +1405,7 @@ export class Tank {
         report.result = 'Tembus';
         this.game.audio.impact(point, true);
         if (A.kind !== 'HE') this.addDecal(point, dir, A.kind === 'CE' ? 0.55 : 0.45, 'pen', true, 0.8);
-        this.penetrate(proj, A, point, dir, proj.pen - effM, report, h.face === 'b' || pl.id === 'grille' || pl.weak);
+        this.penetrate(proj, A, point, dir, proj.pen - effM, report, h.face === 'b' || h.back || pl.id === 'grille' || pl.weak);
         if (A.kind === 'HE') this.detonateOutside(proj, point, A, null);
         if (A.kind === 'CE') this.game.fx.explosion(point, 0.6);
         return { stop: true, point, report };
@@ -1383,6 +1422,7 @@ export class Tank {
   // armour panel (±0.9 m square of one face of a main armour box) under a hit; null for thin faces and weak spots
   armorTile(h) {
     const pl = h.plate, f = h.face;
+    if (pl.planes) return null; // workshop plates: one piece of steel (no knock-off panels)
     if (pl.type !== 'main' || pl.weak || f === 'd' || !(pl.t[f] > 60)) return null;
     const TS = 0.9 / S, lp = h.lp, [a, b] = f === 's' ? ['z', 'y'] : f === 'u' ? ['x', 'z'] : ['x', 'y'];
     const ai = { x: 0, y: 1, z: 2 }, i = Math.floor((lp[a] - pl.min[ai[a]]) / TS), j = Math.floor((lp[b] - pl.min[ai[b]]) / TS);

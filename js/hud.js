@@ -109,7 +109,7 @@ export class HUD {
     const html = `<div class="row"><span><b>${sp.toFixed(0)}</b><small>km/j</small></span>` +
       (this.g.lasedRange ? `<span class="acc">${this.g.lasedRange}<small>m</small></span>` : '') +
       (P.waterT !== undefined && P.waterT < 45 && !P.drowned ? `<span class="${P.waterT < 15 ? 'warn' : ''}" title="Sisa waktu di air dalam">AIR ${Math.ceil(P.waterT)}<small>s</small></span>` : '') + `</div>` +
-      `<div class="row"><span>${GEAR_NAMES[P.gear]}${P.manual ? '<small>M</small>' : ''}</span><span>${eng}</span></div><div class="row"><span title="Torsi mesin">${trq}</span></div>` +
+      `<div class="row"><span>${(P.gearNames || GEAR_NAMES)[P.gear]}${P.manual ? '<small>M</small>' : ''}</span><span>${eng}</span></div><div class="row"><span title="Torsi mesin">${trq}</span></div>` +
       (mods ? `<div class="mods">${mods}</div>` : '');
     if (html !== this._tele) { this._tele = html; this.tele.innerHTML = html; }
     this.drawShells();
@@ -361,7 +361,7 @@ export class HUD {
     // gear indicator
     c.fillStyle = '#0b0d0a'; c.fillRect(W * 0.47, H * 0.74, W * 0.06, H * 0.08);
     c.fillStyle = '#7dff8a'; c.font = `700 ${26 * r}px "Barlow Condensed"`; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(GEAR_NAMES[P.gear], W / 2, H * 0.78);
+    c.fillText((P.gearNames || GEAR_NAMES)[P.gear], W / 2, H * 0.78);
     c.textBaseline = 'alphabetic';
     // warning lamps
     const lamps = [['MESIN', P.modules.engine.hp < 50], ['TRANS', P.modules.trans.hp < 50], ['TRACK', P.modules.trackL.hp <= 0 || P.modules.trackR.hp <= 0], ['API', !!P.fire], ['AIR', P.inWater > 0.8]];

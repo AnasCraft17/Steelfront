@@ -22,9 +22,27 @@ export const GUNS = {
   rh120: { name: '120 mm Rh-120 L/44', short: 'Rh-120', cal: 120, L: 44, Lmin: 38, Lmax: 60, v: [1650, 1140, 900], keP: 1, heatP: 1, heP: 1, mass: 3.3, reload: 6.0, evac: 'concentric', evacPos: 0.4, sleeve: true, mrs: true, note: 'Smoothbore L/44 (5,28 m) seperti M256 di M1A1/M1A2 dan Leopard 2A4.' },
   rh120l55: { base: 'rh120', name: '120 mm Rh-120 L/55', short: 'L/55', L: 55, note: 'Laras L/55 (6,6 m, +1,3 m): peluru lebih cepat (~1.750 m/s), seperti Leopard 2A6. Laras lebih berat & mudah menyentuh tanah.' },
   a46: { name: '125 mm 2A46M (L/48)', short: '2A46M', cal: 125, L: 48, Lmin: 40, Lmax: 58, v: [1715, 905, 760], keP: 0.9, heatP: 1.2, heP: 1.25, mass: 2.4, reload: 7.2, evac: 'concentric', evacPos: 0.62, sleeve: true, mrs: false, note: 'Smoothbore 125 mm (6,0 m) seperti T-72/T-90. Peluru dua bagian: isi ulang manual lebih lama.' },
+  // WWII-era and early Cold War guns (full-calibre AP rounds: 'ap' = penetration in mm RHA at the muzzle, flat plate;
+  // v = AP / HEAT / HE velocities; heatP / heP relative to the game's 120 mm rounds). From the guns' published data
+  // (barrel length, AP muzzle velocity); the penetration figures are typical 100 m values for the standard AP shot.
+  m6_37: { name: '37 mm M6 (L/53)', short: 'M6 37', cal: 37, L: 53, Lmin: 40, Lmax: 60, v: [884, 600, 790], ap: 61, heatP: 0.08, heP: 0.12, mass: 0.09, reload: 2.0, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'Meriam ringan 37 mm (M3 Stuart, half-track). APC M51: 884 m/s.' },
+  m3_75: { name: '75 mm M3 (L/40)', short: 'M3 75', cal: 75, L: 40, Lmin: 31, Lmax: 50, v: [619, 450, 463], ap: 90, heatP: 0.16, heP: 0.42, mass: 0.41, reload: 4.0, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'Meriam medium 75 mm (M4 Sherman awal). APC M61: 619 m/s.' },
+  kwk40: { name: '75 mm KwK 40 (L/48)', short: 'KwK 40', cal: 75, L: 48, Lmin: 43, Lmax: 70, v: [750, 450, 550], ap: 135, heatP: 0.16, heP: 0.42, mass: 0.7, reload: 4.5, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'Laras 3,6 m (L/48), APCBC Pzgr. 39: 750 m/s (Panzer IV akhir).' },
+  m1_76: { name: '76 mm M1 (L/52)', short: 'M1 76', cal: 76.2, L: 52, Lmin: 45, Lmax: 60, v: [792, 450, 820], ap: 125, heatP: 0.16, heP: 0.4, mass: 0.55, reload: 4.5, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'APC M62: 792 m/s (Sherman 76).' },
+  zis53: { name: '85 mm ZiS-S-53 (L/54,6)', short: 'ZiS-S-53', cal: 85, L: 54.6, Lmin: 48, Lmax: 60, v: [792, 450, 793], ap: 140, heatP: 0.2, heP: 0.55, mass: 1.15, reload: 6.0, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'BR-365: 792 m/s (T-34-85).' },
+  kwk36: { name: '88 mm KwK 36 (L/56)', short: 'KwK 36', cal: 88, L: 56, Lmin: 50, Lmax: 71, v: [773, 600, 820], ap: 160, heatP: 0.25, heP: 0.6, mass: 1.31, reload: 6.5, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'Laras 4,93 m (L/56), Pzgr. 39: 773 m/s (Tiger I).' },
+  kwk43: { name: '88 mm KwK 43 (L/71)', short: 'KwK 43', cal: 88, L: 71, Lmin: 60, Lmax: 75, v: [1000, 600, 750], ap: 230, heatP: 0.25, heP: 0.6, mass: 1.6, reload: 7.0, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'Laras 6,3 m (L/71), Pzgr. 39/43: 1.000 m/s (Tiger II).' },
+  m3_90: { name: '90 mm M3 (L/53)', short: 'M3 90', cal: 90, L: 53, Lmin: 48, Lmax: 60, v: [853, 600, 823], ap: 160, heatP: 0.3, heP: 0.65, mass: 1.0, reload: 6.0, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'APC M82: 853 m/s (M26 Pershing).' },
+  d10t: { name: '100 mm D-10T (L/53,5)', short: 'D-10T', cal: 100, L: 53.5, Lmin: 48, Lmax: 60, v: [895, 900, 900], ap: 200, heatP: 0.55, heP: 0.8, mass: 1.95, reload: 7.0, evac: 'eccentric', evacPos: 0.85, sleeve: false, mrs: false, era: 'cold', note: 'BR-412: 895 m/s (T-54/55; ekstraktor asap di ujung laras).' },
+  d25t: { name: '122 mm D-25T (L/43)', short: 'D-25T', cal: 122, L: 43, Lmin: 38, Lmax: 50, v: [800, 600, 800], ap: 200, heatP: 0.4, heP: 1.35, mass: 2.4, reload: 12.0, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'BR-471: 800 m/s, isian terpisah (IS-2): isi ulang lambat.' },
   rh130: { name: '130 mm Rh-130 L/51', short: 'Rh-130', cal: 130, L: 51, Lmin: 44, Lmax: 58, v: [1750, 1150, 900], keP: 1.32, heatP: 1.25, heP: 1.45, mass: 4.4, reload: 8.0, evac: 'concentric', evacPos: 0.42, sleeve: true, mrs: true, note: 'Meriam generasi baru (6,6 m). Kecepatan & penetrasi: estimasi (+~50% performa vs 120 mm menurut Rheinmetall).' },
 };
-export const gunOf = id => { const g = GUNS[id] || GUNS.rh120; return g.base ? { ...GUNS[g.base], ...g, Lnom: GUNS[g.base].L } : { ...g, Lnom: g.L }; };
+export const gunOf = id => {
+  const g0 = GUNS[id] || GUNS.rh120, g = g0.base ? { ...GUNS[g0.base], ...g0, Lnom: GUNS[g0.base].L } : { ...g0, Lnom: g0.L };
+  // full-calibre AP guns: the game's KE round scaled to the gun's penetration (the KE formula gives 720 mm at 1,650 m/s)
+  if (g.ap) g.keP = g.ap / (720 * Math.pow(Math.min(1, g.v[0] / 1650), 1.43));
+  return g;
+};
 
 export const TURRETS = {
   orig: 'Asli (M1 Abrams)',
@@ -89,7 +107,7 @@ export function designStats(d) {
 }
 
 // ---------------------------------------------------------------------------------------------- geometry helpers
-const PAINT = [0.27, 0.2, 0.095], DARK = [0.035, 0.035, 0.03], METAL = [0.2, 0.19, 0.16], GLASS = [0.06, 0.09, 0.1];
+export const PAINT = [0.27, 0.2, 0.095], DARK = [0.035, 0.035, 0.03], METAL = [0.2, 0.19, 0.16], GLASS = [0.06, 0.09, 0.1];
 function prep(g, col) {
   g = g.index ? g.toNonIndexed() : g;
   for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
@@ -123,8 +141,8 @@ const merge = gs => mergeGeometries(gs.filter(Boolean), false);
 
 // ---------------------------------------------------------------------------------------------- barrel
 // barrel in the gun frame (model units): from z0 (mantlet face) forward along +z on the gun line (x, y)
-export function buildBarrel(d, P, z0) {
-  const gs = gunStats(d), cal = gs.cal / 1000, L = gs.lengthM - (1.0 + cal * 9); // visible length: the chamber, breech and cradle are inside the turret
+export function buildBarrel(d, P, z0, visL) {
+  const gs = gunStats(d), cal = gs.cal / 1000, L = visL || gs.lengthM - (1.0 + cal * 9); // visible length: the chamber, breech and cradle are inside the turret
   const x = P.gunPivot.x, y = P.gunPivot.y;
   const rb = cal * 1.35, rm = cal * 0.92, rad = t => rb + (rm - rb) * t; // outer radius: breech end -> muzzle
   const parts = [];

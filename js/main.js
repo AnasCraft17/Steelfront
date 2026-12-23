@@ -41,6 +41,7 @@ import { CullViz } from './cullviz.js';
 import { N as TN, CELL } from './terrain.js';
 import { CHANGES, unseen } from './changelog.js';
 import { attachBushes, makeBush, placeBush, MAX_BUSHES } from './bush.js';
+import { Workshop, customModel } from './workshop.js';
 
 const $ = id => document.getElementById(id);
 const bootBar = $('bootBar'), bootMsg = $('bootMsg');
@@ -424,7 +425,7 @@ class Game {
   // ---------------------------------------------------------------- tanks
   spawnTank(o) {
     const p = this.findLand(o.x, o.z);
-    const t = new Tank(this, this.models[o.model] || this.models.b, { ...o, x: p.x, z: p.z });
+    const t = new Tank(this, o.model === 'c' ? customModel(this) : this.models[o.model] || this.models.b, { ...o, x: p.x, z: p.z });
     t.y = this.world.groundAt(p.x, p.z, 200); t.sync();
     if (o.player || o.bushes) attachBushes(t, bushesFor(t.modelId)); // player's bushes (also the menu backdrop tank)
     this.scene.add(t.root); this.tanks.push(t);
@@ -508,7 +509,7 @@ class Game {
     if (CI) ps = [CI.x, CI.z, CI.yaw];
     if (mode === 'campaign') ps = MISSIONS[missionIdx].player;
     else if (!CI && mode !== 'pvp') { const p = this.spawnSpot(ps[0], ps[1]); ps = [p.x, p.z, ps[2]]; } // clear of water, slopes and buildings
-    const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
+    const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
     P.manual = CFG.gearMode === 'manual'; this.player = P; setTimeout(() => this.player === P && this.audio.voice('ready'), 1200);
     this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1;
     if (mode === 'training') {
@@ -957,20 +958,28 @@ class Game {
       cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
       cv.addEventListener('wheel', e => { if (this.inGarage) this.gCam.dist = THREE.MathUtils.clamp(this.gCam.dist + e.deltaY * 0.01, 6, 22); }, { passive: true });
     }
+    if (!this.workshop) { this.workshop = new Workshop(this); $('wsBtn').onclick = () => this.workshop.show(); }
+    if (this.wsOpen) this.workshop.hide();
+    this.makeGTank();
     this.gTank.applyCamo(CFG.camo);
     this.bushRebuild();
     this.drawGarage();
   }
+  // workshop vehicles are driven in the sandbox modes only (free roam, training); the battles use the M1
+  playerModel(mode) { return CFG.useBp && (mode === 'free' || mode === 'training') ? 'c' : CFG.tankModel; }
+  gKey() { return this.wsOpen || CFG.useBp ? 'c' : CFG.tankModel; } // what the garage shows
+  drawGarageTitle() { $('garageTitle').textContent = this.gKey() === 'c' ? 'GARASI · ' + ((CFG.bp && CFG.bp.name) || 'RANCANGAN').toUpperCase() : 'GARASI · M1 ABRAMS'; }
   // the garage's display tank (rebuilt when another tank model is chosen)
   makeGTank() {
     if (this.gTank) { this.gScene.remove(this.gTank.root); this.gTank.dispose && this.gTank.dispose(); }
-    this.gTank = new Tank({ ...this, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, this.models[CFG.tankModel] || this.models.b, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, rack: CFG.rack });
+    this.gTank = new Tank({ ...this, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, this.gKey() === 'c' ? customModel(this) : this.models[CFG.tankModel] || this.models.b, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, rack: CFG.rack });
     this.gTank.root.position.set(0, 0, 0); this.gTank.yaw = 0; this.gTank.sync = this.gTank.sync.bind(this.gTank);
     this.gScene.add(this.gTank.root);
     this.gOverlay = new THREE.Group(); this.gTank.body.add(this.gOverlay);
   }
-  closeGarage() { this.gBushMode = this.gBushAdd = false; this.gBushSel = null; this.audio.bgm('menu'); this.inGarage = false; this.setInspect('normal'); $('garageUI').classList.add('hidden'); this.showScreen('scrMain'); }
+  closeGarage() { if (this.wsOpen) { this.wsOpen = false; this.workshop.open = false; $('wsPanel').classList.add('hidden'); $('garagePanel').classList.remove('hidden'); $('wsBtn').classList.remove('hidden'); } this.gBushMode = this.gBushAdd = false; this.gBushSel = null; this.audio.bgm('menu'); this.inGarage = false; this.setInspect('normal'); $('garageUI').classList.add('hidden'); this.showScreen('scrMain'); }
   drawGarage() {
+    this.drawGarageTitle();
     const insp = [['normal', 'Eksterior'], ['armor', 'Armor'], ['modules', 'Modul & kru'], ['interior', 'Interior (x-ray)']];
     $('inspChips').innerHTML = insp.map(([k, l]) => `<button class="chip ${this.gInspect === k || (!this.gInspect && k === 'normal') ? 'on' : ''}" data-i="${k}">${l}</button>`).join('');
     $('inspChips').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { this.setInspect(b.dataset.i); this.drawGarage(); });
@@ -1036,17 +1045,17 @@ class Game {
     return { p: onTurret ? 'turret' : 'hull', x: +lp.x.toFixed(3), y: +lp.y.toFixed(3), z: +lp.z.toFixed(3), nx: +n.x.toFixed(3), ny: +n.y.toFixed(3), nz: +n.z.toFixed(3) };
   }
   bushRebuild() {
-    if (!this.gTank) return; attachBushes(this.gTank, bushesFor(CFG.tankModel));
+    if (!this.gTank) return; attachBushes(this.gTank, bushesFor(this.gKey()));
     for (const m of this.gTank.bushMeshes) m.material = m.userData.bush === this.gBushSel ? (this.gBushHi || (this.gBushHi = (() => { const k = m.material.clone(); k.emissive = new THREE.Color(0x3a4a10); return k; })())) : m.material;
   }
   bushAdd(h) {
-    if (bushesFor(CFG.tankModel).length >= MAX_BUSHES) { this.gBushAdd = false; this.drawBushUI(); return; }
+    if (bushesFor(this.gKey()).length >= MAX_BUSHES) { this.gBushAdd = false; this.drawBushUI(); return; }
     const b = { ...h, s: 1, r: +(Math.random() * 6.28).toFixed(2), v: (Math.random() * 4) | 0 };
-    bushesFor(CFG.tankModel).push(b); this.gBushSel = b; save(); this.bushRebuild(); this.drawBushUI();
+    bushesFor(this.gKey()).push(b); this.gBushSel = b; save(); this.bushRebuild(); this.drawBushUI();
   }
   bushSel(b) { this.gBushSel = b; this.gBushMode = true; this.bushRebuild(); this.drawBushUI(); }
   drawBushUI() {
-    const n = bushesFor(CFG.tankModel).length, sel = this.gBushSel && bushesFor(CFG.tankModel).includes(this.gBushSel) ? this.gBushSel : (this.gBushSel = null);
+    const n = bushesFor(this.gKey()).length, sel = this.gBushSel && bushesFor(this.gKey()).includes(this.gBushSel) ? this.gBushSel : (this.gBushSel = null);
     $('bushCount').textContent = `${n}/${MAX_BUSHES}`;
     $('bushAdd').classList.toggle('on', !!this.gBushAdd); $('bushAdd').textContent = this.gBushAdd ? 'Ketuk tank untuk memasang…' : '+ Tambah semak';
     $('bushEdit').classList.toggle('hidden', !sel); $('bushClear').disabled = !n;
@@ -1059,9 +1068,9 @@ class Game {
     $('bushRot').oninput = () => { if (this.gBushSel) { this.gBushSel.r = +$('bushRot').value; this.bushRebuild(); } };
     $('bushSize').onchange = $('bushRot').onchange = () => save();
     $('bushVar').onclick = () => { if (this.gBushSel) { this.gBushSel.v = ((this.gBushSel.v || 0) + 1) % 4; save(); this.bushRebuild(); } };
-    $('bushDel').onclick = () => { const i = bushesFor(CFG.tankModel).indexOf(this.gBushSel); if (i >= 0) bushesFor(CFG.tankModel).splice(i, 1); this.gBushSel = null; this.gBushMode = !!this.gBushAdd; save(); this.bushRebuild(); this.drawBushUI(); };
+    $('bushDel').onclick = () => { const i = bushesFor(this.gKey()).indexOf(this.gBushSel); if (i >= 0) bushesFor(this.gKey()).splice(i, 1); this.gBushSel = null; this.gBushMode = !!this.gBushAdd; save(); this.bushRebuild(); this.drawBushUI(); };
     $('bushDone').onclick = () => { this.gBushSel = null; this.gBushMode = !!this.gBushAdd; this.bushRebuild(); this.drawBushUI(); };
-    $('bushClear').onclick = () => { if (!confirm('Hapus semua semak dari tank?')) return; bushesFor(CFG.tankModel).length = 0; this.gBushSel = null; save(); this.bushRebuild(); this.drawBushUI(); };
+    $('bushClear').onclick = () => { if (!confirm('Hapus semua semak dari tank?')) return; bushesFor(this.gKey()).length = 0; this.gBushSel = null; save(); this.bushRebuild(); this.drawBushUI(); };
   }
   setInspect(mode) {
     this.gInspect = mode; if (!this.gTank) return;
@@ -1079,7 +1088,7 @@ class Game {
     if (this.gExtra) { for (const m of this.gExtra) m.parent && m.parent.remove(m); this.gExtra = []; }
     this.armorSkin(mode === 'armor');
     if (mode === 'armor') {
-      leg.innerHTML = '<b>Armor (mm RHA ekuivalen, per sisi)</b><div style="height:9px;margin:5px 0 2px;border-radius:2px;background:linear-gradient(90deg,' + ARMOR_STOPS.map(([t, c]) => `rgb(${c.map(v => Math.round(v * 255)).join(',')}) ${Math.round(t / 8)}%`).join(',') + ')"></div><div style="display:flex;justify-content:space-between;font-size:11px"><span>0</span><span>200</span><span>400</span><span>600</span><span>800</span></div><span style="color:#9aa69c">■</span> modul eksternal (track, laras, optik) · <span style="color:#5a5f5a">■</span> roda & detail<br>Depan turret 800 · glacis 600 · sisi lambung 65 + skirt 75';
+      leg.innerHTML = '<b>Armor (mm RHA ekuivalen, per sisi)</b><div style="height:9px;margin:5px 0 2px;border-radius:2px;background:linear-gradient(90deg,' + ARMOR_STOPS.map(([t, c]) => `rgb(${c.map(v => Math.round(v * 255)).join(',')}) ${Math.round(t / 8)}%`).join(',') + ')"></div><div style="display:flex;justify-content:space-between;font-size:11px"><span>0</span><span>200</span><span>400</span><span>600</span><span>800</span></div><span style="color:#9aa69c">■</span> modul eksternal (track, laras, optik) · <span style="color:#5a5f5a">■</span> roda & detail<br>' + (this.gTank.M.design ? `Garis pandang depan: lambung ${this.gTank.M.design.stats.losHull} mm · turret ${this.gTank.M.design.stats.losTur} mm` : 'Depan turret 800 · glacis 600 · sisi lambung 65 + skirt 75');
     }
     if (mode === 'modules' || mode === 'interior') {
       const figMat = this.gFigMat || (this.gFigMat = new THREE.MeshLambertMaterial({ color: 0x4aa3ff, emissive: 0x0d2a4a }));
@@ -1208,14 +1217,14 @@ class Game {
     const P = this.player; let x = P.pos.x + 20, z = P.pos.z + 20, yaw = P.yaw;
     if (this.mode === 'pvp' || (this.mode === 'coopc' && this.coop.pvp)) { const b = this.teamBase(this.mode === 'pvp' ? 0 : this.coop.myTeam, Math.floor(Math.random() * 6)); x = b.x; z = b.z; yaw = b.yaw; }
     P.dispose(); this.tanks.splice(this.tanks.indexOf(P), 1);
-    const np = this.spawnTank({ team: 0, x, z, yaw, player: true, camo: CFG.camo, paint: CFG.paint, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
+    const np = this.spawnTank({ team: 0, x, z, yaw, player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(this.mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
     np.manual = CFG.gearMode === 'manual'; this.player = np; this.view = 'third'; setTimeout(() => this.player === np && this.audio.voice('ready'), 800); this.audio.setInterior(false); this.msg('Tank baru siap', 2);
     if (this.coop.client) this.coop.send(0, { t: 'respawn', x: np.pos.x, z: np.pos.z, yaw: np.yaw });
   }
 }
 
 // bush camouflage is placed per tank model (the surfaces differ)
-function bushesFor(m) { return m === 'b' ? CFG.bushesB : CFG.bushes; }
+function bushesFor(m) { return m === 'b' ? CFG.bushesB : m === 'c' ? (CFG.bushesC || (CFG.bushesC = [])) : CFG.bushes; }
 // ---- armour colouring for the garage x-ray (geometry is in model coordinates, same frame as PLATES)
 const ARMOR_STOPS = [[0, [0.16, 0.4, 1]], [60, [0.1, 0.8, 0.95]], [150, [0.25, 0.85, 0.3]], [300, [1, 0.88, 0.2]], [500, [1, 0.5, 0.12]], [800, [0.95, 0.12, 0.1]]];
 function armorRamp(t) {
@@ -1228,7 +1237,7 @@ function armorColored(src, PLATES) {
   const g = src.index ? src.toNonIndexed() : src.clone(), p = g.attributes.position, n = p.count / 3, col = new Float32Array(p.count * 3);
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), nn = new THREE.Vector3(), ctr = new THREE.Vector3();
   const vol = pl => (pl.max[0] - pl.min[0]) * (pl.max[1] - pl.min[1]) * (pl.max[2] - pl.min[2]);
-  const dist = (pl, v) => Math.hypot(Math.max(pl.min[0] - v.x, 0, v.x - pl.max[0]), Math.max(pl.min[1] - v.y, 0, v.y - pl.max[1]), Math.max(pl.min[2] - v.z, 0, v.z - pl.max[2]));
+  const dist = (pl, v) => pl.planes ? Math.max(0, ...pl.planes.map(q => q.n[0] * v.x + q.n[1] * v.y + q.n[2] * v.z - q.d)) : Math.hypot(Math.max(pl.min[0] - v.x, 0, v.x - pl.max[0]), Math.max(pl.min[1] - v.y, 0, v.y - pl.max[1]), Math.max(pl.min[2] - v.z, 0, v.z - pl.max[2]));
   for (let t = 0; t < n; t++) {
     a.fromBufferAttribute(p, t * 3); b.fromBufferAttribute(p, t * 3 + 1); c.fromBufferAttribute(p, t * 3 + 2);
     ctr.copy(a).add(b).add(c).divideScalar(3); nn.subVectors(c, b).cross(a.clone().sub(b)).normalize();
@@ -1239,6 +1248,7 @@ function armorColored(src, PLATES) {
     let rgb;
     if (!best) rgb = [0.35, 0.37, 0.35];
     else if (best.type === 'ext') rgb = [0.6, 0.65, 0.61];
+    else if (best.planes) { let q0 = best.planes[0], m = -Infinity; for (const q of best.planes) { const e = q.n[0] * ctr.x + q.n[1] * ctr.y + q.n[2] * ctr.z - q.d; if (e > m) { m = e; q0 = q; } } rgb = armorRamp(q0.t); } // workshop plate: the nearest plate's thickness
     else {
       const ax = Math.abs(nn.x), ay = Math.abs(nn.y), az = Math.abs(nn.z);
       const face = ax >= ay && ax >= az ? 's' : ay >= az ? (nn.y > 0 ? 'u' : 'd') : (nn.z > 0 ? 'f' : 'b');
