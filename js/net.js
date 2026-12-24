@@ -158,6 +158,7 @@ export class Coop {
     wrap('collapse', b => ['c', b.id]);
     wrap('fellTree', (t, dir) => ['t', W.trees.indexOf(t), ...dd(dir)]);
     wrap('breakFence', (f, dir) => ['f', W.fences.indexOf(f), ...dd(dir)]);
+    wrap('blastRubble', (p, r) => ['r', r2(p.x), r2(p.z), r2(p.y), r2(r)]);
     wrap('blowCar', (o, crushed) => ['v', W.cars.indexOf(o), crushed ? 1 : 0]);
     // removeBlock/fellTree... are only recorded when they actually change state
     for (const n of ['removeBlock', 'collapse']) { const f = W[n]; W[n] = function (b, ...a) { if (!b.alive) return; return f.call(this, b, ...a); }; }
@@ -165,7 +166,7 @@ export class Coop {
   }
   unhookWorld() {
     const W = this.g.world; if (!W) return;
-    if (W._netHooked) { for (const n of ['removeBlock', 'collapse', 'fellTree', 'breakFence', 'blowCar']) if (W['_orig_' + n]) { W[n] = W['_orig_' + n]; delete W['_orig_' + n]; } W._netHooked = false; W._netRec = null; }
+    if (W._netHooked) { for (const n of ['removeBlock', 'collapse', 'fellTree', 'breakFence', 'blowCar', 'blastRubble']) if (W['_orig_' + n]) { W[n] = W['_orig_' + n]; delete W['_orig_' + n]; } W._netHooked = false; W._netRec = null; }
     if (W._netClient) { for (const n of Object.keys(W._netSaved)) W[n] = W._netSaved[n]; W._netClient = false; W._netSaved = null; }
     const B = this.g.ballistics; if (B && B._netWrapped) { B.update = B._netWrapped; B._netWrapped = null; }
   }
@@ -233,7 +234,7 @@ export class Coop {
   hookClientWorld() {
     const W = this.g.world; if (W._netClient) return; W._netClient = true; W._netSaved = {};
     const keep = n => { W._netSaved[n] = W[n]; };
-    for (const n of ['damageBlock', 'explode', 'removeBlock', 'collapse', 'fellTree', 'breakFence', 'blowCar', 'flush']) keep(n);
+    for (const n of ['damageBlock', 'explode', 'removeBlock', 'collapse', 'fellTree', 'breakFence', 'blowCar', 'flush', 'blastRubble']) keep(n);
     const S = W._netSaved, last = new Map();
     // throttled: a tank pressing into a wall calls this every frame; damage is summed per request
     const req = (op, i, d, extra = {}) => { const key = op + i, now = performance.now(), L = last.get(key);
@@ -246,7 +247,7 @@ export class Coop {
     W.damageBlock = (b, dmg, dir) => { if (b.alive && this.g.player && dmg > 0 && !this._shellCtx) req('b', b.id, dir, { dmg }); return false; };
     W.explode = () => 0; W.flush = () => { W.dirty && W.dirty.clear(); };
     W.removeBlock = (b, dir) => { if (b.alive && !this._shellCtx) req('b', b.id, dir); };
-    W.collapse = () => {};
+    W.collapse = () => {}; W.blastRubble = () => 0;
     W.fellTree = (t, dir) => { if (t.alive && !this._shellCtx) req('t', W.trees.indexOf(t), dir); };
     W.breakFence = (f, dir) => { if (f.alive && !this._shellCtx) req('f', W.fences.indexOf(f), dir); };
     W.blowCar = (o, c) => { if (o.alive && !this._shellCtx) req('v', W.cars.indexOf(o), null, { c: c ? 1 : 0 }); };
@@ -262,6 +263,7 @@ export class Coop {
       else if (k === 'c') { const b = W.blocks[e[1]]; if (b && b.alive) { if (quiet) S.removeBlock.call(W, b, null, false); else S.collapse.call(W, b); W.dirty && W.dirty.clear(); } }
       else if (k === 't') { const t = W.trees[e[1]]; if (t && t.alive) S.fellTree.call(W, t, dir); }
       else if (k === 'f') { const f = W.fences[e[1]]; if (f && f.alive) S.breakFence.call(W, f, dir); }
+      else if (k === 'r') S.blastRubble.call(W, { x: e[1], y: e[3], z: e[2] }, e[4], quiet);
       else if (k === 'v') { const o = W.cars[e[1]]; if (o && o.alive) S.blowCar.call(W, o, !!e[2]); }
     }
   }

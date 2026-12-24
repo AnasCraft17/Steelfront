@@ -212,6 +212,7 @@ export class Ballistics {
   // HE / HEAT blast near tanks damages their external modules even without a direct hit
   blastTanks(pt, A, p, except) {
     if (!A.blast) return;
+    if (A.kind === 'HE') this.game.world.blastRubble(pt, 2.2 * Math.cbrt(p.blastMul || 1)); // only HE clears rubble
     const co = this.game.coop; if (co && co.client) return;
     for (const tk of this.game.tanks) {
       if (tk === except || !tk.alive) continue;

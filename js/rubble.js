@@ -7,7 +7,7 @@ const CH = 0.53; // rubble chunk (gfx.js chunkGeometry): mean radius of the unit
 export class RubbleField {
   constructor(world) { this.w = world; this.tiles = new Map(); this.live = new Set(); }
   // on the first look, once the map is complete (heights are measured from the finished ground)
-  init() { const H = this.w.rubbleHeaps; this.w.rubbleHeaps = null; for (const h of H) this.heap(h.s); this.heaps = H; }
+  init() { const H = this.w.rubbleHeaps; this.w.rubbleHeaps = null; for (const h of H) this.heap(h); this.heaps = H; }
   // height of the rubble above the bare ground
   at(x, z) {
     if (this.w.rubbleHeaps) this.init();
@@ -57,18 +57,37 @@ export class RubbleField {
     for (let i = Math.floor((P.x - P.r) / TS); i <= Math.floor((P.x + P.r) / TS); i++) for (let k = Math.floor((P.z - P.r) / TS); k <= Math.floor((P.z + P.r) / TS); k++) { const t = this.tile(i, k); t.list.add(P); P.tiles.push(t); this.raster(t, P); if (now) t.cur.set(t.h); else this.live.add(t); }
     return P;
   }
-  remove(P) { for (const t of P.tiles) { t.list.delete(P); t.h.fill(0); for (const q of t.list) this.raster(t, q); this.live.add(t); } P.tiles.length = 0; }
+  remove(...list) {
+    const T = new Set(), H = new Set(); for (const P of list) { for (const t of P.tiles) { t.list.delete(P); T.add(t); } P.tiles = []; }
+    for (const t of T) { t.h.fill(0); for (const q of t.list) this.raster(t, q); this.live.add(t); if (t.heaps) for (const h of t.heaps) H.add(h); }
+    for (const h of H) this.close(h.s.filter(P => P.tiles.length), false);
+  }
+  // pieces an explosion at p smashes: those within r of it that have lain there for a moment (not what this same shot brought down)
+  within(p, r, now) {
+    if (this.w.rubbleHeaps) this.init();
+    const out = new Set(); for (let i = Math.floor((p.x - r - 1) / TS); i <= Math.floor((p.x + r + 1) / TS); i++) for (let k = Math.floor((p.z - r - 1) / TS); k <= Math.floor((p.z + r + 1) / TS); k++) { const t = this.tiles.get(KEY(i, k)); if (t) for (const P of t.list) if (Math.hypot(P.x - p.x, P.y - p.y, P.z - p.z) - P.r * 0.5 < r && !(now - P.born < 1)) out.add(P); }
+    return [...out];
+  }
+  // the pieces of a street heap left hanging in the air once those in the list are gone come down with them
+  loose(list) {
+    const out = new Set(list);
+    for (const h of new Set(list.map(P => P.heap).filter(Boolean))) for (let more = true; more;) { more = false; const L = h.s.filter(P => P.tiles.length && !out.has(P));
+      for (const P of L) { const m = P.m, low = P.y - Math.abs(m[1]) * P.h[0] - Math.abs(m[5]) * P.h[1] - Math.abs(m[9]) * P.h[2]; if (low < this.w.groundAt(P.x, P.z, -1e3, true) + 0.12) continue;
+        if (!L.some(q => { if (q === P || out.has(q) || q.y >= P.y || Math.hypot(q.x - P.x, q.z - P.z) > q.r) return false; const y = this.top(q, P.x, P.z); return y !== null && y > low - 0.12; })) { out.add(P); more = true; } } }
+    return [...out];
+  }
+  heap(h) { for (const P of h.s) { this.add(P, true); P.heap = h; for (const t of P.tiles) (t.heaps || (t.heaps = new Set())).add(h); } this.close(h.s, true); }
   // a street heap: the gaps between its pieces are bridged (a wheel does not drop into them)
-  heap(list) {
-    const T = new Set(); for (const P of list) { this.add(P, true); for (const t of P.tiles) T.add(t); }
+  close(list, now) {
+    if (!list.length) return;
+    const T = new Set(); for (const P of list) for (const t of P.tiles) T.add(t);
     const x0 = Math.min(...list.map(p => p.x - p.r)), x1 = Math.max(...list.map(p => p.x + p.r)), z0 = Math.min(...list.map(p => p.z - p.r)), z1 = Math.max(...list.map(p => p.z + p.r));
     const nx = Math.ceil((x1 - x0) / G) + 5, nz = Math.ceil((z1 - z0) / G) + 5, X = Math.floor(x0 / G) - 2, Z = Math.floor(z0 / G) - 2, H = new Float32Array(nx * nz), D = new Float32Array(nx * nz);
     const node = (a, b, f) => { for (const t of T) { const u = a - t.i * N, v = b - t.k * N; if (u >= 0 && u <= N && v >= 0 && v <= N) f(t, v * (N + 1) + u); } }; // (tiles share their edge nodes)
     for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) node(X + a, Z + b, (t, o) => { H[b * nx + a] = Math.max(H[b * nx + a], t.h[o]); });
     const ext = (S, a, b, f, e) => { let m = e; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const A = a + i, B = b + j; m = f(m, A < 0 || B < 0 || A >= nx || B >= nz ? 0 : S[B * nx + A]); } return m; };
     for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) D[b * nx + a] = ext(H, a, b, Math.max, 0);
-    for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const h = Math.max(H[b * nx + a], ext(D, a, b, Math.min, 1e9)); if (h > 0) node(X + a, Z + b, (t, o) => { t.h[o] = Math.max(t.h[o], h); t.cur[o] = t.h[o]; }); }
-    for (const t of T) t.fixed = true;
+    for (let b = 0; b < nz; b++) for (let a = 0; a < nx; a++) { const h = Math.max(H[b * nx + a], ext(D, a, b, Math.min, 1e9)); if (h > 0) node(X + a, Z + b, (t, o) => { t.h[o] = Math.max(t.h[o], h); if (now) t.cur[o] = t.h[o]; }); }
   }
   // a settled chunk of a building (unit chunk scaled by s); returns the piece and how far it has to sink so that
   // nothing stands taller than a tank can climb over

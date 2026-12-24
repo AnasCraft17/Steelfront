@@ -1028,20 +1028,39 @@ export class World {
     if (c.im) { const m = new THREE.Matrix4(), col = new THREE.Color(); for (let i = 0; i < c.n; i++) { c.im.getMatrixAt(i, m); im.setMatrixAt(i, m); c.im.getColorAt(i, col); im.setColorAt(i, col); } this.scene.remove(c.im); c.im.dispose(); }
     im.boundingSphere = c.bs; im.frustumCulled = true; c.im = im; c.cap = cap; this.scene.add(im);
   }
+  dropRubble(i) { // take a settled piece out of the picture (swap-remove inside its cell)
+    const old = this.rRef[i], c = old.c, last = c.n - 1, m = new THREE.Matrix4(), cl = new THREE.Color(); this.rRef[i] = null;
+    if (old.l !== last) { c.im.getMatrixAt(last, m); c.im.setMatrixAt(old.l, m); c.im.getColorAt(last, cl); c.im.setColorAt(old.l, cl); const gi = c.g[last]; c.g[old.l] = gi; this.rRef[gi].l = old.l; }
+    c.g.pop(); c.n--; c.im.count = c.n; c.im.instanceMatrix.needsUpdate = true; c.im.instanceColor.needsUpdate = true;
+  }
+  // an HE shell smashes the rubble within r of the burst: street heaps and the remains of buildings alike
+  blastRubble(pos, r, quiet = false) {
+    const list = this.rubble.loose(this.rubble.within(pos, r, quiet ? Infinity : this.rubT || 0)); if (!list.length) return 0;
+    const bd = this.gfx.bdebris ?? 2, col = new THREE.Color(), sm = this.streetRubble, cap = bd === 2 ? 16 : 6; let dirty = false, n = 0;
+    const hide = v => { const A = sm.geometry.attributes.position.array; for (let k = v[0] * 3 + 3; k < (v[0] + v[1]) * 3; k++) A[k] = A[k - 3]; dirty = true; }; // its triangles shrink to a point
+    for (const P of list) {
+      if (P.ref !== undefined && this.rRef[P.ref] && this.rRef[P.ref].pc === P) { const o = this.rRef[P.ref]; o.c.im.getColorAt(o.l, col); this.dropRubble(P.ref); }
+      else if (P.vr && sm) { const c = sm.geometry.attributes.color; col.setRGB(c.getX(P.vr[0]), c.getY(P.vr[0]), c.getZ(P.vr[0])); hide(P.vr); }
+      if (!quiet && bd > 0 && n < cap && (list.length <= cap || Math.random() < cap / list.length)) { n++; // chips fly off and are gone after a few seconds
+        const dx = P.x - pos.x, dz = P.z - pos.z, d = Math.hypot(dx, dz) || 1, v = 2 + Math.random() * 4, s = 0.1 + Math.random() * 0.16;
+        this.spawnDebris(P.x, P.y + 0.2, P.z, dx / d * v + Math.random() - .5, 2.5 + Math.random() * 4, dz / d * v + Math.random() - .5, s, s * 0.7, s * 0.9, col.clone(), 4); }
+    }
+    this.rubble.remove(...list);
+    for (const h of new Set(list.map(P => P.heap).filter(Boolean))) if (h.bars && h.s.filter(P => P.tiles.length).length < h.s.length / 2) { for (const v of h.bars) hide(v); h.bars = null; } // the bent rebars go with the heap
+    if (dirty) sm.geometry.attributes.position.needsUpdate = true;
+    if (!quiet) this.fx.debrisDust(new THREE.Vector3(pos.x, pos.y, pos.z), MATS.concrete.dust, bd === 2 ? 1 : 0.4);
+    return list.length;
+  }
   addRubble(x, y, z, sx, sy, sz, col, q) {
     const i = this.rnext; this.rnext = (this.rnext + 1) % this.rmax;
-    const old = this.rRef[i]; if (old) { if (old.pc) this.rubble.remove(old.pc); // ring buffer wrapped: drop the oldest piece (swap-remove inside its cell)
-      const c = old.c, last = c.n - 1, m = new THREE.Matrix4(), cl = new THREE.Color();
-      if (old.l !== last) { c.im.getMatrixAt(last, m); c.im.setMatrixAt(old.l, m); c.im.getColorAt(last, cl); c.im.setColorAt(old.l, cl); const gi = c.g[last]; c.g[old.l] = gi; this.rRef[gi].l = old.l; }
-      c.g.pop(); c.n--; c.im.count = c.n; c.im.instanceMatrix.needsUpdate = true; c.im.instanceColor.needsUpdate = true;
-    }
+    if (this.rRef[i]) { const P = this.rRef[i].pc; this.dropRubble(i); if (P) this.rubble.remove(P); } // ring buffer wrapped: the oldest piece goes
     const c = this.rubbleCell(x, z); if (c.n >= c.cap) this.growCell(c, c.cap * 2);
     const m4 = new THREE.Matrix4(); const qq = q || new THREE.Quaternion().setFromAxisAngle(UP, Math.random() * 6.28);
     const pc = this.rubble.chunk(x, y, z, qq, sx, sy, sz); y -= pc.over; if (y - this.groundAt(x, z, -1e3, true) < 3) this.rubble.add(pc); // solid ground for the tanks (not up on a bridge deck)
     m4.compose(new THREE.Vector3(x, y, z), qq, new THREE.Vector3(sx, sy, sz)); c.im.setMatrixAt(c.n, m4);
     const cc = col && col.isColor ? col : new THREE.Color(col).multiplyScalar(0.75 + Math.random() * 0.3); c.im.setColorAt(c.n, cc);
     const e = Math.max(sx, sy, sz); c.box.expandByPoint(new THREE.Vector3(x - e, y - e, z - e)); c.box.expandByPoint(new THREE.Vector3(x + e, y + e, z + e)); c.box.getBoundingSphere(c.bs);
-    c.g[c.n] = i; this.rRef[i] = { c, l: c.n, pc: pc.tiles.length ? pc : null }; c.n++; c.im.count = c.n;
+    c.g[c.n] = i; pc.ref = i; pc.born = this.rubT || 0; this.rRef[i] = { c, l: c.n, pc: pc.tiles.length ? pc : null }; c.n++; c.im.count = c.n;
     c.im.instanceMatrix.needsUpdate = true; c.im.instanceColor.needsUpdate = true;
   }
   settle(i) { // dynamic piece -> permanent rubble, always resting on the ground (never left hanging in the air)
@@ -1064,6 +1083,7 @@ export class World {
     if (this.windT) this.windT.value += dt;
     this.updateBridge(dt);
     if (this.mb) this.mb.update(dt);
+    this.rubT = (this.rubT || 0) + dt;
     if (this.rub && this.rub.live.size) this.rub.update(dt);
     // falling trees
     for (const f of this.falling) {

@@ -7,6 +7,7 @@ export const CHANGES = [
     'Setiap roda mengikuti bentuk puing, jadi suspensi dan badan tank ikut bergoyang.',
     'Puing yang jatuh di bawah tank mengangkatnya perlahan, tidak melemparnya.',
     'Peluru, HEAT, HE, senapan mesin dan granat asap berhenti di puing, jadi tumpukan puing bisa dipakai berlindung.',
+    'Peluru HE menghancurkan puing. Satu atau beberapa tembakan membersihkan tumpukan, juga di co-op dan PvP.',
   ] },
   { id: 99, title: 'Mode build di semua misi', items: [
     'Tank rancangan sendiri kini bisa dipakai di semua mode: Misi tempur, Bertahan hidup, Kampanye, Co-op, dan PvP.',
