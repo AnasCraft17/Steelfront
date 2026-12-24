@@ -2,6 +2,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 96, title: 'Garasi: geser bagian tank, fender bulat, kabin pengemudi & rem moncong baru', items: [
+    'Tab baru "Posisi": geser turret, kabin pengemudi, mesin, kubah komandan, palka, optik, dan kotak peralatan dengan slider, atau seret titiknya langsung di model.',
+    'Fender roda bulat yang mengikuti ban (bawaan baru), bisa diganti kotak atau tanpa fender di tab Gerak.',
+    'Kabin pengemudi menonjol dengan kaca dan armor sendiri, atau palka rata. Kursi pengemudi ikut bergeser.',
+    'Mesin bisa digeser maju/mundur: kisi, knalpot, amunisi, dan titik berat ikut menyesuaikan.',
+    'Laras & rem moncong dibuat ulang sebagai logam padat: rongga laras, dinding dalam, dan lubang gas sungguhan, tidak lagi tembus pandang.',
+    'Tab Bentuk: slider untuk menggeser seluruh bentuk sekaligus. Turret bentuk bebas bisa dipusatkan ke porosnya. Kubah komandan kasemat bentuk bebas tidak lagi melayang.',
+  ] },
   { id: 95, title: 'Track tidak lagi tembus ke rintangan', items: [
     'Bagian bawah track kini mengikuti tanah di sepanjang track, bukan hanya di bawah roda: di atas puncak gundukan atau tepi tangga yang ada di antara dua roda, track melentur ke atas, tidak menembusnya.',
     'Bagian track yang miring di depan (ke idler) dan di belakang (ke sprocket) ikut menapak: saat naik tangga, bagian itulah yang lebih dulu memanjat, sehingga tank mulai mendongak sebelum tangga masuk ke bawah lambung.',

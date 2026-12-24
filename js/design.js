@@ -140,51 +140,86 @@ function cyl(r, h, x, y, z, col, seg = 14, rx = 0, rz = 0) { const g = new THREE
 const merge = gs => mergeGeometries(gs.filter(Boolean), false);
 
 // ---------------------------------------------------------------------------------------------- barrel
+// closed ring profile with crisp edges: every [r, z] step is its own band (smooth round the tube, sharp along it)
+const turned = (prof, x, y, z0, col, seg = 24, yOff = 0) => merge(prof.slice(1).map((q, i) => Math.hypot(q[0] - prof[i][0], q[1] - prof[i][1]) < 1e-5 ? null : lathe([prof[i], q], x, y, z0, col, seg, yOff)));
+// solid piece of a thick-walled tube: radii r0..r1, angles a0..a1, z0..z1 (metres), all six sides closed
+function tubeSector(r0, r1, a0, a1, za, zb, x, y, z0, col, n = 6) {
+  const pos = [], P = (r, a, z) => [x + U(Math.cos(a) * r), y + U(Math.sin(a) * r), z0 + U(z)];
+  const quad = (A, B, C, D) => pos.push(...A, ...B, ...C, ...A, ...C, ...D);
+  for (let i = 0; i < n; i++) { const a = a0 + (a1 - a0) * i / n, b = a0 + (a1 - a0) * (i + 1) / n;
+    quad(P(r1, a, za), P(r1, b, za), P(r1, b, zb), P(r1, a, zb)); quad(P(r0, b, za), P(r0, a, za), P(r0, a, zb), P(r0, b, zb));
+    quad(P(r0, a, zb), P(r1, a, zb), P(r1, b, zb), P(r0, b, zb)); quad(P(r1, a, za), P(r0, a, za), P(r0, b, za), P(r1, b, za)); }
+  quad(P(r0, a0, za), P(r1, a0, za), P(r1, a0, zb), P(r0, a0, zb)); quad(P(r1, a1, za), P(r0, a1, za), P(r0, a1, zb), P(r1, a1, zb));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return prep(g, col);
+}
+// one row of round ports drilled right through a tube wall: nH cells round the tube, each a square with a hole
+function portRow(r0, r1, za, zb, nH, turn, rh, x, y, z0) {
+  const out = [], hole = [], n = 16, da = Math.PI * 2 / nH, h = zb - za, zc = (za + zb) / 2;
+  const P = (r, a, z) => [x + U(Math.cos(a) * r), y + U(Math.sin(a) * r), z0 + U(z)], quad = (T, A, B, C, D) => T.push(...A, ...B, ...C, ...A, ...C, ...D);
+  for (let c = 0; c < nH; c++) { const ac = turn + c * da, sq = [], ci = [];
+    for (let i = 0; i <= n; i++) { const t = i / n * Math.PI * 2, u = Math.cos(t), v = Math.sin(t), m = Math.max(Math.abs(u), Math.abs(v)); sq.push([ac + u / m * da / 2, zc + v / m * h / 2]); ci.push([ac + u * rh / r1, zc + v * rh]); }
+    for (let i = 0; i < n; i++) { const a = sq[i], b = sq[i + 1], d = ci[i], e = ci[i + 1];
+      quad(out, P(r1, ...a), P(r1, ...b), P(r1, ...e), P(r1, ...d)); quad(hole, P(r0, ...b), P(r0, ...a), P(r0, ...d), P(r0, ...e)); quad(hole, P(r1, ...d), P(r1, ...e), P(r0, ...e), P(r0, ...d)); } }
+  const mk = (pos, col) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return prep(g, col); };
+  return merge([mk(out, PAINT), mk(hole, SOOT)]);
+}
+const SOOT = [0.045, 0.04, 0.034]; // powder-blackened steel inside the bore and the brake
+
 // barrel in the gun frame (model units): from z0 (mantlet face) forward along +z on the gun line (x, y)
 export function buildBarrel(d, P, z0, visL) {
   const gs = gunStats(d), cal = gs.cal / 1000, L = visL || gs.lengthM - (1.0 + cal * 9); // visible length: the chamber, breech and cradle are inside the turret
   const x = P.gunPivot.x, y = P.gunPivot.y;
-  const rb = cal * 1.35, rm = cal * 0.92, rad = t => rb + (rm - rb) * t; // outer radius: breech end -> muzzle
-  const parts = [];
-  // the tube itself (slight taper; a step down at the muzzle end)
-  parts.push(lathe([[0.001, 0], [rad(0), 0], [rad(0.35), L * 0.35], [rad(0.97), L * 0.97], [rm * 0.96, L], [cal * 0.52, L], [cal * 0.5, L - 0.004]], x, y, z0, PAINT, 20));
-  parts.push(lathe([[cal * 0.5, L - 0.002], [0.001, L - 0.002]], x, y, z0, DARK, 16)); // dark bore
-  const evac = d.evac === 'auto' ? gs.g.evac : d.evac, ep = d.evac === 'auto' ? gs.g.evacPos : d.evacPos;
+  const rb = cal * 1.22, rm = cal * 0.84, rad = t => rb + (rm - rb) * Math.min(1, t / 0.9); // outer radius: tapers to the muzzle, straight over the last tenth
+  const parts = [], bore = cal * 0.5, T = (prof, col = PAINT, seg = 24, yo = 0) => parts.push(turned(prof, x, y, z0, col, seg, yo));
+  const brake = d.brake || 'none', deep = Math.min(1.2, L * 0.4);
+  // the tube: a reinforced collar at the mantlet, the taper, a crowned muzzle face and a real bore behind it
+  T([[0.001, 0], [rb * 1.16, 0], [rb * 1.16, 0.2], [rb * 1.02, 0.26], [rad(0.45), L * 0.45], [rad(0.9), L * 0.9], [rm, L - 0.012], [rm - 0.01, L], [bore + 0.006, L]]);
+  T([[bore + 0.006, L], [bore, L - 0.01], [bore, L - deep], [0.001, L - deep]], SOOT, 24);
+  if (brake === 'none') T([[rm, L - 0.13], [rm + 0.007, L - 0.125], [rm + 0.007, L - 0.03], [rm, L - 0.025]]); // muzzle collar
+  const evac = d.evac === 'auto' ? gs.g.evac : d.evac, ep = d.evac === 'auto' ? gs.g.evacPos : d.evacPos === undefined ? 0.45 : d.evacPos;
   // thermal sleeve: jacket sections with clamp bands, leaving the evacuator and the muzzle bare
+  const eh = evac === 'none' ? 0 : (0.55 + cal * 2.5) / 2 / L + 0.03;
   if (d.sleeve) {
-    const segs = [[0.02, ep - 0.12], [ep + 0.12, 0.93]].filter(([a, b]) => b - a > 0.05);
+    const segs = (evac === 'none' ? [[0.3 / L, 0.92]] : [[0.3 / L, ep - eh], [ep + eh, 0.92]]).filter(([a, b]) => b - a > 0.05);
     for (const [a, b] of segs) {
-      const n = Math.max(1, Math.round((b - a) * 4));
+      const n = Math.max(1, Math.round((b - a) * L / 1.1));
       for (let i = 0; i < n; i++) {
-        const s0 = a + (b - a) * i / n, s1 = a + (b - a) * (i + 1) / n - 0.006;
-        parts.push(lathe([[rad(s0) + 0.004, L * s0], [rad(s0) + 0.014, L * s0 + 0.02], [rad(s1) + 0.014, L * s1 - 0.02], [rad(s1) + 0.004, L * s1]], x, y, z0, PAINT, 18));
-        parts.push(lathe([[rad(s1) + 0.018, L * s1 - 0.025], [rad(s1) + 0.018, L * s1 + 0.01]], x, y, z0, METAL, 18)); // clamp band
+        const s0 = a + (b - a) * i / n, s1 = a + (b - a) * (i + 1) / n, za = L * s0 + 0.004, zb = L * s1 - 0.004, e = 0.013;
+        T([[rad(s0), za], [rad(s0) + e, za + 0.012], [rad(s1) + e, zb - 0.012], [rad(s1), zb]]);
+        for (const zz of [za + 0.05, zb - 0.09]) { const rr = rad(zz / L) + e; T([[rr - 0.002, zz], [rr + 0.005, zz + 0.003], [rr + 0.005, zz + 0.035], [rr - 0.002, zz + 0.038]], METAL); parts.push(box(0.03, 0.018, 0.045, x, y - U(rr + 0.008), z0 + U(zz + 0.019), METAL)); } // clamp bands with their bolts underneath
       }
     }
   }
-  // bore evacuator (fume extractor): concentric, or eccentric (bulging upward, as on the L7)
+  // bore evacuator (fume extractor): a rounded drum with end rings, concentric or eccentric (bulging upward, as on the L7)
   if (evac !== 'none') {
-    const r0 = rad(ep), R = r0 * (evac === 'eccentric' ? 1.4 : 1.55), l = 0.55 + cal * 2.5, zc = L * ep;
-    parts.push(lathe([[r0, zc - l / 2 - 0.08], [R, zc - l / 2 + 0.06], [R, zc + l / 2 - 0.08], [r0, zc + l / 2 + 0.05]], x, y, z0, PAINT, 20, evac === 'eccentric' ? U(R - r0) * 0.75 : 0));
+    const r0 = rad(ep), R = r0 * (evac === 'eccentric' ? 1.4 : 1.5), l = 0.55 + cal * 2.5, zc = L * ep, yo = evac === 'eccentric' ? U(R - r0) * 0.75 : 0, h = R - r0;
+    parts.push(lathe([[r0 * 0.9, zc - l / 2 - 0.02], [r0 + h * 0.45, zc - l / 2 + 0.01], [r0 + h * 0.85, zc - l / 2 + 0.06], [R, zc - l / 2 + 0.14], [R, zc], [R, zc + l / 2 - 0.14], [r0 + h * 0.85, zc + l / 2 - 0.06], [r0 + h * 0.45, zc + l / 2 - 0.01], [r0 * 0.9, zc + l / 2 + 0.02]], x, y, z0, PAINT, 28, yo));
+    for (const s of [-1, 1]) { const zz = zc + s * (l / 2 + 0.03); T([[r0 * 0.98, zz - 0.03], [r0 + 0.02, zz - 0.025], [r0 + 0.02, zz + 0.025], [r0 * 0.98, zz + 0.03]], METAL); }
   }
-  // muzzle brake
-  if (d.brake === 'baffle') { // double baffle: a block with two side windows
-    const r = rm * 1.4, l = 0.5, zc = L + l / 2 - 0.05;
-    parts.push(lathe([[r * 0.8, L - 0.08], [r, L - 0.02], [r, L + l - 0.06], [r * 0.85, L + l]], x, y, z0, PAINT, 16));
-    for (const s of [-1, 1]) for (const k of [0.32, 0.72]) parts.push(box(0.02, r * 1.2, l * 0.26, x + s * U(r * 0.98), y, z0 + U(L - 0.05 + l * k), DARK));
-  } else if (d.brake === 'multi') { // multi-port (pepper-pot)
-    const r = rm * 1.3, l = 0.55;
-    parts.push(lathe([[r * 0.85, L - 0.08], [r, L], [r, L + l - 0.05], [r * 0.9, L + l]], x, y, z0, PAINT, 18));
-    for (let row = 0; row < 4; row++) for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2 + row * 0.5, zz = L + 0.06 + row * (l - 0.12) / 3;
-      const g = new THREE.CylinderGeometry(U(0.022), U(0.022), U(0.02), 8); g.rotateZ(Math.PI / 2); g.rotateZ(a);
-      g.translate(x + Math.cos(a) * U(r), y + Math.sin(a) * U(r), z0 + U(zz)); parts.push(prep(g, DARK));
+  // muzzle brakes: thick-walled solids open to the bore, the ports go right through the wall
+  let len = L;
+  if (brake === 'baffle') { // double baffle: two big side windows, a baffle plate between them, bridges above and below
+    const R = Math.max(rm * 1.42, cal * 1.2), ri = Math.max(bore * 1.5, R * 0.7), k = Math.max(0.5, Math.min(1.15, cal / 0.1)), c = 0.12 * k, w = 0.15 * k, f = 0.055 * k;
+    T([[rm * 0.98, L - 0.1 * k], [rm * 1.1, L - 0.09 * k], [rm * 1.1, L - 0.01], [R * 0.94, L + 0.03 * k], [R, L + 0.05 * k], [R, L + c], [bore * 1.08, L + c]]);
+    let z = L + c;
+    for (let i = 0; i < 2; i++) {
+      for (const m of [Math.PI / 2, -Math.PI / 2]) parts.push(tubeSector(ri, R, m - 0.62, m + 0.62, z, z + w, x, y, z0, PAINT, 8));
+      const zf = z + w, ff = i ? f * 1.25 : f, Rf = i ? R * 1.05 : R;
+      T([[bore * 1.08, zf], [Rf, zf], [Rf, zf + ff * 0.7], [Rf * 0.93, zf + ff], [bore * 1.08, zf + ff]]); T([[bore * 1.08, zf + ff], [bore * 1.08, zf]], SOOT);
+      z = zf + ff;
     }
+    len = z;
+  } else if (brake === 'multi') { // pepper-pot: a sleeve with staggered rows of round ports drilled through it
+    const R = Math.max(rm * 1.25, cal * 1.02), ri = Math.max(bore * 1.16, R - 0.035), rows = 4, k = Math.max(0.55, Math.min(1.15, cal / 0.11)), rh = 0.026 * k, h = 0.085 * k, c = 0.07 * k, zs = L + c;
+    T([[rm * 0.98, L - 0.14 * k], [R * 0.95, L - 0.05 * k], [R, L - 0.03 * k], [R, zs]]);
+    T([[ri, zs], [ri, L + 0.004], [bore, L + 0.004]], SOOT);
+    for (let i = 0; i < rows; i++) parts.push(portRow(ri, R, zs + i * h, zs + (i + 1) * h, 8, (i % 2) * Math.PI / 8, rh, x, y, z0));
+    const ze = zs + rows * h; len = ze + 0.05 * k;
+    T([[R, ze], [R * 1.03, ze + 0.004], [R * 1.03, len - 0.012], [R * 0.98, len], [ri, len]]); T([[ri, len], [ri, ze]], SOOT);
   }
-  // muzzle reference sensor: a small box on top near the muzzle
-  if (d.mrs) { const zz = L - 0.22; parts.push(box(0.07, 0.05, 0.12, x, y + U(rad(0.95) + 0.045), z0 + U(zz), METAL)); parts.push(box(0.05, 0.035, 0.05, x, y + U(rad(0.95) + 0.03), z0 + U(zz - 0.12), METAL)); }
-  const len = d.brake === 'none' ? L : L + (d.brake === 'baffle' ? 0.45 : 0.5);
-  return { geo: merge(parts), muzzleZ: z0 + U(len), rOut: U(rb * 1.1), len: U(len) };
+  // muzzle reference sensor: a clamp ring and a small housing seated on the tube near the muzzle
+  if (d.mrs) { const zz = L - 0.24, rr = rm; T([[rr, zz - 0.035], [rr + 0.012, zz - 0.03], [rr + 0.012, zz + 0.03], [rr, zz + 0.035]], METAL); parts.push(box(0.06, 0.05, 0.1, x, y + U(rr + 0.026), z0 + U(zz), PAINT)); parts.push(box(0.035, 0.025, 0.004, x, y + U(rr + 0.03), z0 + U(zz - 0.052), GLASS)); }
+  return { geo: merge(parts), muzzleZ: z0 + U(len), rOut: U(rb * 1.16), len: U(len) };
 }
 
 // ---------------------------------------------------------------------------------------------- turret

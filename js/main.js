@@ -1030,11 +1030,14 @@ class Game {
       const cv = this.renderer.domElement; let drag = null, pinch = null; const pts = new Map();
       cv.addEventListener('pointerdown', e => {
         if (!this.inGarage) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
+        // workshop, tab Posisi: press on a part's dot and drag the part over the vehicle
+        if (pts.size === 1 && this.wsOpen && !this.gPanMode && this.workshop.grab(e)) { this.gDragPart = true; return; }
         // bush camouflage: press on a bush to select it and drag it over the tank
         if (pts.size === 1 && (!this.gInspect || this.gInspect === 'normal')) { const m = this.bushPick(e); if (m) { this.bushSel(m.userData.bush); this.gDragBush = m.userData.bush; } }
       });
       cv.addEventListener('pointermove', e => {
         if (!this.inGarage || !pts.has(e.pointerId)) return; const p = pts.get(e.pointerId);
+        if (this.gDragPart) { if (pts.size === 1) this.workshop.dragTo(e); return; }
         if (this.gDragBush && pts.size === 1) { const h = this.tankPick(e); if (h) { Object.assign(this.gDragBush, h); this.bushRebuild(); } return; }
         if (pts.size === 2) { // pinch = zoom, both fingers moving together = pan
           const [a, b] = [...pts.values()]; const d0 = Math.hypot(a.x - b.x, a.y - b.y), mx0 = (a.x + b.x) / 2, my0 = (a.y + b.y) / 2; p.x = e.clientX; p.y = e.clientY;
@@ -1045,6 +1048,7 @@ class Game {
       });
       const up = e => {
         const p = pts.get(e.pointerId); pts.delete(e.pointerId);
+        if (this.gDragPart) { if (!pts.size) { this.gDragPart = false; this.workshop.drop(); } return; }
         if (this.gDragBush) { this.gDragBush = null; save(); return; }
         // a tap (not a drag) while "add bush" is armed places a new bush where the tank was tapped
         if (p && this.gBushAdd && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 8) { const h = this.tankPick(e); if (h) this.bushAdd(h); return; }
