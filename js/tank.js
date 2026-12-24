@@ -38,6 +38,10 @@ const SPROCKET_R = 0.32;         // m, drive sprocket pitch radius
 const DRIVE_EFF = 0.74;          // converter + gearbox + final drive losses
 const GP_IDLE = 0.12, SPOOL_UP = 0.6, SPOOL_DOWN = 0.3;
 const AGILITY = 1.3; // game handling: more drive force than the strict drivetrain model (players found it sluggish)
+// climbing: low-speed torque reserve (crawler gear, everywhere), a further reserve uphill, and the grip of cleats and
+// lugs digging into a soft slope (mud, sand, river bed). Without it a tank could not leave the river: on mud the
+// tracks spun at a 21 % grade and wheels at 8 %, while the banks reach 47 %.
+const LOW_TORQUE = 0.25, CLIMB_TORQUE = 0.6, CLIMB_MU = 0.72, CLIMB_RR = 0.06;
 export { RPM_MAX };
 
 export const ARTY_SIG = { v: 0.0025, az: 0.0012 }; // howitzer: spread of the muzzle velocity (fraction) and of the lay (rad), one sigma
@@ -896,7 +900,9 @@ export class Tank {
     const nEng = this.engineOn ? (inGear ? Math.max(nDrive, stallN) : stallN) : 0;
     const sr = nEng > 0 ? Math.min(1, nDrive / nEng) : 0;                   // converter speed ratio
     const tcs = this.M.tcStall || TC_STALL, tr = 1 + (tcs - 1) * Math.max(0, 1 - sr / TC_COUPLE); // converter torque multiplication (1 = clutch)
-    this.engTorque = this.engineOn ? engineTorque(this.M.eng, nEng) * this.gp * P : 0; // N·m at the gearbox input
+    const slow = Math.max(0, 1 - Math.abs(this.v) / 7);
+    const climb = inGear ? Math.min(1, Math.max(0, Math.sin(this.pitch) * dir / 0.15)) * slow : 0; // 0 flat or downhill .. 1 on a slope of 15 % and more
+    this.engTorque = this.engineOn ? engineTorque(this.M.eng, nEng) * this.gp * P * (1 + LOW_TORQUE * slow + CLIMB_TORQUE * climb) : 0; // N·m at the gearbox input
     let F = 0;
     if (inGear && P > 0) {
       const ratio = (RPM_MAX * Math.PI / 30) * SPROCKET_R / Math.abs(gTop); // overall reduction for this gear
@@ -923,7 +929,8 @@ export class Tank {
       FL += Fst * 0.5; FR -= Fst * 0.5;
     }
     // traction limit: tyres grip a road as well as tracks but sink and slip on soft ground
-    const soft = surf.mu < 0.75, trac = surf.mu * W * 0.5 * (dv0 === 'wheel' ? (soft ? 0.8 : 1) : dv0 === 'half' ? (soft ? 0.9 : 1) : 1);
+    const soft = surf.mu < 0.75, dig = surf.mu < 0.65 ? climb : 0, mu0 = surf.mu * (dv0 === 'wheel' ? (soft ? 0.8 : 1) : dv0 === 'half' ? (soft ? 0.9 : 1) : 1);
+    const trac = (mu0 + (CLIMB_MU - mu0) * dig) * W * 0.5;
     this.slip = 0;
     if (Math.abs(FL) > trac) { this.slip = Math.max(this.slip, Math.abs(FL) / trac - 1); FL = Math.sign(FL) * trac * 0.92; }
     if (Math.abs(FR) > trac) { this.slip = Math.max(this.slip, Math.abs(FR) / trac - 1); FR = Math.sign(FR) * trac * 0.92; }
@@ -946,7 +953,8 @@ export class Tank {
       let f = f0; const v = this[key];
       // (wheels sink in: more rolling resistance on soft ground, but always less than the grip, or a wheeled
       // vehicle could never move off mud: it did, stuck with its wheels spinning on a river bank)
-      let res = surf.rr * W * 0.5 * (dv0 === 'wheel' ? (soft ? 1.25 : 0.4) : dv0 === 'half' ? (soft ? 1.1 : 0.7) : 1) + (depth > 0 ? v * v * 900 * Math.min(depth, 1.5) : 0);
+      const rr0 = surf.rr * (dv0 === 'wheel' ? (soft ? 1.25 : 0.4) : dv0 === 'half' ? (soft ? 1.1 : 0.7) : 1);
+      let res = (rr0 + (CLIMB_RR - rr0) * dig) * W * 0.5 + (depth > 0 ? v * v * 900 * Math.min(depth, 1.5) : 0);
       if (this.modules['track' + (key === 'vL' ? 'L' : 'R')].hp <= 0) res += W * 0.25; // dragging a broken track
       if (brakeOn || (Math.abs(c) < 0.02 && Math.abs(thr) < 0.05 && !steer)) res += 0.85 * surf.mu * W * 0.5 * brakeK;
       // resistance opposes motion; static when nearly stopped

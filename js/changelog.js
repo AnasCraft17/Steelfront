@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 107, title: 'Torsi dan tanjakan', items: [
+    'Torsi di kecepatan rendah lebih besar untuk semua kendaraan, dan bertambah lagi saat menanjak, maju maupun mundur.',
+    'Rantai dan ban kini mencengkeram saat menanjak di lumpur, pasir dan dasar sungai, jadi tank bisa keluar dari sungai.',
+    'Tarikan di jalan datar sedikit lebih cepat. Kecepatan maksimum tidak berubah.',
+  ] },
   { id: 106, title: 'Peta 3,2 km', items: [
     'Peta kini 3,2 × 3,2 km, empat kali lebih luas. Misi lama tetap di tempatnya, di bagian tengah.',
     'Tempat baru: Kota gurun, Kota selatan, Desa barat, Desa hutan dan Lapangan terbang dengan landasan pacu.',
