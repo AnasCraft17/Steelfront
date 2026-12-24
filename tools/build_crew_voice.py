@@ -43,6 +43,7 @@ L = {
  'up':      ('L', ["Gun up!", "Up! Up!", "Loaded! Up!"]),
  'upA':     ('G', ["Gun ready!", "Ready!"]),
  'target':  ('C', ["Target!", "Good hit! Target!", "Hit! It went in!"]),
+ 'thit':    ('C', ["Target hit!", "Good shot! Target hit!", "Target hit! Hit him again!"]),
  'nopen':   ('C', ["No effect! Re-engage!", "Didn't go through! Hit him again!", "Re-engage! Re-engage!"]),
  'ric':     ('C', ["Bounced! Re-engage!", "Ricochet! Hit him again!"]),
  'kill':    ('C', ["Target! Cease fire!", "He's burning! Cease fire!", "Target destroyed! Good shot, gunner!"]),

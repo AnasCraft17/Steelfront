@@ -60,6 +60,7 @@ export const SUSP = {
 export const DRIVES = { track: 'Rantai', wheel: 'Roda', half: 'Half-track' };
 export const TURRET_TYPES = { box: 'Dilas (kotak)', cast: 'Cor (bulat)', casemate: 'Kasemat (tanpa turret)' };
 export const FENDERS = { round: 'Bulat (mengikuti roda)', box: 'Kotak', none: 'Tanpa fender' };
+export const SIDEKITS = { full: 'Lengkap', plain: 'Panel polos', none: 'Tanpa' }; // between the wheels
 export const CABS = { hatch: 'Palka rata', cabin: 'Kabin menonjol' };
 export const ARMOR_MATS = { rha: 'Baja RHA', comp: 'Komposit' };
 
@@ -152,13 +153,15 @@ export function sanitizeBP(bp0) {
   bp.name = String(bp.name || 'Rancangan').slice(0, 32);
   const era = gunOf(bp.gun.id).era;
   const A = bp.add && typeof bp.add === 'object' ? bp.add : {};
-  bp.add = { era: ['none', 'k1', 'k5'].includes(A.era) ? A.era : 'none', slat: !!A.slat, app: Math.min(80, Math.max(0, Math.round(+A.app || 0))), spare: A.spare === undefined ? era === 'ww2' : !!A.spare, mg: A.mg === undefined ? true : !!A.mg, smoke: A.smoke === undefined ? era !== 'ww2' : !!A.smoke };
+  bp.add = { era: ['none', 'k1', 'k5'].includes(A.era) ? A.era : 'none', slat: !!A.slat, app: Math.min(80, Math.max(0, Math.round(+A.app || 0))), spare: A.spare === undefined ? era === 'ww2' : !!A.spare, mg: A.mg === undefined ? true : !!A.mg, det: A.det === undefined ? true : !!A.det, smoke: A.smoke === undefined ? era !== 'ww2' : !!A.smoke };
   bp.crew.radio = !!bp.crew.radio;
   if (!FENDERS[bp.run.fender]) bp.run.fender = 'round';
+  if (!SIDEKITS[bp.run.kit]) bp.run.kit = 'full';
   if (!CABS[bp.hull.cab]) bp.hull.cab = 'hatch';
   const O = bp.off && typeof bp.off === 'object' ? bp.off : {}; bp.off = {}; // moved fittings: [left, forward] in metres from their usual place
   for (const k of ['cup', 'hat', 'sgt', 'box']) { const q = O[k]; if (Array.isArray(q) && q.length === 2) bp.off[k] = q.map(v => Math.min(6, Math.max(-6, +v || 0))); }
-  const pos = {}; for (const id of ['driver', 'radio', 'gunner', 'commander', 'loader']) { const q = bp.crew.pos && bp.crew.pos[id]; if (Array.isArray(q) && q.length === 2) pos[id] = [Math.min(1, Math.max(-1, +q[0] || 0)), Math.min(id === 'driver' ? 7 : 1.5, Math.max(id === 'driver' ? -7 : -1.5, +q[1] || 0))]; if (id === 'driver' && pos[id]) pos[id][0] = Math.min(2.5, Math.max(-2.5, +q[0] || 0)); } bp.crew.pos = pos;
+  if (Array.isArray(O.cam) && O.cam.length === 3) bp.off.cam = O.cam.map((v, i) => Math.min(i === 2 ? 2 : 6, Math.max(i === 2 ? -2 : -6, +v || 0))); // aim camera: [left, forward, up] from the sight
+  const pos = {}; for (const id of ['driver', 'radio', 'gunner', 'commander', 'loader']) { const q = bp.crew.pos && bp.crew.pos[id]; if (Array.isArray(q) && q.length === 2) pos[id] = [Math.min(1, Math.max(-1, +q[0] || 0)), Math.min(id === 'driver' ? 7 : 1.5, Math.max(id === 'driver' ? -7 : -1.5, +q[1] || 0))]; if (id === 'driver' && pos[id]) pos[id][0] = Math.min(2.5, Math.max(-2.5, +q[0] || 0)); if (id === 'gunner' && pos[id]) pos[id] = q.map(v => Math.min(4, Math.max(-4, +v || 0))); } bp.crew.pos = pos;
   for (const [o, N, lim] of [[bp.hull, 4, [6, 3, 2.5]], [bp.tur, 3, [3, 1.6, 2.2]]]) { // free shapes: 2..16 sections of N points
     const f = o.free; if (!f || !Array.isArray(f.sec) || f.sec.length < 2) { o.free = null; continue; }
     const sec = f.sec.slice(0, 16).filter(q => q && Array.isArray(q.p) && q.p.length === N).map(q => ({ z: Math.min(lim[0], Math.max(-lim[0], +q.z || 0)), p: q.p.map(v => [Math.min(lim[2], Math.max(0, +v[0] || 0)), Math.min(lim[1], Math.max(o === bp.hull ? 0.1 : 0, +v[1] || 0))]) }));
@@ -325,6 +328,75 @@ function archFender(R, w, am, x, y, z, s) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); g.translate(x, y, z);
   return merge([paint(g, PAINT), boxM(w * 0.9, 0.16, 0.015, x, y + Math.cos(am) * R - 0.06, z - Math.sin(am) * R, RUBBER)]);
 }
+// the side of a wheeled hull between two wheels: a solid panel cut to the fenders' outline, with real fittings on it.
+// off(y) = how far the fender reaches from the axle at height y; the fittings differ from gap to gap (kind)
+function sideBay(zA, zB, off, y0, y1, xi, xo, s, kind, full) {
+  const out = [], N = 14, wd = y => zB - zA - 2 * off(y); let yb = y0; while (yb < y1 && wd(yb) < 0.05) yb += 0.01;
+  if (y1 - yb < 0.12 || xo - xi < 0.05) return out;
+  const L = [], Rr = []; for (let i = 0; i <= N; i++) { const y = yb + (y1 - yb) * i / N; L.push([zA + off(y), y]); Rr.push([zB - off(y), y]); }
+  const sh = new THREE.Shape([...Rr, ...L.reverse()].map(q => new THREE.Vector2(q[0], q[1]))), g = new THREE.ExtrudeGeometry(sh, { depth: xo - xi, bevelEnabled: false }); g.rotateY(-Math.PI / 2); g.translate(s > 0 ? xo : -xi, 0, 0); out.push(paint(g, PAINT));
+  if (!full) return out;
+  const zc = (zA + zB) / 2, X = d => s * (xo + d), box = (d, h, l, dx, y, z, col, rx = 0) => out.push(boxM(d, h, l, X(dx), y, z, col, 0, rx));
+  // the largest upright rectangle under the top edge takes the main fitting
+  let yr = yb, best = 0; for (let y = yb; y < y1 - 0.14; y += 0.01) { const A = Math.min(1.1, wd(y) - 0.1) * (y1 - 0.05 - y); if (A > best) { best = A; yr = y; } }
+  const w = Math.min(1.1, wd(yr) - 0.1), h = y1 - 0.05 - yr, yc = yr + h / 2;
+  for (let z = zA + off(y1) + 0.07, e = zB - off(y1) - 0.05; z < e; z += 0.13) out.push(cylX(0.011, 0.016, X(0.006), y1 - 0.024, z, METAL, 6)); // bolted top edge
+  if (w > 0.16 && h > 0.1) {
+    const door = (l, z) => { // compartment door: dark seam, raised leaf with a pressed centre, hinges above, two latches
+      box(0.008, h, l, 0.002, yc, z, DARK); box(0.022, h - 0.024, l - 0.024, 0.01, yc, z, PAINT); if (h > 0.2 && l > 0.24) box(0.012, h - 0.12, l - 0.12, 0.024, yc, z, PAINT);
+      for (const q of [-1, 1]) { out.push(cylZ(0.013, 0.07, X(0.024), yc + h / 2 - 0.012, z + q * l * 0.3, METAL, 8)); box(0.02, 0.05, 0.022, 0.034, yc - h / 2 + 0.045, z + q * l * 0.27, METAL); } };
+    if (kind === 1) { // cooling-air louvres in a frame
+      box(0.008, h, w, 0.002, yc, zc, DARK); for (const q of [-1, 1]) { box(0.035, h, 0.03, 0.014, yc, zc + q * (w / 2 - 0.015), PAINT); box(0.035, 0.03, w, 0.014, yc + q * (h / 2 - 0.015), zc, PAINT); }
+      const n = Math.max(2, Math.floor((h - 0.06) / 0.045)); for (let i = 0; i < n; i++) { const b = new THREE.BoxGeometry(0.04, 0.008, w - 0.05); b.rotateZ(-s * 0.7); b.translate(X(0.014), yc - h / 2 + 0.03 + (h - 0.06) * (i + 0.5) / n, zc); out.push(paint(b, PAINT)); }
+    } else if (kind === 2 && h > 0.26 && w > 0.24) { // jerry cans in a rack, strapped
+      const n = Math.min(3, Math.max(1, Math.floor(w / 0.2))), ch = Math.min(0.44, h - 0.05), y0c = yr + 0.03, cw = Math.min(0.17, w / n - 0.02), W0 = n * (cw + 0.02);
+      box(0.13, 0.02, W0 + 0.03, 0.065, y0c - 0.01, zc, METAL); box(0.012, 0.03, W0 + 0.03, 0.128, y0c + 0.03, zc, METAL);
+      for (let i = 0; i < n; i++) { const z = zc + (i - (n - 1) / 2) * (cw + 0.02); box(0.1, ch * 0.86, cw, 0.055, y0c + ch * 0.43, z, CAN); box(0.08, ch * 0.08, cw * 0.72, 0.055, y0c + ch * 0.89, z, CAN); box(0.02, ch * 0.05, cw * 0.6, 0.055, y0c + ch * 0.965, z, CAN);
+        for (const q of [1, -1]) box(0.012, 0.018, Math.hypot(cw * 0.7, ch * 0.5), 0.104, y0c + ch * 0.43, z, CAN, q * Math.atan2(ch * 0.5, cw * 0.7)); }
+      box(0.008, 0.03, W0 + 0.02, 0.116, y0c + ch * 0.68, zc, DARK); for (const q of [-1, 1]) box(0.11, 0.03, 0.008, 0.06, y0c + ch * 0.68, zc + q * (W0 / 2 + 0.006), DARK);
+    } else if (w > 0.75) { door(w / 2 - 0.02, zc - w / 4); door(w / 2 - 0.02, zc + w / 4); } else door(w, zc);
+  }
+  // shovel or crowbar in clips along the top edge when the bay is wide there
+  const wt = wd(y1 - 0.02); if (kind === 0 && wt - w > 0.5 || kind === 2 && wt > 1.1) { const l = Math.min(0.95, wt - 0.2), y = y1 + 0.03 > yc + h / 2 ? y1 - 0.02 : y1; out.push(cylZ(0.014, l, X(0.05), y, zc, kind ? METAL : WOOD, 8)); if (!kind) box(0.02, 0.13, 0.2, 0.05, y, zc + l / 2, DARK); for (const q of [-1, 1]) box(0.05, 0.035, 0.03, 0.03, y, zc + q * l * 0.3, METAL); }
+  // foot step hanging from the panel
+  const ws = Math.min(0.42, wd(yb + 0.05) + 0.12); if (wd(yb) > 0.2) { box(0.1, 0.018, ws, 0.0, yb - 0.14, zc, METAL); for (const q of [-1, 1]) box(0.02, 0.16, 0.02, -0.02, yb - 0.06, zc + q * (ws / 2 - 0.015), METAL); }
+  else out.push(cylX(0.03, 0.02, X(0.008), Math.min(yr - 0.02, yb + 0.12), zc, DARK, 12)); // lifting eye / drain plug low in the point
+  return out;
+}
+// the corner of a wheeled hull ahead of the first wheel / behind the last one: a solid cheek from the fender to the
+// nose or tail plate, following its slope. zw = axle, dir = 1 front / -1 rear, ext(y) = the hull's end at height y
+function sideEnd(zw, dir, off, ext, y0, y1, xi, xo, s, full) {
+  const out = [], N = 16, A = y => off(y), E = y => { const e = ext(y); return e === null ? -9 : (e - zw) * dir - 0.004; }, wd = y => E(y) - A(y);
+  let ya = y0; while (ya < y1 && wd(ya) < 0.04) ya += 0.01; let yz = ya; while (yz + 0.01 <= y1 && wd(yz + 0.01) >= 0.04) yz += 0.01; if (y1 - yz < 0.011) yz = y1;
+  if (yz - ya < 0.1 || xo - xi < 0.05) return out;
+  const I = [], O = []; for (let i = 0; i <= N; i++) { const y = ya + (yz - ya) * i / N; I.push(new THREE.Vector2(zw + dir * A(y), y)); O.push(new THREE.Vector2(zw + dir * Math.max(E(y), A(y) + 0.02), y)); }
+  const g = new THREE.ExtrudeGeometry(new THREE.Shape([...O, ...I.reverse()]), { depth: xo - xi, bevelEnabled: false }); g.rotateY(-Math.PI / 2); g.translate(s > 0 ? xo : -xi, 0, 0); out.push(paint(g, PAINT));
+  if (!full) return out;
+  const X = d => s * (xo + d), box = (d, h, l, dx, y, z, col, rx = 0) => out.push(boxM(d, h, l, X(dx), y, z, col, 0, rx));
+  // bolts along the top edge and down the sloped end
+  for (let q = A(yz - 0.03) + 0.06; q < E(yz - 0.03) - 0.05; q += 0.13) out.push(cylX(0.011, 0.016, X(0.006), yz - 0.028, zw + dir * q, METAL, 6));
+  for (let y = yz - 0.15; y > ya + 0.06; y -= 0.13) if (wd(y) > 0.14) out.push(cylX(0.011, 0.016, X(0.006), y, zw + dir * (E(y) - 0.04), METAL, 6));
+  // the largest upright rectangle in the cheek
+  let B = null; for (let a = ya + 0.03; a < yz - 0.15; a += 0.02) for (let b = a + 0.12; b <= yz - 0.055; b += 0.02) { let l = -9, r = 9; for (let i = 0; i <= 4; i++) { const y = a + (b - a) * i / 4; l = Math.max(l, A(y)); r = Math.min(r, E(y)); } l += 0.05; r -= 0.07; const S = Math.min(0.7, r - l) * Math.min(0.5, b - a); if (r - l > 0.13 && (!B || S > B.S)) B = { S, a, b, l, r }; }
+  if (B) { const w = Math.min(0.7, B.r - B.l), h = Math.min(0.5, B.b - B.a), yc = (B.a + B.b) / 2, zc = zw + dir * (B.l + B.r) / 2;
+    box(0.008, h, w, 0.002, yc, zc, DARK);
+    if (dir > 0) { // front: a stowage door with hinges and a latch
+      box(0.022, h - 0.024, w - 0.024, 0.01, yc, zc, PAINT); if (w > 0.24 && h > 0.2) box(0.012, h - 0.11, w - 0.11, 0.024, yc, zc, PAINT);
+      for (const q of [-1, 1]) out.push(cylZ(0.013, Math.min(0.07, w * 0.25), X(0.024), yc + h / 2 - 0.012, zc + q * w * 0.28, METAL, 8)); box(0.02, 0.05, 0.022, 0.034, yc - h / 2 + 0.045, zc, METAL);
+    } else { // rear: a framed air outlet
+      for (const q of [-1, 1]) { box(0.035, h, 0.025, 0.014, yc, zc + q * (w / 2 - 0.0125), PAINT); box(0.035, 0.025, w, 0.014, yc + q * (h / 2 - 0.0125), zc, PAINT); }
+      const n = Math.max(2, Math.floor((h - 0.05) / 0.045)); for (let i = 0; i < n; i++) { const b = new THREE.BoxGeometry(0.04, 0.008, w - 0.04); b.rotateZ(-s * 0.7); b.translate(X(0.014), yc - h / 2 + 0.025 + (h - 0.05) * (i + 0.5) / n, zc); out.push(paint(b, PAINT)); } } }
+  // on the sloped end plate: lamps, a towing eye and a grab rail, lying in the plate
+  const at = (y, x, w, h, d, col, lift = 0) => { const e = 0.03, dz = (E(y + e) - E(y - e)) / (2 * e), n = V(0, -dz, dir).normalize(); out.push(orientedBox(w, h, d, V(s * x, y, zw + dir * E(y)).addScaledVector(n, lift), n, col)); };
+  const xm = (xi + xo) / 2, wx = xo - xi, yh = yz - 0.13, yl = ya + Math.min(0.13, (yz - ya) * 0.3), lw = Math.min(0.24, wx * 0.7);
+  if (yz - ya > 0.22) { at(yh, xm, lw, 0.12, 0.05, DARK, 0.02);
+    if (dir > 0) { at(yh, xm - lw * 0.2, lw * 0.42, 0.085, 0.03, LAMP, 0.04); at(yh, xm + lw * 0.27, lw * 0.3, 0.085, 0.03, AMBER, 0.04); at(yh + 0.075, xm, lw + 0.05, 0.014, 0.1, METAL, 0.05); }
+    else { at(yh, xm + lw * 0.27, lw * 0.36, 0.085, 0.03, RED, 0.04); at(yh, xm - lw * 0.2, lw * 0.36, 0.085, 0.03, AMBER, 0.04); } }
+  if (yz - ya > 0.34) { at(yl, xm, 0.15, 0.13, 0.02, METAL, 0.01); for (const q of [-1, 1]) at(yl, xm + q * 0.035, 0.022, 0.09, 0.1, METAL, 0.05); at(yl, xm, 0.12, 0.028, 0.028, DARK, 0.075); }
+  return out;
+}
+const AMBER = [0.6, 0.22, 0.02], RED = [0.42, 0.02, 0.015];
+const CAN = [0.075, 0.085, 0.045], WOOD = [0.2, 0.11, 0.045];
 const idler = (r, w, x, y, z) => merge([cylX(r, w * 0.36, x + w * 0.18, y, z, METAL, 20), cylX(r, w * 0.36, x - w * 0.18, y, z, METAL, 20), cylX(r * 0.3, w * 0.8, x, y, z, PAINT, 10)]);
 
 // track belt around a set of circles (side view), at lateral position x, width w, thickness th; u runs along the
@@ -531,6 +603,49 @@ function orientedBox(w, h, d, p, n, col, up = V(0, 1, 0)) {
 }
 // a shell of triangles offset from the surface: the add-on's armour for the shell tracer
 function offsetTris(tris, pick, off) { return tris.filter(pick).map(t => ({ a: t.a.clone().addScaledVector(t.n, off), b: t.b.clone().addScaledVector(t.n, off), c: t.c.clone().addScaledVector(t.n, off), n: t.n.clone(), key: t.key, area: t.area })); }
+// ---- fittings on the sides of the hull and the turret. They are laid on the real plates (any slope, any free shape):
+// each one looks for a flat, unoccupied spot near its usual place and is left out when there is none
+function dressSides(tris, yMin, items, keep = []) {
+  const out = [], T = tris.filter(t => Math.abs(t.n.x) > 0.5 && t.n.y > -0.6 && Math.max(t.a.y, t.b.y, t.c.y) > yMin + 0.05); if (!T.length) return out;
+  const Zs = T.flatMap(t => [t.a.z, t.b.z, t.c.z]), Ys = T.flatMap(t => [t.a.y, t.b.y, t.c.y]), z0 = Math.min(...Zs), z1 = Math.max(...Zs), y0 = Math.max(yMin, Math.min(...Ys)), y1 = Math.max(...Ys);
+  const used = [...keep], surf = (s, y, z) => { let best = null; // the outermost plate at (y, z)
+    for (const t of T) { if (t.n.x * s < 0.5) continue; const { a, b, c } = t, d = (b.y - c.y) * (a.z - c.z) + (c.z - b.z) * (a.y - c.y); if (Math.abs(d) < 1e-9) continue;
+      const u = ((b.y - c.y) * (z - c.z) + (c.z - b.z) * (y - c.y)) / d, v = ((c.y - a.y) * (z - c.z) + (a.z - c.z) * (y - c.y)) / d, w = 1 - u - v; if (u < -1e-4 || v < -1e-4 || w < -1e-4) continue;
+      const x = u * a.x + v * b.x + w * c.x; if (!best || (x - best.p.x) * s > 0) best = { p: V(x, y, z), n: t.n }; } return best; };
+  const fits = (s, y, z, w, h) => { if (y - h / 2 < y0 + 0.02 || used.some(q => (!q.s || q.s === s) && Math.abs(q.z - z) < (q.w + w) / 2 + 0.04 && Math.abs(q.y - y) < (q.h + h) / 2 + 0.03)) return null; const c = surf(s, y, z); if (!c) return null;
+    for (const [i, j] of [[-1, -1], [1, 1], [-1, 1], [1, -1], [0, 1], [0, -1], [1, 0], [-1, 0]]) { const q = surf(s, y + i * (h / 2 + 0.015), z + j * (w / 2 + 0.015)); if (!q || q.n.dot(c.n) < 0.997 || Math.abs(q.p.clone().sub(c.p).dot(c.n)) > 0.008) return null; } return c; };
+  const at = (s, c) => { // drawing in the plate: x forward, y up, z out of the plate
+    const X = V(0, 1, 0).cross(c.n).normalize(), Y = c.n.clone().cross(X), M = new THREE.Matrix4().makeBasis(X, Y, c.n).setPosition(c.p), put = (g, x, y, z, col) => { g.translate(-s * x, y, z); g.applyMatrix4(M); out.push(paint(g, col)); };
+    return { box: (x, y, z, w, h, d, col, tilt = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (tilt) g.rotateX(tilt); put(g, x, y, z, col); },
+      rod: (x, y, z, r, l, col, n = 8) => { const g = new THREE.CylinderGeometry(r, r, l, n); g.rotateZ(Math.PI / 2); put(g, x, y, z, col); }, disc: (x, y, z, r, d, col, n = 14) => { const g = new THREE.CylinderGeometry(r, r, d, n); g.rotateX(Math.PI / 2); put(g, x, y, z, col); },
+      ring: (x, y, z, r, q, col) => put(new THREE.TorusGeometry(r, q, 6, 14), x, y, z, col) }; };
+  for (const it of items) { const [kind, s, zf, yf, w0, h0, zAbs] = it; if (kind === 'seam') { // welded joint between two plates with bolts beside it, as tall as the plate allows there
+      const z = z0 + (z1 - z0) * zf; for (let h = y1 - y0 - 0.06; h > 0.2; h -= 0.05) { const c = surf(s, (y0 + y1) / 2, z) && fits(s, (y0 + y1) / 2, z, 0.12, h); if (!c) continue; const F = at(s, c), hh = h / Math.max(0.3, Math.hypot(c.n.x, c.n.z)); F.box(0, 0, 0.003, 0.022, hh, 0.012, PAINT); F.box(-0.016, 0, 0.001, 0.008, hh, 0.006, DARK); for (let y = -hh / 2 + 0.06; y < hh / 2 - 0.03; y += 0.14) F.disc(0.045, y, 0.005, 0.012, 0.014, METAL, 6); break; } continue; }
+    const zw = zAbs !== undefined ? zAbs : z0 + (z1 - z0) * zf, yw = y0 + (y1 - y0) * yf, cand = []; for (let i = -10; i <= 10; i++) for (let j = -7; j <= 7; j++) cand.push([yw + j * 0.05, zw + i * 0.08, Math.abs(i) * 0.08 + Math.abs(j) * 0.07]); cand.sort((a, b) => a[2] - b[2]);
+    let c = null, w, h, pos; for (const k of [1, 0.75, 0.55]) { w = w0 * k; h = h0 * (k < 1 ? 0.85 : 1) * (k < 0.7 ? 0.8 : 1); for (const q of cand) if ((c = fits(s, q[0], q[1], w, h))) { pos = q; break; } if (c) break; }
+    if (!c) continue; used.push({ s, y: pos[0], z: pos[1], w, h }); FIT[kind](at(s, c), w, h); }
+  return out;
+}
+const CANVAS = [0.1, 0.105, 0.055];
+const FIT = {
+  bin(F, w, h) { const d = 0.17; F.box(0, -0.01, d / 2, w, h - 0.03, d, PAINT); F.box(0, h / 2 - 0.02, d / 2 + 0.005, w + 0.02, 0.035, d + 0.025, PAINT); F.box(0, h / 2 - 0.043, d / 2 + 0.003, w + 0.006, 0.01, d + 0.008, DARK);
+    for (const q of [-1, 1]) { F.box(q * w * 0.27, h / 2 - 0.075, d + 0.008, 0.03, 0.07, 0.018, METAL); F.box(q * w * 0.27, h / 2 - 0.12, d + 0.013, 0.045, 0.02, 0.02, DARK); } F.box(0, -h * 0.12, d + 0.004, w * 0.82, h * 0.42, 0.012, PAINT); },
+  cans(F, w, h) { const n = Math.max(1, Math.round(w / 0.21)), cw = w / n - 0.025, ch = h - 0.06; F.box(0, -h / 2 + 0.012, 0.085, w, 0.02, 0.17, METAL); F.box(0, -h / 2 + 0.05, 0.168, w, 0.03, 0.01, METAL);
+    for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * (cw + 0.025), y = -h / 2 + 0.025; F.box(x, y + ch * 0.44, 0.085, cw, ch * 0.88, 0.145, CAN); F.box(x, y + ch * 0.91, 0.085, cw * 0.72, ch * 0.07, 0.1, CAN); F.box(x, y + ch * 0.97, 0.085, cw * 0.6, ch * 0.05, 0.022, CAN); F.box(x, y + ch * 0.44, 0.16, cw * 0.62, ch * 0.5, 0.012, CAN); }
+    F.box(0, -h / 2 + 0.025 + ch * 0.62, 0.166, w, 0.03, 0.008, DARK); },
+  tools(F, w, h) { const y = h * 0.28; F.rod(0, y, 0.045, 0.015, w * 0.92, WOOD); F.box(w * 0.42, y, 0.045, w * 0.17, h * 0.62, 0.014, DARK); // shovel
+    F.rod(-w * 0.05, -y, 0.04, 0.016, w * 0.72, WOOD); F.box(-w * 0.4, -y - 0.01, 0.04, 0.09, h * 0.5, 0.03, DARK); for (const q of [-0.28, 0.2]) { F.box(q * w, y, 0.032, 0.035, 0.05, 0.064, METAL); F.box(q * w, -y, 0.03, 0.035, 0.05, 0.06, METAL); } },
+  cable(F, w) { for (const y of [0.018, -0.018]) F.rod(0, y, 0.03, 0.0135, w - 0.16, METAL, 7); for (const q of [-1, 1]) { F.rod(q * (w / 2 - 0.09), 0, 0.03, 0.024, 0.1, DARK, 8); F.ring(q * (w / 2 - 0.035), 0, 0.03, 0.034, 0.012, METAL); } // steel tow cable with eyes and clamps
+    const n = Math.max(2, Math.round(w / 0.6)); for (let i = 0; i < n; i++) F.box((i - (n - 1) / 2) * (w - 0.4) / Math.max(1, n - 1), 0, 0.026, 0.04, 0.1, 0.052, DARK); },
+  port(F, w) { const r = w / 2; F.disc(0, 0, 0.01, r, 0.03, PAINT, 18); F.disc(0, 0, 0.03, r * 0.72, 0.03, PAINT, 18); F.disc(0, 0, 0.044, r * 0.3, 0.014, DARK, 12); for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; F.disc(Math.cos(a) * r * 0.86, Math.sin(a) * r * 0.86, 0.027, 0.01, 0.014, METAL, 6); } },
+  vision(F, w, h) { F.box(0, 0, 0.03, w, h, 0.06, PAINT); F.box(0, -h * 0.05, 0.062, w * 0.78, h * 0.48, 0.008, GLASS); F.box(0, h / 2 + 0.004, 0.055, w + 0.03, 0.018, 0.11, PAINT); },
+  step(F, w) { F.box(0, -0.02, 0.09, w, 0.028, 0.022, METAL); for (const q of [-1, 1]) F.box(q * (w / 2 - 0.012), -0.02, 0.045, 0.022, 0.028, 0.09, METAL); },
+  rail(F, w) { F.rod(0, 0, 0.075, 0.013, w, METAL, 8); const n = Math.max(2, Math.round(w / 0.4) + 1); for (let i = 0; i < n; i++) { const x = (i / (n - 1) - 0.5) * (w - 0.05); F.disc(x, 0, 0.037, 0.011, 0.075, METAL, 6); F.disc(x, 0, 0.005, 0.024, 0.01, METAL, 8); } },
+  roll(F, w) { F.rod(0, 0, 0.105, 0.09, w * 0.92, CANVAS, 14); F.rod(0, 0, 0.105, 0.035, w * 0.94, DARK, 8); F.box(0, -0.09, 0.08, w, 0.02, 0.16, METAL); for (const q of [-0.3, 0.3]) { F.rod(q * w, 0, 0.105, 0.094, 0.035, DARK, 14); F.box(q * w, 0, 0.02, 0.035, 0.18, 0.02, METAL); } }, // rolled tarpaulin on a rack
+  vent(F, w, h) { F.box(0, 0, 0.004, w, h, 0.012, DARK); for (const q of [-1, 1]) { F.box(q * (w / 2 - 0.015), 0, 0.018, 0.03, h, 0.036, PAINT); F.box(0, q * (h / 2 - 0.015), 0.018, w, 0.03, 0.036, PAINT); } const n = Math.max(3, Math.floor((h - 0.06) / 0.042)); for (let i = 0; i < n; i++) F.box(0, -h / 2 + 0.03 + (h - 0.06) * (i + 0.5) / n, 0.018, w - 0.05, 0.008, 0.038, PAINT, 0.7); },
+  lamp(F, w, h) { F.box(0, 0, 0.02, w, h, 0.04, DARK); F.box(0, 0, 0.042, w * 0.76, h * 0.62, 0.014, AMBER); },
+  eye(F, w) { F.box(0, -w * 0.3, 0.008, w, w * 0.35, 0.016, METAL); F.ring(0, 0.0, 0.03, w * 0.36, 0.014, METAL); },
+};
 function solidTris(faces) { // a convex solid's faces as outward triangles
   const C = new THREE.Vector3(); let n = 0; for (const f of faces) for (const p of f.pts) { C.add(p); n++; } C.divideScalar(n);
   const out = [];
@@ -695,6 +810,21 @@ export function buildVehicle(bp0, opts = {}) {
   // fenders over the tracks when there are no sponsons; mud flaps; wheel arches for wheels
   if (drive !== 'wheel' && !h.spon) for (const s of [1, -1]) hullG.push(boxM(tw + 0.06, 0.025, L * 0.97, s * trackX, runTop + 0.04, 0, PAINT));
   const tyres = stations.filter(q => q.kind === 'tyre');
+  if (drive === 'wheel' && r.kit !== 'none') { // the hull side between the wheels
+    const Z = tyres.slice().sort((a, b) => b.z - a.z), Rr = wheelR + 0.112, top = r.D + 0.1, y1 = h.spon && !freeH ? ys + 0.01 : top + 0.022;
+    for (let i = 0; i + 1 < Z.length; i++) { const near = Z[i].z - Z[i + 1].z, Rb = wheelR + 0.06, hl = Math.min(Rb * 0.95, near / 2 - 0.01), e0f = hl * 0.65, dyf = Math.min(wheelR * 0.5, (hl - e0f) * 1.3);
+      const round = y => y > wheelR + Rr * 0.985 ? Rr * 0.17 : y < wheelR ? Rr : Math.sqrt(Rr * Rr - (y - wheelR) * (y - wheelR));
+      const off = r.fender === 'box' ? y => Math.max(y > top - dyf ? e0f + (hl - e0f) * Math.min(1, (top - y) / dyf) : hl, y > top - dyf ? 0 : 0) + 0.015 : round;
+      const y0 = r.fender === 'box' ? Math.max(wheelR, top - dyf - 0.25) : wheelR * 0.9;
+      for (const s of [1, -1]) hullG.push(...sideBay(Z[i + 1].z, Z[i].z, off, y0, y1, Math.max(0.1, W / 2 - 0.06), trackX + tw / 2 + 0.03, s, (i + (s > 0 ? 0 : 1)) % 3, r.kit === 'full')); }
+    // the corners: nose and tail. The hull's end is read from its real plates, so it also follows a free shape
+    const slice = (dir, x) => y => { let e = null; for (const t of hullTris) { const P = []; for (const [a, b] of [[t.a, t.b], [t.b, t.c], [t.c, t.a]]) if ((a.y - y) * (b.y - y) < 0) { const u = (y - a.y) / (b.y - a.y); P.push([a.x + (b.x - a.x) * u, a.z + (b.z - a.z) * u]); }
+      if (P.length < 2 || (P[0][0] - x) * (P[1][0] - x) > 0 || Math.abs(P[1][0] - P[0][0]) < 1e-6) continue; const z = P[0][1] + (P[1][1] - P[0][1]) * (x - P[0][0]) / (P[1][0] - P[0][0]); if (e === null || (z - e) * dir > 0) e = z; } return e; };
+    if (Z.length) for (const dir of [1, -1]) { const st = dir > 0 ? Z[0] : Z[Z.length - 1], near = Z.length > 1 ? Math.abs(st.z - (dir > 0 ? Z[1] : Z[Z.length - 2]).z) : 9, hl = Math.min((wheelR + 0.06) * 0.95, near / 2 - 0.01), e0f = hl * 0.65, dyf = Math.min(wheelR * 0.5, (hl - e0f) * 1.3);
+      const off = r.fender === 'box' ? y => y > top - dyf ? e0f + (hl - e0f) * Math.min(1, (top - y) / dyf) + 0.015 : Rr : y => y > wheelR + Rr * 0.985 ? Rr * 0.17 : y < wheelR ? Rr : Math.sqrt(Rr * Rr - (y - wheelR) * (y - wheelR));
+      const xi = Math.max(0.1, W / 2 - 0.06), ey = slice(dir, xi * 0.999);
+      for (const s of [1, -1]) hullG.push(...sideEnd(st.z, dir, off, ey, Math.max(yb + 0.013, wheelR * 0.6), y1 - 0.0123, xi, trackX + tw / 2 + 0.03, s, r.kit === 'full')); }
+  }
   if (drive !== 'track') for (const st of tyres) for (const s of [1, -1]) {
     const x = s * trackX, out = drive === 'wheel' ? r.side || 0 : 0; // wheels pushed out: an axle / suspension arm from the hull to the hub, a fender arm
     if (out > 0.03) hullG.push(cylX(0.07, out + 0.06, s * (W / 2 + 0.02 + (out + 0.06) / 2), st.y, st.z, METAL, 10));
@@ -826,6 +956,15 @@ export function buildVehicle(bp0, opts = {}) {
   eqG.push(cylY(0.3, 0.05, hat.x, hat.y + 0.0, hat.z, PAINT, 16));
   const sgt = place('sgt', cx0 * 0.9, Math.min(frontAt(roofY - 0.02) - 0.3, tz + tu.Lf - 0.4), 0.22, 0.28), sightZ = sgt.z;
   eqG.push(boxM(0.3, 0.24, 0.38, sgt.x, sgt.y + 0.1, sightZ, PAINT)); eqG.push(boxM(0.22, 0.12, 0.02, sgt.x, sgt.y + 0.13, sightZ + 0.2, GLASS));
+  // the aim camera: in the sight head, or anywhere over the turret roof (and down to the gun) when moved with bp.off.cam;
+  // away from the sight it gets its own small head on a mast
+  const camLo = ty0 + H * (casemate ? 0.5 : 0.46) + 0.12 - (sgt.y + 0.25), cq = bp.off.cam || [0, 0, 0];
+  const camL = { x: [Math.min(0, rb[0] + 0.1 - sgt.x), Math.max(0, rb[1] - 0.1 - sgt.x)], z: [Math.min(0, rb[2] + 0.1 - sightZ), Math.max(0, rb[3] - 0.1 - sightZ)], y: [Math.min(0, camLo), 0.8] };
+  const cv = [clampR(cq[0], ...camL.x), clampR(cq[1], ...camL.z), clampR(cq[2], ...camL.y)], camP = [sgt.x + cv[0], sgt.y + 0.25 + cv[2], sightZ + cv[1]];
+  mv.cam = { p: [camP[0], camP[1] + 0.2, camP[2]], v: cv, ...camL };
+  if (Math.hypot(...cv) > 0.05) { const rh = roofAt(camP[0], camP[2]), y = camP[1];
+    if (rh !== null && y - 0.09 > rh - 0.03) { eqG.push(boxM(0.2, 0.17, 0.24, camP[0], y, camP[2], PAINT)); eqG.push(boxM(0.14, 0.1, 0.02, camP[0], y + 0.01, camP[2] + 0.121, GLASS)); eqG.push(boxM(0.22, 0.02, 0.28, camP[0], y + 0.09, camP[2] + 0.02, DARK));
+      if (y - 0.085 > rh) eqG.push(cylY(0.05, y - 0.085 - rh + 0.04, camP[0], (y - 0.085 + rh - 0.04) / 2, camP[2], METAL, 10)); } }
   // (smoke launchers: an add-on, below)
   for (const s of [1, -1]) eqG.push(cylY(0.012, 1.6, s * Wt * 0.36, roofY + 0.8, tz - tu.Lr + 0.3, DARK, 6));
   if (g.era === 'ww2' && !casemate) eqG.push(cylY(0.06, 0.08, 0, roofY + 0.03, tz - tu.Lr * 0.55, METAL, 10)); // ventilator
@@ -883,6 +1022,10 @@ export function buildVehicle(bp0, opts = {}) {
   if (!casemate && Math.min(e0 + eL, tz + ringR) - Math.max(e0, tz - ringR) > 0.75) warn.push('Mesin berada di bawah cincin turret: ruang kru turret sempit. Geser mesin atau turret.');
   const dh = cabin ? cL / 2 : 0.3; if ((cabin || Math.abs(dx - dx0) + Math.abs(dz - dz0) > 0.05) && Math.min(dz + dh, tz + ringR) - Math.max(dz - dh, tz - ringR) > 0.1) warn.push('Kabin / palka pengemudi berada di bawah turret: geser salah satunya.');
   const tx = Math.max(0.35, Math.min(Wt / 2, ringR + 0.2) - 0.1);
+  // the gunner's seat moves inside the turret (bp.crew.pos.gunner), to either side of the gun
+  { const Z = turTris.flatMap(t => [t.a.z, t.b.z, t.c.z]), z0 = Math.min(...Z) + 0.05, z1 = Math.max(...Z) - 0.05, xm = Math.max(tx, Wt / 2 - 0.1), q = bp.crew.pos.gunner || [0, 0];
+    const lx = [tx - xm, xm + 0.25], lz = [Math.min(0, z0 - (pivZ - 1.0)), Math.max(0, z1 - (pivZ - 0.1))], v = [clampR(q[0], ...lx), clampR(q[1], ...lz)]; if (bp.crew.pos.gunner) bp.crew.pos.gunner = v;
+    mv.gunner = { p: [-(tx + 0.25) / 2 + v[0], cy1, pivZ - 0.55 + v[1]], v, x: lx, z: lz }; }
   box3('gunner', 'Penembak', cp, -0.25, -tx, cy0, cy1, pivZ - 1.0, pivZ - 0.1, { crew: true });
   box3('commander', 'Komandan', cp, -0.3, -tx, cy0 + 0.1, Math.min(ty0 + H + 0.05, cy1 + 0.1), pivZ - 2.0, pivZ - 1.05, { crew: true });
   if (bp.crew.auto) box3('loader', 'Pengisi otomatis (autoloader)', 'hull', ringR * 0.8, -ringR * 0.8, y0i, y0i + 0.35, tz - ringR * 0.8, tz + ringR * 0.8, { crew: false });
@@ -892,6 +1035,8 @@ export function buildVehicle(bp0, opts = {}) {
   if (bl > 0.15) box3('ammoRack', 'Rak amunisi bustle', 'turret', -Wt * 0.38, Wt * 0.38, ty0 + H * 0.25, ty0 + H * 0.85, tz - tu.Lr + 0.05 - bl, tz - tu.Lr + 0.05, { rack: 'ready' });
   else if (casemate) box3('ammoRack', 'Rak amunisi siap pakai', 'hull', 0.25, xin, cy0, cy1, pivZ - 2.3, pivZ - 1.6, { rack: 'ready' });
   else box3('ammoRack', 'Rak amunisi siap pakai', 'turret', 0.2, tx, ty0 + 0.05, ty0 + H * 0.8, tz - tu.Lr + 0.15, tz - tu.Lr + 0.15 + 0.55, { rack: 'ready' });
+  if (Math.hypot(...mv.gunner.v) > 0.05) { const G = modules.find(m => m.id === 'gunner'), hit = m => m && m.part !== undefined && [0, 1, 2].every(i => Math.min(G.max[i], m.max[i]) - Math.max(G.min[i], m.min[i]) > 0.1);
+    for (const [id, l] of [['breech', 'sungsang meriam'], ['commander', 'komandan'], ['loader', 'pengisi']]) if (!(id === 'loader' && bp.crew.auto) && hit(modules.find(m => m.id === id))) warn.push(`Kursi penembak bertabrakan dengan ${l}: geser salah satunya.`); }
   // ---------------- other plates
   plates.push({ id: 'mantlet', part: 'gun', min: [-mw / 2 * K, (gy - mh / 2) * K, mz0 * K], max: [mw / 2 * K, (gy + mh / 2) * K, mz1 * K], t: { f: Math.round(tf.f * 0.8), b: 150, s: Math.round(tf.f * 0.4), u: Math.round(tf.f * 0.4), d: Math.round(tf.f * 0.4) }, type: 'main', module: 'breech', zone: 'Mantlet', ceMul: tcMul });
   plates.push({ id: 'barrel', part: 'barrel', min: [-br.rOut, gy * K - br.rOut, mz1 * K], max: [br.rOut, gy * K + br.rOut, br.muzzleZ], t: { f: 50, b: 50, s: 50, u: 50, d: 50 }, type: 'ext', module: 'barrel', zone: 'Laras meriam' });
@@ -945,6 +1090,19 @@ export function buildVehicle(bp0, opts = {}) {
       addPlate('spare', 'hull', offsetTris(tl, () => true, 0.05), 15, 'Rantai cadangan', { bolt: true });
       mass.armour += areaOf(tl) * 0.1;
     }
+  }
+  if (ad.det) { // stowage and fittings on the sides of the hull and the turret (not over reactive armour bricks)
+    const seams = f => f.flatMap(q => [['seam', 1, q], ['seam', -1, q]]);
+    hullG.push(...dressSides(hullTris, Math.max(runTop + 0.05, yb + 0.1), [
+      ['vent', 1, 0, 0.5, 0.75, 0.36, gc], ['vent', -1, 0, 0.5, 0.75, 0.36, gc], ['lamp', 1, 0.88, 0.25, 0.13, 0.07], ['lamp', -1, 0.88, 0.25, 0.13, 0.07], ['lamp', 1, 0.02, 0.75, 0.13, 0.07], ['lamp', -1, 0.02, 0.75, 0.13, 0.07],
+      ['cable', 1, 0.45, 0.86, 2.2, 0.1], ['bin', 1, 0.14, 0.42, 0.85, 0.36], ['tools', 1, 0.42, 0.4, 1.15, 0.24], ['port', 1, 0.28, 0.45, 0.2, 0.2], ['step', 1, 0.62, 0.25, 0.32, 0.05], ['step', 1, 0.62, 0.65, 0.32, 0.05], ['vision', 1, 0.72, 0.6, 0.24, 0.13],
+      ['cans', -1, 0.13, 0.45, 0.64, 0.44], ['bin', -1, 0.42, 0.42, 0.95, 0.36], ['cable', -1, 0.4, 0.88, 1.7, 0.1], ['port', -1, 0.27, 0.45, 0.2, 0.2], ['step', -1, 0.62, 0.25, 0.32, 0.05], ['step', -1, 0.62, 0.65, 0.32, 0.05], ['vision', -1, 0.72, 0.6, 0.24, 0.13],
+      ...seams([0.08, 0.33, 0.55, 0.78])]));
+    if (ad.era === 'none') { const sy = roofY - 0.08 + 0.05, sz = frontAt(roofY - 0.1) - 0.41, keep = ad.smoke ? [{ y: sy, z: sz, w: 0.42, h: 0.3 }] : [];
+      tGA.push(...dressSides(turTris, casemate ? ty0 + 0.04 : ty0 + 0.1, [
+        ['rail', 1, 0.45, 0.86, 0.9, 0.06], ['rail', -1, 0.45, 0.86, 0.9, 0.06], ['bin', 1, 0.2, 0.42, 0.75, 0.32], ['roll', -1, 0.22, 0.45, 0.85, 0.22], ['port', 1, 0.55, 0.45, 0.2, 0.2], ['cans', -1, 0.55, 0.4, 0.42, 0.42], ['port', -1, 0.5, 0.45, 0.18, 0.18],
+        ['eye', 1, 0.8, 0.8, 0.11, 0.11], ['eye', -1, 0.8, 0.8, 0.11, 0.11], ['eye', 1, 0.06, 0.8, 0.11, 0.11], ['eye', -1, 0.06, 0.8, 0.11, 0.11], ...seams([0.38, 0.68])], keep)); }
+    mass.misc += 0.25;
   }
   if (ad.mg) { // commander's heavy machine gun on the cupola
     const mx = cup.x, my = cup.y + 0.35, mz = cup.z;
@@ -1025,7 +1183,7 @@ export function buildVehicle(bp0, opts = {}) {
   if (kick > 0.12) warn.push(`Rekoil terlalu besar untuk lambung ini (${(kick / 0.066).toFixed(1)}× M1 Abrams): bagian depan akan terangkat setiap kali menembak lurus ke depan, dan kendaraan bergoyang keras bila menembak ke samping. Perpanjang lambung, tambah bobot, atau pilih meriam lebih kecil / dengan rem moncong.`);
   if (cgZ > zfW - 0.15 || cgZ < zrW + 0.15) warn.push(`Titik berat (${cgZ.toFixed(2)} m) hampir di luar roda ${cgZ > 0 ? 'terdepan' : 'terbelakang'}: kendaraan akan menungging.`);
   const stats = { ...gs, massT: total, mass, hpT, cgZ, cgY, kick, kW, groundP: gp, trav, reload, gunName: g.short + ' L/' + Math.round(bp.gun.L), losHull: losRay(hullTris, (yn + yt) / 2 + 0.1), losTur: losRay(turTris, gy + 0.15), warn };
-  const sightP = V(sgt.x * K, (sgt.y + 0.25) * K, sightZ * K);
+  const sightP = V(camP[0] * K, camP[1] * K, camP[2] * K);
   const prof = {
     id: 'c', name: bp.name, custom: true, drive, stations, trackX: trackX * K, trackTop: trackT * K, turretPivot: V(0, ty0 * K, tz * K), gunPivot,
     muzzle: V(0, gy * K, br.muzzleZ), sight: sightP, coax: V((-mw / 2 + 0.08) * K, (gy - 0.05) * K, (mz1 + 0.1) * K), bustle: V(0, roofY * K, (tz - tu.Lr - bl / 2) * K),

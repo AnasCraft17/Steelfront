@@ -785,8 +785,10 @@ class Game {
   hitReport(r) {
     if (!r || !r.result) return;
     if (this.test && this.mode === 'range') this.test.onShot(r);
-    if (r.target && r.type !== 'MG') { this.stats.hits++; if (r.result === 'Tembus') { this.stats.pens++; setTimeout(() => r.target.alive && this.crewVoice('target'), 350); }
-      else if (r.target.alive && r.type !== 'SMOKE') this.crewVoice(r.result.startsWith('Ricochet') ? 'ric' : 'nopen', 300); }
+    if (r.target && r.type !== 'MG') { this.stats.hits++; if (r.result === 'Tembus') { this.stats.pens++; }
+      // the commander calls every cannon hit ("Target hit!", then what came of it); a kill has its own line
+      if (r.type !== 'SMOKE') { const P = this.player, res = r.result === 'Tembus' ? null : r.result.startsWith('Ricochet') ? 'ric' : 'nopen';
+        setTimeout(() => { if (this.player !== P || !r.target.alive || !this.crewSays('commander')) return; if (res) { const V = this.audio.vState, now = this.audio.ctx ? this.audio.ctx.currentTime : 0; if (!V || now - (V.last.thit ?? -99) > 2.5) this.audio.voiceSeq(['thit', res]); } else this.audio.voice('thit'); }, 350); } }
     const col = r.result === 'Tembus' ? '#7dff8a' : r.result.startsWith('Ricochet') ? '#ffd24a' : r.target ? '#ff8a6a' : '#cfd6cc';
     // short and small (top of the screen, out of the line of sight): result + at most two damaged modules
     if (r.target && r.type !== 'MG' && r.type !== 'SMOKE' && this.hitCam && CFG.hitCam !== false) this.hitCam.show(r); // x-ray picture of the hit (penetration, non-penetration, ricochet)

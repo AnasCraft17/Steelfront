@@ -2,6 +2,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 97, title: 'Detail body, turret & roda, seruan "Target hit!", kursi penembak & kamera bidik bisa digeser', items: [
+    'Panser beroda: ruang di antara fender kini berisi panel, pintu kompartemen, kisi ventilasi, jeriken, sekop, linggis, baut, dan pijakan. Sudut depan dan belakang lambung juga terisi panel dengan pintu, kisi, lampu, dan kait derek. Pilih Lengkap, Panel polos, atau Tanpa di tab Gerak.',
+    'Sisi body dan turret semua rancangan kini punya kotak simpan, kabel derek, sekop & palu, jeriken, terpal gulung, kisi, lubang tembak, pegangan, dan sambungan las. Bisa dimatikan di bagian perlengkapan tambahan.',
+    'Komandan sekarang selalu berseru "Target hit!" saat peluru meriam Anda mengenai musuh.',
+    'Tab Posisi: kursi penembak bisa digeser di dalam turret, termasuk ke sisi lain meriam.',
+    'Tab Posisi: kamera bidik bisa digeser maju/mundur, kiri/kanan, dan naik/turun. Titiknya berwarna biru.',
+  ] },
   { id: 96, title: 'Garasi: geser bagian tank, fender bulat, kabin pengemudi & rem moncong baru', items: [
     'Tab baru "Posisi": geser turret, kabin pengemudi, mesin, kubah komandan, palka, optik, dan kotak peralatan dengan slider, atau seret titiknya langsung di model.',
     'Fender roda bulat yang mengikuti ban (bawaan baru), bisa diganti kotak atau tanpa fender di tab Gerak.',

@@ -2,7 +2,7 @@
 // shows its numbers (mass, power to weight, line-of-sight armour, penetration, ground pressure) and warnings.
 import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
-import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, newBlueprint, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, CABS } from './builder.js';
+import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, newBlueprint, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS } from './builder.js';
 import { GUNS, gunOf } from './design.js';
 import { AMMO } from './tank.js';
 import { askConfirm } from './confirm.js';
@@ -13,7 +13,7 @@ const f1 = v => (Math.round(v * 10) / 10).toLocaleString('id-ID');
 const TABS = [['hull', 'Lambung'], ['shape', 'Bentuk'], ['pos', 'Posisi'], ['run', 'Gerak'], ['power', 'Mesin'], ['tur', 'Turret'], ['gun', 'Meriam'], ['arm', 'Armor'], ['add', 'Ekstra'], ['crew', 'Kru'], ['stat', 'Statistik']];
 const CREW = { driver: 'Pengemudi', radio: 'Operator radio', gunner: 'Penembak', commander: 'Komandan', loader: 'Pengisi' };
 // parts that can be moved over the vehicle (tab Posisi); their places and limits come from the build (design.mv)
-const PARTS = { tur: 'Turret + meriam', driver: 'Kabin pengemudi', engine: 'Mesin', cup: 'Kubah komandan', hat: 'Palka pengisi', sgt: 'Optik penembak', box: 'Kotak peralatan' };
+const PARTS = { tur: 'Turret + meriam', driver: 'Kabin pengemudi', engine: 'Mesin', cup: 'Kubah komandan', hat: 'Palka pengisi', sgt: 'Optik penembak', cam: 'Kamera bidik', gunner: 'Kursi penembak', box: 'Kotak peralatan' };
 const EDGE_H = ['Sisi bawah', 'Sisi sponson (lantai)', 'Sisi atas', 'Atap'], EDGE_T = ['Sisi bawah', 'Sisi atas', 'Atap'];
 
 export function blueprint() { return CFG.bp ? sanitizeBP(CFG.bp) : newBlueprint('mbt'); }
@@ -45,16 +45,18 @@ export class Workshop {
   }
   // ---- moving parts: sliders and dragging the dots on the model
   mv(id) { const T = this.g.gTank, m = T && T.M.design && T.M.design.mv; return m && m[id]; }
-  setMv(id, x, z) {
+  setMv(id, x, z, y) {
     const bp = CFG.bp, m = this.mv(id); if (!m) return; const c = (v, l) => l ? Math.round(Math.min(l[1], Math.max(l[0], v)) * 100) / 100 : 0; x = c(x, m.x); z = c(z, m.z);
-    if (id === 'tur') bp.tur.z = z; else if (id === 'engine') bp.hull.engZ = z; else if (id === 'driver') (bp.crew.pos || (bp.crew.pos = {})).driver = [x, z]; else (bp.off || (bp.off = {}))[id] = [x, z];
+    if (id === 'tur') bp.tur.z = z; else if (id === 'engine') bp.hull.engZ = z; else if (id === 'driver' || id === 'gunner') (bp.crew.pos || (bp.crew.pos = {}))[id] = [x, z]; else if (id === 'cam') { y = c(y === undefined ? m.v[2] : y, m.y); (bp.off || (bp.off = {})).cam = [x, z, y]; return [x, z, y]; } else (bp.off || (bp.off = {}))[id] = [x, z];
     return [x, z];
   }
   posBody(bp) {
-    const id = this.mvSel, m = this.mv(id), row = (ax, lab) => { const l = m && m[ax === 0 ? 'x' : 'z']; if (!l || l[1] - l[0] < 0.02) return ''; const v = m.v[ax]; return `<div class="wsr"><label>${lab}</label><b id="wsMv${ax}">${v.toFixed(2)} m</b><input type="range" data-mv="${ax}" min="${l[0].toFixed(2)}" max="${l[1].toFixed(2)}" step="0.01" value="${v.toFixed(2)}"></div>`; };
-    return `<p class="note">Pilih bagian lalu geser dengan slider, atau seret titiknya langsung di model. Titik kuning = bagian terpilih.</p>
+    const id = this.mvSel, m = this.mv(id), row = (ax, lab) => { const l = m && m['xzy'[ax]]; if (!l || l[1] - l[0] < 0.02) return ''; const v = m.v[ax]; return `<div class="wsr"><label>${lab}</label><b id="wsMv${ax}">${v.toFixed(2)} m</b><input type="range" data-mv="${ax}" min="${l[0].toFixed(2)}" max="${l[1].toFixed(2)}" step="0.01" value="${v.toFixed(2)}"></div>`; };
+    return `<p class="note">Pilih bagian lalu geser dengan slider, atau seret titiknya langsung di model. Titik kuning = bagian terpilih, biru = kamera bidik.</p>
       <div class="chips wsc">${Object.entries(PARTS).map(([k, l]) => `<button class="chip ${id === k ? 'on' : ''}" data-part2="${k}">${k === 'tur' && bp.tur.type === 'casemate' ? 'Kasemat + meriam' : l}</button>`).join('')}</div>
-      ${row(1, 'Geser maju (+) / mundur (−)')}${row(0, id === 'box' ? 'Geser keluar (+) / ke tengah (−)' : 'Geser kiri (+) / kanan (−)')}
+      ${row(1, 'Geser maju (+) / mundur (−)')}${row(0, id === 'box' ? 'Geser keluar (+) / ke tengah (−)' : 'Geser kiri (+) / kanan (−)')}${id === 'cam' ? row(2, 'Naik (+) / turun (−)') : ''}
+      ${id === 'cam' ? '<p class="note">Tempat mata Anda saat mode bidik. Jaraknya dihitung dari optik penembak dan ikut bergeser bersamanya. Kamera tinggi bisa mengintip dari balik gundukan, tetapi laras belum tentu bebas dari rintangan.</p>' : ''}
+      ${id === 'gunner' ? '<p class="note">Kursi penembak di dalam turret. Letaknya menentukan bagian mana yang mengenai penembak saat armor tertembus. Lihat hasilnya di tampilan Modul &amp; kru.</p>' : ''}
       ${id === 'driver' ? this.chips('hull.cab', CABS, 'Bentuk kabin pengemudi') + '<p class="note">Kursi pengemudi ikut bergeser bersama kabinnya. Kabin menonjol punya armor sendiri dan bisa ditembak.</p>' : ''}
       ${id === 'engine' ? this.toggle('hull.engFront', 'Mesin di depan') + '<p class="note">Kisi mesin, knalpot, dan titik berat ikut bergeser. Mesin di depan melindungi kru, tapi mudah rusak saat tertembus.</p>' : ''}
       ${id === 'tur' ? `<p class="note">Seluruh turret bergeser bersama cincin, meriam, dan krunya.${bp.tur.free ? ' Bila badan turret jauh dari cincinnya, pusatkan porosnya.' : ''}</p>` + (bp.tur.free ? '<div class="chips wsc"><button class="chip" id="wsMvCtr">Pusatkan poros di badan turret</button></div>' : '') : ''}
@@ -63,8 +65,8 @@ export class Workshop {
   wirePos() {
     const B = $('wsBody');
     B.querySelectorAll('[data-part2]').forEach(b => b.onclick = () => { this.mvSel = b.dataset.part2; this.draw(); });
-    B.querySelectorAll('[data-mv]').forEach(el => { const ax = +el.dataset.mv; el.oninput = () => { const v = this.mv(this.mvSel).v.slice(); v[ax] = +el.value; const other = B.querySelector(`[data-mv="${1 - ax}"]`); if (other) v[1 - ax] = +other.value; this.setMv(this.mvSel, v[0], v[1]); $('wsMv' + ax).textContent = (+el.value).toFixed(2) + ' m'; this.changed(false); }; el.onchange = () => { save(); this.changed(true); }; });
-    $('wsMvRst').onclick = () => { const id = this.mvSel, bp = CFG.bp; if (id === 'tur') bp.tur.z = PRESETS[bp.base].tur.z; else if (id === 'engine') bp.hull.engZ = 0; else if (id === 'driver') { if (bp.crew.pos) delete bp.crew.pos.driver; } else if (bp.off) delete bp.off[id]; save(); this.changed(true); };
+    B.querySelectorAll('[data-mv]').forEach(el => { const ax = +el.dataset.mv; el.oninput = () => { const v = this.mv(this.mvSel).v.slice(); v[ax] = +el.value; B.querySelectorAll('[data-mv]').forEach(o => { v[+o.dataset.mv] = +o.value; }); this.setMv(this.mvSel, v[0], v[1], v[2]); $('wsMv' + ax).textContent = (+el.value).toFixed(2) + ' m'; this.changed(false); }; el.onchange = () => { save(); this.changed(true); }; });
+    $('wsMvRst').onclick = () => { const id = this.mvSel, bp = CFG.bp; if (id === 'tur') bp.tur.z = PRESETS[bp.base].tur.z; else if (id === 'engine') bp.hull.engZ = 0; else if (id === 'driver' || id === 'gunner') { if (bp.crew.pos) delete bp.crew.pos[id]; } else if (bp.off) delete bp.off[id]; save(); this.changed(true); };
     if ($('wsMvCtr')) $('wsMvCtr').onclick = () => { centreTurret(CFG.bp); save(); this.changed(true); };
   }
   // dots on the movable parts (always on top, constant size on the screen)
@@ -73,7 +75,7 @@ export class Workshop {
     const T = this.g.gTank; if (!T || !this.open || this.tab !== 'pos' || !T.M.design || !T.M.design.mv) return;
     if (!this.dotTex) { const c = document.createElement('canvas'); c.width = c.height = 64; const q = c.getContext('2d'); q.fillStyle = 'rgba(10,14,11,.75)'; q.beginPath(); q.arc(32, 32, 30, 0, 7); q.fill(); q.fillStyle = '#fff'; q.beginPath(); q.arc(32, 32, 20, 0, 7); q.fill(); this.dotTex = new THREE.CanvasTexture(c); }
     this.dots = Object.keys(PARTS).map(id => { const m = T.M.design.mv[id]; if (!m) return null; const sel = id === this.mvSel;
-      const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dotTex, color: sel ? 0xffd24a : 0xc9d4c4, depthTest: false, transparent: true, sizeAttenuation: false })); o.scale.setScalar(sel ? 0.06 : 0.042); o.renderOrder = 20; o.userData.mv = id;
+      const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dotTex, color: sel ? 0xffd24a : id === 'cam' ? 0x6cc4ff : 0xc9d4c4, depthTest: false, transparent: true, sizeAttenuation: false })); o.scale.setScalar(sel ? 0.06 : 0.042); o.renderOrder = 20; o.userData.mv = id;
       o.position.set(m.p[0], m.p[1], m.p[2]).multiplyScalar(1 / 0.92); T.frames.hull.add(o); return o; }).filter(Boolean);
   }
   // press on a dot: pick that part up. The finger's movement on the screen is turned into metres over the vehicle
@@ -81,7 +83,7 @@ export class Workshop {
     if (this.tab !== 'pos' || !this.dots) return false;
     const r = this.g.renderer.domElement.getBoundingClientRect(), cam = this.g.camera, scr = v => { v.project(cam); return [(v.x + 1) / 2 * r.width + r.left, (1 - v.y) / 2 * r.height + r.top]; };
     this.g.gTank.root.updateMatrixWorld(true);
-    let best = null, bd = 34; for (const o of this.dots) { const [x, y] = scr(o.getWorldPosition(new THREE.Vector3())), d = Math.hypot(x - e.clientX, y - e.clientY) - (o.userData.mv === this.mvSel ? 6 : 0); if (d < bd) { bd = d; best = o; } }
+    let best = null, bd = 34; for (const o of this.dots) { const [x, y] = scr(o.getWorldPosition(new THREE.Vector3())), d = Math.hypot(x - e.clientX, y - e.clientY) - (o.userData.mv === this.mvSel ? 14 : 0); if (d < bd) { bd = d; best = o; } }
     if (!best) return false;
     const id = best.userData.mv, m = this.mv(id), F = this.g.gTank.frames.hull, at = (dx, dz) => scr(F.localToWorld(new THREE.Vector3(m.p[0] + dx, m.p[1], m.p[2] + dz).multiplyScalar(1 / 0.92)));
     const o = at(0, 0), X = at(0.5, 0), Z = at(0, 0.5);
@@ -150,7 +152,7 @@ export class Workshop {
         ${d === 'wheel' ? this.slider('run.n', 'Jumlah gandar', '', `${bp.run.n * 2}x${bp.run.n * 2} · semua roda penggerak`, [2, 6, 1]) : this.slider('run.n', 'Roda jalan per sisi', '', '', [2, 10, 1])}
         ${this.slider('run.D', d === 'wheel' ? 'Diameter ban' : 'Diameter roda jalan', ' m')}${this.slider('run.tw', d === 'wheel' ? 'Lebar ban' : 'Lebar rantai', ' m', d === 'wheel' ? '' : 'lebih lebar = tekanan tanah lebih kecil')}
         ${d === 'wheel' ? this.gapSlider(bp) + this.slider('run.side', 'Jarak samping (roda keluar)', ' m', `lebar jejak kiri–kanan ${(bp.hull.W + 0.08 + bp.run.tw + 2 * (bp.run.side || 0)).toFixed(2)} m · lebih lebar = lebih stabil, tidak mudah terguling`) + this.slider('run.steerAx', 'Gandar kemudi', '') : ''}${d === 'half' ? this.slider('run.halfLen', 'Panjang unit rantai', '', 'bagian lambung') : ''}
-        ${d !== 'track' ? this.chips('run.fender', FENDERS, 'Model fender roda') : ''}
+        ${d !== 'track' ? this.chips('run.fender', FENDERS, 'Model fender roda') : ''}${d === 'wheel' ? this.chips('run.kit', SIDEKITS, 'Detail samping di sekitar roda (panel, pintu, kisi, lampu)') : ''}
         ${d === 'wheel' ? '<p class="note">Kendaraan roda memakai suspensi koil independen (atau hidropneumatik).</p>' + this.chips('run.susp', { coil: SUSP.coil, hydro: SUSP.hydro }, 'Suspensi') : this.chips('run.susp', Object.fromEntries(Object.entries(SUSP).filter(([k]) => k !== 'coil')), 'Suspensi')}
         <p class="note">${esc(SUSP[bp.run.susp].note)} Frekuensi ${SUSP[bp.run.susp].f} Hz, travel +${Math.round(SUSP[bp.run.susp].bump * 100)}/−${Math.round(SUSP[bp.run.susp].droop * 100)} cm.</p>
         ${d !== 'track' ? '<p class="note">Roda membelok seperti mobil (tidak bisa berputar di tempat), cepat di jalan, lebih mudah selip & amblas di lumpur.</p>' : ''}`;
@@ -186,11 +188,11 @@ export class Workshop {
         <p class="note">Bata ERA meledak ke arah jet HEAT: Kontakt-1 ≈ +400 mm terhadap HEAT (tidak menahan peluru kinetik); Kontakt-5 ≈ +450 mm HEAT dan +60 mm terhadap APFSDS. Di lambung depan dan turret depan/pipi.</p>
         ${this.slider('add.app', 'Pelat tambahan (applique) depan', ' mm', '0 = tanpa · dibaut di depan lambung & turret', [0, 80, 1])}
         ${this.toggle('add.slat', 'Armor slat (sangkar batang) di turret & belakang')}<p class="note">Slat ±35 cm dari pelat: hulu ledak HEAT hancur atau meledak terlalu dini (≈ −45% tembus + 240 mm). Tidak berguna terhadap peluru kinetik.</p>
-        ${this.toggle('add.spare', 'Rantai cadangan di glacis (+15 mm)')}${this.toggle('add.mg', 'Senapan mesin berat komandan')}${this.toggle('add.smoke', 'Pelontar granat asap')}`;
+        ${this.toggle('add.det', 'Detail samping body & turret (kotak, kabel derek, alat, jeriken, pegangan)')}${this.toggle('add.spare', 'Rantai cadangan di glacis (+15 mm)')}${this.toggle('add.mg', 'Senapan mesin berat komandan')}${this.toggle('add.smoke', 'Pelontar granat asap')}`;
       case 'crew': {
         const ids = Object.keys(CREW).filter(k => k !== 'radio' || bp.crew.radio).filter(k => k !== 'loader' || !bp.crew.auto);
         if (!ids.includes(this.crewSel)) this.crewSel = ids[0];
-        const q = (bp.crew.pos || {})[this.crewSel] || [0, 0], dm = this.crewSel === 'driver' && this.mv('driver'), lx = dm ? dm.x : [-1, 1], lz = dm ? dm.z : [-1.5, 1.5];
+        const q = (bp.crew.pos || {})[this.crewSel] || [0, 0], dm = this.mv(this.crewSel), lx = dm ? dm.x : [-1, 1], lz = dm ? dm.z : [-1.5, 1.5];
         return `<p class="note">Geser kursi kru. Kru di belakang armor tebal & jauh dari amunisi lebih selamat; lihat posisinya di "Modul & kru".</p>
           ${this.toggle('crew.radio', 'Kru ke-5: operator radio + senapan mesin lambung')}${this.toggle('crew.auto', 'Autoloader (tanpa kru pengisi)')}
           <div class="chips wsc">${ids.map(k => `<button class="chip ${this.crewSel === k ? 'on' : ''}" data-crew="${k}">${CREW[k]}</button>`).join('')}</div>
