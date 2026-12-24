@@ -628,13 +628,22 @@ export const PAINT_PALETTES = [
   ['Musim dingin', ['#e9edef', '#b3b8bb', '#727779']], ['Hutan tropis', ['#56703c', '#3a4a2d', '#8e9655']], ['Pasir & hijau', ['#bfa978', '#6c7949', '#4d4534']],
 ];
 const PATTERN_ID = { none: 0, blotch: 1, digital: 2, stripe: 3, splinter: 4 };
-function camoShader(mat, U, wheel) { // wheel: its axle (y, z) in model space and radius, or none
-  const uWheel = { value: wheel || new THREE.Vector3() };
+function camoShader(mat, U, wheel, tyre) { // wheel: its axle (y, z) in model space, radius and centre x, or none; tyre: see flexTyre
+  const uWheel = { value: wheel || new THREE.Vector4() }, uTyre = { value: tyre || new THREE.Vector4() };
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U, { uWheel });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCamoP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCamoP = position;');
+    Object.assign(sh.uniforms, U, { uWheel, uTyre });
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCamoP; uniform vec4 uWheel, uTyre;').replace('#include <begin_vertex>', `#include <begin_vertex>
+vCamoP = position;
+// a loaded tyre: the rubber outside the rim is squashed flat against the ground (uTyre.xy = the way to the ground in
+// the turning wheel's own y, z; z = deflection), its side walls bulge out there and lean over in a turn (w)
+if (uTyre.z > 0.0) { vec2 q = position.yz - uWheel.xy; float rho = length(q), rim = uWheel.z * 0.63;
+  if (rho > rim) { float c = dot(q, uTyre.xy) / rho, room = (uWheel.z - uTyre.z) / max(c, 0.05);
+    float sc = c > 0.05 ? min(1.0, (room - rim) / (uWheel.z - rim)) : 1.0, h = (rho - rim) / (uWheel.z - rim), near = smoothstep(0.55, 1.0, c);
+    transformed.yz = uWheel.xy + q / rho * (rim + (rho - rim) * sc);
+    float bulge = max(1.0 - sc, near * uTyre.z / (uWheel.z - rim) * 0.6);
+    transformed.x += (position.x - uWheel.w) * 0.75 * bulge * sin(3.14159 * clamp(h, 0.0, 1.0)) + uTyre.w * near * clamp(h, 0.0, 1.0); } }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vCamoP; uniform float uCamoMode, uCamoScale, uGrime; uniform vec3 uWheel; uniform vec3 uCamoA, uCamoB, uCamoC;
+varying vec3 vCamoP; uniform float uCamoMode, uCamoScale, uGrime; uniform vec4 uWheel; uniform vec3 uCamoA, uCamoB, uCamoC;
 float cH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float cN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(cH(i), cH(i + vec3(1,0,0)), f.x), mix(cH(i + vec3(0,1,0)), cH(i + vec3(1,1,0)), f.x), f.y),
@@ -692,7 +701,7 @@ export class Tank {
       for (const { geo, mat, mi, noShadow, plain } of P.geos) {
         let m = mat;
         if (plain) m = mat.clone(); // rubber tyres: not painted
-        else if (!m.transparent) { m = mat.clone(); const track = key.startsWith('track'); this.mats.push({ m, mi, base: mat.color.clone(), track }); if (!track) camoShader(m, this.camoU, key.startsWith('wheel') && P.pivot ? new THREE.Vector3(P.pivot.y, P.pivot.z, P.rad || 0.4) : null); } // paint everything but the track belts (wheels included)
+        else if (!m.transparent) { m = mat.clone(); const track = key.startsWith('track'); this.mats.push({ m, mi, base: mat.color.clone(), track }); if (!track) camoShader(m, this.camoU, key.startsWith('wheel') && P.pivot ? new THREE.Vector4(P.pivot.y, P.pivot.z, P.rad || 0.4, P.pivot.x) : null, P.tyre ? (grp.userData.tyre || (grp.userData.tyre = new THREE.Vector4())) : null); } // paint everything but the track belts (wheels included)
         const mesh = new THREE.Mesh(geo, m); mesh.castShadow = !m.transparent && !noShadow; mesh.receiveShadow = true;
         grp.add(mesh);
       }
@@ -1057,6 +1066,7 @@ export class Tank {
     const gone = this._wGone || (this._wGone = new Uint8Array(this.wheelGround.length)); gone.fill(0);
     for (const wh of this.wheels) if (wh.road && wh.gone) gone[wh.s * 2 + (wh.side === 'L' ? 0 : 1)] = 1;
     const steps = dt > 1 / 45 ? 2 : 1, h = dt / steps;
+    const load = this.wheelLoad || (this.wheelLoad = new Float32Array(this.wheelGround.length));
     let contact = 0;
     for (let st = 0; st < steps; st++) {
       let Fy = 0, Mp = 0, Mr = 0; contact = 0;
@@ -1067,7 +1077,7 @@ export class Tank {
           const j = i * 2 + (side > 0 ? 0 : 1), lx = side * this.M.trackX * S, lz = this.M.stations[i].z * S - zcg; // lever arm about the CG
           const d = this.wheelGround[j] - (this.y + (lz + zcg) * tp + lx * tr); // >0: wheel pushed up (compressed)
           const rate = THREE.MathUtils.clamp((d - this.suspD[j]) / h, -4, 4); this.suspD[j] = d;
-          if (gone[j] || d < -DROOP) { this.suspOn[j] = 0; continue; } // wheel hangs free (or is missing)
+          if (gone[j] || d < -DROOP) { this.suspOn[j] = 0; load[j] = 0; continue; } // wheel hangs free (or is missing)
           this.suspOn[j] = 1; contact++;
           let F = ks * (d + pre) + cs * rate;
           // bump stop: a stiff, heavily damped rubber stop that soaks a big hit up instead of throwing the hull (it
@@ -1076,6 +1086,7 @@ export class Tank {
           const bump = this.M.stations[i].bump || BUMP; // a tyre under a fender stops short of it
           if (d > bump) F += ks * 6 * (d - bump) + cs * 5 * rate;
           F = THREE.MathUtils.clamp(F, 0, 8 * G / nW);
+          load[j] = F * nW / G; // 1 = its share of the weight at rest
           Fy += F; Mp += F * lz; Mr += F * lx;
         }
       }
@@ -1103,6 +1114,24 @@ export class Tank {
     this.vibT = sp > 0.5 ? (Math.random() - 0.5) * 0.0025 * Math.min(1, sp / 8) * (this.game.world.T.surfaceAt(this.pos.x, this.pos.z) === 1 ? 0.4 : 1.3) : 0;
     this.vib = (this.vib || 0) + (this.vibT - (this.vib || 0)) * 0.35;
   }
+  // rubber tyres give under the load on their wheel: at rest a little, more on a hard landing or over an edge, and
+  // they spring back with a short wobble. The axle comes down by what the tyre gives, so it stays on the ground; at
+  // the bump stop the tyre takes up what the suspension cannot
+  flexTyre(wh, want) {
+    const U = wh.inner.userData.tyre, R = wh.r, dt = Math.min(0.05, this.game.dtLast || 1 / 60), j = wh.s * 2 + (wh.side === 'L' ? 0 : 1);
+    const ld = this.wheelLoad && !this.puppet ? this.wheelLoad[j] : 1, goal = R * Math.min(0.17, 0.062 * Math.pow(Math.max(0, ld), 0.75));
+    if (wh.flex === undefined) { wh.flex = goal; wh.flexV = 0; wh.lean = 0; }
+    for (let i = 0; i < 3; i++) { const h = dt / 3; wh.flexV += ((goal - wh.flex) * 1300 - wh.flexV * 20) * h; wh.flex += wh.flexV * h; } // 5.7 Hz, 28 % damping
+    wh.flex = Math.max(0, Math.min(R * 0.2, wh.flex));
+    const pen = Math.max(0, want - wh.travel), all = Math.min(R * 0.27, wh.flex + pen); // squash cannot reach the rim
+    wh.pivot.position.y -= Math.min(wh.flex, Math.max(0, all - pen));
+    const lat = Math.max(-1, Math.min(1, -(this.yawRate || 0) * (this.v || 0) / 7)); // the tread stays toward the inside of the turn
+    wh.lean += (lat * R * 0.05 * Math.min(1.5, ld) - wh.lean) * Math.min(1, dt * 9);
+    // straight down, seen from the turning (and steered) wheel
+    const d = this._dn || (this._dn = new THREE.Vector3()), q = this._dq || (this._dq = new THREE.Quaternion());
+    d.set(0, -1, 0).applyQuaternion(this.body.getWorldQuaternion(q).invert()).applyQuaternion(q.copy(wh.pivot.quaternion).invert());
+    const l = Math.hypot(d.y, d.z) || 1; U.set(d.y / l, d.z / l, all, wh.lean);
+  }
   sync() {
     this.root.position.set(this.pos.x, this.y, this.pos.z);
     this.root.rotation.set(0, this.yaw, 0);
@@ -1118,12 +1147,13 @@ export class Tank {
     for (const wh of this.wheels) {
       if (wh.gone) { if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = 0; } continue; }
       wh.ang += (wh.side === 'L' ? this.vL : this.vR) * (1 / 60) / (wh.spinR * S) * (this.game.dtLast ? this.game.dtLast * 60 : 1);
-      let travel = 0;
+      let travel = 0, want = 0;
       if (wh.road) {
         const gy = this.wheelGround[wh.s * 2 + (wh.side === 'L' ? 0 : 1)];
         // the ground under this wheel's track (at the track's own side: the wheel pivots sit on the centre line in
         // the model), in the hull frame; the wheel and the lower track run move so the track's underside is on it
         p.set(wh.side === 'L' ? this.M.trackX : -this.M.trackX, 0, wh.rest.z).applyMatrix4(this.body.matrixWorld); p.y = gy; p.applyMatrix4(inv);
+        want = p.y - this.trackBot;
         travel = Math.max(-(this.M.susp ? this.M.susp.droop : 0.34) / S, Math.min((this.M.stations[wh.s].bump || (this.M.susp ? this.M.susp.bump : 0.38)) / S, p.y - this.trackBot)); // the lower track run follows (see beltShader)
       }
       // the wheel is pushed up fast, comes back down a little slower (rebound damping)
@@ -1134,6 +1164,7 @@ export class Tank {
       wh.pivot.rotation.x = wh.ang;
       const stw = this.M.stations[wh.s]; if (stw.steer) wh.pivot.rotation.y = -(this.steerAng || 0) * stw.steer; // +steer turns right: the wheel toward the hull's right (-x)
       if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = wh.travel; }
+      if (wh.inner.userData.tyre) this.flexTyre(wh, want);
     }
     // dense lower-run profile: the wheels' travel joined up, and between the road wheels lifted onto any ground that
     // stands higher (a bump's crest, a step edge between two wheels), so the belt never cuts into it. Only near the

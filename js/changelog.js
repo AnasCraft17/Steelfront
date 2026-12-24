@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 102, title: 'Ban karet yang elastis', items: [
+    'Karet ban kendaraan roda dan half-track melentur: pipih di titik pijak dan dinding sampingnya menggembung.',
+    'Makin berat bebannya, makin gepeng bannya. Setelah melompat atau melewati puing, ban memantul kembali.',
+    'Saat berbelok, karet ban ikut miring ke samping.',
+    'Posisi roda untuk suspensi pada tank buatan bengkel kini sama persis dengan yang terlihat.',
+  ] },
   { id: 101, title: 'Ban, fender dan sambungan jalan', items: [
     'Ban tidak lagi menembus fender. Ruang di atas ban lebih tinggi, dan suspensi berhenti sebelum ban menyentuh fender.',
     'Debu pada ban dan roda kini merata melingkar, jadi warnanya tidak berubah saat roda berputar.',

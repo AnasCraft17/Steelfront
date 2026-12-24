@@ -302,8 +302,8 @@ function roadWheel(r, w, x, y, z, dual) {
   return merge(out);
 }
 function tyreWheel(r, w, x, y, z) {
-  const out = [], seg = 26, side = Math.sign(x) || 1;
-  const prof = [[r * 0.595, -w * 0.34], [r * 0.62, -w / 2], [r * 0.93, -w / 2], [r, -w * 0.38], [r, w * 0.38], [r * 0.93, w / 2], [r * 0.62, w / 2], [r * 0.595, w * 0.34]].map(([a, b]) => new THREE.Vector2(a, b));
+  const out = [], seg = 44, side = Math.sign(x) || 1; // fine enough for the flattened tread (Tank.flexTyre)
+  const prof = [[r * 0.595, -w * 0.34], [r * 0.62, -w / 2], [r * 0.72, -w * 0.52], [r * 0.83, -w * 0.52], [r * 0.93, -w / 2], [r, -w * 0.38], [r, w * 0.38], [r * 0.93, w / 2], [r * 0.83, w * 0.52], [r * 0.72, w * 0.52], [r * 0.62, w / 2], [r * 0.595, w * 0.34]].map(([a, b]) => new THREE.Vector2(a, b));
   // (the beads turn in behind the rim: no gap between tyre and disc)
   const g = new THREE.LatheGeometry(prof, seg); g.rotateZ(Math.PI / 2); g.translate(x, y, z); out.push(paint(g, RUBBER));
   for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; out.push(boxM(w * 0.9, 0.025, 0.07, x, y + Math.cos(a) * r, z + Math.sin(a) * r, RUBBER, 0, -a)); } // tread blocks
@@ -1140,7 +1140,7 @@ export function buildVehicle(bp0, opts = {}) {
         : st.kind === 'road' ? roadWheel(st.r, tw, x, st.y, st.z, tw > 0.45) : st.kind === 'sprocket' ? sprocket(st.rr, tw, x, st.y, st.z) : idler(st.rr, tw, x, st.y, st.z);
       gg.computeBoundingBox(); toModel(gg); gg.computeBoundingBox();
       const c = V(x * K, st.y * K, st.z * K), rad = (st.r || st.rr) * K;
-      parts['wheel' + (s > 0 ? 'L' : 'R') + i] = { geos: [{ geo: gg, mat, mi: 8 }], pivot: c, rad, minY: c.y - rad };
+      parts['wheel' + (s > 0 ? 'L' : 'R') + i] = { geos: [{ geo: gg, mat, mi: 8 }], pivot: c, rad, minY: c.y - rad, tyre: st.kind === 'tyre' };
     }
   });
   for (const k in parts) for (const gq of parts[k].geos) gq.geo.computeBoundingBox();
@@ -1192,14 +1192,16 @@ export function buildVehicle(bp0, opts = {}) {
   const stats = { ...gs, massT: total, mass, hpT, cgZ, cgY, kick, kW, groundP: gp, trav, reload, gunName: g.short + ' L/' + Math.round(bp.gun.L), losHull: losRay(hullTris, (yn + yt) / 2 + 0.1), losTur: losRay(turTris, gy + 0.15), warn };
   const sightP = V(camP[0] * K, camP[1] * K, camP[2] * K);
   const prof = {
-    id: 'c', name: bp.name, custom: true, drive, stations, trackX: trackX * K, trackTop: trackT * K, turretPivot: V(0, ty0 * K, tz * K), gunPivot,
+    id: 'c', name: bp.name, custom: true, drive,
+    // in model units like the drawn wheels (they were left in metres: the ground was read up to 20 cm away from the end wheels)
+    stations: stations.map(q => { const o = { ...q }; for (const c of ['z', 'y', 'r', 'rr']) if (o[c] !== undefined) o[c] *= K; return o; }), trackX: trackX * K, trackTop: trackT * K, turretPivot: V(0, ty0 * K, tz * K), gunPivot,
     muzzle: V(0, gy * K, br.muzzleZ), sight: sightP, coax: V((-mw / 2 + 0.08) * K, (gy - 0.05) * K, (mz1 + 0.1) * K), bustle: V(0, roofY * K, (tz - tu.Lr - bl / 2) * K),
     plates, modules, links: null, fenders: false, grime: true,
     gears, gearN: nR, gearNames, eng: { kW, type: E.type }, tcStall: TR.tc, eff: TR.eff, pivot: TR.pivot,
-    massKg: total * 1000, cgZ, cgY, Ip, Ir, gunH: gy, susp: { f: SU.f, z: SU.z, bump: SU.bump, droop: SU.droop }, groundY: 0,
+    massKg: total * 1000, cgZ: cgZ * K, cgY, Ip, Ir, gunH: gy, susp: { f: SU.f, z: SU.z, bump: SU.bump, droop: SU.droop }, groundY: 0,
     hl: Math.max(L / 2, zN, -zR0) * K, hw: (drive === 'wheel' ? trackX + tw / 2 : trackX + tw / 2) * K, hh: (yt + H + 0.3) * K,
     trav, travLim: casemate ? 12 * D2R : null, elev: [g.era === 'ww2' ? -8 : -10, casemate ? 15 : 20], reload, recoil: gs.recoil,
-    wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.steer), fixed = st.filter(q => !q.steer); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr); })(),
+    wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.steer), fixed = st.filter(q => !q.steer); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr) * K; })(),
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan' } : null,
     beltFade: [trackT * K + 0.1, Math.min(0.53, (trackT + wheelR * 1.6) * K)],
     design: { stats, d, bp, shape, mv },
