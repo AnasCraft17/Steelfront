@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 93, title: 'Suara kru lewat radio', items: [
+    'Suara kru kini terdengar seperti radio militer: frekuensi dipersempit, sedikit pecah, desis pembawa selama bicara dan bunyi squelch "kssh" saat tombol bicara dilepas.',
+    'Bisa dikembalikan ke interkom bersih: Pengaturan → Suara kru → Interkom bersih.',
+  ] },
   { id: 92, title: 'Jarak antar gandar & kru menuntun bidikan', items: [
     'Garasi → Gerak (kendaraan roda): slider "Jarak depan–belakang" mengatur jarak antar gandar, dari ban hampir bersentuhan sampai gandar terdepan/terbelakang di ujung lambung; tombol "Otomatis" mengembalikan susunan bawaan.',
     'Slider "Jarak samping" mendorong roda keluar dari lambung (sampai 60 cm tiap sisi, lengkap dengan poros dan spatbor): jejak lebih lebar = lebih stabil di tikungan dan lereng.',

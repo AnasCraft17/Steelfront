@@ -63,7 +63,17 @@ export class Audio {
     const vpk = c.createBiquadFilter(); vpk.type = 'peaking'; vpk.frequency.value = 2900; vpk.Q.value = 0.9; vpk.gain.value = 6;
     const vcp = c.createDynamicsCompressor(); vcp.threshold.value = -26; vcp.ratio.value = 5; vcp.attack.value = 0.003; vcp.release.value = 0.15; vcp.knee.value = 8;
     this.voiceBus = c.createGain(); this.voiceBus.gain.value = 1.9;
-    vhp.connect(vpk); vpk.connect(vcp); vcp.connect(this.voiceBus); this.voiceBus.connect(this.master); this.voiceIn = vhp;
+    vhp.connect(vpk); vpk.connect(vcp); vcp.connect(this.voiceBus); this.voiceBus.connect(this.master);
+    // military radio set (made here, the recordings stay clean): 400-2800 Hz band, hard compression and clipping,
+    // a nasal lift at 1.7 kHz; carrier hiss under each line and a squelch burst when the key is released
+    const bq = (type, f, q, gn) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; if (q) b.Q.value = q; if (gn) b.gain.value = gn; return b; };
+    const r1 = bq('highpass', 420, 0.8), r2 = bq('lowpass', 2700, 0.8), rc = c.createDynamicsCompressor(); rc.threshold.value = -28; rc.ratio.value = 10; rc.attack.value = 0.002; rc.release.value = 0.06; rc.knee.value = 2;
+    const rpre = c.createGain(); rpre.gain.value = 2.4; const ws = c.createWaveShaper(), cv = new Float32Array(1024);
+    for (let i = 0; i < 1024; i++) { const x = i / 511.5 - 1; cv[i] = Math.max(-0.55, Math.min(0.55, x * 1.1)) / 0.55 * 0.8; } ws.curve = cv; ws.oversample = '2x';
+    const r3 = bq('peaking', 1700, 1.2, 5), r4 = bq('highpass', 380, 0.7), r5 = bq('lowpass', 2900, 0.7), rout = c.createGain(); rout.gain.value = 0.31; // as loud as the clean intercom
+    r1.connect(r2); r2.connect(rc); rc.connect(rpre); rpre.connect(ws); ws.connect(r3); r3.connect(r4); r4.connect(r5); r5.connect(rout); rout.connect(this.voiceBus);
+    this.radioIn = r1; this.cleanIn = vhp; this.radioFx = bq('bandpass', 1800, 0.5); this.radioFx.connect(this.voiceBus);
+    this.setRadio(S.radio !== 0);
     // simple reverb for interior rumble
     this.noiseBuf = c.createBuffer(1, c.sampleRate * 6, c.sampleRate);
     const d = this.noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -305,6 +315,16 @@ export class Audio {
     for (const k of kinds) V.last[k.startsWith('clk') ? 'enemy' : k] = t;
     return this.sayNow(first);
   }
+  setRadio(on) { this.radio = on; this.voiceIn = on ? this.radioIn : this.cleanIn; }
+  // radio: carrier hiss for the whole transmission and the squelch "kssh" when the key is let go
+  radioNoise(at, end) {
+    const c = this.ctx, mk = (t0, dur, vol, f, fade) => { const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true;
+      const g = c.createGain(), bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = 0.7;
+      g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(vol * S.voice, t0 + 0.01); if (fade) g.gain.setTargetAtTime(0, t0 + 0.03, fade); else g.gain.setValueAtTime(vol * S.voice, t0 + dur - 0.01);
+      g.gain.linearRampToValueAtTime(0, t0 + dur); s.connect(bp); bp.connect(g); g.connect(this.radioFx); s.start(t0, Math.random()); s.stop(t0 + dur + 0.02); };
+    mk(at - 0.07, end - at + 0.2, 0.035, 1700, 0);  // carrier
+    mk(end + 0.1, 0.18, 0.28, 2600, 0.05);          // squelch tail
+  }
   sayNow(kind) {
     const n = VOICE[kind], t = this.ctx.currentTime, V = this.vState;
     let i = 1 + Math.floor(Math.random() * n); if (n > 1 && i === V.lastI?.[kind]) i = i % n + 1;
@@ -312,6 +332,7 @@ export class Audio {
     if (V.cur && t < V.end) { try { V.cur.g.gain.setTargetAtTime(0, t, 0.02); V.cur.s.stop(t + 0.1); } catch (e) { /* ended */ } }
     const c = this.ctx, s = c.createBufferSource(); s.buffer = b; const g = c.createGain(); g.gain.value = 1.0 * S.voice;
     s.connect(g); g.connect(this.voiceIn || this.master); const at = t + 0.08; s.start(at);
+    if (this.radio && this.noiseBuf) try { this.radioNoise(at, at + b.duration); } catch (e) { /* no noise */ }
     // duck the battle (-6 dB) and the music (-9 dB) while the line plays, then bring them back smoothly
     const end = at + b.duration;
     for (const [node, lv] of [[this.duck, 0.5], [this.musicDuck, 0.35]]) if (node) { node.gain.cancelScheduledValues(t); node.gain.setTargetAtTime(lv, t, 0.04); node.gain.setTargetAtTime(1, end + 0.05, 0.25); }

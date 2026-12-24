@@ -280,6 +280,7 @@ class Game {
     $('chkInvert').checked = CFG.invert; $('chkInvert').onchange = e => { CFG.invert = e.target.checked; save(); };
     $('selGear').value = CFG.gearMode; $('selGear').onchange = e => { CFG.gearMode = e.target.value; save(); if (this.player) this.player.manual = CFG.gearMode === 'manual'; this.input.setGearButtons(CFG.gearMode === 'manual'); };
     $('selVoice').value = String(CFG.voice ?? 1); $('selVoice').onchange = e => { CFG.voice = +e.target.value; save(); this.audio.resume(); this.audio.voice('ack'); };
+    $('selRadio').value = CFG.radio === 0 ? '0' : '1'; $('selRadio').onchange = e => { CFG.radio = +e.target.value; save(); this.audio.setRadio(CFG.radio !== 0); };
     $('selCmdDir').value = CFG.cmdDir === 0 ? '0' : '1'; $('selCmdDir').onchange = e => { CFG.cmdDir = +e.target.value; save(); };
     $('selBgm').value = CFG.bgm ? '1' : '0'; $('selBgm').onchange = e => { CFG.bgm = +e.target.value; save(); this.audio.resume(); this.audio.bgmApply(); };
     $('musFile').onchange = e => { const f = e.target.files[0]; if (f) { this.audio.resume(); this.audio.setMusicFile(f); $('musName').textContent = 'Diputar: ' + f.name; } };
