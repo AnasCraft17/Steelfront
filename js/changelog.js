@@ -2,6 +2,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 89, title: 'Mode tes: lintasan suspensi & lapangan uji armor', items: [
+    'Mode baru "Mode tes" di menu Main. Tank Anda (termasuk rancangan Bengkel) bisa diuji tanpa musuh, amunisi tak terbatas.',
+    'Lintasan suspensi beton: gelombang kecil, gundukan selang-seling (roll), tangga 30/50/80 cm, batang kayu, lompatan 1,4 m, dan tanjakan 20°/30°/40°. Rintangan benar-benar dilindas tiap roda.',
+    'Panel MODE TES (kiri, di bawah peta) menampilkan kecepatan, pitch, roll, beban (g), roda yang menapak, dan tekanan pegas dibanding travel suspensi — termasuk tanda MENTOK saat pegas habis. Cocok untuk membandingkan jenis suspensi di Bengkel.',
+    'Lapangan armor: pilih target (tank standar + semua preset Bengkel), jarak 100/250/500/1000 m, dan sudut 0°–180°. Setiap tembakan dicatat: hasil, peluru, jarak, zona, sudut, armor efektif vs penetrasi. Target dipulihkan 2,5 detik setelah kena.',
+    'Tombol Lintasan suspensi / Lapangan armor memindahkan Anda dengan tank yang utuh kembali.',
+  ] },
   { id: 88, title: 'Perbaikan: game membeku (terutama di Kampanye)', items: [
     'Game tidak lagi membeku saat tank (pemain atau musuh) melewati jalan tanah antar rumah: permukaan baru itu belum punya nilai untuk suara track, sehingga audio error setiap frame dan gambar berhenti. Paling sering terjadi di misi Kampanye "Desa sunyi".',
     'Pengaman tambahan: kesalahan pada suara tidak bisa lagi menghentikan game.',

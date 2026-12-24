@@ -34,6 +34,7 @@ import { LooseParts } from './parts.js';
 // surface missing here reads as grass (a missing entry once froze the game: NaN into the audio graph each frame)
 const HARD = [0.3, 1, 0.15, 0, 0.75, 1, 0, 0.4], hardOf = i => HARD[i] ?? 0.3;
 import { AI } from './ai.js';
+import { TestMode } from './testmode.js';
 import { Input, PAD_ACTIONS } from './input.js';
 import { HUD } from './hud.js';
 import { HitCam, crewFigure, setCrewModel } from './hitcam.js';
@@ -68,6 +69,7 @@ const MODES = [
   { id: 'free', name: 'Jelajah bebas', desc: 'Tanpa musuh. Kendarai ke mana saja, uji fisika dan hancurkan lingkungan.' },
   { id: 'combat', name: 'Misi tempur', desc: 'Pertempuran cepat: empat tank musuh menyerang dari arah acak.' },
   { id: 'survival', name: 'Bertahan hidup', desc: 'Gelombang musuh tanpa akhir, makin banyak tiap gelombang.' },
+  { id: 'test', name: 'Mode tes', desc: 'Lintasan uji suspensi (gelombang, tangga, batang kayu, lompatan, tanjakan) dan lapangan uji tembak armor semua jenis tank.' },
   { id: 'campaign', name: 'Kampanye', desc: '3 misi berurutan: Desa sunyi, Pertahankan pangkalan, Serbu kota.' },
   { id: 'coop', name: 'Co-op', desc: '', hidden: true },
   { id: 'coopc', name: 'Co-op', desc: '', hidden: true },
@@ -530,6 +532,12 @@ class Game {
     if (!C[id]) { const bp = sanitizeBP(newBlueprint(id)); C[id] = { bp, mdl: builderModel(bp, this.models.b.parts.hull.geos[0].mat), name: BP_PRESETS[id].name }; }
     return C[id];
   }
+  // test mode targets: the standard tank and every workshop preset
+  testTypes() { return [{ id: 'b', name: 'Tank standar' }, ...Object.entries(BP_PRESETS).map(([id, p]) => ({ id, name: p.name }))]; }
+  removeTank(t) {
+    const i = this.tanks.indexOf(t); if (i < 0) return;
+    t.dispose(); this.tanks.splice(i, 1); this.ais = this.ais.filter(a => a.t !== t); this.spotted.delete(t);
+  }
   // enemies come in every type the workshop offers (its preset designs) as well as the standard tank
   enemyType() {
     const ids = ['b', ...Object.keys(BP_PRESETS)];
@@ -546,6 +554,7 @@ class Game {
   startMode(mode, missionIdx = 0) {
     if (this.hitCam) this.hitCam.hide();
     this.audio.resume(); this.audio.bgm('battle');
+    if (this.test) { this.test.dispose(); this.test = null; }
     this.mode = mode; this.missionIdx = missionIdx;
     this.diff = +$('selDiff').value;
     let hour = +$('selTime').value, weather = $('selWeather').value; this.cycle = $('chkCycle').checked;
@@ -576,6 +585,7 @@ class Game {
       this.targets = [[180, 512], [30, 528], [-170, 515], [-470, 525]].map(([x, z]) => this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }));
       this.objective = () => `Target tersisa: ${this.tanks.filter(t => t.team === 1 && t.alive).length}/4 · amunisi tak terbatas`;
     } else if (mode === 'free') this.objective = () => '';
+    else if (mode === 'test') { this.test = new TestMode(this); this.test.start(); this.objective = () => 'Amunisi tak terbatas · panel MODE TES di kiri'; }
     else if (mode === 'sbox') this.objective = () => `Mabar sandbox · ${1 + this.coop.peers.size} pemain · bebas saling uji tembak`;
     else if (mode === 'combat') {
       // the enemy platoon in a line abreast at its base, facing the centre
@@ -695,7 +705,7 @@ class Game {
     if (t === this.player) {
       this.msg('Tank Anda hancur — ' + reason, 4);
       CFG.profile.deaths++; save();
-      if (this.mode === 'training' || this.mode === 'free' || this.mode === 'sbox') this.respawnT = 5;
+      if (this.mode === 'training' || this.mode === 'free' || this.mode === 'sbox' || this.mode === 'test') this.respawnT = 5;
       else if (this.mode === 'coop' || this.mode === 'coopc' || this.mode === 'pvp') { const pv = this.mode === 'pvp' || this.coop.pvp; this.respawnT = pv ? 6 : this.coop.kind === 'sandbox' ? 5 : 10; setTimeout(() => this.running && this.msg(`Tank baru dalam ${this.respawnT | 0} detik`, 3), 2600); }
       else setTimeout(() => this.finish(false), 3500);
     } else {
@@ -723,7 +733,7 @@ class Game {
         }
       }
     }
-    if (this.mode === 'training') for (const k of AMMO_ORDER) P.ammo[k] = Math.max(P.ammo[k], 5);
+    if (this.mode === 'training' || this.mode === 'test') for (const k of AMMO_ORDER) P.ammo[k] = Math.max(P.ammo[k], 5);
   }
   finish(win, draw = false) {
     if (this.hitCam) this.hitCam.hide();
@@ -754,6 +764,7 @@ class Game {
     document.exitPointerLock && document.exitPointerLock();
     this.renderer.domElement.style.filter = '';
     this.audio.setInterior(false);
+    if (this.test) { this.test.dispose(); this.test = null; }
     this.showScreen('scrMain'); this.menuScene(); this.audio.bgm('menu');
   }
   // leaving the app: silence everything; a running battle pauses so nothing happens (and nothing sounds) meanwhile
@@ -764,12 +775,13 @@ class Game {
   setPaused(p) {
     if (!this.running) return;
     this.paused = p; $('pause').classList.toggle('hidden', !p);
-    $('pWs').classList.toggle('hidden', !(this.mode === 'free' || this.mode === 'training' || this.sandboxNet));
+    $('pWs').classList.toggle('hidden', !(this.mode === 'free' || this.mode === 'training' || this.mode === 'test' || this.sandboxNet));
     if (p) { document.exitPointerLock && document.exitPointerLock(); this.audio.ctx && this.audio.ctx.suspend(); } else this.audio.resume();
   }
   // ---------------------------------------------------------------- reports
   hitReport(r) {
     if (!r || !r.result) return;
+    if (this.test && this.mode === 'test') this.test.onShot(r);
     if (r.target && r.type !== 'MG') { this.stats.hits++; if (r.result === 'Tembus') { this.stats.pens++; setTimeout(() => r.target.alive && this.crewVoice('target'), 350); }
       else if (r.target.alive && r.type !== 'SMOKE') this.crewVoice(r.result.startsWith('Ricochet') ? 'ric' : 'nopen', 300); }
     const col = r.result === 'Tembus' ? '#7dff8a' : r.result.startsWith('Ricochet') ? '#ffd24a' : r.target ? '#ff8a6a' : '#cfd6cc';
@@ -1052,7 +1064,7 @@ class Game {
   get sandboxNet() { return this.mode === 'sbox' || (this.mode === 'coopc' && this.coop.kind === 'sandbox'); }
   playerModel(mode) {
     const net = mode === 'sbox' || (mode === 'coopc' && this.coop.kind === 'sandbox');
-    return CFG.useBp && CFG.bp && (net || mode === 'free' || mode === 'training') ? 'c' : CFG.tankModel;
+    return CFG.useBp && CFG.bp && (net || mode === 'free' || mode === 'training' || mode === 'test') ? 'c' : CFG.tankModel;
   }
   gKey() { return this.wsOpen || CFG.useBp ? 'c' : CFG.tankModel; } // what the garage shows
   drawGarageTitle() { $('garageTitle').textContent = this.gKey() === 'c' ? 'GARASI · ' + ((CFG.bp && CFG.bp.name) || 'RANCANGAN').toUpperCase() : 'GARASI · M1 ABRAMS'; }
@@ -1290,6 +1302,7 @@ class Game {
     this.fx.setScale(this.renderer.domElement.height, this.camera.fov);
     this.updateEnv();
     try { this.updateAudio(); } catch (e) { if (!this.audioErr) { this.audioErr = true; console.warn('audio update', e); } } // sound must never stop the game
+    if (this.test) this.test.update(this.paused ? 0 : dt);
     if (this.running) { this.hud.update(dt); $('tbObj').textContent = this.objective ? this.objective() : ''; }
     if (this.grass) this.grass.update(dt, this.camera, this.vcull);
     if (this.water.material.userData.scroll) { const t = this.water.material.userData.scroll; t.offset.x = (t.offset.x + dt * 0.012) % 1; t.offset.y = (t.offset.y + dt * 0.007) % 1; }

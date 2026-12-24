@@ -730,6 +730,7 @@ export class World {
         for (const p of this.pads) for (let i = Math.floor((p.x - p.hx) / 8); i <= Math.floor((p.x + p.hx) / 8); i++) for (let k = Math.floor((p.z - p.hz) / 8); k <= Math.floor((p.z + p.hz) / 8); k++) { const key = i * 4096 + k; let l = G.get(key); if (!l) G.set(key, l = []); l.push(p); } }
       const l = this._padG.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8));
       if (l) for (const p of l) if (Math.abs(x - p.x) <= p.hx && Math.abs(z - p.z) <= p.hz && p.top > h) h = p.top; }
+    if (this.testCourse) { const t = this.testCourse.heightAt(x, z); if (t > h) h = t; } // test mode: suspension course obstacles
     const a = this.hash.get(hkey(Math.floor(x / HC), Math.floor(z / HC)));
     if (a) for (const b of a) {
       if (!b.alive || !b.deck) continue;
