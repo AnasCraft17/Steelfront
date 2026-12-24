@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 95, title: 'Track tidak lagi tembus ke rintangan', items: [
+    'Bagian bawah track kini mengikuti tanah di sepanjang track, bukan hanya di bawah roda: di atas puncak gundukan atau tepi tangga yang ada di antara dua roda, track melentur ke atas, tidak menembusnya.',
+    'Bagian track yang miring di depan (ke idler) dan di belakang (ke sprocket) ikut menapak: saat naik tangga, bagian itulah yang lebih dulu memanjat, sehingga tank mulai mendongak sebelum tangga masuk ke bawah lambung.',
+    'Roda langsung naik saat menabrak tepi tangga, tanpa jeda yang membuatnya masuk beberapa cm.',
+    'Diukur di peta Tes suspensi (gundukan + tangga 30/50/80 cm, 26 detik): track paling dalam masuk 2 cm, sebelumnya sampai 29 cm.',
+  ] },
   { id: 94, title: 'Peta tes khusus, mode realistis & komandan yang memandu bidikan', items: [
     'Dua peta khusus menggantikan mode tes lama: "Tes suspensi" (hanya lintasan uji di lapangan datar sendiri) dan "Lapangan tembak" (garis tembak, papan jarak 100–2000 m, target semua jenis tank). Keduanya jauh dari peta utama: tanpa pohon, bangunan atau sungai.',
     'Mode realistis (Pengaturan): musuh tidak tampil di peta mini. Komandan yang melacak semua musuh yang pernah terlihat kru dan memandu Anda lewat suara.',

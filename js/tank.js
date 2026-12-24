@@ -432,13 +432,16 @@ export function splitRack(L, R) {
 // With link tracks (the new model: one mesh per link) every link is also moved round the belt: it slides from its
 // own rest place (centre and angle in the side view, attribute _lc0) towards the next link's (_lc1) by uF = the
 // belt travel modulo one link pitch, which looks exactly like the belt running.
+// the lower run is drawn from a dense profile (3 points per gap between stations), not only from the wheels: between
+// two wheels it also rides over the top of a bump or a step edge instead of cutting through it
+const beltK = M => (M.stations.length - 1) * 3 + 1;
 function beltShader(mat, U, M) {
   const ST = M.stations, n = ST.length, stZ = ST.map(s => s.z.toFixed(3)).join(', '), lk = !!M.links;
+  const KD = beltK(M), z0 = ST[0].z, dz = (ST[n - 1].z - z0) / (KD - 1);
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uTr = U.uTr; if (lk) sh.uniforms.uF = U.uF;
+    sh.uniforms.uTrD = U.uTrD; if (lk) sh.uniforms.uF = U.uF;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-uniform float uTr[${n}];
-const float stZ[${n}] = float[](${stZ});${lk ? `
+uniform float uTrD[${KD}];${lk ? `
 uniform float uF; attribute vec3 _lc0; attribute vec3 _lc1;` : ''}`).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>${lk ? `
 { float da = (_lc1.z - _lc0.z) * uF, c = cos(da), s = sin(da); objectNormal.zy = vec2(objectNormal.z * c - objectNormal.y * s, objectNormal.z * s + objectNormal.y * c); }` : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>
 ${lk ? `{
@@ -448,10 +451,8 @@ ${lk ? `{
   transformed.zy = c + vec2(l.x * cos(a1) - l.y * sin(a1), l.x * sin(a1) + l.y * cos(a1));
 }` : ''}
 {
-  float tr = 0.0; float z = transformed.z;
-  for (int i = 0; i < ${n - 1}; i++) {
-    if (z >= stZ[i] && z <= stZ[i + 1]) tr = mix(uTr[i], uTr[i + 1], (z - stZ[i]) / (stZ[i + 1] - stZ[i]));
-  }
+  float tr = 0.0; float u = (transformed.z - ${z0.toFixed(4)}) / ${dz.toFixed(5)};
+  if (u >= 0.0 && u <= ${(KD - 1).toFixed(1)}) { int i = int(min(floor(u), ${(KD - 2).toFixed(1)})); tr = mix(uTrD[i], uTrD[i + 1], u - float(i)); }
   transformed.y += tr * (1.0 - smoothstep(${(M.beltFade ? M.beltFade[0] : M.trackTop + 0.1).toFixed(3)}, ${(M.beltFade ? M.beltFade[1] : M.trackTop + 0.53).toFixed(3)}, transformed.y));
 }`);
   };
@@ -701,7 +702,7 @@ export class Tank {
     this.tracks = {};
     this.makeTrack = side => {
       const g = mk('track' + side, this.body);
-      const U = { uTr: { value: new Float32Array(this.M.stations.length) }, uF: { value: 0 } };
+      const U = { uTr: { value: new Float32Array(this.M.stations.length) }, uTrD: { value: new Float32Array(beltK(this.M)) }, uF: { value: 0 } };
       if (g) g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); if (o.material.map) { o.material.map = o.material.map.clone(); o.material.map.needsUpdate = true; } beltShader(o.material, U, this.M); this.mats.push({ m: o.material, mi: 5, base: o.material.color.clone(), track: true }); } });
       if (this.tracks[side]) this.tracks[side].U = U; else this._U = U;
       if (g && this.camo && this.tracks[side]) this.applyCamo(this.camo);
@@ -1029,6 +1030,14 @@ export class Tank {
         // rim (a step is climbed over the wheel's radius instead of the ground jumping up under it in one frame)
         const Rw = Math.min(0.5, (this.M.stations[i].r || 0.35) * S);
         for (const k of [-0.65, 0.65]) { const d = k * Rw, e = w.groundAt(wx + f.x * d, wz + f.z * d, ry) - Rw * (1 - Math.sqrt(1 - k * k)); if (e > gy) gy = e; }
+        // the end road wheels: the sloped track run from them up to the idler / sprocket climbs an obstacle first
+        // (a step face meets it before the wheel), so ground under that run, less its height there, lifts the wheel
+        for (const a of [i - 1, i + 1]) {
+          const A = this.M.stations[a]; if (!A || A.road) continue;
+          const st = this.M.stations[i], L = (A.z - st.z) * S, rise = ((A.y - (A.rr || A.r || 0)) - (st.y - (st.r || 0))) * S;
+          if (rise < 0.05) continue;
+          for (const fr of [0.3, 0.55, 0.8, 1]) { const d = L * fr, e = w.groundAt(wx + f.x * d, wz + f.z * d, ry) - rise * fr; if (e > gy) gy = e; }
+        }
         this.wheelGround[i * 2 + (side > 0 ? 0 : 1)] = gy;
         n++; sx += lx; sz += lz; sy += gy; sxx += lx * lx; szz += lz * lz; sxy += lx * gy; szy += lz * gy; sxz += lx * lz;
       }
@@ -1115,13 +1124,36 @@ export class Tank {
         travel = Math.max(-(this.M.susp ? this.M.susp.droop : 0.34) / S, Math.min((this.M.susp ? this.M.susp.bump : 0.38) / S, p.y - this.trackBot)); // the lower track run follows (see beltShader)
       }
       // the wheel is pushed up fast, comes back down a little slower (rebound damping)
-      wh.travel += (travel - wh.travel) * (travel > wh.travel ? 0.6 : 0.3);
+      wh.travel += (travel - wh.travel) * (travel > wh.travel ? 1 : 0.3); // up at once: a lagging wheel sinks into a step edge
       wh.pivot.position.y = wh.rest.y + wh.travel + wh.seat;
       // trailing arm (~0.5 m, pivot ahead of the wheel): the wheel swings on an arc, moving forward as it travels
       if (wh.road) { const arm = 0.5 / S, t = Math.min(Math.abs(wh.travel), arm * 0.95); wh.pivot.position.z = wh.rest.z + (arm - Math.sqrt(arm * arm - t * t)); }
       wh.pivot.rotation.x = wh.ang;
       const stw = this.M.stations[wh.s]; if (stw.steer) wh.pivot.rotation.y = -(this.steerAng || 0) * stw.steer; // +steer turns right: the wheel toward the hull's right (-x)
       if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = wh.travel; }
+    }
+    // dense lower-run profile: the wheels' travel joined up, and between the road wheels lifted onto any ground that
+    // stands higher (a bump's crest, a step edge between two wheels), so the belt never cuts into it. Only near the
+    // camera: further off nobody sees the difference and the ground samples are saved.
+    const ST = this.M.stations, nS = ST.length, cam = this.game.camera, near = !cam || cam.position.distanceToSquared(this.pos) < 160 * 160;
+    let iR0 = -1, iR1 = -1; for (let i = 0; i < nS; i++) if (ST[i].road) { if (iR0 < 0) iR0 = i; iR1 = i; }
+    const wld = this.game.world, rt = this.right, ry = this.y + 1.0, BELTm = ((this.M.susp ? this.M.susp.bump : 0.38) + 0.25) / S; // between the wheels the belt bends up into the gap, past the wheels' bump stop
+    for (const side of ['L', 'R']) {
+      const t = this.tracks[side]; if (!t.g || !t.U || !t.U.uTrD) continue;
+      const A = t.U.uTr.value, D = t.U.uTrD.value, K = D.length, z0 = ST[0].z, dz = (ST[nS - 1].z - z0) / (K - 1);
+      let i = 0;
+      for (let k = 0; k < K; k++) {
+        const z = z0 + dz * k; while (i < nS - 2 && z > ST[i + 1].z) i++;
+        const u = Math.max(0, Math.min(1, (z - ST[i].z) / ((ST[i + 1].z - ST[i].z) || 1)));
+        let tr = A[i] + (A[i + 1] - A[i]) * u;
+        if (near && iR0 >= 0 && z >= ST[iR0].z - 1e-4 && z <= ST[iR1].z + 1e-4) {
+          p.set(side === 'L' ? this.M.trackX : -this.M.trackX, this.trackBot + tr, z).applyMatrix4(this.body.matrixWorld); // where the belt's underside really is (pitched hull)
+          const wx = p.x, wz = p.z;
+          p.y = Math.max(wld.groundAt(wx, wz, ry), wld.groundAt(wx + rt.x * 0.3, wz + rt.z * 0.3, ry), wld.groundAt(wx - rt.x * 0.3, wz - rt.z * 0.3, ry));
+          p.applyMatrix4(inv); const lift = Math.min(BELTm, p.y - this.trackBot); if (lift > tr) tr = lift;
+        }
+        D[k] = tr;
+      }
     }
     // scroll the track textures
     if (this.trackUV) for (const side of ['L', 'R']) {
@@ -1723,7 +1755,7 @@ export class Tank {
     this.repairT = 0;
   }
   restoreTrack(side) {
-    const t = this.tracks[side]; if (!t.g) { t.g = this.makeTrack(side); t.off = 0; t.U.uTr.value.fill(0); }
+    const t = this.tracks[side]; if (!t.g) { t.g = this.makeTrack(side); t.off = 0; t.U.uTr.value.fill(0); t.U.uTrD.value.fill(0); }
     if (t.dropped && this.game.parts) { this.game.parts.remove(t.dropped); t.dropped = null; } // the old snapped track was used for the repair: it is no longer lying on the ground
     for (const wh of this.wheels) if (wh.side === side && wh.gone) this.restoreWheel(wh); // spare wheels are fitted with the track
   }
