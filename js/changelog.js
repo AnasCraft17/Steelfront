@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 98, title: 'Emosi suara kru: tenang, tegang, panik', items: [
+    'Suara kru kini mengikuti keadaan. Tenang saat aman, tegang saat musuh terlihat, dan panik saat tank tertembus, terbakar, kehilangan kru, atau dikepung.',
+    'Setelah keadaan aman, kru perlahan kembali tenang dalam waktu sekitar setengah sampai satu menit.',
+    'Rekaman baru untuk kalimat yang paling sering terdengar: musuh terlihat dan arah jam, menembak, isi ulang, kena tembak, target kena, target hancur, dan mundur.',
+    'Saat tenang, arahan bidik dan jarak diucapkan biasa, tidak lagi diteriakkan.',
+  ] },
   { id: 97, title: 'Detail body, turret & roda, seruan "Target hit!", kursi penembak & kamera bidik bisa digeser', items: [
     'Panser beroda: ruang di antara fender kini berisi panel, pintu kompartemen, kisi ventilasi, jeriken, sekop, linggis, baut, dan pijakan. Sudut depan dan belakang lambung juga terisi panel dengan pintu, kisi, lampu, dan kait derek. Pilih Lengkap, Panel polos, atau Tanpa di tab Gerak.',
     'Sisi body dan turret semua rancangan kini punya kotak simpan, kabel derek, sekop & palu, jeriken, terpal gulung, kisi, lubang tembak, pegangan, dan sambungan las. Bisa dimatikan di bagian perlengkapan tambahan.',

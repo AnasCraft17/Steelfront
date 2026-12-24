@@ -582,7 +582,7 @@ class Game {
     if (mode === 'campaign') ps = MISSIONS[missionIdx].player;
     else if (!CI && mode !== 'pvp') { const p = this.spawnSpot(ps[0], ps[1]); ps = [p.x, p.z, ps[2]]; } // clear of water, slopes and buildings
     const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
-    P.manual = CFG.gearMode === 'manual'; this.player = P; this.crewVoice('ready', 1200);
+    P.manual = CFG.gearMode === 'manual'; this.player = P; this.stress = 0; this.audio.mood = 'c'; this.crewVoice('ready', 1200);
     this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1;
     if (mode === 'training') {
       this.targets = [[180, 512], [30, 528], [-170, 515], [-470, 525]].map(([x, z]) => this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }));
@@ -807,7 +807,25 @@ class Game {
   // a crew callout from the player's tank, spoken by the crew member whose line it is (only if he is alive and at
   // his post: an autoloader has no loader to shout "Up!", the gunner reports the gun ready instead)
   crewSays(id) { const P = this.player, mod = P && P.modules[id]; return !!(P && P.alive && mod && mod.hp > 0 && (P.M.modules.find(m => m.id === id) || {}).crew !== false); }
+  // how the crew feels, 0..1: jumps when the tank is hit, burns or loses a man; an enemy in sight keeps it up, several
+  // of them or fire on board keep it high; in safety it settles within half a minute. It picks the voice lines' mood
+  stressUp(kind) {
+    const s = this.stress || 0, up = kind === 'hit' ? [0.75, 0.4] : kind === 'bounce' ? [0.45, 0.22] : kind === 'fireon' ? [0.95, 0] : kind.startsWith('d_') ? [0.8, 0.2] : ['engine', 'engineX', 'trackL', 'trackR', 'barrel', 'breech', 'optics', 'tdrive', 'fuel', 'ammo', 'blowoff'].includes(kind) ? [0.45, 0.1] : null;
+    if (up) { this.stress = Math.min(1, Math.max(up[0], s + up[1])); this.setMood(); }
+  }
+  setMood() { const s = this.stress || 0, m = this.audio.mood || 'c'; this.audio.mood = s >= 0.7 || (m === 'p' && s > 0.58) ? 'p' : s >= 0.32 || (m === 't' && s > 0.25) ? 't' : 'c'; }
+  updateStress(dt) {
+    const P = this.player; if (!P) return; const now = this.cmdClock || 0; let near = 0, floor = 0;
+    for (const t of this.tanks) { if (!t.alive || t.team === P.team || !t._seenT || now - t._seenT > 10) continue; const ai = this.ais.find(a => a.t === t); if (ai && ai.passive) continue; // (a practice target is no threat)
+      near++; floor = Math.max(floor, t.pos.distanceTo(P.pos) < 150 ? 0.6 : 0.4); }
+    const aimed = this.ais.filter(a => a.t.alive && !a.passive && a.target === P && a.los).length;
+    if (near >= 4 || aimed >= 3) floor = Math.max(floor, 0.75); else if (aimed >= 2) floor = Math.max(floor, 0.6);
+    if (near) floor += 0.12 * P.M.modules.filter(m => m.crew && P.modules[m.id] && P.modules[m.id].hp <= 0).length;
+    if (P.fire) floor = Math.max(floor, 0.95);
+    floor = Math.min(1, floor); const s = this.stress || 0; this.stress = s < floor ? Math.min(floor, s + dt * 0.25) : floor + (s - floor) * Math.exp(-dt / 14); this.setMood();
+  }
   crewVoice(kind, delay = 0) {
+    this.stressUp(kind);
     const P = this.player; if (!P || !P.alive) return;
     if (kind === 'up' && P.modules.loader && P.M.modules.find(m => m.id === 'loader' && !m.crew)) kind = 'upA';
     const id = { C: 'commander', G: 'gunner', L: 'loader', D: 'driver', R: 'radio' }[VROLE[kind]];
@@ -1350,7 +1368,7 @@ class Game {
   tankCollisions() { collideTanks(this.tanks, this.audio); }
   updateSpotting(dt) {
     this.cmdClock = (this.cmdClock || 0) + dt; // game time for the commander's calls (pauses with the game)
-    this.spotT = (this.spotT || 0) - dt; if (this.spotT > 0) return; this.spotT = 0.5;
+    this.spotT = (this.spotT || 0) - dt; if (this.spotT > 0) return; this.spotT = 0.5; this.updateStress(0.5);
     const P = this.player; if (!P) return;
     const eye = P.sightWorld();
     const los = { g: this }, now = this.cmdClock; // (line of sight test without needing an AI: a co-op client has none)
@@ -1481,7 +1499,7 @@ class Game {
     if (this.mode === 'pvp' || (this.mode === 'coopc' && this.coop.pvp)) { const b = this.teamBase(this.mode === 'pvp' ? 0 : this.coop.myTeam, Math.floor(Math.random() * 6)); x = b.x; z = b.z; yaw = b.yaw; }
     P.dispose(); this.tanks.splice(this.tanks.indexOf(P), 1);
     const np = this.spawnTank({ team: 0, x, z, yaw, player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(this.mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
-    np.manual = CFG.gearMode === 'manual'; this.player = np; this.view = 'third'; this.crewVoice('ready', 800); this.audio.setInterior(false); this.msg('Tank baru siap', 2);
+    np.manual = CFG.gearMode === 'manual'; this.player = np; this.view = 'third'; this.stress = 0; this.crewVoice('ready', 800); this.audio.setInterior(false); this.msg('Tank baru siap', 2);
     if (this.coop.client) this.coop.send(0, { t: 'respawn', x: np.pos.x, z: np.pos.z, yaw: np.yaw, bp: np.netBp || undefined });
   }
 }
