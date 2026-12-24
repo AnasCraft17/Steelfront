@@ -9,9 +9,8 @@ const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/
 // recorded CC0 one-shots (assets/audio/sfx, see README credits): group -> variation count
 const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5, rock: 5, pebble: 6, wood: 4, splash: 3, metal_fall: 4, gear: 2, dmg: 4, kill: 2, kill_low: 0, cook: 3,
   breech_open: 0, breech_lever: 0, shell_slide: 0, shell_seat: 0, breech_close: 0 };
-// crew voice lines (assets/audio/crew): synthesised with Kokoro-82M (Apache-2.0, see README), one voice per
-// crew position, made gruffer and more expressive with WORLD (wider intonation, shouted urgent lines, lower
-// formants), then a driven intercom chain.
+// crew voice lines (assets/audio/crew): Chatterbox (MIT) with each crew member's Kokoro-82M voice as the reference,
+// panicked shouting on the urgent lines, then a tank-cabin intercom chain (see tools/build_crew_voice_chatterbox.py).
 // kind -> variation count; VROLE: who says it (C commander, G gunner, L loader, D driver, R radio operator):
 // a dead crew member says nothing
 const fin = (x, d = 0) => Number.isFinite(x) ? x : d; // never hand a NaN to an AudioParam (it throws)

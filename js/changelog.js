@@ -2,6 +2,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 90, title: 'Suara kru baru: panik, di dalam kabin tank + arahan komandan', items: [
+    'Semua suara kru diganti: lebih keras, berteriak panik pada saat genting, dan terdengar dari dalam kabin baja tank (gema pendek, headset interkom, dengung mesin).',
+    'Komandan mengarahkan gunner ke target: "Left! / Right! / Higher! / Lower!" sesuai arah laras Anda, lalu "On target!" saat sudah tepat.',
+    'Peringatan musuh di belakang: "Behind us!" + arah putar turret terpendek.',
+    'Laporan posisi musuh: arah jam + jarak ("Two o\'clock! — Range, eight hundred!"), saat musuh muncul lagi dan berkala.',
+    'Bila musuh membidik Anda lebih dari 3 detik saat tank diam, komandan menyuruh driver pindah: "Driver, back up! They\'ve spotted us!".',
+    'Semua arahan komandan bisa dimatikan di Pengaturan → Arahan komandan ke target.',
+  ] },
   { id: 89, title: 'Mode tes: lintasan suspensi & lapangan uji armor', items: [
     'Mode baru "Mode tes" di menu Main. Tank Anda (termasuk rancangan Bengkel) bisa diuji tanpa musuh, amunisi tak terbatas.',
     'Lintasan suspensi beton: gelombang kecil, gundukan selang-seling (roll), tangga 30/50/80 cm, batang kayu, lompatan 1,4 m, dan tanjakan 20°/30°/40°. Rintangan benar-benar dilindas tiap roda.',
