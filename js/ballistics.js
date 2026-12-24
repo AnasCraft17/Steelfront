@@ -164,6 +164,17 @@ export class Ballistics {
         p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type });
         return null;
       }
+      case 'rubble': { // broken concrete and brick: a loose heap swallows every round
+        if (p.type === 'SMOKE') { g.fx.smokeScreen(pt.clone().addScaledVector(hit.normal, 1)); p.alive = false; return null; }
+        if (p.type === 'MG') { g.fx.sparks(pt, 2, hit.normal); g.fx.dust(pt, [0.6, 0.6, 0.58], 1, 0.6, 1, 0.3); p.alive = false; return null; }
+        if (A.kind === 'KE') { g.fx.dust(pt, [0.6, 0.6, 0.58], g.fx.n(12), 3, 4, 2); g.fx.sparks(pt, 6, hit.normal); g.audio.crumble(pt, 'concrete'); }
+        else {
+          g.fx.explosion(pt, A.kind === 'HE' ? 1.3 : 0.8, [0.6, 0.6, 0.58]); g.audio.explosion(pt, A.kind === 'HE' ? 1 : 0.7);
+          g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast * Math.sqrt(p.blastMul || 1), A.bpow * (p.blastMul || 1)); this.blastTanks(pt, A, p);
+        }
+        p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Puing', type: p.type });
+        return null;
+      }
       case 'tree': case 'fence': case 'car': case 'fuel': case 'pole': {
         const o = hit.obj;
         if (hit.kind === 'pole') { if (p.type === 'MG') { g.fx.sparks(pt, 3, hit.normal); p.alive = false; return null; } o.knock(d.clone()); }

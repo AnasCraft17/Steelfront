@@ -2,10 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
-  { id: 100, title: 'Puing bangunan bisa diinjak', items: [
+  { id: 100, title: 'Puing bangunan padat: bisa diinjak dan menahan peluru', items: [
     'Tumpukan puing di tepi jalan dan reruntuhan bangunan yang hancur kini padat. Roda dan rantai naik di atasnya, tidak lagi menembus.',
     'Setiap roda mengikuti bentuk puing, jadi suspensi dan badan tank ikut bergoyang.',
     'Puing yang jatuh di bawah tank mengangkatnya perlahan, tidak melemparnya.',
+    'Peluru, HEAT, HE, senapan mesin dan granat asap berhenti di puing, jadi tumpukan puing bisa dipakai berlindung.',
   ] },
   { id: 99, title: 'Mode build di semua misi', items: [
     'Tank rancangan sendiri kini bisa dipakai di semua mode: Misi tempur, Bertahan hidup, Kampanye, Co-op, dan PvP.',

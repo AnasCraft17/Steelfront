@@ -6,9 +6,11 @@ const G = 0.25, N = 32, TS = G * N, KEY = (i, k) => (i + 2048) * 4096 + k + 2048
 const CH = 0.53; // rubble chunk (gfx.js chunkGeometry): mean radius of the unit piece
 export class RubbleField {
   constructor(world) { this.w = world; this.tiles = new Map(); this.live = new Set(); }
+  // on the first look, once the map is complete (heights are measured from the finished ground)
+  init() { const H = this.w.rubbleHeaps; this.w.rubbleHeaps = null; for (const h of H) this.heap(h.s); this.heaps = H; }
   // height of the rubble above the bare ground
   at(x, z) {
-    if (this.w.rubbleHeaps) { const H = this.w.rubbleHeaps; this.w.rubbleHeaps = null; for (const h of H) this.heap(h.s); this.heaps = H; } // on the first look, once the map is complete (heights are measured from the finished ground)
+    if (this.w.rubbleHeaps) this.init();
     const i = Math.floor(x / TS), k = Math.floor(z / TS), t = this.tiles.get(KEY(i, k)); if (!t) return 0;
     const u = (x - i * TS) / G, v = (z - k * TS) / G, a = Math.min(N - 1, u | 0), b = Math.min(N - 1, v | 0), fu = u - a, fv = v - b, c = t.cur, o = b * (N + 1) + a;
     return (c[o] * (1 - fu) + c[o + 1] * fu) * (1 - fv) + (c[o + N + 1] * (1 - fu) + c[o + N + 2] * fu) * fv;
@@ -25,6 +27,25 @@ export class RubbleField {
       if (P.box) { if (Math.abs(d) < 1e-6) { if (Math.abs(o) > h) return null; continue; } const a = (-h - o) / d, b = (h - o) / d; t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b)); if (t0 > t1) return null; }
       else { A += d * d / (h * h); B += o * d / (h * h); C += o * o / (h * h); } }
     if (P.box) return P.y + t1; const D = B * B - A * C; return D < 0 ? null : P.y + (-B + Math.sqrt(D)) / A;
+  }
+  // nearest piece on the segment p0 + d * (0..max): {t, n} or null. The stones themselves, so a shot through a gap passes
+  ray(p0, d, max) {
+    if (this.w.rubbleHeaps) this.init();
+    if (!this.tiles.size) return null;
+    let bt = max, best = null; const seen = new Set();
+    for (let s = 0, e = Math.ceil(max / (TS / 8)); s <= e; s++) { const t = Math.min(max, s * TS / 8); if (t - TS > bt) break;
+      const T = this.tiles.get(KEY(Math.floor((p0.x + d.x * t) / TS), Math.floor((p0.z + d.z * t) / TS))); if (!T || seen.has(T)) continue; seen.add(T);
+      for (const P of T.list) { const x = P.x - p0.x, y = P.y - p0.y, z = P.z - p0.z, c = x * d.x + y * d.y + z * d.z; if (c < -P.r || c - P.r > bt || x * x + y * y + z * z - c * c > P.r * P.r) continue; const h = this.hit(P, p0, d, bt); if (h) { bt = h.t; best = h; } } }
+    return best;
+  }
+  hit(P, p0, d, max) {
+    const m = P.m, dx = p0.x - P.x, dy = p0.y - P.y, dz = p0.z - P.z, n = new THREE.Vector3(); let t = -1e9, t1 = 1e9, ax = 0, sg = 1, A = 0, B = 0, C = -1; const O = [], D = [];
+    for (let i = 0; i < 3; i++) { const a = m[i * 4], b = m[i * 4 + 1], c = m[i * 4 + 2], h = P.h[i], o = a * dx + b * dy + c * dz, v = a * d.x + b * d.y + c * d.z; O.push(o); D.push(v);
+      if (P.box) { if (Math.abs(v) < 1e-9) { if (Math.abs(o) > h) return null; continue; } const q = (-Math.sign(v) * h - o) / v, w = (Math.sign(v) * h - o) / v; if (q > t) { t = q; ax = i; sg = -Math.sign(v); } if (w < t1) t1 = w; if (t > t1) return null; }
+      else { A += v * v / (h * h); B += o * v / (h * h); C += o * o / (h * h); } }
+    if (P.box) n.set(m[ax * 4], m[ax * 4 + 1], m[ax * 4 + 2]).multiplyScalar(sg);
+    else { const Q = B * B - A * C; if (Q < 0) return null; t = (-B - Math.sqrt(Q)) / A; for (let i = 0; i < 3; i++) { const g = (O[i] + D[i] * t) / (P.h[i] * P.h[i]); n.x += m[i * 4] * g; n.y += m[i * 4 + 1] * g; n.z += m[i * 4 + 2] * g; } n.normalize(); }
+    return t >= 0 && t < max ? { t, n } : null; // (a shot that starts inside a stone leaves it)
   }
   tile(i, k) { const key = KEY(i, k); let t = this.tiles.get(key); if (!t) { t = { i, k, h: new Float32Array((N + 1) * (N + 1)), cur: new Float32Array((N + 1) * (N + 1)), g: new Float32Array((N + 1) * (N + 1)).fill(NaN), list: new Set() }; this.tiles.set(key, t); } return t; }
   raster(t, P) {

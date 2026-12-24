@@ -778,6 +778,7 @@ export class World {
         if (r && r.t < bt) { bt = r.t; best = { t: r.t, kind: o.kind, obj: o, normal: r.n.clone() }; }
       }
     }
+    if (this.rub) { const h = this.rub.ray(p0, d, bt); if (h) best = { t: h.t, kind: 'rubble', obj: null, normal: h.n }; } // rubble stops shells and blocks the view
     if (best) best.point = p0.clone().addScaledVector(d, best.t);
     return best;
   }
