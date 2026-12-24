@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 104, title: 'Ban mengikuti bentuk pijakan, indikator tank sesuai model', items: [
+    'Ban kini kempes tepat di bagian yang menginjak: melekuk di batang kayu, tepi tangga dan puing, dan sejajar dengan tanjakan.',
+    'Roda ban menggelinding naik lewat tepi rintangan, tidak lagi menunggu porosnya sampai di atasnya.',
+    'Indikator tank di HUD digambar dari model 3D tank yang dipakai: lambung, turret, laras, rantai dan roda, termasuk tank buatan bengkel.',
+    'Panel Tes suspensi menampilkan nama suspensi yang benar.',
+  ] },
   { id: 103, title: 'Roda pemain lain di mode online', items: [
     'Ban kendaraan pemain lain kini ikut gepeng, memantul dan miring saat berbelok, seperti di layar pemainnya sendiri.',
     'Roda dan rantai tank pemain lain mengikuti bentuk tanah di bawahnya.',

@@ -1,5 +1,6 @@
 // HUD: gunner primary sight, driver / commander / loader interior instrument panels,
 // module damage diagram, minimap, status readouts and hit reports.
+import { TankIcon, drawSprite } from './tankicon.js';
 import * as THREE from 'three';
 import { GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
 import { SURF, N, HALF, CELL, WORLD } from './terrain.js';
@@ -137,27 +138,24 @@ export class HUD {
     const cam = this.g.camYaw - P.yaw - P.turretYaw;
     c.save(); c.rotate(-cam); const gr = c.createRadialGradient(0, 0, 10, 0, 0, R); gr.addColorStop(0, 'rgba(255,255,255,.32)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = gr; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R - 3, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42); c.closePath(); c.fill(); c.restore();
-    const k = 19, X = x => -x * k, Z = z => -z * k; // model x (left side +) -> canvas left, z forward -> up
+    if (!this.icon || this.icon.t !== P) this.icon = new TankIcon(P, R); const I = this.icon; // the tank's own shape, from its 3D model
+    const k = I.k, X = x => -x * k, Z = z => -z * k; // model x (left side +) -> canvas left, z forward -> up
     const col = (m, a = 1) => m.hp <= 0 ? `rgba(224,64,42,${a})` : m.hp < 50 ? `rgba(232,180,58,${a})` : `rgba(95,207,125,${a})`;
-    const k0 = 19, tzp = -P.M.turretPivot.z * k0;
-    c.save(); c.translate(0, tzp); c.rotate(P.turretYaw); c.translate(0, -tzp); // hull rotated about the turret ring
+    const tzp = Z(P.M.turretPivot.z);
+    c.save(); c.beginPath(); c.arc(0, 0, R - 2, 0, 7); c.clip(); c.rotate(P.turretYaw); c.translate(0, -tzp); // hull rotated about the turret ring
     // hull body and tracks
-    c.fillStyle = 'rgba(200,210,190,.18)'; c.strokeStyle = 'rgba(230,235,220,.55)'; c.lineWidth = 1.5;
-    c.beginPath(); c.roundRect(X(1.2), Z(3.9), 2.4 * k, 7.9 * k, 5); c.fill(); c.stroke();
-    for (const [id, x] of [['trackL', 1.62], ['trackR', -1.62]]) { c.fillStyle = col(P.modules[id], 0.85); c.beginPath(); c.roundRect(X(x) - 0.22 * k, Z(3.95), 0.44 * k, 8 * k, 3); c.fill(); }
+    drawSprite(c, I.hull(), 0.9); for (const side of ['L', 'R']) drawSprite(c, I.running(side, col(P.modules['track' + side])), 0.75);
     const box = (M, mod, a) => { const ins = 0.12 * k, x0 = X(M.max[0]) + ins, z0 = Z(M.max[2]) + ins, w = (M.max[0] - M.min[0]) * k - 2 * ins, h = (M.max[2] - M.min[2]) * k - 2 * ins; c.fillStyle = col(mod, a); c.fillRect(x0, z0, w, h); c.strokeStyle = col(mod, 0.9); c.lineWidth = 1; c.strokeRect(x0, z0, w, h); };
     const crew = (x, z, mod, out) => { c.fillStyle = col(mod); c.beginPath(); c.arc(X(x), Z(z), 6.5, 0, 7); c.fill(); c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 1.5; c.stroke();
       if (out) { c.strokeStyle = '#111'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(X(x) - 4.5, Z(z) - 4.5); c.lineTo(X(x) + 4.5, Z(z) + 4.5); c.moveTo(X(x) + 4.5, Z(z) - 4.5); c.lineTo(X(x) - 4.5, Z(z) + 4.5); c.stroke(); } };
     for (const M of P.M.modules) if (M.part === 'hull' && !M.crew) { const B = P.moduleBox ? P.moduleBox(M) : M; if (B) box(B, P.modules[M.id], 0.32); }
     for (const M of P.M.modules) if (M.part === 'hull' && M.crew) crew((M.min[0] + M.max[0]) / 2, (M.min[2] + M.max[2]) / 2, P.modules[M.id], P.modules[M.id].hp <= 0);
-    // turret (pivot at z = -0.3), barrel and turret-mounted modules
-    const tz = P.M.turretPivot.z, dz = tz + 0.3, mz = Math.min(5.4, P.M.muzzle.z); // turret drawn for model 'a' (pivot z -0.3), shifted to the model's ring
-    c.save(); c.translate(X(0), Z(tz)); c.rotate(-P.turretYaw); c.translate(0, -Z(tz));
-    c.fillStyle = 'rgba(200,210,190,.22)'; c.strokeStyle = 'rgba(240,245,230,.75)'; c.lineWidth = 1.5;
-    c.beginPath(); c.moveTo(X(1.45), Z(1.3 + dz)); c.lineTo(X(0.55), Z(2.1 + dz * 0.3)); c.lineTo(X(-0.55), Z(2.1 + dz * 0.3)); c.lineTo(X(-1.45), Z(1.3 + dz)); c.lineTo(X(-1.45), Z(-3.85 + dz * 1.6)); c.lineTo(X(1.45), Z(-3.85 + dz * 1.6)); c.closePath(); c.fill(); c.stroke();
-    c.strokeStyle = col(P.modules.barrel); c.lineWidth = 5; c.lineCap = 'round'; c.beginPath(); c.moveTo(X(0), Z(2.1 + dz * 0.3)); c.lineTo(X(0), Z(mz)); c.stroke(); c.lineCap = 'butt';
+    // turret with its gun, turned about its ring
+    const tz = P.M.turretPivot.z;
+    c.save(); c.translate(0, Z(tz)); c.rotate(-P.turretYaw); c.translate(0, -Z(tz));
+    drawSprite(c, I.barrel(col(P.modules.barrel)), 0.95); drawSprite(c, I.turret); drawSprite(c, I.mantlet);
     for (const M of P.M.modules) if (M.part === 'turret' && !M.crew) { const B = P.moduleBox ? P.moduleBox(M) : M; if (B) box(B, P.modules[M.id], 0.32); }
-    c.fillStyle = col(P.modules.optics); c.fillRect(X(-0.65) - 4, Z(1.2 + dz * 0.3) - 4, 8, 8);
+    c.fillStyle = col(P.modules.optics); c.fillRect(X(P.M.sight.x) - 4, Z(P.M.sight.z) - 4, 8, 8);
     for (const M of P.M.modules) if (M.part === 'turret' && M.crew) crew((M.min[0] + M.max[0]) / 2, (M.min[2] + M.max[2]) / 2, P.modules[M.id], P.modules[M.id].hp <= 0);
     c.restore();
     c.restore(); // hull rotation
