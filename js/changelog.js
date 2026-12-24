@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 92, title: 'Jarak antar gandar & kru menuntun bidikan', items: [
+    'Garasi → Gerak (kendaraan roda): slider "Jarak depan–belakang" mengatur jarak antar gandar, dari ban hampir bersentuhan sampai gandar terdepan/terbelakang di ujung lambung; tombol "Otomatis" mengembalikan susunan bawaan.',
+    'Slider "Jarak samping" mendorong roda keluar dari lambung (sampai 60 cm tiap sisi, lengkap dengan poros dan spatbor): jejak lebih lebar = lebih stabil di tikungan dan lereng.',
+    'Kru menuntun bidikan seperti auto-aim versi suara: komandan memilih musuh yang terlihat di layar dan paling dekat dengan crosshair, lalu mengarahkan "Left / Right / Up / Down" sampai tepat, kemudian memberi perintah tembak untuk peluru yang dimuat.',
+    'Saat musuh masuk jangkauan, komandan menyebut arah jam dan jaraknya ("Tank! Two o\'clock! Eight hundred!"). Musuh di belakang tetap diperingatkan.',
+  ] },
   { id: 91, title: 'Perbaikan: setir, tepi sungai, suspensi & kru tidak cerewet', items: [
     'Setir kendaraan roda (8x8) dan half-track tidak lagi terbalik saat mundur: stik ke kanan = hidung ke kanan, sama seperti tank. Roda depan kini juga terlihat berbelok ke arah yang benar.',
     'Kendaraan roda tidak lagi macet di lumpur tepi sungai (dulu hambatannya lebih besar dari cengkeraman roda). Dasar sungai kini seperti tanah basah: semua kendaraan bisa naik keluar dari sungai ke tepian.',

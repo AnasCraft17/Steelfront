@@ -115,7 +115,7 @@ export const LIMITS = {
   'hull.nose': [0.1, 0.9, 0.01], 'hull.rnose': [0.1, 0.95, 0.01],
   'hull.ufA': [0, 84, 1], 'hull.lfA': [0, 70, 1], 'hull.urA': [0, 70, 1], 'hull.lrA': [0, 70, 1], 'hull.sideA': [0, 45, 1],
   'hull.t.uf': [5, 700, 1], 'hull.t.lf': [5, 600, 1], 'hull.t.side': [5, 300, 1], 'hull.t.roof': [5, 120, 1], 'hull.t.floor': [5, 120, 1], 'hull.t.rear': [5, 200, 1], 'hull.skirt': [0, 120, 1],
-  'run.n': [2, 10, 1], 'run.D': [0.4, 1.5, 0.01], 'run.tw': [0.25, 0.85, 0.01], 'run.steerAx': [1, 2, 1], 'run.halfLen': [0.4, 0.75, 0.01],
+  'run.n': [2, 10, 1], 'run.D': [0.4, 1.5, 0.01], 'run.tw': [0.25, 0.85, 0.01], 'run.steerAx': [1, 2, 1], 'run.gap': [0, 4, 0.01], 'run.side': [0, 0.6, 0.01], 'run.halfLen': [0.4, 0.75, 0.01],
   vmax: [15, 120, 1],
   'tur.ring': [1.0, 2.6, 0.01], 'tur.W': [1.3, 4.0, 0.05], 'tur.Lf': [0.5, 2.4, 0.05], 'tur.Lr': [0.5, 2.4, 0.05], 'tur.H': [0.45, 1.3, 0.01],
   'tur.fA': [0, 70, 1], 'tur.sA': [0, 45, 1], 'tur.rA': [0, 45, 1], 'tur.z': [-2.5, 2.5, 0.05], 'tur.bustle': [0, 1.6, 0.05],
@@ -124,11 +124,22 @@ export const LIMITS = {
 const getK = (o, k) => k.split('.').reduce((a, b) => a && a[b], o);
 const setK = (o, k, v) => { const p = k.split('.'), l = p.pop(); p.reduce((a, b) => a[b] || (a[b] = {}), o)[l] = v; };
 export { getK, setK };
+// wheeled vehicles: the spacing between neighbouring axles. run.gap 0 = automatic; a set value is kept between
+// tyres touching (diameter + 6 cm) and the axles reaching the hull ends
+export function wheelGap(bp) {
+  const r = bp.run, L = bp.hull.L, R = r.D / 2, n = Math.max(1, r.n);
+  const zA = -L / 2 + R + 0.45, zB = L / 2 - R - Math.max(0.6, L * 0.12), mid = (zA + zB) / 2;
+  const lim = L / 2 - R - 0.1, min = r.D + 0.06, max = Math.max(min, 2 * lim / Math.max(1, n - 1));
+  const auto = n > 1 ? (zB - zA) / (n - 1) : 0, custom = +r.gap > 0, gap = custom ? Math.min(max, Math.max(min, +r.gap)) : auto;
+  // a wide set slides towards the hull's middle so the end axles stay under the hull
+  const half = gap * (n - 1) / 2, c = custom ? Math.min(lim - half, Math.max(-lim + half, mid)) : mid;
+  return { zA, zB, mid: c, min, max, auto, custom, gap };
+}
 export function sanitizeBP(bp0) {
   const bp = JSON.parse(JSON.stringify(bp0 || {})), D = newBlueprint(PRESETS[bp.base] ? bp.base : 'mbt');
   const fill = (a, b) => { for (const k in b) { if (b[k] && typeof b[k] === 'object') { if (!a[k] || typeof a[k] !== 'object') a[k] = {}; fill(a[k], b[k]); } else if (a[k] === undefined || typeof a[k] !== typeof b[k]) a[k] = b[k]; } };
   fill(bp, D);
-  for (const [k, [a, b, st]] of Object.entries(LIMITS)) { let v = +getK(bp, k); if (!isFinite(v)) v = getK(D, k); v = Math.min(b, Math.max(a, v)); if (st >= 1) v = Math.round(v); setK(bp, k, v); }
+  for (const [k, [a, b, st]] of Object.entries(LIMITS)) { let v = +getK(bp, k); if (!isFinite(v)) v = +getK(D, k) || 0; v = Math.min(b, Math.max(a, v)); if (st >= 1) v = Math.round(v); setK(bp, k, v); }
   if (typeof bp.base !== 'string' || !PRESETS[bp.base]) bp.base = 'mbt';
   if (!DRIVES[bp.drive]) bp.drive = 'track'; if (!ENGINES[bp.eng]) bp.eng = D.eng; if (!TRANS[bp.trans]) bp.trans = D.trans; if (!SUSP[bp.run.susp]) bp.run.susp = 'torsion';
   if (!TURRET_TYPES[bp.tur.type]) bp.tur.type = 'box'; if (!GUNS[bp.gun.id]) bp.gun.id = 'rh120';
@@ -522,7 +533,8 @@ export function buildVehicle(bp0, opts = {}) {
   // ---------------- running gear layout
   const trackT = drive === 'wheel' ? 0 : 0.075, tw = r.tw, gap = 0.04;
   const L = h.L, yb = h.clr, W = h.W; let yt = h.clr + h.H;
-  const trackX = W / 2 + gap + tw / 2;
+  // wheeled: run.side pushes the wheels out from the hull (a wider track: steadier against rolling over)
+  const trackX = W / 2 + gap + tw / 2 + (drive === 'wheel' ? r.side || 0 : 0);
   let runTop = 0, belt = null, beltLen = 0, roadZ = [];
   const wheelR = r.D / 2;
   if (drive === 'track' || drive === 'half') {
@@ -551,10 +563,12 @@ export function buildVehicle(bp0, opts = {}) {
     mass.susp = 2 * r.n * SU.kg / 1000;
     if (drive === 'half') { mass.wheels += 0.4; }
   } else {
-    const n = r.n, zA = -L / 2 + wheelR + 0.45, zB = L / 2 - wheelR - Math.max(0.6, L * 0.12);
-    // axles: evenly in two groups when there are 4 or more (8x8 style), else evenly
-    for (let i = 0; i < n; i++) roadZ.push(n === 1 ? 0 : zA + (zB - zA) * i / (n - 1));
-    if (n >= 4) { const mid = (zA + zB) / 2; roadZ = roadZ.map(z => z + Math.sign(z - mid) * 0.15); }
+    const n = r.n, wg = wheelGap(bp);
+    if (!wg.custom) {
+      // auto: axles evenly, in two groups when there are 4 or more (8x8 style)
+      for (let i = 0; i < n; i++) roadZ.push(n === 1 ? 0 : wg.zA + (wg.zB - wg.zA) * i / (n - 1));
+      if (n >= 4) { const mid = (wg.zA + wg.zB) / 2; roadZ = roadZ.map(z => z + Math.sign(z - mid) * 0.15); }
+    } else for (let i = 0; i < n; i++) roadZ.push(wg.mid + (i - (n - 1) / 2) * wg.gap); // the garage's axle spacing, centred where the auto layout is
     roadZ.forEach((z, i) => stations.push({ z, y: wheelR, r: wheelR, road: true, kind: 'tyre', steer: i >= n - r.steerAx ? (i === n - 1 ? 1 : 0.55) : 0 }));
     runTop = r.D + 0.06;
     mass.wheels = 2 * n * (0.08 + 0.22 * r.D * r.D); mass.susp = 2 * n * SU.kg / 1000 * 1.2;
@@ -630,6 +644,9 @@ export function buildVehicle(bp0, opts = {}) {
     const R = st.r + 0.06, x = s * trackX, ya = Math.max(st.y + R * 0.35, ys + 0.02);
     hullG.push(boxM(tw + 0.08, 0.03, R * 1.4, x, ya + 0.02, st.z, PAINT));
     if (!h.spon) hullG.push(boxM(0.05, ya - (st.y) , 0.08, s * (W / 2 + 0.02), (ya + st.y) / 2, st.z, METAL));
+    const out = drive === 'wheel' ? r.side || 0 : 0; // wheels pushed out: an axle / suspension arm from the hull to the hub, a fender arm
+    if (out > 0.03) { hullG.push(cylX(0.07, out + 0.06, s * (W / 2 + 0.02 + (out + 0.06) / 2), st.y, st.z, METAL, 10));
+      hullG.push(boxM(out + 0.04, 0.03, 0.12, s * (W / 2 + 0.02 + out / 2), ya + 0.02, st.z, PAINT)); }
   }
   // side skirts (spaced armour over the upper run)
   if (h.skirt > 0 && drive !== 'wheel') for (const s of [1, -1]) {

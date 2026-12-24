@@ -1358,8 +1358,8 @@ class Game {
         const call = d < 120 ? 'enemy' : 'clk' + (Math.round(rel) % 12);
         const am = P.loaded || P.selAmmo, ap = am === 'APFSDS' && P.M.design && P.M.design.stats.keName === 'AP';
         const fc = am === 'SMOKE' || !am ? null : 'fc_' + (ap ? 'AP' : am);
-        if (!fc || (this.drillT && performance.now() - this.drillT < 25000)) this.crewVoice(call);
-        else if (this.crewSays('commander') && this.crewSays('gunner')) { this.drillT = performance.now(); this.audio.voiceSeq([call, fc, 'ident']); }
+        if (!fc || d < 120) this.crewVoice(call);
+        else if (this.crewSays('commander') && d >= 120) { const R = [200, 400, 600, 800, 1000, 1500, 2000], rr = R.reduce((p, q) => Math.abs(q - d) < Math.abs(p - d) ? q : p); this.audio.voiceSeq([call, 'rng_' + rr]); } // "Tank! Two o'clock!" - "Eight hundred!": the fire command comes once the aim is on it
         else this.crewVoice(call);
         if (P.modules.radio && Math.random() < 0.12) this.crewVoice('radio', 4200);
       } this.spotted.add(t); }
@@ -1372,7 +1372,7 @@ class Game {
   // "Tank! Eight o'clock!" + "Eight hundred!" (bearing from the hull's nose, range rounded)
   commanderCalls(P, L) {
     const now = this.cmdClock || 0;
-    const seen = this.ais.some(a => a.t.alive && a.target === P && a.los && a.t.pos.distanceTo(P.pos) < 2300);
+    const seen = this.ais.some(a => a.t.alive && !a.passive && a.target === P && a.los && a.t.pos.distanceTo(P.pos) < 2300); // (a target that never fires does not count)
     L.seenT = seen ? (L.seenT || 0) + 0.3 : 0; L.relT = (L.relT || 0) - 0.3;
     if (L.seenT > 5 && Math.abs(P.v) < 1.5 && L.relT <= 0 && P.engineOn) {
       L.relT = 60; L.seenT = 0; this.audio.voiceSeq(this.crewSays('driver') ? ['relocate', 'drv_move'] : ['relocate']); return;
@@ -1401,41 +1401,52 @@ class Game {
     const P = this.player; if (CFG.cmdDir === 0 || !P || !P.alive || !this.crewSays('commander')) return;
     this.commanderCalls(P, L);
     if (!this.crewSays('gunner')) return;
-    const ty = P.yaw + P.turretYaw, gp = P.gunElev + P.pitch * Math.cos(P.turretYaw) + P.roll * Math.sin(P.turretYaw);
-    const from = P.muzzleWorld(new THREE.Vector3());
+    // "voice auto-aim": the commander talks the player onto the enemy that is on the screen nearest the crosshair
+    // (where the player is aiming: the camera's heading in both views), left / right / higher / lower, short calls
+    // while the aim closes in, then the fire command once it is on. An enemy behind the gun gets a warning instead.
+    const cam = this.camera, ty = P.yaw + P.turretYaw; cam.updateMatrixWorld();
+    const eye = cam.getWorldPosition(new THREE.Vector3()), cd = cam.getWorldDirection(new THREE.Vector3()), cy = Math.atan2(cd.x, cd.z), cp = Math.asin(THREE.MathUtils.clamp(cd.y, -1, 1)), v3 = new THREE.Vector3();
     let best = null, bs = 1e9, rear = null, rd = 1e9;
     for (const t of this.spotted) {
       if (!t.alive || t.team === P.team) continue;
-      const d = t.pos.distanceTo(P.pos); if (d > 2200 || d < 25) continue;
-      const ey = wrap(Math.atan2(t.pos.x - P.pos.x, t.pos.z - P.pos.z) - ty);
-      if (Math.abs(ey) > 1.92) { if (d < rd) { rd = d; rear = { t, ey }; } continue; } // more than 110 deg off the gun: behind us
-      if (Math.abs(ey) > 0.61) continue;
-      if (Math.abs(ey) < bs) { bs = Math.abs(ey); best = t; }
+      const d = t.pos.distanceTo(P.pos); if (d > 2500 || d < 25) continue;
+      const eg = wrap(Math.atan2(t.pos.x - P.pos.x, t.pos.z - P.pos.z) - ty);
+      if (Math.abs(eg) > 1.92) { if (d < rd) { rd = d; rear = { t, ey: eg }; } continue; } // > 110 deg off the gun: behind us
+      v3.copy(t.root.position); v3.y += 1.2; v3.project(cam); // on the screen?
+      if (v3.z > 1 || Math.abs(v3.x) > 1 || Math.abs(v3.y) > 1) continue;
+      const ec = Math.abs(wrap(Math.atan2(t.pos.x - eye.x, t.pos.z - eye.z) - cy));
+      if (ec < bs) { bs = ec; best = t; }
     }
-    // an enemy in sight behind the gun (and none in front of it): warn, then the short way round
     if (!best && rear && d1500(rear.t, P)) {
-      if ((L.rearT = (L.rearT || 0) - 0.3) <= 0) { L.rearT = 1.2; const eye = P.sightWorld(); L.rearLos = AI.prototype.hasLOS.call({ g: this }, eye, rear.t.root.position.clone().setY(rear.t.y + 1.6)) || rd < 120; }
+      if ((L.rearT = (L.rearT || 0) - 0.3) <= 0) { L.rearT = 1.2; L.rearLos = AI.prototype.hasLOS.call({ g: this }, P.sightWorld(), rear.t.root.position.clone().setY(rear.t.y + 1.6)) || rd < 120; }
       L.backT = (L.backT || 0) - 0.3;
       if (L.rearLos && L.backT <= 0) { L.backT = 20; this.audio.voiceSeq(['dir_back', rear.ey > 0 ? 'dir_l' : 'dir_r']); }
     }
     if (!best) { L.tgt = null; return; }
-    if (best !== L.tgt) { L.tgt = best; L.on = false; L.onSaid = false; L.losT = 0; L.offT = 0; }
-    // still in sight? (checked every ~1 s: the line of sight test costs a few ray casts)
-    if ((L.losT -= 0.3) <= 0) { L.losT = 1; const eye = P.sightWorld(); L.los = AI.prototype.hasLOS.call({ g: this }, eye, best.root.position.clone().setY(best.y + 1.6)); }
+    if (best !== L.tgt) { L.tgt = best; L.on = false; L.onSaid = false; L.losT = 0; L.offT = 0; L.callT = 0; }
+    if ((L.losT -= 0.3) <= 0) { L.losT = 1; L.los = AI.prototype.hasLOS.call({ g: this }, P.sightWorld(), best.root.position.clone().setY(best.y + 1.6)); }
     if (!L.los) return;
+    // where the crosshair has to go: the target's bearing and elevation from the camera (the sight adds the
+    // superelevation itself), against the target's own size at that range
     const to = best.root.position.clone(); to.y += 1.25;
-    const dx = to.x - from.x, dz = to.z - from.z, hd = Math.hypot(dx, dz), typ = P.loaded || P.selAmmo || 'APFSDS';
-    const needP = Math.atan2(to.y - from.y, hd) + this.ballistics.superelevation(typ, hd, P.vMul(typ));
-    const ey = wrap(Math.atan2(dx, dz) - ty), ep = needP - gp;
-    // what a target of ~3.5 m x 2.4 m subtends at this range: the commander only talks while the gun is off it
-    const tolY = Math.max(0.0035, 1.4 / hd), tolP = Math.max(0.0025, 0.7 / hd);
-    // only while the player is actually laying through the sight, and only when the gun has stayed off the target
-    // for a while (not on every small correction); "On target" once per target
-    const off = Math.abs(ey) > tolY * 2.2 || Math.abs(ep) > tolP * 2.2;
-    L.offT = off ? (L.offT || 0) + 0.3 : 0;
-    if (this.view !== 'gunner') return;
-    if (off && L.offT > 1.5) { L.on = false; L.offT = 0; this.crewVoice(Math.abs(ey) > tolY * 2.2 ? (ey > 0 ? 'dir_l' : 'dir_r') : (ep > 0 ? 'dir_u' : 'dir_d')); }
-    else if (!L.on && !L.onSaid && Math.abs(ey) < tolY && Math.abs(ep) < tolP) { L.on = true; L.onSaid = true; this.crewVoice('dir_on'); }
+    const hd = Math.hypot(to.x - eye.x, to.z - eye.z), ey = wrap(Math.atan2(to.x - eye.x, to.z - eye.z) - cy);
+    const ep = Math.atan2(to.y - eye.y, hd) - cp;
+    const tolY = Math.max(0.004, 1.5 / hd), tolP = Math.max(0.003, 0.8 / hd);
+    const offY = Math.abs(ey) > tolY * 1.8, offP = Math.abs(ep) > tolP * 1.8;
+    L.offT = offY || offP ? (L.offT || 0) + 0.3 : 0; L.callT = (L.callT || 0) - 0.3;
+    // close in: a call every ~2.5 s while the aim is off and not already swinging onto it fast
+    const swing = L.prevE !== undefined ? (L.prevE - Math.hypot(ey, ep)) / 0.3 : 0; L.prevE = Math.hypot(ey, ep);
+    if ((offY || offP) && L.offT > 0.6 && L.callT <= 0 && swing < 0.15) {
+      L.on = false; L.callT = 2.5;
+      this.crewVoice(offY && Math.abs(ey) / tolY >= Math.abs(ep) / tolP ? (ey > 0 ? 'dir_l' : 'dir_r') : (ep > 0 ? 'dir_u' : 'dir_d'));
+    } else if (!L.onSaid && Math.abs(ey) < tolY && Math.abs(ep) < tolP) {
+      // on target: the fire command for the round in the breech ("Gunner, sabot, tank!" - "Identified!"), or "On!"
+      L.on = L.onSaid = true;
+      const am = P.loaded || P.selAmmo, ap = am === 'APFSDS' && P.M.design && P.M.design.stats.keName === 'AP';
+      const fc = am && am !== 'SMOKE' ? 'fc_' + (ap ? 'AP' : am) : null;
+      if (fc && this.crewSays('gunner') && !(this.drillT && performance.now() - this.drillT < 25000)) { this.drillT = performance.now(); this.audio.voiceSeq([fc, 'ident']); }
+      else this.crewVoice('dir_on');
+    }
   }
   respawnPlayer(here) {
     const P = this.player; let x = P.pos.x + (here ? 0 : 20), z = P.pos.z + (here ? 0 : 20), yaw = P.yaw;

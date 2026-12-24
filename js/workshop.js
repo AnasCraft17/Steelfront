@@ -2,7 +2,7 @@
 // shows its numbers (mass, power to weight, line-of-sight armour, penetration, ground pressure) and warnings.
 import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
-import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, newBlueprint, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection } from './builder.js';
+import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, newBlueprint, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection } from './builder.js';
 import { GUNS, gunOf } from './design.js';
 import { AMMO } from './tank.js';
 import { askConfirm } from './confirm.js';
@@ -65,9 +65,15 @@ export class Workshop {
     this.drawStats();
   }
   // ---- controls
-  slider(k, label, unit = '', note = '', lim) {
-    const [a, b, st] = lim || LIMITS[k], v = getK(CFG.bp, k);
+  slider(k, label, unit = '', note = '', lim, val) {
+    const [a, b, st] = lim || LIMITS[k], v = val !== undefined ? val : getK(CFG.bp, k);
     return `<div class="wsr"><label>${label}${note ? `<small>${note}</small>` : ''}</label><b id="wsv_${k.replace(/\./g, '_')}">${fmt(v, st)}${unit}</b><input type="range" data-k="${k}" data-u="${unit}" min="${a}" max="${b}" step="${st}" value="${v}"></div>`;
+  }
+  // wheeled: spacing between neighbouring axles (starts at the automatic layout; "Otomatis" returns to it)
+  gapSlider(bp) {
+    const w = wheelGap(bp), r2 = x => Math.round(x * 100) / 100;
+    return this.slider('run.gap', 'Jarak depan–belakang (antar gandar)', ' m', w.custom ? 'diatur sendiri' : 'otomatis', [r2(w.min), r2(Math.max(w.max, w.min + 0.01)), 0.01], r2(w.gap))
+      + (w.custom ? '<div class="chips wsc"><button class="chip" id="wsGapAuto">Otomatis</button></div>' : '');
   }
   chips(k, opts, label) {
     const v = getK(CFG.bp, k);
@@ -86,7 +92,7 @@ export class Workshop {
       case 'run': return `${this.chips('drive', DRIVES, 'Jenis penggerak')}
         ${d === 'wheel' ? this.slider('run.n', 'Jumlah gandar', '', `${bp.run.n * 2}x${bp.run.n * 2} · semua roda penggerak`, [2, 6, 1]) : this.slider('run.n', 'Roda jalan per sisi', '', '', [2, 10, 1])}
         ${this.slider('run.D', d === 'wheel' ? 'Diameter ban' : 'Diameter roda jalan', ' m')}${this.slider('run.tw', d === 'wheel' ? 'Lebar ban' : 'Lebar rantai', ' m', d === 'wheel' ? '' : 'lebih lebar = tekanan tanah lebih kecil')}
-        ${d === 'wheel' ? this.slider('run.steerAx', 'Gandar kemudi', '') : ''}${d === 'half' ? this.slider('run.halfLen', 'Panjang unit rantai', '', 'bagian lambung') : ''}
+        ${d === 'wheel' ? this.gapSlider(bp) + this.slider('run.side', 'Jarak samping (roda keluar)', ' m', `lebar jejak kiri–kanan ${(bp.hull.W + 0.08 + bp.run.tw + 2 * (bp.run.side || 0)).toFixed(2)} m · lebih lebar = lebih stabil, tidak mudah terguling`) + this.slider('run.steerAx', 'Gandar kemudi', '') : ''}${d === 'half' ? this.slider('run.halfLen', 'Panjang unit rantai', '', 'bagian lambung') : ''}
         ${d === 'wheel' ? '<p class="note">Kendaraan roda memakai suspensi koil independen (atau hidropneumatik).</p>' + this.chips('run.susp', { coil: SUSP.coil, hydro: SUSP.hydro }, 'Suspensi') : this.chips('run.susp', Object.fromEntries(Object.entries(SUSP).filter(([k]) => k !== 'coil')), 'Suspensi')}
         <p class="note">${esc(SUSP[bp.run.susp].note)} Frekuensi ${SUSP[bp.run.susp].f} Hz, travel +${Math.round(SUSP[bp.run.susp].bump * 100)}/−${Math.round(SUSP[bp.run.susp].droop * 100)} cm.</p>
         ${d !== 'track' ? '<p class="note">Roda membelok seperti mobil (tidak bisa berputar di tempat), cepat di jalan, lebih mudah selip & amblas di lumpur.</p>' : ''}`;
@@ -138,9 +144,10 @@ export class Workshop {
   }
   wire() {
     const B = $('wsBody');
+    const ga = $('wsGapAuto'); if (ga) ga.onclick = () => { CFG.bp.run.gap = 0; save(); this.changed(true); };
     B.querySelectorAll('input[type=range]').forEach(el => {
       el.oninput = () => { const k = el.dataset.k, st = +el.step; setK(CFG.bp, k, +el.value); const lab = $('wsv_' + k.replace(/\./g, '_')); if (lab) lab.textContent = fmt(+el.value, st) + el.dataset.u; this.changed(false); };
-      el.onchange = () => { save(); if (['run.n', 'gun.L'].includes(el.dataset.k)) this.changed(true); };
+      el.onchange = () => { save(); if (['run.n', 'run.D', 'run.gap', 'run.side', 'gun.L'].includes(el.dataset.k)) this.changed(true); };
     });
     B.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
       const k = b.dataset.c; let v = b.dataset.v; if (!isNaN(+v) && k !== 'gun.id' && k !== 'eng' && k !== 'trans') v = +v;
