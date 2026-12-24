@@ -1,6 +1,7 @@
 // Destructible world: block-built structures with structural support, trees, fences,
 // civilian vehicles, fuel tanks, a bridge, and a pooled rigid-body debris system.
 import * as THREE from 'three';
+import { RubbleField } from './rubble.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuildings, BLD_TYPES, mergedClone } from './modelbld.js';
 import { asphaltTexture } from './roads.js';
@@ -716,7 +717,8 @@ export class World {
     return out;
   }
   // Highest walkable support (terrain or bridge deck / rubble-free slab) below refY + step
-  groundAt(x, z, refY) {
+  // bare: without the rubble lying on it (where falling pieces come to rest)
+  groundAt(x, z, refY, bare = false) {
     let h = this.T.heightAt(x, z);
     if (this.T.roadAt) { const r = this.T.roadAt(x, z); if (r > h) h = r; } // the drawn road surface (see roads.js)
     if (this.mb && this.mb.mounds.length) { const m = this.mb.heightAt(x, z); if (m > h) h = m; } // rubble heaps
@@ -731,6 +733,7 @@ export class World {
       const l = this._padG.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8));
       if (l) for (const p of l) if (Math.abs(x - p.x) <= p.hx && Math.abs(z - p.z) <= p.hz && p.top > h) h = p.top; }
     if (this.testCourse) { const t = this.testCourse.heightAt(x, z); if (t > h) h = t; } // test mode: suspension course obstacles
+    if (!bare && this.rub) h += this.rub.at(x, z); // rubble heaps and the remains of buildings (rubble.js)
     const a = this.hash.get(hkey(Math.floor(x / HC), Math.floor(z / HC)));
     if (a) for (const b of a) {
       if (!b.alive || !b.deck) continue;
@@ -817,7 +820,7 @@ export class World {
           (dir ? dir.x * 2.2 : 0) + (Math.random() - .5) * 2.4, Math.random() * 1.6, (dir ? dir.z * 2.2 : 0) + (Math.random() - .5) * 2.4,
           sz, sz * (0.5 + Math.random() * 0.5), sz * (0.7 + Math.random() * 0.5), bc, 0, true);
       }
-      const gy = this.groundAt(b.x, b.z, b.y);
+      const gy = this.groundAt(b.x, b.z, b.y, true);
       if (!b.floor && b.y - b.hy - gy < 12) for (let i = 0; i < (bd === 1 ? 1 : 2); i++) { const w = Math.min(1.6, Math.max(b.hx, b.hz) * 1.6) * (0.6 + Math.random() * 0.4);
         this.addRubble(b.x + (Math.random() - .5) * 1.2 + (dir ? dir.x : 0) * 0.8, gy + 0.08, b.z + (Math.random() - .5) * 1.2 + (dir ? dir.z : 0) * 0.8, w, w * 0.32, w * (0.7 + Math.random() * 0.4), bc.clone().multiplyScalar(0.8 + Math.random() * 0.2)); }
       // chips and a slow, lingering dust cloud
@@ -899,7 +902,7 @@ export class World {
     this.hideDecor(b);
     const bd = this.gfx.bdebris ?? 2;
     if (bd === 0) return; // 'Mati': the block simply disappears
-    if (bd === 1 && Math.random() < 0.5) { const gy = this.groundAt(b.x, b.z, b.y); if (Math.random() < 0.5) this.addRubble(b.x, gy + 0.1, b.z, b.hx * 1.6, 0.4, b.hz * 1.6, this.blockColor(b)); return; }
+    if (bd === 1 && Math.random() < 0.5) { const gy = this.groundAt(b.x, b.z, b.y, true); if (Math.random() < 0.5) this.addRubble(b.x, gy + 0.1, b.z, b.hx * 1.6, 0.4, b.hz * 1.6, this.blockColor(b)); return; }
     // the block itself falls as a rigid body
     this.spawnDebris(b.x, b.y, b.z, (Math.random() - .5) * 2, -1, (Math.random() - .5) * 2, b.hx * 2, b.hy * 2, b.hz * 2, this.blockColor(b), 0, true, true);
     if (Math.random() < 0.35) this.fx.debrisDust(new THREE.Vector3(b.x, b.y, b.z), MATS[b.mat].dust, 0.7);
@@ -1012,6 +1015,7 @@ export class World {
     this.rCells = new Map(); this.rRef = new Array(this.rmax); this.rnext = 0; this.dLive = 0;
     this.dIM.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1); this.dIM.frustumCulled = true;
   }
+  get rubble() { return this.rub || (this.rub = new RubbleField(this)); }
   rubbleCell(x, z) {
     const CS = 40, k = Math.floor(x / CS) + ',' + Math.floor(z / CS); let c = this.rCells.get(k);
     if (!c) { c = { n: 0, cap: 0, im: null, g: [], box: new THREE.Box3(), bs: new THREE.Sphere() }; this.rCells.set(k, c); this.growCell(c, 32); }
@@ -1025,22 +1029,23 @@ export class World {
   }
   addRubble(x, y, z, sx, sy, sz, col, q) {
     const i = this.rnext; this.rnext = (this.rnext + 1) % this.rmax;
-    const old = this.rRef[i]; if (old) { // ring buffer wrapped: drop the oldest piece (swap-remove inside its cell)
+    const old = this.rRef[i]; if (old) { if (old.pc) this.rubble.remove(old.pc); // ring buffer wrapped: drop the oldest piece (swap-remove inside its cell)
       const c = old.c, last = c.n - 1, m = new THREE.Matrix4(), cl = new THREE.Color();
       if (old.l !== last) { c.im.getMatrixAt(last, m); c.im.setMatrixAt(old.l, m); c.im.getColorAt(last, cl); c.im.setColorAt(old.l, cl); const gi = c.g[last]; c.g[old.l] = gi; this.rRef[gi].l = old.l; }
       c.g.pop(); c.n--; c.im.count = c.n; c.im.instanceMatrix.needsUpdate = true; c.im.instanceColor.needsUpdate = true;
     }
     const c = this.rubbleCell(x, z); if (c.n >= c.cap) this.growCell(c, c.cap * 2);
     const m4 = new THREE.Matrix4(); const qq = q || new THREE.Quaternion().setFromAxisAngle(UP, Math.random() * 6.28);
+    const pc = this.rubble.chunk(x, y, z, qq, sx, sy, sz); y -= pc.over; if (y - this.groundAt(x, z, -1e3, true) < 3) this.rubble.add(pc); // solid ground for the tanks (not up on a bridge deck)
     m4.compose(new THREE.Vector3(x, y, z), qq, new THREE.Vector3(sx, sy, sz)); c.im.setMatrixAt(c.n, m4);
     const cc = col && col.isColor ? col : new THREE.Color(col).multiplyScalar(0.75 + Math.random() * 0.3); c.im.setColorAt(c.n, cc);
     const e = Math.max(sx, sy, sz); c.box.expandByPoint(new THREE.Vector3(x - e, y - e, z - e)); c.box.expandByPoint(new THREE.Vector3(x + e, y + e, z + e)); c.box.getBoundingSphere(c.bs);
-    c.g[c.n] = i; this.rRef[i] = { c, l: c.n }; c.n++; c.im.count = c.n;
+    c.g[c.n] = i; this.rRef[i] = { c, l: c.n, pc: pc.tiles.length ? pc : null }; c.n++; c.im.count = c.n;
     c.im.instanceMatrix.needsUpdate = true; c.im.instanceColor.needsUpdate = true;
   }
   settle(i) { // dynamic piece -> permanent rubble, always resting on the ground (never left hanging in the air)
     const d = this.deb[i]; d.on = false; this.dIM.setMatrixAt(i, ZERO);
-    d.p.y = this.groundAt(d.p.x, d.p.z, d.p.y) + Math.min(d.s.x, d.s.y, d.s.z) * 0.4;
+    d.p.y = this.groundAt(d.p.x, d.p.z, d.p.y, true) + Math.min(d.s.x, d.s.y, d.s.z) * 0.4;
     if (d.persist) this.addRubble(d.p.x, d.p.y, d.p.z, d.s.x, d.s.y, d.s.z, d.c.clone(), d.q.clone());
   }
   spawnDebris(x, y, z, vx, vy, vz, sx, sy, sz, col, ttl = 7, persist = false, big = false) {
@@ -1058,6 +1063,7 @@ export class World {
     if (this.windT) this.windT.value += dt;
     this.updateBridge(dt);
     if (this.mb) this.mb.update(dt);
+    if (this.rub && this.rub.live.size) this.rub.update(dt);
     // falling trees
     for (const f of this.falling) {
       if (f.ang < Math.PI / 2 - 0.05) { f.vel += 2.2 * Math.sin(f.ang + 0.15) * dt * 2; f.ang = Math.min(Math.PI / 2 - 0.05, f.ang + f.vel * dt); f.g.quaternion.setFromAxisAngle(f.axis, f.ang); }
@@ -1072,7 +1078,7 @@ export class World {
       d.v.y -= 9.81 * dt;
       d.p.addScaledVector(d.v, dt);
       const half = Math.min(d.s.x, d.s.y, d.s.z) * 0.45;
-      const gy = Math.max(this.groundAt(d.p.x, d.p.z, d.p.y), d.p.y < WATER_Y ? -50 : -1e9);
+      const gy = Math.max(this.groundAt(d.p.x, d.p.z, d.p.y, true), d.p.y < WATER_Y ? -50 : -1e9);
       if (d.p.y - half < gy) {
         d.p.y = gy + half;
         if (d.big && d.v.y < -3) { // a falling wall section breaks apart on impact

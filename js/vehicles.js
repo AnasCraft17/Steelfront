@@ -139,16 +139,18 @@ function parkingBays(world, scene) {
     const hg = [], col = [], tmp = new THREE.Color();
     const PAL = [0x8d8a84, 0x77736c, 0x9c968b, 0xa39e94, 0x6e6a64, 0x8d8a84, 0x6f5b50, 0x7d6255, 0x5a5650];
     for (const h of heaps) {
-      const n = 24 + Math.floor(rnd() * 10);
+      const n = 24 + Math.floor(rnd() * 10), solid = [];
       for (let i = 0; i < n; i++) {
         const a = rnd() * 6.283, d = Math.sqrt(rnd()) * 1.9 * h.s, w = 0.2 + rnd() * 1.0, hh = 0.1 + rnd() * 0.35, l = 0.2 + rnd() * 0.9;
         const up = Math.max(0, (1 - d / (2.0 * h.s)) * 0.75 * h.s); // a heap: higher in the middle
-        const g = new THREE.BoxGeometry(w, hh, l); g.rotateX((rnd() - 0.5) * 0.9); g.rotateZ((rnd() - 0.5) * 0.9); g.rotateY(rnd() * 3.14);
+        const g = new THREE.BoxGeometry(w, hh, l), rx = (rnd() - 0.5) * 0.9, rz = (rnd() - 0.5) * 0.9, ry = rnd() * 3.14; g.rotateX(rx); g.rotateZ(rz); g.rotateY(ry);
         g.translate(h.x + Math.cos(a) * d, h.y + up + hh * 0.3, h.z + Math.sin(a) * d);
+        solid.push(world.rubble.piece(h.x + Math.cos(a) * d, h.y + up + hh * 0.3, h.z + Math.sin(a) * d, new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YZX')), w / 2, hh / 2, l / 2, true)); // tanks drive over it
         const nn = g.toNonIndexed(); g.dispose(); tmp.setHex(PAL[Math.floor(rnd() * PAL.length)]).multiplyScalar(0.8 + rnd() * 0.35);
         const cc = new Float32Array(nn.attributes.position.count * 3); for (let k = 0; k < cc.length; k += 3) { cc[k] = tmp.r; cc[k + 1] = tmp.g; cc[k + 2] = tmp.b; }
         nn.setAttribute('color', new THREE.BufferAttribute(cc, 3)); hg.push(nn);
       }
+      world.rubbleHeaps = (world.rubbleHeaps || []).concat([{ s: solid, x: h.x, z: h.z }]);
       for (let i = 0; i < 2; i++) { // rebar sticking out
         const g = new THREE.CylinderGeometry(0.02, 0.02, 1.1 + rnd() * 0.6, 4); g.rotateZ(0.6 + rnd() * 0.7); g.rotateY(rnd() * 6.28);
         g.translate(h.x + (rnd() - 0.5) * 1.2, h.y + 0.45 * h.s, h.z + (rnd() - 0.5) * 1.2); const nn = g.toNonIndexed(); g.dispose();
