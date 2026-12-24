@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 101, title: 'Ban, fender dan sambungan jalan', items: [
+    'Ban tidak lagi menembus fender. Ruang di atas ban lebih tinggi, dan suspensi berhenti sebelum ban menyentuh fender.',
+    'Debu pada ban dan roda kini merata melingkar, jadi warnanya tidak berubah saat roda berputar.',
+    'Jalan aspal ke desa menyempit lalu melebur ke jalan tanah. Persimpangan jalan desa menyatu dengan sudut membulat.',
+    'Ujung jalan aspal di pangkalan dan kawasan industri, serta ujung jalan ladang, memudar halus.',
+  ] },
   { id: 100, title: 'Puing bangunan padat: bisa diinjak dan menahan peluru', items: [
     'Tumpukan puing di tepi jalan dan reruntuhan bangunan yang hancur kini padat. Roda dan rantai naik di atasnya, tidak lagi menembus.',
     'Setiap roda mengikuti bentuk puing, jadi suspensi dan badan tank ikut bergoyang.',

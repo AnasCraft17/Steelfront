@@ -121,7 +121,7 @@ class Game {
     this.audio = new Audio();
     this.world = new World(this.scene, this.terrain, this.fx, this.audio, CFG.gfx);
     this.vehicles = new Vehicles(this.world, this.scene); // roadside parking bays + military motor pool
-    clearGrass(this.terrainData, TN, HALF, CELL, [...this.world.reserved, ...this.world.mb.list]); // no tufts through the bays' asphalt or the buildings' floors
+    clearGrass(this.terrainData, TN, HALF, CELL, [...this.world.reserved, ...this.world.mb.list, ...this.roads.userData.bare]); // no tufts through the bays' asphalt or the buildings' floors
     this.roadside = new Roadside(this.world, this.terrain, this.scene); // street lights & traffic signs
     this.trackMarks = new TrackMarks(this); // track imprints on the ground
     this.trackMarks.setLevel(CFG.gfx.tracks);

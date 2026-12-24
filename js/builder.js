@@ -671,6 +671,7 @@ export function buildVehicle(bp0, opts = {}) {
   const L = h.L, yb = h.clr, W = h.W; let yt = h.clr + h.H;
   // wheeled: run.side pushes the wheels out from the hull (a wider track: steadier against rolling over)
   const trackX = W / 2 + gap + tw / 2 + (drive === 'wheel' ? r.side || 0 : 0);
+  let FC = 0.1; // clear height between a tyre and its fender (m)
   let runTop = 0, belt = null, beltLen = 0, roadZ = [];
   const wheelR = r.D / 2;
   if (drive === 'track' || drive === 'half') {
@@ -706,7 +707,10 @@ export function buildVehicle(bp0, opts = {}) {
       if (n >= 4) { const mid = (wg.zA + wg.zB) / 2; roadZ = roadZ.map(z => z + Math.sign(z - mid) * 0.15); }
     } else for (let i = 0; i < n; i++) roadZ.push(wg.mid + (i - (n - 1) / 2) * wg.gap); // the garage's axle spacing, centred where the auto layout is
     roadZ.forEach((z, i) => stations.push({ z, y: wheelR, r: wheelR, road: true, kind: 'tyre', steer: i >= n - r.steerAx ? (i === n - 1 ? 1 : 0.55) : 0 }));
-    runTop = r.D + 0.06;
+    // room over the tyres for the suspension: the arch goes up into the side of the hull where that is tall enough
+    // (a hull shaped by hand keeps its own underside)
+    if (!(h.free && h.free.sec && h.free.sec.length >= 2)) FC += h.spon ? Math.max(0, Math.min(0.09, yt - 0.2 - (r.D + 0.11))) : 0.09;
+    runTop = r.D + FC - 0.04;
     mass.wheels = 2 * n * (0.08 + 0.22 * r.D * r.D); mass.susp = 2 * n * SU.kg / 1000 * 1.2;
   }
   // ---------------- hull: side profile, two bodies (lower between the tracks, upper over them)
@@ -810,8 +814,10 @@ export function buildVehicle(bp0, opts = {}) {
   // fenders over the tracks when there are no sponsons; mud flaps; wheel arches for wheels
   if (drive !== 'wheel' && !h.spon) for (const s of [1, -1]) hullG.push(boxM(tw + 0.06, 0.025, L * 0.97, s * trackX, runTop + 0.04, 0, PAINT));
   const tyres = stations.filter(q => q.kind === 'tyre');
+  // a tyre stops short of its fender, or without one of the hull over it (3 cm: tread blocks and a gap)
+  for (const st of tyres) st.bump = Math.max(0.05, Math.min(SU.bump, r.fender !== 'none' ? FC - 0.03 : h.spon && !freeH ? ys - st.y - st.r - 0.03 : SU.bump));
   if (drive === 'wheel' && r.kit !== 'none') { // the hull side between the wheels
-    const Z = tyres.slice().sort((a, b) => b.z - a.z), Rr = wheelR + 0.112, top = r.D + 0.1, y1 = h.spon && !freeH ? ys + 0.01 : top + 0.022;
+    const Z = tyres.slice().sort((a, b) => b.z - a.z), Rr = wheelR + FC + 0.012, top = r.D + FC, y1 = h.spon && !freeH ? ys + 0.01 : top + 0.022;
     for (let i = 0; i + 1 < Z.length; i++) { const near = Z[i].z - Z[i + 1].z, Rb = wheelR + 0.06, hl = Math.min(Rb * 0.95, near / 2 - 0.01), e0f = hl * 0.65, dyf = Math.min(wheelR * 0.5, (hl - e0f) * 1.3);
       const round = y => y > wheelR + Rr * 0.985 ? Rr * 0.17 : y < wheelR ? Rr : Math.sqrt(Rr * Rr - (y - wheelR) * (y - wheelR));
       const off = r.fender === 'box' ? y => Math.max(y > top - dyf ? e0f + (hl - e0f) * Math.min(1, (top - y) / dyf) : hl, y > top - dyf ? 0 : 0) + 0.015 : round;
@@ -830,12 +836,12 @@ export function buildVehicle(bp0, opts = {}) {
     if (out > 0.03) hullG.push(cylX(0.07, out + 0.06, s * (W / 2 + 0.02 + (out + 0.06) / 2), st.y, st.z, METAL, 10));
     if (r.fender === 'round') {
       // an arch concentric with the wheel; between close axles it stops where it meets the next one
-      const Rf = st.r + 0.1, near = Math.min(9, ...tyres.filter(q => q !== st).map(q => Math.abs(q.z - st.z))), am = Math.min(1.5, Math.asin(Math.min(1, Math.max(0.3, (near / 2 - 0.015) / Rf))));
+      const Rf = st.r + FC, near = Math.min(9, ...tyres.filter(q => q !== st).map(q => Math.abs(q.z - st.z))), am = Math.min(1.5, Math.asin(Math.min(1, Math.max(0.3, (near / 2 - 0.015) / Rf))));
       hullG.push(archFender(Rf, tw + 0.1, am, x, st.y, st.z, s));
       const inner = trackX - tw / 2 - 0.05, wall = Math.min(W / 2, inner), bl = inner - wall + 0.06; // two brackets to the hull side
       for (const q of [-0.55, 0.55]) hullG.push(boxM(bl, 0.05, 0.05, s * (wall + bl / 2 - 0.03), st.y + Math.cos(q * am) * (Rf + 0.02), st.z + Math.sin(q * am) * (Rf + 0.02), METAL, 0, q * am));
     } else if (r.fender === 'box') {
-      const R = st.r + 0.06, near = Math.min(9, ...tyres.filter(q => q !== st).map(q => Math.abs(q.z - st.z))), hl = Math.min(R * 0.95, near / 2 - 0.01), top = st.y + st.r + 0.1; // flat top clear of the tyre, sloped ends
+      const R = st.r + 0.06, near = Math.min(9, ...tyres.filter(q => q !== st).map(q => Math.abs(q.z - st.z))), hl = Math.min(R * 0.95, near / 2 - 0.01), top = st.y + st.r + FC; // flat top clear of the tyre, sloped ends
       hullG.push(boxM(tw + 0.1, 0.03, hl * 1.3, x, top + 0.015, st.z, PAINT), boxM(0.025, 0.07, hl * 1.3, x + s * (tw / 2 + 0.05), top - 0.005, st.z, PAINT));
       const e0f = hl * 0.65, dzf = hl - e0f, dyf = Math.min(st.r * 0.5, dzf * 1.3), sl = Math.hypot(dzf, dyf);
       for (const q of [1, -1]) hullG.push(boxM(tw + 0.1, 0.03, sl + 0.02, x, top + 0.01 - dyf / 2, st.z + q * (e0f + dzf / 2), PAINT, 0, q * Math.atan2(dyf, dzf)));

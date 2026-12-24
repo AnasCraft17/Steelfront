@@ -628,12 +628,13 @@ export const PAINT_PALETTES = [
   ['Musim dingin', ['#e9edef', '#b3b8bb', '#727779']], ['Hutan tropis', ['#56703c', '#3a4a2d', '#8e9655']], ['Pasir & hijau', ['#bfa978', '#6c7949', '#4d4534']],
 ];
 const PATTERN_ID = { none: 0, blotch: 1, digital: 2, stripe: 3, splinter: 4 };
-function camoShader(mat, U) {
+function camoShader(mat, U, wheel) { // wheel: its axle (y, z) in model space and radius, or none
+  const uWheel = { value: wheel || new THREE.Vector3() };
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U);
+    Object.assign(sh.uniforms, U, { uWheel });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCamoP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCamoP = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vCamoP; uniform float uCamoMode, uCamoScale, uGrime; uniform vec3 uCamoA, uCamoB, uCamoC;
+varying vec3 vCamoP; uniform float uCamoMode, uCamoScale, uGrime; uniform vec3 uWheel; uniform vec3 uCamoA, uCamoB, uCamoC;
 float cH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float cN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(cH(i), cH(i + vec3(1,0,0)), f.x), mix(cH(i + vec3(0,1,0)), cH(i + vec3(1,1,0)), f.x), f.y),
@@ -654,9 +655,10 @@ if (uCamoMode > 0.5) { float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.11
   float mott = 0.94 + 0.1 * cN(vCamoP * 9.0); float fade = 1.0 + 0.06 * smoothstep(1.6, 2.6, vCamoP.y);
   vec3 painted = pc * detail * mott * fade; diffuseColor.rgb = mix(diffuseColor.rgb, painted, smoothstep(0.03, 0.07, lum)); }
 // untextured model ('b'): weathering in model space: blotchy wear, fine speckle, dust rising from the ground
-if (uGrime > 0.5) { float gn = cF(vCamoP * 2.6), gm = cN(vCamoP * 13.0);
+// a wheel turns, so its dirt depends only on the distance from the axle: the same all the way round
+if (uGrime > 0.5) { bool whl = uWheel.z > 0.0; float wr = whl ? length(vCamoP.yz - uWheel.xy) : 0.0; vec3 gp = whl ? vec3(vCamoP.x, wr, 0.0) : vCamoP; float gn = cF(gp * 2.6), gm = cN(gp * 13.0);
   diffuseColor.rgb *= 0.86 + 0.22 * gn + 0.08 * gm;
-  float dust = (1.0 - smoothstep(0.1, 1.3, vCamoP.y)) * (0.5 + 0.5 * gn);
+  float dust = (whl ? 0.35 + 0.3 * smoothstep(0.55, 1.0, wr / uWheel.z) : 1.0 - smoothstep(0.1, 1.3, vCamoP.y)) * (0.5 + 0.5 * gn);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.30, 0.22), dust * 0.4); }`);
   };
   mat.customProgramCacheKey = () => 'tankcamo';
@@ -690,7 +692,7 @@ export class Tank {
       for (const { geo, mat, mi, noShadow, plain } of P.geos) {
         let m = mat;
         if (plain) m = mat.clone(); // rubber tyres: not painted
-        else if (!m.transparent) { m = mat.clone(); const track = key.startsWith('track'); this.mats.push({ m, mi, base: mat.color.clone(), track }); if (!track) camoShader(m, this.camoU); } // paint everything but the track belts (wheels included)
+        else if (!m.transparent) { m = mat.clone(); const track = key.startsWith('track'); this.mats.push({ m, mi, base: mat.color.clone(), track }); if (!track) camoShader(m, this.camoU, key.startsWith('wheel') && P.pivot ? new THREE.Vector3(P.pivot.y, P.pivot.z, P.rad || 0.4) : null); } // paint everything but the track belts (wheels included)
         const mesh = new THREE.Mesh(geo, m); mesh.castShadow = !m.transparent && !noShadow; mesh.receiveShadow = true;
         grp.add(mesh);
       }
@@ -1071,7 +1073,8 @@ export class Tank {
           // bump stop: a stiff, heavily damped rubber stop that soaks a big hit up instead of throwing the hull (it
           // was 25x the spring with damping on compression only: an 80 cm step at walking pace pitched the hull to
           // its 43 degree limit and it bounced); one wheel never carries more than 8x its share of the weight
-          if (d > BUMP) F += ks * 6 * (d - BUMP) + cs * 5 * rate;
+          const bump = this.M.stations[i].bump || BUMP; // a tyre under a fender stops short of it
+          if (d > bump) F += ks * 6 * (d - bump) + cs * 5 * rate;
           F = THREE.MathUtils.clamp(F, 0, 8 * G / nW);
           Fy += F; Mp += F * lz; Mr += F * lx;
         }
@@ -1121,7 +1124,7 @@ export class Tank {
         // the ground under this wheel's track (at the track's own side: the wheel pivots sit on the centre line in
         // the model), in the hull frame; the wheel and the lower track run move so the track's underside is on it
         p.set(wh.side === 'L' ? this.M.trackX : -this.M.trackX, 0, wh.rest.z).applyMatrix4(this.body.matrixWorld); p.y = gy; p.applyMatrix4(inv);
-        travel = Math.max(-(this.M.susp ? this.M.susp.droop : 0.34) / S, Math.min((this.M.susp ? this.M.susp.bump : 0.38) / S, p.y - this.trackBot)); // the lower track run follows (see beltShader)
+        travel = Math.max(-(this.M.susp ? this.M.susp.droop : 0.34) / S, Math.min((this.M.stations[wh.s].bump || (this.M.susp ? this.M.susp.bump : 0.38)) / S, p.y - this.trackBot)); // the lower track run follows (see beltShader)
       }
       // the wheel is pushed up fast, comes back down a little slower (rebound damping)
       wh.travel += (travel - wh.travel) * (travel > wh.travel ? 1 : 0.3); // up at once: a lagging wheel sinks into a step edge

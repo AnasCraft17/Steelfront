@@ -74,6 +74,8 @@ export const DIRT_ROADS = [
   { pts: winding([[-449, -238], [-505, -250], [-560, -244]]), w: 2.4 },                                                        // back lane
 ];
 for (const r of DIRT_ROADS) r.dirt = true;
+// where a paved road runs out into the dirt streets: its last metres are packed earth already (roads.js fades the asphalt)
+export const PAVED_TO_DIRT = ROADS.filter(r => r.surf >= 0).flatMap(r => [r.pts[0], r.pts[r.pts.length - 1]]).filter(([x, z]) => DIRT_ROADS.some(d => d.pts.some(p => Math.hypot(p[0] - x, p[1] - z) < 1)));
 // distance from a point to the edge of the nearest dirt road (negative inside it)
 export function dirtDist(x, z) {
   let best = 1e9;
@@ -171,7 +173,7 @@ export class Terrain {
       const desert = sstep(280, 400, x) * sstep(-220, -120, z);
       const mount = sstep(540, 770, Math.max(Math.abs(x), Math.abs(z)));
       if (h < WATER_Y + 0.15) s = 6;
-      else if (rd < 0) s = 1;
+      else if (rd < 0) s = PAVED_TO_DIRT.some(p => Math.hypot(x - p[0], z - p[1]) < 9) ? 7 : 1;
       else if (dirtDist(x, z) < 0.4) s = 7;
       else if (AREAS.some(a => a.surf === 5 && Math.hypot(x - a.x, z - a.z) < a.r * 0.78)) s = 5;
       else if (dx < 75 && h < 2.2) s = 3;
