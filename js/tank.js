@@ -894,7 +894,7 @@ export class Tank {
       FL += Fst * 0.5; FR -= Fst * 0.5;
     }
     // traction limit: tyres grip a road as well as tracks but sink and slip on soft ground
-    const soft = surf.mu < 0.75, trac = surf.mu * W * 0.5 * (dv0 === 'wheel' ? (soft ? 0.7 : 1) : dv0 === 'half' ? (soft ? 0.85 : 1) : 1);
+    const soft = surf.mu < 0.75, trac = surf.mu * W * 0.5 * (dv0 === 'wheel' ? (soft ? 0.8 : 1) : dv0 === 'half' ? (soft ? 0.9 : 1) : 1);
     this.slip = 0;
     if (Math.abs(FL) > trac) { this.slip = Math.max(this.slip, Math.abs(FL) / trac - 1); FL = Math.sign(FL) * trac * 0.92; }
     if (Math.abs(FR) > trac) { this.slip = Math.max(this.slip, Math.abs(FR) / trac - 1); FR = Math.sign(FR) * trac * 0.92; }
@@ -915,7 +915,9 @@ export class Tank {
     const hm = m * 0.5;
     for (const [f0, key, c] of both) {
       let f = f0; const v = this[key];
-      let res = surf.rr * W * 0.5 * (dv0 === 'wheel' ? (soft ? 1.8 : 0.4) : dv0 === 'half' ? (soft ? 1.3 : 0.7) : 1) + (depth > 0 ? v * v * 900 * Math.min(depth, 1.5) : 0);
+      // (wheels sink in: more rolling resistance on soft ground, but always less than the grip, or a wheeled
+      // vehicle could never move off mud: it did, stuck with its wheels spinning on a river bank)
+      let res = surf.rr * W * 0.5 * (dv0 === 'wheel' ? (soft ? 1.25 : 0.4) : dv0 === 'half' ? (soft ? 1.1 : 0.7) : 1) + (depth > 0 ? v * v * 900 * Math.min(depth, 1.5) : 0);
       if (this.modules['track' + (key === 'vL' ? 'L' : 'R')].hp <= 0) res += W * 0.25; // dragging a broken track
       if (brakeOn || (Math.abs(c) < 0.02 && Math.abs(thr) < 0.05 && !steer)) res += 0.85 * surf.mu * W * 0.5 * brakeK;
       // resistance opposes motion; static when nearly stopped
@@ -933,8 +935,10 @@ export class Tank {
     // wheels / half-track: the front wheels set the turn (Ackermann): yaw rate = v tan(steer angle) / wheelbase,
     // the steering lock closing up with speed; the half-track's tracks help a little by braking one side
     if (skid < 1 && !brokenL && !brokenR) {
-      const vm = (this.vL + this.vR) * 0.5, lock = 0.6 / (1 + Math.abs(vm) / 9), ang = steer * lock; // reversing swings the nose the other way, as in a car
-      this.steerAng = steer * lock;
+      // the nose follows the stick in reverse too, as on a tank (the controls are shared): reversing, the front
+      // wheels turn the other way, which is what swings the nose towards the stick
+      const vm = (this.vL + this.vR) * 0.5, lock = 0.6 / (1 + Math.abs(vm) / 9), ang = steer * lock * (vm < -0.05 ? -1 : 1);
+      this.steerAng = ang;
       const yr = Math.abs(vm) > 0.05 ? vm * Math.tan(ang) / ((this.M.wb || 3) * S) : 0;
       const dvW = yr * B, cur = this.vL - this.vR, k = Math.min(1, dt * 6);
       const nd = cur + (dvW + (skid ? steer * 0.15 * Math.min(1, Math.abs(vm) / 2) : 0) - cur) * k; this.vL = vm + nd / 2; this.vR = vm - nd / 2;
@@ -1014,7 +1018,11 @@ export class Tank {
         // the track is ~0.6 m wide: it rests on the highest ground across its width (a road edge or kerb under
         // one half of the track carries it), not just on the ground under its centre line
         const hw = 0.3, ry = this.y + 1.0;
-        const gy = Math.max(w.groundAt(wx, wz, ry), w.groundAt(wx + r.x * hw, wz + r.z * hw, ry), w.groundAt(wx - r.x * hw, wz - r.z * hw, ry));
+        let gy = Math.max(w.groundAt(wx, wz, ry), w.groundAt(wx + r.x * hw, wz + r.z * hw, ry), w.groundAt(wx - r.x * hw, wz - r.z * hw, ry));
+        // the wheel is round: an edge just ahead of / behind the contact point lifts it already, less the curve of the
+        // rim (a step is climbed over the wheel's radius instead of the ground jumping up under it in one frame)
+        const Rw = Math.min(0.5, (this.M.stations[i].r || 0.35) * S);
+        for (const k of [-0.65, 0.65]) { const d = k * Rw, e = w.groundAt(wx + f.x * d, wz + f.z * d, ry) - Rw * (1 - Math.sqrt(1 - k * k)); if (e > gy) gy = e; }
         this.wheelGround[i * 2 + (side > 0 ? 0 : 1)] = gy;
         n++; sx += lx; sz += lz; sy += gy; sxx += lx * lx; szz += lz * lz; sxy += lx * gy; szy += lz * gy; sxz += lx * lz;
       }
@@ -1045,8 +1053,11 @@ export class Tank {
           if (gone[j] || d < -DROOP) { this.suspOn[j] = 0; continue; } // wheel hangs free (or is missing)
           this.suspOn[j] = 1; contact++;
           let F = ks * (d + pre) + cs * rate;
-          if (d > BUMP) F += ks * 25 * (d - BUMP) + cs * 4 * Math.max(0, rate); // bump stop
-          F = Math.max(0, F);
+          // bump stop: a stiff, heavily damped rubber stop that soaks a big hit up instead of throwing the hull (it
+          // was 25x the spring with damping on compression only: an 80 cm step at walking pace pitched the hull to
+          // its 43 degree limit and it bounced); one wheel never carries more than 8x its share of the weight
+          if (d > BUMP) F += ks * 6 * (d - BUMP) + cs * 5 * rate;
+          F = THREE.MathUtils.clamp(F, 0, 8 * G / nW);
           Fy += F; Mp += F * lz; Mr += F * lx;
         }
       }
@@ -1065,7 +1076,9 @@ export class Tank {
     if (contact && this.wasAir && this.yv < -3) { this.shake(Math.min(1, -this.yv / 8)); if (this.isPlayer && !this.game.audio.sfx('thump', null, { vol: 0.9, rate: 0.6, own: true })) this.game.audio.noise(null, { dur: 0.5, f0: 200, f1: 40, vol: 0.8, own: true }); }
     this.wasAir = !contact;
     if (this.y < a - 0.45) { this.y = a - 0.45; this.yv = Math.max(this.yv, 0); }
-    this.pitch = THREE.MathUtils.clamp(this.pitch, -0.75, 0.75); this.roll = THREE.MathUtils.clamp(this.roll, -0.6, 0.6);
+    // at the limits the hull stops turning (no rebound off the clamp)
+    if (Math.abs(this.pitch) > 0.75) { this.pitch = Math.sign(this.pitch) * 0.75; if (this.pv * this.pitch > 0) this.pv = 0; }
+    if (Math.abs(this.roll) > 0.6) { this.roll = Math.sign(this.roll) * 0.6; if (this.rv * this.roll > 0) this.rv = 0; }
     // terrain vibration
     const sp = Math.abs(this.v);
     // hull vibration from the tracks: filtered noise (a rumble, not a per-frame flicker)
@@ -1101,7 +1114,7 @@ export class Tank {
       // trailing arm (~0.5 m, pivot ahead of the wheel): the wheel swings on an arc, moving forward as it travels
       if (wh.road) { const arm = 0.5 / S, t = Math.min(Math.abs(wh.travel), arm * 0.95); wh.pivot.position.z = wh.rest.z + (arm - Math.sqrt(arm * arm - t * t)); }
       wh.pivot.rotation.x = wh.ang;
-      const stw = this.M.stations[wh.s]; if (stw.steer) wh.pivot.rotation.y = (this.steerAng || 0) * stw.steer;
+      const stw = this.M.stations[wh.s]; if (stw.steer) wh.pivot.rotation.y = -(this.steerAng || 0) * stw.steer; // +steer turns right: the wheel toward the hull's right (-x)
       if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = wh.travel; }
     }
     // scroll the track textures

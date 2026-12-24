@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 91, title: 'Perbaikan: setir, tepi sungai, suspensi & kru tidak cerewet', items: [
+    'Setir kendaraan roda (8x8) dan half-track tidak lagi terbalik saat mundur: stik ke kanan = hidung ke kanan, sama seperti tank. Roda depan kini juga terlihat berbelok ke arah yang benar.',
+    'Kendaraan roda tidak lagi macet di lumpur tepi sungai (dulu hambatannya lebih besar dari cengkeraman roda). Dasar sungai kini seperti tanah basah: semua kendaraan bisa naik keluar dari sungai ke tepian.',
+    'Suspensi: melewati tangga/tepi tinggi tidak lagi melempar lambung (dulu sampai miring 43° dan memantul). Pegas mentok kini meredam, roda naik ke tepi mengikuti bentuk rodanya.',
+    'Kru jauh lebih jarang bicara: hanya saat ada kejadian. Obrolan biasa (laporan, arahan, perintah tembak) dilewati bila interkom baru saja dipakai; arahan kiri/kanan hanya saat membidik lewat sight; laporan posisi berkala dihapus. Peringatan penting (kena, kebakaran, kru KO) tetap selalu terdengar.',
+  ] },
   { id: 90, title: 'Suara kru baru: panik, di dalam kabin tank + arahan komandan', items: [
     'Semua suara kru diganti: lebih keras, berteriak panik pada saat genting, dan terdengar dari dalam kabin baja tank (gema pendek, headset interkom, dengung mesin).',
     'Komandan mengarahkan gunner ke target: "Left! / Right! / Higher! / Lower!" sesuai arah laras Anda, lalu "On target!" saat sudah tepat.',

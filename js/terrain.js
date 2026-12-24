@@ -16,7 +16,7 @@ export const SURF = [
   { name: 'Lumpur', rr: 0.20, mu: 0.45, dust: [0.30, 0.24, 0.16], col: [0.30, 0.24, 0.16] },
   { name: 'Batu',   rr: 0.05, mu: 0.70, dust: [0.55, 0.53, 0.50], col: [0.44, 0.42, 0.39] },
   { name: 'Beton',  rr: 0.03, mu: 0.95, dust: [0.55, 0.55, 0.53], col: [0.33, 0.32, 0.30] },
-  { name: 'Air',    rr: 0.25, mu: 0.50, dust: [0.60, 0.70, 0.80], col: [0.24, 0.22, 0.17] },
+  { name: 'Air',    rr: 0.12, mu: 0.60, dust: [0.60, 0.70, 0.80], col: [0.24, 0.22, 0.17] }, // river bed (wet ground); the water's drag comes from the depth
   { name: 'Jalan tanah', rr: 0.05, mu: 0.78, dust: [0.58, 0.50, 0.38], col: [0.46, 0.38, 0.27] },
 ];
 

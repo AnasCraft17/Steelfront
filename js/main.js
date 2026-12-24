@@ -818,7 +818,7 @@ class Game {
       if (e === 'pause') { this.setPaused(!this.paused); continue; }
       if (this.paused || !P) continue;
       switch (e) {
-        case 'fire': if (this.view !== 'free' && this.view !== 'loader') { if (P.fireMain()) { this.crewVoice('fire'); if (Math.random() < 0.5) this.crewVoice('loading', 1300); } else if (P.alive && !P.loaded) this.audio.click(); } break;
+        case 'fire': if (this.view !== 'free' && this.view !== 'loader') { if (P.fireMain()) { this.crewVoice('fire'); } else if (P.alive && !P.loaded) this.audio.click(); } break;
         case 'sight': this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break;
         case 'cam': case 'view': this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break; // only third person + aim (gunner sight)
         case 'zoom': if (this.view === 'gunner') { const max = P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2; this.zoom = this.zoom < 5 ? max : 3; } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.camDist = this.camDist > 10 ? 7 : 13; break;
@@ -1349,7 +1349,7 @@ class Game {
       if (t.team === P.team) continue;
       const d = t.pos.distanceTo(P.pos);
       if (d < 120 || (d < 2000 && AI.prototype.hasLOS.call(los, eye, t.root.position.clone().setY(t.y + 1.6)))) {
-        if (t._seenT && now - t._seenT > 8 && this.spotted.has(t)) t._back = true; // in sight again after a while: report it again
+        if (t._seenT && now - t._seenT > 25 && this.spotted.has(t)) t._back = true; // in sight again after a while: report it again
         t._seenT = now;
         if (!this.spotted.has(t) && t.alive && P.alive) { t._repT = now; // "Tank, two o'clock!": bearing from the hull's nose
         const a = Math.atan2(t.pos.x - P.pos.x, t.pos.z - P.pos.z) - P.yaw, rel = ((-a / (Math.PI / 6)) % 12 + 12) % 12;
@@ -1358,10 +1358,10 @@ class Game {
         const call = d < 120 ? 'enemy' : 'clk' + (Math.round(rel) % 12);
         const am = P.loaded || P.selAmmo, ap = am === 'APFSDS' && P.M.design && P.M.design.stats.keName === 'AP';
         const fc = am === 'SMOKE' || !am ? null : 'fc_' + (ap ? 'AP' : am);
-        if (!fc || (this.drillT && performance.now() - this.drillT < 8000)) this.crewVoice(call);
+        if (!fc || (this.drillT && performance.now() - this.drillT < 25000)) this.crewVoice(call);
         else if (this.crewSays('commander') && this.crewSays('gunner')) { this.drillT = performance.now(); this.audio.voiceSeq([call, fc, 'ident']); }
         else this.crewVoice(call);
-        if (P.modules.radio && Math.random() < 0.35) this.crewVoice('radio', 4200);
+        if (P.modules.radio && Math.random() < 0.12) this.crewVoice('radio', 4200);
       } this.spotted.add(t); }
       else if (d > 2000) this.spotted.delete(t);
     }
@@ -1374,8 +1374,8 @@ class Game {
     const now = this.cmdClock || 0;
     const seen = this.ais.some(a => a.t.alive && a.target === P && a.los && a.t.pos.distanceTo(P.pos) < 2300);
     L.seenT = seen ? (L.seenT || 0) + 0.3 : 0; L.relT = (L.relT || 0) - 0.3;
-    if (L.seenT > 3 && Math.abs(P.v) < 1.5 && L.relT <= 0 && P.engineOn) {
-      L.relT = 20; L.seenT = 0; this.audio.voiceSeq(this.crewSays('driver') ? ['relocate', 'drv_move'] : ['relocate']); return;
+    if (L.seenT > 5 && Math.abs(P.v) < 1.5 && L.relT <= 0 && P.engineOn) {
+      L.relT = 60; L.seenT = 0; this.audio.voiceSeq(this.crewSays('driver') ? ['relocate', 'drv_move'] : ['relocate']); return;
     }
     if ((L.repT = (L.repT || 0) - 0.3) > 0) return;
     const ty = P.yaw + P.turretYaw; let pick = null, pd = 1e9;
@@ -1383,11 +1383,11 @@ class Game {
       if (!t.alive || t.team === P.team || !t._seenT || now - t._seenT > 1.2) continue; // in sight right now
       const d = t.pos.distanceTo(P.pos), b = Math.atan2(t.pos.x - P.pos.x, t.pos.z - P.pos.z);
       const onGun = Math.abs(wrap(b - ty)) < 0.61;
-      const due = t._back || (!onGun && now - (t._repT || 0) > 12);
+      const due = t._back; // only an enemy back in sight after a long while (no periodic reports: too chatty)
       if (due && d < pd) { pd = d; pick = t; }
     }
     if (!pick) return;
-    pick._back = false; pick._repT = now; L.repT = 3;
+    pick._back = false; pick._repT = now; L.repT = 20;
     const a = Math.atan2(pick.pos.x - P.pos.x, pick.pos.z - P.pos.z) - P.yaw, rel = ((-a / (Math.PI / 6)) % 12 + 12) % 12;
     const R = [200, 400, 600, 800, 1000, 1500, 2000], r = R.reduce((p, q) => Math.abs(q - pd) < Math.abs(p - pd) ? q : p);
     this.audio.voiceSeq([pd < 120 ? 'enemy' : 'clk' + (Math.round(rel) % 12), 'rng_' + r]);
@@ -1416,10 +1416,10 @@ class Game {
     if (!best && rear && d1500(rear.t, P)) {
       if ((L.rearT = (L.rearT || 0) - 0.3) <= 0) { L.rearT = 1.2; const eye = P.sightWorld(); L.rearLos = AI.prototype.hasLOS.call({ g: this }, eye, rear.t.root.position.clone().setY(rear.t.y + 1.6)) || rd < 120; }
       L.backT = (L.backT || 0) - 0.3;
-      if (L.rearLos && L.backT <= 0) { L.backT = 7; this.audio.voiceSeq(['dir_back', rear.ey > 0 ? 'dir_l' : 'dir_r']); }
+      if (L.rearLos && L.backT <= 0) { L.backT = 20; this.audio.voiceSeq(['dir_back', rear.ey > 0 ? 'dir_l' : 'dir_r']); }
     }
     if (!best) { L.tgt = null; return; }
-    if (best !== L.tgt) { L.tgt = best; L.on = false; L.losT = 0; }
+    if (best !== L.tgt) { L.tgt = best; L.on = false; L.onSaid = false; L.losT = 0; L.offT = 0; }
     // still in sight? (checked every ~1 s: the line of sight test costs a few ray casts)
     if ((L.losT -= 0.3) <= 0) { L.losT = 1; const eye = P.sightWorld(); L.los = AI.prototype.hasLOS.call({ g: this }, eye, best.root.position.clone().setY(best.y + 1.6)); }
     if (!L.los) return;
@@ -1429,9 +1429,13 @@ class Game {
     const ey = wrap(Math.atan2(dx, dz) - ty), ep = needP - gp;
     // what a target of ~3.5 m x 2.4 m subtends at this range: the commander only talks while the gun is off it
     const tolY = Math.max(0.0035, 1.4 / hd), tolP = Math.max(0.0025, 0.7 / hd);
-    if (Math.abs(ey) > tolY * 2.2) { L.on = false; this.crewVoice(ey > 0 ? 'dir_l' : 'dir_r'); }
-    else if (Math.abs(ep) > tolP * 2.2) { L.on = false; this.crewVoice(ep > 0 ? 'dir_u' : 'dir_d'); }
-    else if (!L.on && Math.abs(ey) < tolY && Math.abs(ep) < tolP) { L.on = true; this.crewVoice('dir_on'); }
+    // only while the player is actually laying through the sight, and only when the gun has stayed off the target
+    // for a while (not on every small correction); "On target" once per target
+    const off = Math.abs(ey) > tolY * 2.2 || Math.abs(ep) > tolP * 2.2;
+    L.offT = off ? (L.offT || 0) + 0.3 : 0;
+    if (this.view !== 'gunner') return;
+    if (off && L.offT > 1.5) { L.on = false; L.offT = 0; this.crewVoice(Math.abs(ey) > tolY * 2.2 ? (ey > 0 ? 'dir_l' : 'dir_r') : (ep > 0 ? 'dir_u' : 'dir_d')); }
+    else if (!L.on && !L.onSaid && Math.abs(ey) < tolY && Math.abs(ep) < tolP) { L.on = true; L.onSaid = true; this.crewVoice('dir_on'); }
   }
   respawnPlayer(here) {
     const P = this.player; let x = P.pos.x + (here ? 0 : 20), z = P.pos.z + (here ? 0 : 20), yaw = P.yaw;
