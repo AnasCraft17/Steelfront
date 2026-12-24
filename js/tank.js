@@ -1023,7 +1023,8 @@ export class Tank {
     if (!touching) this.treePush = 0;
     w.flush();
   }
-  suspension(dt) {
+  // ground height under every road wheel, into wheelGround; returns the mean
+  sampleGround() {
     const w = this.game.world, f = this.forward, r = this.right;
     // sample ground under each road wheel (both tracks)
     let n = 0, sx = 0, sz = 0, sy = 0, sxx = 0, szz = 0, sxy = 0, szy = 0, sxz = 0;
@@ -1053,7 +1054,10 @@ export class Tank {
         n++; sx += lx; sz += lz; sy += gy; sxx += lx * lx; szz += lz * lz; sxy += lx * gy; szy += lz * gy; sxz += lx * lz;
       }
     }
-    const a = sy / n;
+    return sy / n;
+  }
+  suspension(dt) {
+    const a = this.sampleGround(), n = this.M.stations.filter(q => q.road).length * 2;
     // torsion-bar suspension: every road wheel is its own spring + damper carrying part of the hull. The hull
     // (heave, pitch, roll) moves under the sum of the wheel forces, so it rocks over bumps, squats when it
     // accelerates, dives when it brakes, leans out in turns and sags where a wheel has been shot off.
@@ -1114,12 +1118,28 @@ export class Tank {
     this.vibT = sp > 0.5 ? (Math.random() - 0.5) * 0.0025 * Math.min(1, sp / 8) * (this.game.world.T.surfaceAt(this.pos.x, this.pos.z) === 1 ? 0.4 : 1.3) : 0;
     this.vib = (this.vib || 0) + (this.vibT - (this.vib || 0)) * 0.35;
   }
+  // another player's tank: its hull comes from the network, but its wheels stand on the ground here, and the load on each
+  // (for its tyres) follows from how far and how fast its spring is pressed, by the same law as in suspension()
+  puppetWheels(dt) {
+    const cam = this.game.camera, near = !cam || cam.position.distanceToSquared(this.pos) < 150 * 150, G9 = this.wheelGround, SP = this.M.susp;
+    const load = this.wheelLoad || (this.wheelLoad = new Float32Array(G9.length).fill(1)), D = this.suspD || (this.suspD = new Float32Array(G9.length).fill(NaN));
+    const W = 2 * Math.PI * (SP ? SP.f : 1.25), Z = SP ? SP.z : 0.35, DROOP = SP ? SP.droop : 0.34, tp = Math.tan(this.pitch), tr = Math.tan(this.roll);
+    if (near) this.sampleGround();
+    for (let i = 0; i < this.M.stations.length; i++) { const st = this.M.stations[i]; if (!st.road) continue;
+      for (const side of [1, -1]) {
+        const j = i * 2 + (side > 0 ? 0 : 1), h = this.y + st.z * S * tp + side * this.M.trackX * S * tr;
+        if (!near) { G9[j] = h; load[j] = 1; D[j] = NaN; continue; } // too far to see: wheels in line with the hull
+        const d = G9[j] - h, bump = st.bump || (SP ? SP.bump : 0.38), rate = Number.isNaN(D[j]) ? 0 : THREE.MathUtils.clamp((d - D[j]) / Math.max(dt, 1e-3), -3, 3); D[j] = d;
+        let F = d < -DROOP ? 0 : 1 + (W * W * d + 2 * Z * W * rate) / G; if (d > bump) F += (W * W * 6 * (d - bump) + 10 * Z * W * rate) / G;
+        load[j] += (THREE.MathUtils.clamp(F, 0, 8) - load[j]) * Math.min(1, dt * 25); // (the network pose comes in steps: smoothed)
+      } }
+  }
   // rubber tyres give under the load on their wheel: at rest a little, more on a hard landing or over an edge, and
   // they spring back with a short wobble. The axle comes down by what the tyre gives, so it stays on the ground; at
   // the bump stop the tyre takes up what the suspension cannot
   flexTyre(wh, want) {
     const U = wh.inner.userData.tyre, R = wh.r, dt = Math.min(0.05, this.game.dtLast || 1 / 60), j = wh.s * 2 + (wh.side === 'L' ? 0 : 1);
-    const ld = this.wheelLoad && !this.puppet ? this.wheelLoad[j] : 1, goal = R * Math.min(0.17, 0.062 * Math.pow(Math.max(0, ld), 0.75));
+    const ld = this.wheelLoad ? this.wheelLoad[j] : 1, goal = R * Math.min(0.17, 0.062 * Math.pow(Math.max(0, ld), 0.75));
     if (wh.flex === undefined) { wh.flex = goal; wh.flexV = 0; wh.lean = 0; }
     for (let i = 0; i < 3; i++) { const h = dt / 3; wh.flexV += ((goal - wh.flex) * 1300 - wh.flexV * 20) * h; wh.flex += wh.flexV * h; } // 5.7 Hz, 28 % damping
     wh.flex = Math.max(0, Math.min(R * 0.2, wh.flex));

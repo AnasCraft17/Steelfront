@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 103, title: 'Roda pemain lain di mode online', items: [
+    'Ban kendaraan pemain lain kini ikut gepeng, memantul dan miring saat berbelok, seperti di layar pemainnya sendiri.',
+    'Roda dan rantai tank pemain lain mengikuti bentuk tanah di bawahnya.',
+  ] },
   { id: 102, title: 'Ban karet yang elastis', items: [
     'Karet ban kendaraan roda dan half-track melentur: pipih di titik pijak dan dinding sampingnya menggembung.',
     'Makin berat bebannya, makin gepeng bannya. Setelah melompat atau melewati puing, ban memantul kembali.',
