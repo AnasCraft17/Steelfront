@@ -961,8 +961,14 @@ export class Tank {
     const r = this.right;
     this.pos.addScaledVector(fwd, this.v * dt).addScaledVector(r, this.vs * dt);
     { // the map ends at ±HALF (no ground beyond it): stop at the edge instead of driving off into the air
+      const Z = this.game.world.T.zone;
+      if (Z && this.pos.x > Z.x0 - 50 && this.pos.x < Z.x1 + 50 && this.pos.z > Z.z0 - 50 && this.pos.z < Z.z1 + 50) { // on a test map: its own edges
+        const cx = Math.max(Z.x0 + 8, Math.min(Z.x1 - 8, this.pos.x)), cz = Math.max(Z.z0 + 8, Math.min(Z.z1 - 8, this.pos.z));
+        if (cx !== this.pos.x || cz !== this.pos.z) { this.pos.x = cx; this.pos.z = cz; this.v *= 0.5; }
+      } else {
       const L = HALF - 8, ox = Math.abs(this.pos.x) > L, oz = Math.abs(this.pos.z) > L;
       if (ox || oz) { this.pos.x = Math.max(-L, Math.min(L, this.pos.x)); this.pos.z = Math.max(-L, Math.min(L, this.pos.z)); this.v *= 0.5; }
+      }
     }
     // engine rpm follows the turbine output speed with a little inertia
     this.rpm += (nEng - this.rpm) * Math.min(1, dt * (this.engineOn ? 5 : 1.5));

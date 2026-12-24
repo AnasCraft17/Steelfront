@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 94, title: 'Peta tes khusus, mode realistis & komandan yang memandu bidikan', items: [
+    'Dua peta khusus menggantikan mode tes lama: "Tes suspensi" (hanya lintasan uji di lapangan datar sendiri) dan "Lapangan tembak" (garis tembak, papan jarak 100–2000 m, target semua jenis tank). Keduanya jauh dari peta utama: tanpa pohon, bangunan atau sungai.',
+    'Mode realistis (Pengaturan): musuh tidak tampil di peta mini. Komandan yang melacak semua musuh yang pernah terlihat kru dan memandu Anda lewat suara.',
+    'Komandan memandu bertahap seperti auto-aim versi suara: arah jam + jarak bila musuh di luar layar atau jauh dari bidikan, lalu "Left!/Right!", lalu koreksi kecil "A little left!", "Stop! You\'re past him!" bila kebablasan, dan perintah tembak saat tepat. Musuh yang sedang membidik Anda didahulukan.',
+    'Suara arahan baru (10 kalimat) dari komandan yang sama.',
+  ] },
   { id: 93, title: 'Suara kru lewat radio', items: [
     'Suara kru kini terdengar seperti radio militer: frekuensi dipersempit, sedikit pecah, desis pembawa selama bicara dan bunyi squelch "kssh" saat tombol bicara dilepas.',
     'Bisa dikembalikan ke interkom bersih: Pengaturan → Suara kru → Interkom bersih.',

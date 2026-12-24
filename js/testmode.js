@@ -1,4 +1,5 @@
-// "Mode tes": a proving ground with two parts.
+// Test maps: two proving grounds, each a map of its own (flat ground far outside the main map, see Terrain.zone):
+// "Tes suspensi" holds only the course, "Lapangan tembak" only the armour range.
 // 1) Suspension course: concrete obstacles the road wheels really ride over (they feed world.groundAt, which every
 //    road wheel samples): washboard, alternating bumps (roll), steps of 30/50/80 cm, logs, a jump ramp and three
 //    climbing ramps of 20/30/40 degrees. A live read-out shows speed, pitch, roll, vertical g (peak), wheels on the
@@ -8,9 +9,11 @@
 //    armour vs remaining penetration, result) and the target is rebuilt undamaged a moment later.
 import * as THREE from 'three';
 
-const CZ = 520, CX0 = 70; // course centre line (z) and start (x): a flat, dry, open strip of the map
-const FP = { x: 160, z: 0, yaw: 1.5 * Math.PI }; // armour range firing point and the direction the targets stand in (clear sight to 1000 m)
-const DISTS = [100, 250, 500, 1000], ANGLES = [0, 30, 45, 60, 90, 180];
+const CZ = 0, CX0 = 3870; // course centre line (z) and start (x), on the suspension map
+const FP = { x: 0, z: 3200, yaw: 0 }; // the shooting range's firing point; the targets stand down the range (+z)
+const DISTS = [100, 250, 500, 1000, 1500, 2000], ANGLES = [0, 30, 45, 60, 90, 180];
+// the two maps' ground: flat, y 0 (well above the main map's water level), with their own edges
+export const ZONES = { susp: { x0: 3640, x1: 4400, z0: -260, z1: 260, y: 0 }, range: { x0: -380, x1: 380, z0: 3060, z1: 5420, y: 0 } };
 const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 // sections along +x from CX0: [length, name, half width, f(u along, w across) -> height above the ground]
 const SECTIONS = [
@@ -29,8 +32,8 @@ let x = CX0; for (const s of SECTIONS) { s.x0 = x; x += s[0] + 6; } const CX1 = 
 
 export const TEST_FP = FP; // (exported for the tests)
 export class TestMode {
-  constructor(game) {
-    this.g = game; this.group = new THREE.Group(); this.log = []; this.kind = 0; this.di = 1; this.ai = 0;
+  constructor(game, part = 'susp') {
+    this.part = part; this.g = game; this.group = new THREE.Group(); this.log = []; this.kind = 0; this.di = 1; this.ai = 0;
     this.prev = null; this.gPeak = 1; this.gMax = 1; this.travelMax = 0;
   }
   // height of the course surface (absolute y) at x,z, or -Infinity off it: world.groundAt takes the higher one
@@ -60,8 +63,6 @@ export class TestMode {
       const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; m.castShadow = true; this.group.add(m);
       this.group.add(this.sign(s[1], s.x0 - 1, CZ - s[2] - 2));
     }
-    // firing line and distance boards on the armour range
-    this.group.add(this.sign('Lapangan armor · garis tembak', FP.x + 6, FP.z));
     g.scene.add(this.group);
     g.world.testCourse = this;
   }
@@ -76,13 +77,44 @@ export class TestMode {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.8, 0.08), new THREE.MeshStandardMaterial({ color: 0x3a3a36 })); post.position.y = 0.9; grp.add(post);
     grp.position.set(x, y, z); grp.rotation.y = 0; return grp;
   }
+  // the map's own ground: a big textured field (beyond the drivable edge it carries on to the fog), edge posts
+  buildGround() {
+    const Z = ZONES[this.part], c = document.createElement('canvas'); c.width = c.height = 256; const k = c.getContext('2d');
+    const base = this.part === 'range' ? [96, 104, 64] : [88, 100, 60];
+    k.fillStyle = `rgb(${base})`; k.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 2600; i++) { const v = (Math.random() - 0.5) * 34; k.fillStyle = `rgba(${base[0] + v | 0},${base[1] + v | 0},${base[2] + v * 0.6 | 0},0.55)`; k.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 5, 2 + Math.random() * 5); }
+    const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(600, 600); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const cx = (Z.x0 + Z.x1) / 2, cz = (Z.z0 + Z.z1) / 2;
+    const gm = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 }));
+    gm.rotation.x = -Math.PI / 2; gm.position.set(cx, Z.y - 0.02, cz); gm.receiveShadow = true; this.group.add(gm);
+    // the drivable area: red-white posts every 20 m along its edge
+    const pm = new THREE.MeshStandardMaterial({ color: 0xd8d2c4 }), pr = new THREE.MeshStandardMaterial({ color: 0xa8322a }), pg = new THREE.CylinderGeometry(0.08, 0.08, 1.2, 6), rg = new THREE.CylinderGeometry(0.085, 0.085, 0.3, 6);
+    const post = (x, z) => { const a = new THREE.Mesh(pg, pm); a.position.set(x, Z.y + 0.6, z); const b = new THREE.Mesh(rg, pr); b.position.set(x, Z.y + 1.05, z); this.group.add(a, b); };
+    for (let x = Z.x0 + 4; x <= Z.x1 - 4; x += 20) { post(x, Z.z0 + 4); post(x, Z.z1 - 4); }
+    for (let z = Z.z0 + 4; z <= Z.z1 - 4; z += 20) { post(Z.x0 + 4, z); post(Z.x1 - 4, z); }
+    // a low earth bank all round, so the field does not look like a floating plate
+    const bank = new THREE.MeshStandardMaterial({ color: 0x5c5a3e, roughness: 1 });
+    const wall = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), bank); m.position.set(x, Z.y + 0.4, z); m.castShadow = m.receiveShadow = true; this.group.add(m); };
+    const W = Z.x1 - Z.x0, D = Z.z1 - Z.z0; wall(W + 20, 8, cx, Z.z0 - 6); wall(W + 20, 8, cx, Z.z1 + 6); wall(8, D, Z.x0 - 6, cz); wall(8, D, Z.x1 + 6, cz);
+  }
+  // the shooting range: firing line, lane and distance boards
+  buildRange() {
+    const Z = ZONES.range, mk = (w, d, x, z, col) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 })); m.position.set(x, Z.y + 0.02, z); m.receiveShadow = true; this.group.add(m); };
+    mk(40, 0.5, FP.x, FP.z + 4, 0xd8c23a); mk(30, 14, FP.x, FP.z - 4, 0x55554e); // firing line, concrete pad
+    for (const d of DISTS) { mk(24, 0.35, FP.x, FP.z + d, 0xd8d2c4); const b = this.sign(d + ' m', FP.x + 16, FP.z + d); b.rotation.y = Math.PI; this.group.add(b); }
+    const b0 = this.sign('Lapangan tembak · garis tembak', FP.x - 12, FP.z + 6); b0.rotation.y = Math.PI; this.group.add(b0);
+  }
   start() {
-    this.build(); this.makePanel(); this.toCourse(); this.placeTarget();
+    const g = this.g; g.terrain.zone = ZONES[this.part]; this.buildGround();
+    if (this.part === 'susp') { this.build(); g.world.testCourse = this; } else { g.scene.add(this.group); this.buildRange(); }
+    this.makePanel();
+    if (this.part === 'susp') this.toCourse(); else { this.toRange(); this.placeTarget(); }
   }
   dispose() {
     const g = this.g; g.scene.remove(this.group);
     this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
     if (g.world.testCourse === this) g.world.testCourse = null;
+    if (g.terrain.zone === ZONES[this.part]) g.terrain.zone = null;
     if (this.panel) this.panel.remove();
   }
   // move there with a fresh, undamaged tank (a crash on the course can knock out the turret drive, tracks...)
@@ -93,7 +125,7 @@ export class TestMode {
     P.sync && P.sync(); this.g.camYaw = yaw; this.prev = null; this.gMax = 1; this.travelMax = 0;
   }
   toCourse() { this.teleport(CX0 - 22, CZ, Math.PI / 2); this.g.msg('Lintasan suspensi · maju ke timur', 2.5); }
-  toRange() { this.teleport(FP.x, FP.z, FP.yaw); this.g.msg('Lapangan armor · target di depan', 2.5); }
+  toRange() { this.teleport(FP.x, FP.z, FP.yaw); this.g.msg('Lapangan tembak · target di depan', 2.5); }
   types() { return this.g.testTypes(); }
   placeTarget() {
     const g = this.g; this.restT = 0; if (this.target) { g.removeTank(this.target); this.target = null; }
@@ -113,8 +145,8 @@ export class TestMode {
   }
   makePanel() {
     const p = this.panel = document.createElement('div'); p.id = 'testPanel';
-    p.innerHTML = `<div class="tpH"><b>MODE TES</b><button data-a="min">▾</button></div><div class="tpB">
-      <div class="tpRow tpNav"><button data-a="course">Lintasan suspensi</button><button data-a="range">Lapangan armor</button></div>
+    p.innerHTML = `<div class="tpH"><b>${this.part === 'susp' ? 'TES SUSPENSI' : 'LAPANGAN TEMBAK'}</b><button data-a="min">▾</button></div><div class="tpB">
+      <div class="tpRow tpNav"><button data-a="${this.part === 'susp' ? 'course' : 'range'}">${this.part === 'susp' ? 'Kembali ke awal lintasan' : 'Kembali ke garis tembak'}</button></div>
       <div id="tpSusp" class="tpData"></div>
       <div class="tpRow tpRange tpCtl"><button data-a="kind" id="tpKind"></button></div>
       <div class="tpRow tpRange tpCtl"><button data-a="dist" id="tpDist"></button><button data-a="ang" id="tpAng"></button><button data-a="clr">Hapus log</button></div>
@@ -149,11 +181,11 @@ export class TestMode {
     this.panel.classList.toggle('hidden', !g.running || g.paused || g.inGarage);
     // only what matters where the tank is: the course read-out on the course, target controls and the log on the
     // range; through the sight just the last results (the panel must not cover the view)
-    const atC = P.pos.x > CX0 - 70 && P.pos.x < CX1 + 50 && Math.abs(P.pos.z - CZ) < 70;
+    const atC = this.part === 'susp';
     this.panel.classList.toggle('atCourse', atC); this.panel.classList.toggle('atRange', !atC);
     this.panel.classList.toggle('sight', g.view === 'gunner' || g.view === 'sight');
     if (this.restT > 0 && dt > 0 && (this.restT -= dt) <= 0) this.placeTarget();
-    if (!P.alive || dt <= 0) return;
+    if (!P.alive || dt <= 0 || !atC) return;
     // vertical acceleration of the hull (g units, 1 = resting), peak over the last second
     const y = P.root.position.y;
     if (this.prev) { const vy = (y - this.prev.y) / dt, ay = (vy - this.prev.vy) / dt; this.prev.ag = this.prev.ag * 0.6 + ay * 0.4;

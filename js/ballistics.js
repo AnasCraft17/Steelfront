@@ -26,7 +26,8 @@ export class Ballistics {
   step(p, dt) {
     const A = AMMO[p.type];
     p.life += dt;
-    if (p.life > 7 || Math.abs(p.pos.x) > HALF + 200 || Math.abs(p.pos.z) > HALF + 200 || p.pos.y < -60) {
+    const Z = this.game.world.T.zone, inZ = Z && p.pos.x > Z.x0 - 300 && p.pos.x < Z.x1 + 300 && p.pos.z > Z.z0 - 300 && p.pos.z < Z.z1 + 300; // a test map lies outside the main map
+    if (p.life > 7 || (!inZ && (Math.abs(p.pos.x) > HALF + 200 || Math.abs(p.pos.z) > HALF + 200)) || p.pos.y < -60) {
       p.alive = false; return;
     }
     // integrate (semi-implicit) with drag

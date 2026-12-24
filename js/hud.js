@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
 import { SURF, N, HALF, CELL, WORLD } from './terrain.js';
+import { S as CFG_S } from './config.js';
+const CFG_REAL = () => CFG_S.realistic === 1;
 
 export class HUD {
   constructor(game) {
@@ -169,6 +171,8 @@ export class HUD {
   }
   drawMinimap(dt = 0) {
     const c = this.mm, P = this.g.player; if (!this.mapImg) return;
+    const onTest = !!(this.g.terrain && this.g.terrain.zone); if (this._mmTest !== onTest) { this._mmTest = onTest; c.canvas.style.visibility = onTest ? 'hidden' : ''; }
+    if (onTest) return; // the test maps are not on the main map
     const S = 236, H = S / 2, scale = S / 700; // 700 m across
     // smooth heading: follow the camera yaw with a short critically-damped lag so rotation never jumps
     const yawT = this.g.camYaw; if (this.mmYaw === undefined) this.mmYaw = yawT;
@@ -180,7 +184,7 @@ export class HUD {
     const px = (P.root.position.x + HALF) / CELL, pz = (P.root.position.z + HALF) / CELL, k = scale * CELL; // render position (sub-metre, interpolated)
     c.globalAlpha = 0.85; c.imageSmoothingEnabled = true; c.drawImage(this.mapImg, -px * k, -pz * k, N * k, N * k); c.globalAlpha = 1;
     for (const t of this.g.tanks) {
-      if (t === P) continue; if (t.team !== P.team && !this.g.spotted.has(t)) continue;
+      if (t === P) continue; if (t.team !== P.team && (!this.g.spotted.has(t) || CFG_REAL())) continue; // realistic: enemies never on the map, only the commander's calls
       const x = (t.root.position.x - P.root.position.x) * scale, z = (t.root.position.z - P.root.position.z) * scale;
       c.fillStyle = !t.alive ? '#555' : t.team === P.team ? '#5fb7ff' : '#ff4a3a'; c.beginPath(); c.arc(x, z, 6, 0, 7); c.fill();
       if (t.team === P.team && t.alive) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }

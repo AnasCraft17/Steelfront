@@ -69,7 +69,8 @@ const MODES = [
   { id: 'free', name: 'Jelajah bebas', desc: 'Tanpa musuh. Kendarai ke mana saja, uji fisika dan hancurkan lingkungan.' },
   { id: 'combat', name: 'Misi tempur', desc: 'Pertempuran cepat: empat tank musuh menyerang dari arah acak.' },
   { id: 'survival', name: 'Bertahan hidup', desc: 'Gelombang musuh tanpa akhir, makin banyak tiap gelombang.' },
-  { id: 'test', name: 'Mode tes', desc: 'Lintasan uji suspensi (gelombang, tangga, batang kayu, lompatan, tanjakan) dan lapangan uji tembak armor semua jenis tank.' },
+  { id: 'test', name: 'Tes suspensi', desc: 'Peta khusus lintasan uji suspensi: gelombang, gundukan, tangga, batang kayu, lompatan, tanjakan 20–40°.' },
+  { id: 'range', name: 'Lapangan tembak', desc: 'Peta khusus uji tembak armor: semua jenis tank sebagai target, jarak 100–2000 m, sudut 0–180°.' },
   { id: 'campaign', name: 'Kampanye', desc: '3 misi berurutan: Desa sunyi, Pertahankan pangkalan, Serbu kota.' },
   { id: 'coop', name: 'Co-op', desc: '', hidden: true },
   { id: 'coopc', name: 'Co-op', desc: '', hidden: true },
@@ -280,6 +281,7 @@ class Game {
     $('chkInvert').checked = CFG.invert; $('chkInvert').onchange = e => { CFG.invert = e.target.checked; save(); };
     $('selGear').value = CFG.gearMode; $('selGear').onchange = e => { CFG.gearMode = e.target.value; save(); if (this.player) this.player.manual = CFG.gearMode === 'manual'; this.input.setGearButtons(CFG.gearMode === 'manual'); };
     $('selVoice').value = String(CFG.voice ?? 1); $('selVoice').onchange = e => { CFG.voice = +e.target.value; save(); this.audio.resume(); this.audio.voice('ack'); };
+    $('selReal').value = CFG.realistic === 1 ? '1' : '0'; $('selReal').onchange = e => { CFG.realistic = +e.target.value; if (CFG.realistic) CFG.cmdDir = 1; $('selCmdDir').value = '1'; save(); };
     $('selRadio').value = CFG.radio === 0 ? '0' : '1'; $('selRadio').onchange = e => { CFG.radio = +e.target.value; save(); this.audio.setRadio(CFG.radio !== 0); };
     $('selCmdDir').value = CFG.cmdDir === 0 ? '0' : '1'; $('selCmdDir').onchange = e => { CFG.cmdDir = +e.target.value; save(); };
     $('selBgm').value = CFG.bgm ? '1' : '0'; $('selBgm').onchange = e => { CFG.bgm = +e.target.value; save(); this.audio.resume(); this.audio.bgmApply(); };
@@ -586,7 +588,7 @@ class Game {
       this.targets = [[180, 512], [30, 528], [-170, 515], [-470, 525]].map(([x, z]) => this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }));
       this.objective = () => `Target tersisa: ${this.tanks.filter(t => t.team === 1 && t.alive).length}/4 · amunisi tak terbatas`;
     } else if (mode === 'free') this.objective = () => '';
-    else if (mode === 'test') { this.test = new TestMode(this); this.test.start(); this.objective = () => 'Amunisi tak terbatas · panel MODE TES di kiri'; }
+    else if (mode === 'test' || mode === 'range') { this.test = new TestMode(this, mode === 'test' ? 'susp' : 'range'); this.test.start(); this.objective = () => mode === 'test' ? 'Panel TES SUSPENSI di kiri' : 'Amunisi tak terbatas · panel LAPANGAN TEMBAK di kiri'; }
     else if (mode === 'sbox') this.objective = () => `Mabar sandbox · ${1 + this.coop.peers.size} pemain · bebas saling uji tembak`;
     else if (mode === 'combat') {
       // the enemy platoon in a line abreast at its base, facing the centre
@@ -706,7 +708,7 @@ class Game {
     if (t === this.player) {
       this.msg('Tank Anda hancur — ' + reason, 4);
       CFG.profile.deaths++; save();
-      if (this.mode === 'training' || this.mode === 'free' || this.mode === 'sbox' || this.mode === 'test') this.respawnT = 5;
+      if (this.mode === 'training' || this.mode === 'free' || this.mode === 'sbox' || this.mode === 'test' || this.mode === 'range') this.respawnT = 5;
       else if (this.mode === 'coop' || this.mode === 'coopc' || this.mode === 'pvp') { const pv = this.mode === 'pvp' || this.coop.pvp; this.respawnT = pv ? 6 : this.coop.kind === 'sandbox' ? 5 : 10; setTimeout(() => this.running && this.msg(`Tank baru dalam ${this.respawnT | 0} detik`, 3), 2600); }
       else setTimeout(() => this.finish(false), 3500);
     } else {
@@ -734,7 +736,7 @@ class Game {
         }
       }
     }
-    if (this.mode === 'training' || this.mode === 'test') for (const k of AMMO_ORDER) P.ammo[k] = Math.max(P.ammo[k], 5);
+    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') for (const k of AMMO_ORDER) P.ammo[k] = Math.max(P.ammo[k], 5);
   }
   finish(win, draw = false) {
     if (this.hitCam) this.hitCam.hide();
@@ -776,13 +778,13 @@ class Game {
   setPaused(p) {
     if (!this.running) return;
     this.paused = p; $('pause').classList.toggle('hidden', !p);
-    $('pWs').classList.toggle('hidden', !(this.mode === 'free' || this.mode === 'training' || this.mode === 'test' || this.sandboxNet));
+    $('pWs').classList.toggle('hidden', !(this.mode === 'free' || this.mode === 'training' || this.mode === 'test' || this.mode === 'range' || this.sandboxNet));
     if (p) { document.exitPointerLock && document.exitPointerLock(); this.audio.ctx && this.audio.ctx.suspend(); } else this.audio.resume();
   }
   // ---------------------------------------------------------------- reports
   hitReport(r) {
     if (!r || !r.result) return;
-    if (this.test && this.mode === 'test') this.test.onShot(r);
+    if (this.test && this.mode === 'range') this.test.onShot(r);
     if (r.target && r.type !== 'MG') { this.stats.hits++; if (r.result === 'Tembus') { this.stats.pens++; setTimeout(() => r.target.alive && this.crewVoice('target'), 350); }
       else if (r.target.alive && r.type !== 'SMOKE') this.crewVoice(r.result.startsWith('Ricochet') ? 'ric' : 'nopen', 300); }
     const col = r.result === 'Tembus' ? '#7dff8a' : r.result.startsWith('Ricochet') ? '#ffd24a' : r.target ? '#ff8a6a' : '#cfd6cc';
@@ -1065,7 +1067,7 @@ class Game {
   get sandboxNet() { return this.mode === 'sbox' || (this.mode === 'coopc' && this.coop.kind === 'sandbox'); }
   playerModel(mode) {
     const net = mode === 'sbox' || (mode === 'coopc' && this.coop.kind === 'sandbox');
-    return CFG.useBp && CFG.bp && (net || mode === 'free' || mode === 'training' || mode === 'test') ? 'c' : CFG.tankModel;
+    return CFG.useBp && CFG.bp && (net || mode === 'free' || mode === 'training' || mode === 'test' || mode === 'range') ? 'c' : CFG.tankModel;
   }
   gKey() { return this.wsOpen || CFG.useBp ? 'c' : CFG.tankModel; } // what the garage shows
   drawGarageTitle() { $('garageTitle').textContent = this.gKey() === 'c' ? 'GARASI · ' + ((CFG.bp && CFG.bp.name) || 'RANCANGAN').toUpperCase() : 'GARASI · M1 ABRAMS'; }
@@ -1305,7 +1307,7 @@ class Game {
     try { this.updateAudio(); } catch (e) { if (!this.audioErr) { this.audioErr = true; console.warn('audio update', e); } } // sound must never stop the game
     if (this.test) this.test.update(this.paused ? 0 : dt);
     if (this.running) { this.hud.update(dt); $('tbObj').textContent = this.objective ? this.objective() : ''; }
-    if (this.grass) this.grass.update(dt, this.camera, this.vcull);
+    if (this.grass) { const off = !!this.terrain.zone; if (this.grass.group || this.grass.mesh) (this.grass.group || this.grass.mesh).visible = !off; if (!off) this.grass.update(dt, this.camera, this.vcull); } // no tufts on the test maps
     if (this.water.material.userData.scroll) { const t = this.water.material.userData.scroll; t.offset.x = (t.offset.x + dt * 0.012) % 1; t.offset.y = (t.offset.y + dt * 0.007) % 1; }
     const viz = this.cviz || (this.cviz = new CullViz(this)); const vOn = CFG.gfx.cullviz >= 1 && this.running && !this.paused; if (vOn !== viz.on) viz.setOn(vOn); viz.mode = CFG.gfx.cullviz | 0;
     viz.begin(this.renderer);
@@ -1407,16 +1409,20 @@ class Game {
     // while the aim closes in, then the fire command once it is on. An enemy behind the gun gets a warning instead.
     const cam = this.camera, ty = P.yaw + P.turretYaw; cam.updateMatrixWorld();
     const eye = cam.getWorldPosition(new THREE.Vector3()), cd = cam.getWorldDirection(new THREE.Vector3()), cy = Math.atan2(cd.x, cd.z), cp = Math.asin(THREE.MathUtils.clamp(cd.y, -1, 1)), v3 = new THREE.Vector3();
-    let best = null, bs = 1e9, rear = null, rd = 1e9;
+    // the commander keeps track of every enemy the crew has seen (where it is now, while it was in sight in the
+    // last 12 s). Target: the one on the screen nearest the crosshair; if none is on the screen (or in realistic
+    // mode, where the map shows no enemies) the known one nearest the gun's line, a threat aiming at us first
+    let best = null, bs = 1e9, rear = null, rd = 1e9, onScr = false; const now = this.cmdClock || 0;
     for (const t of this.spotted) {
-      if (!t.alive || t.team === P.team) continue;
+      if (!t.alive || t.team === P.team || now - (t._seenT || -99) > 12) continue;
       const d = t.pos.distanceTo(P.pos); if (d > 2500 || d < 25) continue;
       const eg = wrap(Math.atan2(t.pos.x - P.pos.x, t.pos.z - P.pos.z) - ty);
       if (Math.abs(eg) > 1.92) { if (d < rd) { rd = d; rear = { t, ey: eg }; } continue; } // > 110 deg off the gun: behind us
-      v3.copy(t.root.position); v3.y += 1.2; v3.project(cam); // on the screen?
-      if (v3.z > 1 || Math.abs(v3.x) > 1 || Math.abs(v3.y) > 1) continue;
-      const ec = Math.abs(wrap(Math.atan2(t.pos.x - eye.x, t.pos.z - eye.z) - cy));
-      if (ec < bs) { bs = ec; best = t; }
+      v3.copy(t.root.position); v3.y += 1.2; v3.project(cam);
+      const scr = v3.z <= 1 && Math.abs(v3.x) <= 1 && Math.abs(v3.y) <= 1;
+      const threat = this.ais.some(a => a.t === t && a.target === P && a.los) ? 0.6 : 1;
+      const ec = Math.abs(wrap(Math.atan2(t.pos.x - eye.x, t.pos.z - eye.z) - cy)) * (scr ? 0.2 : 1) * threat;
+      if (ec < bs) { bs = ec; best = t; onScr = scr; }
     }
     if (!best && rear && d1500(rear.t, P)) {
       if ((L.rearT = (L.rearT || 0) - 0.3) <= 0) { L.rearT = 1.2; L.rearLos = AI.prototype.hasLOS.call({ g: this }, P.sightWorld(), rear.t.root.position.clone().setY(rear.t.y + 1.6)) || rd < 120; }
@@ -1424,25 +1430,40 @@ class Game {
       if (L.rearLos && L.backT <= 0) { L.backT = 20; this.audio.voiceSeq(['dir_back', rear.ey > 0 ? 'dir_l' : 'dir_r']); }
     }
     if (!best) { L.tgt = null; return; }
-    if (best !== L.tgt) { L.tgt = best; L.on = false; L.onSaid = false; L.losT = 0; L.offT = 0; L.callT = 0; }
+    if (best !== L.tgt) { L.tgt = best; L.on = false; L.onSaid = false; L.losT = 0; L.offT = 0; L.callT = 0; L.lastDir = null; L.coarseT = 0; }
     if ((L.losT -= 0.3) <= 0) { L.losT = 1; L.los = AI.prototype.hasLOS.call({ g: this }, P.sightWorld(), best.root.position.clone().setY(best.y + 1.6)); }
-    if (!L.los) return;
     // where the crosshair has to go: the target's bearing and elevation from the camera (the sight adds the
     // superelevation itself), against the target's own size at that range
     const to = best.root.position.clone(); to.y += 1.25;
     const hd = Math.hypot(to.x - eye.x, to.z - eye.z), ey = wrap(Math.atan2(to.x - eye.x, to.z - eye.z) - cy);
     const ep = Math.atan2(to.y - eye.y, hd) - cp;
-    const tolY = Math.max(0.004, 1.5 / hd), tolP = Math.max(0.003, 0.8 / hd);
+    L.callT = (L.callT || 0) - 0.3; L.coarseT = (L.coarseT || 0) - 0.3;
+    // far off (> 20 degrees, or not on the screen): bearing and range first - "Tank! Two o'clock!" "Eight hundred!"
+    if (Math.abs(ey) > 0.35 || !onScr) {
+      L.on = L.onSaid = false;
+      if (L.coarseT <= 0) { L.coarseT = 7; L.callT = 2.5;
+        const d = best.pos.distanceTo(P.pos), a = Math.atan2(best.pos.x - P.pos.x, best.pos.z - P.pos.z) - P.yaw, rel = ((-a / (Math.PI / 6)) % 12 + 12) % 12;
+        const R = [200, 400, 600, 800, 1000, 1500, 2000], rr = R.reduce((p, q) => Math.abs(q - d) < Math.abs(p - d) ? q : p);
+        this.audio.voiceSeq(['clk' + (Math.round(rel) % 12), 'rng_' + rr]); L.lastDir = ey > 0 ? 'l' : 'r'; }
+      else if (L.callT <= 0) { L.callT = 2.5; this.crewVoice(ey > 0 ? 'dir_l' : 'dir_r'); L.lastDir = ey > 0 ? 'l' : 'r'; }
+      return;
+    }
+    if (!L.los) return;
+    const tolY = Math.max(0.002, 1.5 / hd), tolP = Math.max(0.0015, 0.8 / hd); // the target's half size
     const offY = Math.abs(ey) > tolY * 1.8, offP = Math.abs(ep) > tolP * 1.8;
-    L.offT = offY || offP ? (L.offT || 0) + 0.3 : 0; L.callT = (L.callT || 0) - 0.3;
-    // close in: a call every ~2.5 s while the aim is off and not already swinging onto it fast
+    L.offT = offY || offP ? (L.offT || 0) + 0.3 : 0;
     const swing = L.prevE !== undefined ? (L.prevE - Math.hypot(ey, ep)) / 0.3 : 0; L.prevE = Math.hypot(ey, ep);
     if ((offY || offP) && L.offT > 0.6 && L.callT <= 0 && swing < 0.15) {
-      L.on = false; L.callT = 2.5;
-      this.crewVoice(offY && Math.abs(ey) / tolY >= Math.abs(ep) / tolP ? (ey > 0 ? 'dir_l' : 'dir_r') : (ep > 0 ? 'dir_u' : 'dir_d'));
+      // the call scales with the error: "Left!" when far, "A little left!" when close, "Stop! You're past him!"
+      // when the aim has just swung through the target
+      L.on = false; L.callT = 2.2;
+      const yawErr = offY && Math.abs(ey) / tolY >= Math.abs(ep) / tolP, dir = yawErr ? (ey > 0 ? 'l' : 'r') : (ep > 0 ? 'u' : 'd'), k = yawErr ? Math.abs(ey) / tolY : Math.abs(ep) / tolP;
+      const past = L.lastDir && L.lastDir !== dir && ((L.lastDir === 'l' && dir === 'r') || (L.lastDir === 'r' && dir === 'l') || (L.lastDir === 'u' && dir === 'd') || (L.lastDir === 'd' && dir === 'u'));
+      this.crewVoice(past && k < 8 ? 'dir_st' : 'dir_' + dir + (k < 6 ? '2' : ''));
+      L.lastDir = dir;
     } else if (!L.onSaid && Math.abs(ey) < tolY && Math.abs(ep) < tolP) {
       // on target: the fire command for the round in the breech ("Gunner, sabot, tank!" - "Identified!"), or "On!"
-      L.on = L.onSaid = true;
+      L.on = L.onSaid = true; L.lastDir = null;
       const am = P.loaded || P.selAmmo, ap = am === 'APFSDS' && P.M.design && P.M.design.stats.keName === 'AP';
       const fc = am && am !== 'SMOKE' ? 'fc_' + (ap ? 'AP' : am) : null;
       if (fc && this.crewSays('gunner') && !(this.drillT && performance.now() - this.drillT < 25000)) { this.drillT = performance.now(); this.audio.voiceSeq([fc, 'ident']); }

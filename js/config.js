@@ -32,7 +32,8 @@ const defaults = () => ({
   preset: guessPreset(),
   gfx: { ...PRESETS[guessPreset()] },
   sens: 1, btnScale: 1, invert: false, gearMode: 'auto',
-  vol: 0.8, music: 0.4, bgm: 1, voice: 1, radio: 1, cmdDir: 1, // radio: the crew sounds over a military radio set (band-limited, clipped, hiss, squelch)
+  vol: 0.8, music: 0.4, bgm: 1, voice: 1, radio: 1, cmdDir: 1, realistic: 0, // realistic: no enemies on the minimap; the commander talks you onto them
+  // radio: the crew sounds over a military radio set (band-limited, clipped, hiss, squelch)
   // cmdDir: the commander talks the gunner onto the target (left / right / up / down / on)
   layout: {}, layoutWT: {}, hud: {}, hudOpacity: 1,
   pad: { fire: 7, zoom: 6, mg: 5, ammo: 4, cam: 0, brake: 1, reload: 2, view: 3, pause: 9, ext: 8, repair: 11, gearUp: 12, gearDown: 13 },

@@ -31,6 +31,12 @@ L = {
  'rng_2000': ('C', ["Two thousand! Far!"]),
  'dir_back': ('C', ["Behind us! Enemy behind!", "Contact rear! Traverse rear!", "Six o'clock! Behind us!"]),
  'dir_on':  ('C', ["On! On target!", "That's it! On him!", "Steady! You're on!"]),
+ # fine laying (the commander's corrections get smaller as the gun closes in) and the overshoot call
+ 'dir_l2':  ('C', ["A little left!", "Touch left!"]),
+ 'dir_r2':  ('C', ["A little right!", "Right, a touch!"]),
+ 'dir_u2':  ('C', ["A little up!", "Touch up!"]),
+ 'dir_d2':  ('C', ["A little down!", "Touch down!"]),
+ 'dir_st':  ('C', ["Stop! You're past him!", "Too far! Come back!"]),
  'ident':   ('G', ["Identified!", "Identified! Target!", "Got him! Identified!"]),
  'fire':    ('G', ["On the way!", "On the way!", "Firing! On the way!"]),
  'loading': ('L', ["Loading!", "Loading sabot!"]),
