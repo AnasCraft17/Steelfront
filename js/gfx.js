@@ -171,9 +171,17 @@ export function clearGrass(tex, N, half, cell, rects) {
   tex.needsUpdate = true;
 }
 // grass trampled by tank tracks: one byte per 1.56 m cell over the whole map (written by trackmarks.js)
-export const TRAMPLE_N = 1024;
+export const TRAMPLE_N = 2048;
 export const TRAMPLE = new THREE.DataTexture(new Uint8Array(TRAMPLE_N * TRAMPLE_N), TRAMPLE_N, TRAMPLE_N, THREE.RedFormat, THREE.UnsignedByteType);
 TRAMPLE.magFilter = TRAMPLE.minFilter = THREE.LinearFilter; TRAMPLE.needsUpdate = true;
+// upload only the 64 x 64 squares that changed (keys k = row * 32 + column) instead of the whole 4 MB texture
+export function uploadTrample(renderer, tiles) {
+  const p = renderer && renderer.properties && renderer.properties.get(TRAMPLE), tex = p && p.__webglTexture; if (!tex || TRAMPLE.version !== p.__version) { TRAMPLE.needsUpdate = true; return; }
+  const gl = renderer.getContext(); renderer.state.bindTexture(gl.TEXTURE_2D, tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_ROW_LENGTH, TRAMPLE_N);
+  for (const k of tiles) { const x = (k % 32) * 64, y = Math.floor(k / 32) * 64; gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, 64, 64, gl.RED, gl.UNSIGNED_BYTE, TRAMPLE.image.data, y * TRAMPLE_N + x); }
+  gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+}
 
 // ---------------------------------------------------------------- GPU grass: a fixed grid of tufts that wraps around the camera
 export class Grass {
@@ -521,7 +529,7 @@ export class CellIM extends THREE.Group {
     const i = this.count++; this.cellOf[i] = c; this.local[i] = c.n++; return i;
   }
   build() {
-    for (const c of this.list) { c.im = new THREE.InstancedMesh(this.geometry, this.material, c.n); c.im.castShadow = this._cast; c.im.receiveShadow = this._recv; this.add(c.im); }
+    for (const c of this.list) { c.im = new THREE.InstancedMesh(this.geometry, this.material, c.n); c.im.castShadow = this._cast; c.im.receiveShadow = this._recv; c.im.matrixAutoUpdate = false; this.add(c.im); }
     return this;
   }
   get castShadow() { return this._cast; } set castShadow(v) { this._cast = v; for (const c of this.list || []) if (c.im) c.im.castShadow = v; }

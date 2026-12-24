@@ -5,7 +5,7 @@ import { RubbleField } from './rubble.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuildings, BLD_TYPES, mergedClone } from './modelbld.js';
 import { asphaltTexture } from './roads.js';
-import { AREAS, BRIDGE, HALF, riverX, roadDist, fbm, WATER_Y, DIRT_ROADS, dirtDist, ROADS } from './terrain.js';
+import { AREAS, BRIDGE, HALF, desertAt, riverX, roadDist, fbm, WATER_Y, DIRT_ROADS, dirtDist, ROADS } from './terrain.js';
 import { pineGeometry, leafGeometry, trunkGeometry, foliageMaterial, facadeTextures, worldMappedMaterial, wedgeGeometry, chunkGeometry, CellIM, TRAMPLE, TRAMPLE_N } from './gfx.js';
 import { onBridge as onBridgeXZ } from './roads.js';
 
@@ -52,6 +52,7 @@ export class World {
       const a = i / 8 * Math.PI * 2; this.addSandbagPit(B.x + Math.cos(a) * 85, B.z + Math.sin(a) * 85, a);
     }
     this.addFenceRing(B.x, B.z, 118, 118, 3.2);
+    { const F = AREAS.find(a => a.id === 'airfield'); for (let i = 0; i < 6; i++) this.addSandbagPit(F.x - 200 + i * 85, F.z + 140, Math.PI / 2); }
     // Firing range target boards
     this.rangeBoards = [];
     // Bridge across the river on the main road
@@ -70,15 +71,21 @@ export class World {
       if (desert || fbm(x / 80, z / 80, 2) < 0.52) continue;
       this.tryTree(x, z, rnd() < 0.5 ? 'pine' : 'leaf');
     }
-    const V = AREAS.find(a => a.id === 'village');
-    for (const a of [V]) for (let i = 0; i < 60; i++) { const ang = rnd() * 6.28, r = 20 + rnd() * 110; this.tryTree(a.x + Math.cos(ang) * r, a.z + Math.sin(ang) * r, 'leaf'); }
+    // the outer country: the northern forest carries on, mixed woods in patches elsewhere, none in the desert
+    for (let i = 0, n0 = this.trees.length; i < 15000 && this.trees.length < n0 + 4600; i++) {
+      const x = (rnd() - 0.5) * 2 * (HALF - 230), z = (rnd() - 0.5) * 2 * (HALF - 230), k = rnd();
+      if (Math.max(Math.abs(x), Math.abs(z)) < 600 || desertAt(x, z) > 0.2) continue;
+      const north = z < -500; if (fbm(x / 130 + 5, z / 130, 2) < (north ? 0.34 : 0.5)) continue;
+      this.tryTree(x, z, k < (north ? 0.85 : 0.35) ? 'pine' : 'leaf');
+    }
+    for (const a of AREAS.filter(a => a.village)) for (let i = 0; i < 60; i++) { const ang = rnd() * 6.28, r = 20 + rnd() * 110; this.tryTree(a.x + Math.cos(ang) * r, a.z + Math.sin(ang) * r, 'leaf'); }
   }
   tryTree(x, z, kind) {
     const T = this.T; const s = T.surfaceAt(x, z);
     if (s === 1 || s === 5 || s === 6) return;
     if (roadDist(x, z).d < 6 || dirtDist(x, z) < 2.5) return;
     if (Math.abs(x - riverX(z)) < 26) return;
-    if (AREAS.some(a => a.id !== 'village' && Math.hypot(x - a.x, z - a.z) < a.r * 0.85)) return;
+    if (AREAS.some(a => !a.village && Math.hypot(x - a.x, z - a.z) < a.r * 0.85)) return;
     if (this.queryBlocks(x, z, 4).length) return;
     if (this.queryProps(x, z, 6).some(o => o.kind === 'bld' && Math.abs(o.x - x) < o.hx + 2 && Math.abs(o.z - z) < o.hz + 2)) return;
     const y = T.heightAt(x, z); if (y > 95) return;
@@ -559,7 +566,7 @@ export class World {
     for (const [x, z, rot] of [[-150, 215, 0], [215, 120, 1]]) near('flats-16', x, z, rot, 50);
     // village: farmsteads along the dirt streets (DIRT_ROADS), each house facing its street with a fenced yard and a
     // shed or garage behind; half-timbered houses, family houses and a stucco cottage, ≥ 30 m apart along a street
-    const V = AREAS.find(a => a.id === 'village');
+    const VS = AREAS.filter(a => a.village);
     const VH = ['house-a', 'fam-1', 'house-b', 'fam-2', 'stucco-house', 'house-c', 'fam-3', 'house-d', 'fam-4'];
     const homes = []; let hk = 0;
     for (const r of DIRT_ROADS) {
@@ -570,7 +577,7 @@ export class World {
         let t = acc;
         for (; t < L; t += 34) {
           const px = ax + dx * t, pz = az + dz * t;
-          if (Math.hypot(px - V.x, pz - V.z) > 165) continue;
+          if (!VS.some(V => Math.hypot(px - V.x, pz - V.z) < 165)) continue;
           const along = Math.abs(dx) > Math.abs(dz); // street runs along x: houses face it with their long side (rot 0)
           for (const side of [-1, 1]) {
             if (rnd() < 0.18) continue; // an empty plot / meadow
@@ -600,6 +607,21 @@ export class World {
     near('ind-garage2', B.x - 50, B.z - 30, 0, 20); near('ind-garage2', B.x - 28, B.z - 30, 0, 20); near('ind-garage', B.x - 6, B.z - 30, 0, 20);
     near('warehouse-c', B.x + 35, B.z - 40, 1, 25); near('ind-garage', B.x + 40, B.z + 30, 1, 25); near('water-tower', B.x - 45, B.z + 40, 0, 20);
     for (let i = 0; i < 4; i++) near('container', B.x + 10 + i * 7, B.z - 75, 1, 15);
+    // the outer towns: blocks of houses round the crossroads, a few panel blocks, a clinic, a water tower
+    for (const A of AREAS.filter(a => a.town)) {
+      near('clinic', A.x + 62, A.z - 62, 0, 40); near('water-tower', A.x - 110, A.z + 92, 0, 30);
+      for (let x = -134; x <= 134; x += step) for (let z = -134; z <= 134; z += step) {
+        if (Math.hypot(x, z) > 150) continue; const jx = A.x + x + (rnd() - 0.5) * 6, jz = A.z + z + (rnd() - 0.5) * 6;
+        if (rnd() < 0.2 && mb.add('panel-9', jx, jz, rnd() < 0.5 ? 0 : 1)) continue;
+        const rot = rnd() < 0.5 ? 0 : 1;
+        for (const s of [-1, 1]) for (const t of [-1, 1]) { const o = rot ? [t * 9, s * 10] : [s * 10, t * 9], k = HOUSES[Math.floor(rnd() * HOUSES.length)]; if (rnd() < 0.12) continue; mb.add(k, jx + o[0], jz + o[1], rot + (t > 0 ? 0 : 2)); }
+      }
+    }
+    // airfield: hangars and halls along the apron, stores, a water tower
+    const F = AREAS.find(a => a.id === 'airfield');
+    for (let i = 0; i < 5; i++) near(i % 2 ? 'ind-garage' : 'ind-garage2', F.x - 80 + i * 24, F.z - 40, 0, 12);
+    near('warehouse-c', F.x + 70, F.z - 30, 0, 25); near('water-tower', F.x - 115, F.z + 5, 0, 20); near('clinic', F.x - 20, F.z - 95, 0, 25);
+    for (let i = 0; i < 5; i++) near('container', F.x + 100 + (i % 2) * 8, F.z + 10 + Math.floor(i / 2) * 16, 1, 12);
     return mb.list.length;
   }
   addModelBuildings(gltf) { return this.mb.attach(gltf); }

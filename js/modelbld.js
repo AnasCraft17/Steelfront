@@ -94,7 +94,8 @@ export class ModelBuildings {
   instances(key) {
     const T = this.T[key]; if (T.im) return T.im;
     for (const m of T.ims || []) { m.parent && m.parent.remove(m); m.dispose(); }
-    T.ims = T.parts.map(p => { const m = new THREE.InstancedMesh(p.g, p.m, T.list.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; this.w.group.add(m); return m; });
+    T.ims = T.parts.map(p => { const m = new THREE.InstancedMesh(p.g, p.m, T.list.length); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0;
+      m.onBeforeShadow = () => { m.userData.all = m.count; m.count = m.userData.near || 0; }; m.onAfterShadow = () => { m.count = m.userData.all; }; this.w.group.add(m); return m; });
     T.sig = ''; return (T.im = T.ims);
   }
   // a shell or a ray against one building: its box (they are solid and never break)
@@ -110,12 +111,14 @@ export class ModelBuildings {
   update() {}
   heightAt() { return -Infinity; }
   cull(vc) {
+    const far = (this.w.gfx ? this.w.gfx.view : 1100) * 0.85; // small houses fade into the haze; tall blocks and towers stay in sight
     for (const key in this.T) {
       const T = this.T[key]; if (!T.list || !T.list.length) continue; const ims = this.instances(key);
-      const vis = []; let sig = '';
-      for (let i = 0; i < T.list.length; i++) { const o = T.list[i], v = vc.sphere(o.c, Math.hypot(o.hx, o.hz, o.h / 2) + 1, o.h); o.g.visible = v; if (v) { vis.push(o); sig += i + ','; } }
+      const vis = [], rest = []; let sig = '';
+      for (let i = 0; i < T.list.length; i++) { const o = T.list[i], v = (o.h > 16 || Math.hypot(o.x - vc.cam.x, o.z - vc.cam.z) < far) && vc.sphere(o.c, Math.hypot(o.hx, o.hz, o.h / 2) + 1, o.h); o.g.visible = v; if (v) { const n = Math.hypot(o.x - vc.cam.x, o.z - vc.cam.z) < 270 + Math.max(o.hx, o.hz); (n ? vis : rest).push(o); sig += i + (n ? 'n,' : ','); } }
+      const near = vis.length; vis.push(...rest); // near ones first: only those are drawn into the shadow map (it covers 90 m round the tank)
       if (sig === T.sig) continue; T.sig = sig; // same set as last frame: nothing to upload
-      for (const m of ims) { vis.forEach((o, n) => m.setMatrixAt(n, o.g.matrixWorld)); m.count = vis.length; m.instanceMatrix.needsUpdate = true; }
+      for (const m of ims) { vis.forEach((o, n) => m.setMatrixAt(n, o.g.matrixWorld)); m.count = vis.length; m.userData.near = near; m.instanceMatrix.needsUpdate = true; }
     }
   }
 }

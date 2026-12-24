@@ -2,6 +2,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 106, title: 'Peta 3,2 km', items: [
+    'Peta kini 3,2 × 3,2 km, empat kali lebih luas. Misi lama tetap di tempatnya, di bagian tengah.',
+    'Tempat baru: Kota gurun, Kota selatan, Desa barat, Desa hutan dan Lapangan terbang dengan landasan pacu.',
+    'Jalan lingkar menghubungkan semua daerah luar, dengan dua penyeberangan sungai dangkal baru. Hutan dan gunung juga bertambah.',
+    'Ketuk peta kecil untuk membuka peta penuh dengan nama tempat, ketuk lagi untuk menutup.',
+    'Misi tempur kini juga bisa dimulai di sekitar kota dan desa baru.',
+    'Artileri 155 mm menjangkau sekitar 3,1 km. Co-op dan PvP: semua pemain harus memakai versi ini.',
+  ] },
   { id: 105, title: 'Truk artileri 155 mm', items: [
     'Kendaraan baru di Garasi: truk artileri 6x6 dengan howitzer 155 mm. Desain bengkelmu tetap tersimpan.',
     'Tombol ARTILERI membuka bidikan dari atas: geser untuk memilih sasaran, lalu tembak dengan lintasan tinggi dari sekitar 230 m sampai ujung peta.',

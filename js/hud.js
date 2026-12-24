@@ -3,7 +3,7 @@
 import { TankIcon, drawSprite } from './tankicon.js';
 import * as THREE from 'three';
 import { ARTY_SIG, GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
-import { SURF, N, HALF, CELL, WORLD } from './terrain.js';
+import { SURF, N, HALF, CELL, WORLD, AREAS } from './terrain.js';
 import { S as CFG_S } from './config.js';
 const CFG_REAL = () => CFG_S.realistic === 1;
 
@@ -13,6 +13,9 @@ export class HUD {
     this.cv = document.getElementById('sight'); this.cx = this.cv.getContext('2d');
     this.dmg = document.getElementById('dmg').getContext('2d');
     this.mm = document.getElementById('minimap').getContext('2d');
+    // tapping the minimap opens the whole map (3.2 km, with place names), tapping again closes it
+    { const c = this.mm.canvas; c.style.pointerEvents = 'auto'; for (const e of ['pointerdown', 'touchstart', 'mousedown']) c.addEventListener(e, ev => ev.stopPropagation(), { passive: true });
+      c.addEventListener('click', ev => { ev.stopPropagation(); this.wideMap(!this.mmWide); }); }
     this.cmp = document.getElementById('compass').getContext('2d');
     this.tele = document.getElementById('tele'); this.msgEl = document.getElementById('msg'); this.log = document.getElementById('hitlog');
     this.crack = document.getElementById('crack');
@@ -169,10 +172,23 @@ export class HUD {
     if (!P.alive) { c.fillStyle = '#e0402a'; c.font = '700 34px "Barlow Condensed"'; c.fillText('HANCUR', 0, 0); }
     c.restore();
   }
+  wideMap(on) { this.mmWide = on; const c = this.mm.canvas, px = 'min(62vh, 300px)'; c.width = c.height = on ? 472 : 236; c.style.width = c.style.height = on ? px : ''; c.style.zIndex = on ? 30 : ''; }
+  // the whole map, north up: place names, tanks (as on the minimap) and the artillery's aim point
+  drawWideMap(c, P) {
+    const S = 472, k = S / WORLD, at = (x, z) => [(x + HALF) * k, (z + HALF) * k]; if (this.mmYaw !== undefined) this.mmYaw = this.g.camYaw; else this.mmYaw = 0;
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, S, S); c.globalAlpha = 0.95; c.imageSmoothingEnabled = true; c.drawImage(this.mapImg, 0, 0, S, S); c.globalAlpha = 1;
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '600 19px "Barlow Condensed"'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.7)'; c.fillStyle = '#fff';
+    for (const a of AREAS) { const [x, y] = at(a.x, a.z), w = c.measureText(a.name).width / 2 + 5, X = Math.max(w, Math.min(S - w, x)), Y = y - a.r * k - 6; c.strokeText(a.name, X, Y); c.fillText(a.name, X, Y); }
+    for (const t of this.g.tanks) { if (t === P || (t.team !== P.team && (!this.g.spotted.has(t) || CFG_REAL()))) continue; const [x, y] = at(t.root.position.x, t.root.position.z); c.fillStyle = !t.alive ? '#555' : t.team === P.team ? '#5fb7ff' : '#ff4a3a'; c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); }
+    const [px, py] = at(P.root.position.x, P.root.position.z);
+    if (this.g.view === 'arty' && this.g.artyT) { const [x, y] = at(this.g.artyT.x, this.g.artyT.z); c.strokeStyle = '#ffb040'; c.lineWidth = 2.5; c.setLineDash([6, 5]); c.beginPath(); c.moveTo(px, py); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.beginPath(); c.arc(x, y, 8, 0, 7); c.moveTo(x - 13, y); c.lineTo(x + 13, y); c.moveTo(x, y - 13); c.lineTo(x, y + 13); c.stroke(); }
+    c.save(); c.translate(px, py); c.rotate(Math.PI - P.yaw); c.fillStyle = '#d9f26a'; c.strokeStyle = '#000'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, -13); c.lineTo(9, 10); c.lineTo(0, 5); c.lineTo(-9, 10); c.closePath(); c.fill(); c.stroke(); c.restore();
+  }
   drawMinimap(dt = 0) {
     const c = this.mm, P = this.g.player; if (!this.mapImg) return;
     const onTest = !!(this.g.terrain && this.g.terrain.zone); if (this._mmTest !== onTest) { this._mmTest = onTest; c.canvas.style.visibility = onTest ? 'hidden' : ''; }
     if (onTest) return; // the test maps are not on the main map
+    if (this.mmWide) { this.drawWideMap(c, P); return; }
     const S = 236, H = S / 2, scale = S / 700; // 700 m across
     // smooth heading: follow the camera yaw with a short critically-damped lag so rotation never jumps
     const yawT = this.g.camYaw; if (this.mmYaw === undefined) this.mmYaw = yawT;

@@ -4,7 +4,7 @@
 // it over (it falls like a felled tree). Lights switch on at dusk: a warm lens and a pool of light on the road.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ROADS, WATER_Y } from './terrain.js';
+import { ROADS, WATER_Y, HALF, AREAS } from './terrain.js';
 import { sampleRoad, inOtherRoad, onBridge, SHOULDER } from './roads.js';
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -78,7 +78,7 @@ export class Roadside {
   // ---------------- placement
   free(x, z, r = 1.3) { // nothing solid there (buildings, model buildings, other props), not in water, not on a road
     const w = this.w, T = this.T, y = T.heightAt(x, z);
-    if (Math.abs(x) > 690 || Math.abs(z) > 690 || y < WATER_Y + 0.4 || onBridge(x, z)) return false;
+    if (Math.abs(x) > HALF - 110 || Math.abs(z) > HALF - 110 || y < WATER_Y + 0.4 || onBridge(x, z)) return false;
     if (w.queryBlocks(x, z, r + 1).some(b => Math.abs(b.x - x) < b.hx + r && Math.abs(b.z - z) < b.hz + r)) return false;
     for (const o of w.queryProps(x, z, r + 8)) {
       if (o.kind === 'bld' || o.kind === 'car' || o.kind === 'fuel') { if (Math.abs(o.x - x) < (o.hx || 2) + r && Math.abs(o.z - z) < (o.hz || 2) + r) return false; }
@@ -89,7 +89,8 @@ export class Roadside {
     return true;
   }
   place() {
-    const roads = ROADS.filter(r => r.surf >= 0);
+    const roads = ROADS.filter(r => r.surf >= 0 && !r.runway);
+    const lit = (x, z) => Math.max(Math.abs(x), Math.abs(z)) < 690 || AREAS.some(a => Math.hypot(x - a.x, z - a.z) < a.r * 1.1); // no street lights out in the country
     for (const r of roads) {
       const S = sampleRoad(r), off = r.w + SHOULDER + 0.75, end = S[S.length - 1].s;
       const dirAt = i => { const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)], L = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [(b.x - a.x) / L, (b.z - a.z) / L]; };
@@ -97,7 +98,7 @@ export class Roadside {
       // street lights: alternate sides, not within 10 m of a junction
       let side = 1, k = 0;
       for (let s = 20; s < end - 10; s += LIGHT_EVERY, k++) {
-        const i = at(s), p = S[i]; if (inOtherRoad(p.x, p.z, r, 10)) continue;
+        const i = at(s), p = S[i]; if (!lit(p.x, p.z) || inOtherRoad(p.x, p.z, r, 10)) continue;
         side = k % 2 ? 1 : -1;
         const x = p.x + p.nx * off * side, z = p.z + p.nz * off * side;
         if (!this.free(x, z) || Math.abs(this.T.heightAt(x, z) - this.T.heightAt(p.x, p.z)) > 1.4) continue;

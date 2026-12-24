@@ -99,7 +99,7 @@ function parkingBays(world, scene) {
   const T = world.T, pads = [], lines = [], lots = world.reserved, heaps = [];
   const C = AREAS.find(a => a.id === 'city');
   // the two main roads (axis aligned) inside the city; bays every ~55 m, 9 stalls each, alternating sides
-  const main = ROADS.filter(r => r.surf >= 0 && r.w >= 7);
+  const main = ROADS.filter(r => r.surf >= 0 && r.w >= 7 && !r.runway);
   for (const r of main) {
     const [[ax, az], [bx, bz]] = r.pts, L = Math.hypot(bx - ax, bz - az), dx = (bx - ax) / L, dz = (bz - az) / L, nx = -dz, nz = dx;
     let side = 1, k = 0;

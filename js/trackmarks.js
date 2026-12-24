@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { S } from './tank.js';
 import { roadDist, HALF } from './terrain.js';
-import { TRAMPLE, TRAMPLE_N } from './gfx.js';
+import { TRAMPLE, TRAMPLE_N, uploadTrample } from './gfx.js';
 
 const MAX = 3600, SEG = 0.6, LIFE = 240; // instances, metres per segment, seconds until gone
 const TRACK_W = 0.635;                   // M1 track width (m)
@@ -94,7 +94,7 @@ attribute float aBirth; attribute vec2 aTint; varying float vFade; uniform float
     for (let t = 0; t <= 1; t += 0.5) {
       const x = Math.floor((a.x + (b.x - a.x) * t + HALF) * k), z = Math.floor((a.z + (b.z - a.z) * t + HALF) * k);
       if (x < 0 || z < 0 || x >= TRAMPLE_N || z >= TRAMPLE_N) continue;
-      const i = z * TRAMPLE_N + x; if (d[i] !== 255) { d[i] = 255; this.tDirty = true; }
+      const i = z * TRAMPLE_N + x; if (d[i] !== 255) { d[i] = 255; this.tDirty = true; (this.tTiles || (this.tTiles = new Set())).add((z >> 6) * 32 + (x >> 6)); }
     }
   }
   // graphics setting 'tracks': 0 off (nothing laid or drawn, grass not flattened), 1 short (700 segments: the
@@ -124,7 +124,7 @@ attribute float aBirth; attribute vec2 aTint; varying float vFade; uniform float
       st.y = t.y;
     }
     this.tT = (this.tT || 0) + dt;
-    if (this.tDirty && this.tT > 0.5) { this.tDirty = false; this.tT = 0; TRAMPLE.needsUpdate = true; } // re-upload at most twice a second
+    if (this.tDirty && this.tT > 0.5) { this.tDirty = false; this.tT = 0; uploadTrample(this.g && this.g.renderer, this.tTiles); this.tTiles.clear(); } // re-upload at most twice a second
     if (this.dirty) { // upload only the slots written since the last frame (not the whole 3600-instance buffer)
       this.dirty = false; const lo = this.lo, n = this.hi - lo + 1; this.lo = MAX; this.hi = -1;
       const im = this.mesh.instanceMatrix;

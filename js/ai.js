@@ -2,7 +2,7 @@
 // via bridge or ford, obstacle avoidance, hull angling, lead + ballistic superelevation.
 import * as THREE from 'three';
 import { wrap, AMMO } from './tank.js';
-import { riverX, BRIDGE, FORD, WATER_Y, HALF } from './terrain.js';
+import { riverX, BRIDGE, FORDS, WATER_Y, HALF } from './terrain.js';
 import { concealment } from './bush.js';
 import { camoMatch } from './camomatch.js';
 
@@ -188,7 +188,7 @@ export class AI {
     return false;
   }
   // river crossings, along x (the river runs north-south): bridge deck / ford, half length and the lane half width
-  crossings() { return [{ x: BRIDGE.x, z: BRIDGE.z, hl: BRIDGE.len / 2 + 6, lane: 3.5 }, { x: FORD.x, z: FORD.z, hl: 24, lane: 4 }]; }
+  crossings() { return [{ x: BRIDGE.x, z: BRIDGE.z, hl: BRIDGE.len / 2 + 6, lane: 3.5 }, ...FORDS.map(F => ({ x: F.x, z: F.z, hl: 24, lane: 4 }))]; }
   // the crossing this tank is on (deck / ford), if any
   onCrossing(p) { for (const c of this.crossings()) if (Math.abs(p.x - c.x) < c.hl && Math.abs(p.z - c.z) < 9) return c; return null; }
   routeRiver(from, to) {

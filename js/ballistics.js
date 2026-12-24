@@ -5,9 +5,9 @@ import { AMMO } from './tank.js';
 import { SURF, WATER_Y, HALF } from './terrain.js';
 
 const G = 9.81;
-// Indirect fire. A real 155 mm throws its shell 5 to 40 km; this map is 1.6 km across, so the propellant charges are scaled
-// down (58-177 m/s) to give true high arcs (46-70 degrees, 8 to 33 s in the air) over 250 m to the map's far corner.
-export const ARTY_CHARGES = [58, 67, 77, 88, 101, 116, 134, 154, 177]; // each 15% faster than the last, so that their ranges overlap
+// Indirect fire. A real 155 mm throws its shell 5 to 40 km; this map is 3.2 km across, so the propellant charges are scaled
+// down (58-204 m/s) to give true high arcs (46-70 degrees, 8 to 38 s in the air) over 250 m to the map's far corner.
+export const ARTY_CHARGES = [58, 67, 77, 88, 101, 116, 134, 154, 177, 204]; // each 15% faster than the last, so that their ranges overlap
 const ARTY_VMAX = 240, ARTY_DRAG = 4e-5, ARTY_LO = 46 * Math.PI / 180, ARTY_HI = 69.5 * Math.PI / 180;
 const tmp = new THREE.Vector3(), p1 = new THREE.Vector3(), dir = new THREE.Vector3();
 

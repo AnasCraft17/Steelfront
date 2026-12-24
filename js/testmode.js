@@ -10,10 +10,10 @@
 import * as THREE from 'three';
 
 const CZ = 0, CX0 = 3870; // course centre line (z) and start (x), on the suspension map
-const FP = { x: 0, z: 3200, yaw: 0 }; // the shooting range's firing point; the targets stand down the range (+z)
+const FP = { x: 0, z: 4000, yaw: 0 }; // the shooting range's firing point; the targets stand down the range (+z)
 const DISTS = [100, 250, 500, 1000, 1500, 2000], ANGLES = [0, 30, 45, 60, 90, 180];
 // the two maps' ground: flat, y 0 (well above the main map's water level), with their own edges
-export const ZONES = { susp: { x0: 3640, x1: 4400, z0: -260, z1: 260, y: 0 }, range: { x0: -380, x1: 380, z0: 3060, z1: 5420, y: 0 } };
+export const ZONES = { susp: { x0: 3640, x1: 4400, z0: -260, z1: 260, y: 0 }, range: { x0: -380, x1: 380, z0: 3860, z1: 6220, y: 0 } };
 const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 // sections along +x from CX0: [length, name, half width, f(u along, w across) -> height above the ground]
 const SECTIONS = [

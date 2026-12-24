@@ -99,7 +99,8 @@ Game 3D tank berbasis web (Three.js r160, JavaScript modular tanpa build step) y
 | Suara kru panik + efek kabin, arahan komandan | Berfungsi (diuji di browser: 135 file termuat, logika arahan diuji; belum didengar di HP) | 135 ogg dari Chatterbox (emosi panik, ~2 dB lebih keras dari sebelumnya) + efek kabin baja (pantulan sangat pendek, resonansi lambung, pita headset, dengung mesin). Komandan kini: mengarahkan gunner (Left/Right/Higher/Lower/On target) saat laras dalam 35° dari musuh; memperingatkan musuh di belakang (> 110° dari laras); melaporkan posisi musuh (arah jam + jarak); menyuruh driver mundur saat musuh membidik kita > 3 dtk sementara tank diam. Bisa dimatikan: Pengaturan → Arahan komandan ke target. |
 | Indikator tank di HUD | Selesai | `js/tankicon.js`: siluet dari atas dibuat dari mesh tank yang dipakai (tank bawaan dan rancangan bengkel). Diuji di browser, belum di HP. |
 | Ban karet elastis | Selesai | `Tank.flexTyre` (pegas per ban dari beban suspensi; tank pemain lain lewat `Tank.puppetWheels`; bentuk pijakan dari `Tank.tyreGround`) dan bentuk ban di vertex shader `camoShader` (`js/tank.js`). Diuji di browser, belum di HP. |
-| Truk artileri 155 mm | Selesai | Preset `arty`, kabin `truck`, dudukan `open` (`js/builder.js`), meriam `how155` (`js/design.js`), solusi tembakan lintasan tinggi `Ballistics.indirect` (9 muatan yang diperkecil untuk peta 1,6 km), kaki penahan `Tank.deployUpdate`, bidikan `view === 'arty'` (`js/main.js`, `HUD.artySight`). Tidak dipakai AI. Diuji di browser, belum di HP. |
+| Peta 3,2 km | Selesai | `WORLD = 3200` (`js/terrain.js`): `AREAS`, jalan lingkar, `FORDS`, `MASSIFS`, petak medan jauh yang lebih kasar (`terrainLod`); kota, desa dan lapangan terbang di `js/world.js`; peta penuh `HUD.drawWideMap`. Di browser PC: memori sekitar 99 → 153 MB, waktu muat 6,4 → 7,8 detik. Diuji di browser, belum di HP. |
+| Truk artileri 155 mm | Selesai | Preset `arty`, kabin `truck`, dudukan `open` (`js/builder.js`), meriam `how155` (`js/design.js`), solusi tembakan lintasan tinggi `Ballistics.indirect` (10 muatan yang diperkecil untuk peta 3,2 km), kaki penahan `Tank.deployUpdate`, bidikan `view === 'arty'` (`js/main.js`, `HUD.artySight`). Tidak dipakai AI. Diuji di browser, belum di HP. |
 | Ban, fender dan sambungan jalan | Selesai | Batas naik ban per roda (`st.bump` di `js/builder.js`), debu roda melingkar (`camoShader` di `js/tank.js`), ujung dan persimpangan jalan lebur (`softStrip`, `apron` di `js/roads.js`). Diuji di browser, belum di HP. |
 | Puing bangunan padat | Selesai | `js/rubble.js`: peta tinggi puing (petak 0,25 m) dari tumpukan di jalan dan sisa bangunan, dibaca `World.groundAt`; `RubbleField.ray` menghentikan peluru dan menutup pandangan; `World.blastRubble` menghancurkannya dengan HE (disamakan lewat jaringan). Diuji di browser, belum di HP. |
 | Mode build di semua mode misi | Selesai | Rancangan bengkel dan tombol Bengkel di menu jeda berlaku di semua mode, termasuk co-op & PvP (rancangan dikirim ke pemain lain). Misi sendirian berhenti selama membangun; kerusakan dan amunisi terpakai terbawa. Diuji di browser, belum di HP. |
@@ -142,7 +143,7 @@ js/main.js            boot, loop, kamera, mode, garasi, menu
 js/tank.js            pemisahan model, fisika, armor, modul, kru
 js/ballistics.js      proyektil, dampak, fire-control solver
 js/world.js           blok struktural, runtuhan, pohon, pagar, mobil, jembatan, puing
-js/terrain.js         heightfield 1,6 km, permukaan, jalan, sungai, bioma
+js/terrain.js         heightfield 3,2 km, permukaan, jalan, sungai, bioma
 js/ai.js              AI musuh (LOS, rute sungai, sudut armor, lead)
 js/fx.js              partikel GPU, kilatan, tracer, decal
 js/audio.js           audio 3D

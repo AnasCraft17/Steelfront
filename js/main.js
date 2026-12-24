@@ -11,7 +11,7 @@ import { SkyFX } from './skyfx.js';
 import { S as CFG, save, saveHooks, PRESETS, GFX_FIELDS, applyPreset } from './config.js';
 import { Cloud, SYNC_KEYS, browserGoogleButton } from './cloud.js';
 import { CLOUD } from './cloudcfg.js';
-import { Terrain, makeWater, WATER_Y, HALF, riverX, AREAS, SURF } from './terrain.js';
+import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverX, AREAS, SURF } from './terrain.js';
 import { World } from './world.js';
 import { FX } from './fx.js';
 import { Audio, VROLE } from './audio.js';
@@ -79,7 +79,8 @@ const MODES = [
 ];
 
 // combat mode team bases: [player, enemy] at the road entries of the map, on dry open ground
-const COMBAT_BASES = [[[430, 12], [-480, -24]], [[-480, -24], [430, 12]], [[12, -440], [-14, 440]], [[-14, 440], [12, -440]]];
+const COMBAT_BASES = [[[430, 12], [-480, -24]], [[-480, -24], [430, 12]], [[12, -440], [-14, 440]], [[-14, 440], [12, -440]],
+  [[480, 12], [1290, -14]], [[1290, -14], [480, 12]], [[-1300, 14], [-560, -12]], [[12, 640], [-14, 1330]], [[-14, -1330], [12, -640]]]; // round the outer towns and villages
 class Game {
   constructor() {
     this.view = 'third'; this.zoom = 1; this.camYaw = 0; this.camPitch = 0.05; this.camDist = 13; this.camShake = 0;
@@ -108,7 +109,7 @@ class Game {
     this.scene.fog = new THREE.FogExp2(0xb8c4cc, 0.0012);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     await nextFrame();
-    progress(0.12, 'Membangun medan 1,6 km…'); await nextFrame();
+    progress(0.12, 'Membangun medan 3,2 km…'); await nextFrame();
     this.terrain = new Terrain();
     this.terrainMesh = this.terrain.buildMesh(CFG.gfx.terrainStep, CFG.gfx.texture); this.scene.add(this.terrainMesh);
     this.roads = buildRoads(this.terrain, this.scene, CFG.gfx.terrainStep);
@@ -575,7 +576,7 @@ class Game {
     // combat: fixed team bases at the map's road entries (as in War Thunder), the enemy at the opposite one; one of
     // four match-ups. Never a random spot (that could be on a river bank or in a field of trees).
     let foe = null;
-    if (mode === 'combat') { const [a, b] = COMBAT_BASES[Math.floor(Math.random() * COMBAT_BASES.length)]; const p = this.spawnSpot(a[0], a[1]); ps = [p.x, p.z, Math.atan2(-p.x, -p.z)]; foe = b; }
+    if (mode === 'combat') { const [a, b] = COMBAT_BASES[Math.floor(Math.random() * COMBAT_BASES.length)]; const p = this.spawnSpot(a[0], a[1]); ps = [p.x, p.z, Math.atan2(b[0] - p.x, b[1] - p.z)]; foe = b; }
     if (mode === 'survival' || mode === 'coop') ps = [-40, 260, Math.PI];
     if (mode === 'pvp') { const b = this.teamBase(0, 0); ps = [b.x, b.z, b.yaw]; }
     if (CI) ps = [CI.x, CI.z, CI.yaw];
@@ -592,8 +593,8 @@ class Game {
     else if (mode === 'sbox') this.objective = () => `Mabar sandbox · ${1 + this.coop.peers.size} pemain · bebas saling uji tembak`;
     else if (mode === 'combat') {
       // the enemy platoon in a line abreast at its base, facing the centre
-      const fx = foe[0], fz = foe[1], L = Math.hypot(fx, fz), sx = -fz / L, sz = fx / L;
-      for (let i = 0; i < 4; i++) { const p = this.spawnSpot(fx + sx * (i - 1.5) * 22, fz + sz * (i - 1.5) * 22); this.addEnemy(p.x, p.z, Math.atan2(-p.x, -p.z)); }
+      const fx = foe[0], fz = foe[1], ux = ps[0] - fx, uz = ps[1] - fz, L = Math.hypot(ux, uz), sx = -uz / L, sz = ux / L;
+      for (let i = 0; i < 4; i++) { const p = this.spawnSpot(fx + sx * (i - 1.5) * 22, fz + sz * (i - 1.5) * 22); this.addEnemy(p.x, p.z, Math.atan2(ps[0] - p.x, ps[1] - p.z)); }
       this.objective = () => `Musuh tersisa: ${this.enemiesAlive()}`;
     } else if (mode === 'coop') { this.waveT = 6; this.objective = () => `Co-op · gelombang ${this.wave} · musuh ${this.enemiesAlive()} · pemain ${1 + this.coop.peers.size}`; }
     else if (mode === 'pvp') { this.pvpState = { score: [0, 0], target: this.coop.target || 20, end: this.clock + 600 }; this.objective = () => this.pvpText(this.pvpState.score[0], this.pvpState.score[1], this.pvpState.target, this.pvpState.end - this.clock, 0); }
@@ -1402,6 +1403,7 @@ class Game {
     vc.on = CFG.gfx.cull !== 0;
     vc.update(this.camera, this.night ? null : this.lightDir, this.sun.castShadow);
     this.world.cull(this.camera.position, vc);
+    terrainLod(this.terrainMesh, this.camera.position);
     const c = new THREE.Vector3();
     for (const t of this.tanks) {
       if (t === this.player || t.netHidden) continue;

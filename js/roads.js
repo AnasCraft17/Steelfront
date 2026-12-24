@@ -5,7 +5,7 @@
 // bridge (it has its own deck) and over water. Heights follow the terrain mesh as drawn at the current quality
 // (coarser triangles at terrainStep 2), lifted a few cm, with polygon offset against z-fighting.
 import * as THREE from 'three';
-import { ROADS, DIRT_ROADS, PAVED_TO_DIRT, BRIDGE, WATER_Y, HALF, CELL, N } from './terrain.js';
+import { ROADS, DIRT_ROADS, PAVED_TO_DIRT, BRIDGE, WATER_Y, HALF, CELL, N, near, segDist } from './terrain.js';
 
 const STEP = 2;          // metres between cross-sections along a road
 export const SHOULDER = 1.3;    // gravel shoulder width (m)
@@ -98,14 +98,7 @@ export function sampleRoad(r) {
 }
 // other paved roads' carriageways (to stop markings at junctions)
 export function inOtherRoad(x, z, self, pad) {
-  for (const r of ROADS) {
-    if (r === self || r.surf < 0) continue;
-    for (let i = 0; i < r.pts.length - 1; i++) {
-      const [ax, az] = r.pts[i], [bx, bz] = r.pts[i + 1], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz;
-      let t = ((x - ax) * dx + (z - az) * dz) / l2; t = Math.max(0, Math.min(1, t));
-      if (Math.hypot(ax + dx * t - x, az + dz * t - z) < r.w + pad) return true;
-    }
-  }
+  for (const { r, s } of near(x, z)) if (r !== self && !r.dirt && r.surf >= 0 && segDist(x, z, s) < r.w + pad) return true;
   return false;
 }
 
@@ -138,33 +131,6 @@ function merge(parts) {
 
 // The drawn road surface sits a little above the terrain (highest ground within 1 m, plus LIFT): tanks, cars and
 // debris must stand on that surface, not on the terrain under it, or the asphalt shows through their wheels.
-// A 2 m grid of the surface height over every paved road and shoulder; T.roadAt(x, z) reads it (bilinear;
-// -Infinity off the road).
-const RG = 2;
-function roadHeightGrid(T, st) {
-  const n = Math.ceil(2 * HALF / RG) + 1, g = new Float32Array(n * n).fill(-Infinity);
-  for (const r of ROADS) {
-    if (r.surf < 0) continue;
-    const S = sampleRoad(r), W = r.w + SHOULDER;
-    for (const p of S) for (let o = -W; o <= W + 1e-6; o += 1) {
-      const x = p.x + p.nx * o, z = p.z + p.nz * o;
-      if (onBridge(x, z) || T.heightAt(x, z) < WATER_Y + 0.1) continue;
-      let y = groundY(T, x, z, st);
-      for (const [ex, ez] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) y = Math.max(y, groundY(T, x + ex, z + ez, st));
-      y += LIFT;
-      const i = Math.round((x + HALF) / RG), j = Math.round((z + HALF) / RG); if (i < 0 || j < 0 || i >= n || j >= n) continue;
-      if (y > g[j * n + i]) g[j * n + i] = y;
-    }
-  }
-  T.roadAt = (x, z) => {
-    const fx = (x + HALF) / RG, fz = (z + HALF) / RG, i = Math.floor(fx), j = Math.floor(fz);
-    if (i < 0 || j < 0 || i >= n - 1 || j >= n - 1) return -Infinity;
-    const a = g[j * n + i], b = g[j * n + i + 1], c = g[(j + 1) * n + i], d = g[(j + 1) * n + i + 1];
-    if (a === -Infinity && b === -Infinity && c === -Infinity && d === -Infinity) return -Infinity;
-    const h = T.heightAt(x, z), u = fx - i, v = fz - j, A = a === -Infinity ? h : a, B = b === -Infinity ? h : b, C = c === -Infinity ? h : c, D = d === -Infinity ? h : d;
-    return (A * (1 - u) + B * u) * (1 - v) + (C * (1 - u) + D * u) * v;
-  };
-}
 // T.roadAt from the drawn road triangles themselves: a point on the road gets the height of the asphalt (or
 // shoulder) triangle over it, so a track or tyre stands exactly on the drawn surface. The 2 m height grid this
 // replaces sampled the ground between the strip's vertices, which is lower than the drawn (straight) triangles
@@ -181,7 +147,6 @@ function roadSurface(T, parts) {
       const key = cj * n + ci; let a = cells.get(key); if (!a) cells.set(key, a = []); a.push(t);
     }
   }
-  const grid = T.roadAt;
   T.roadAt = (x, z) => {
     const a = cells.get(Math.floor((z + HALF) / C) * n + Math.floor((x + HALF) / C)); if (!a) return -Infinity;
     let best = -Infinity;
@@ -192,7 +157,7 @@ function roadSurface(T, parts) {
       if (u < -1e-4 || v < -1e-4 || w < -1e-4) continue;
       const y = u * ay + v * by + w * cy; if (y > best) best = y;
     }
-    return best === -Infinity && grid ? -Infinity : best;
+    return best;
   };
 }
 // ---------------------------------------------------------------- soft ends and junctions
@@ -285,7 +250,8 @@ export function buildRoads(T, scene, step = 1) {
     const nm = p => far(p) || inOtherRoad(p.x, p.z, r, 3);
     const lw = 0.15;
     marks.push(strip(T, step, S, w - 0.55, w - 0.55 + lw, nm, 0, 1, 1, LIFT + 0.015), strip(T, step, S, -w + 0.55 - lw, -w + 0.55, nm, 0, 1, 1, LIFT + 0.015));
-    if (w >= 7) marks.push(strip(T, step, S, 0.1, 0.1 + lw, nm, 0, 1, 1, LIFT + 0.015), strip(T, step, S, -0.1 - lw, -0.1, nm, 0, 1, 1, LIFT + 0.015));
+    if (r.runway) { const dash = p => nm(p) || (p.s % 50) > 30; marks.push(strip(T, step, S, -0.45, 0.45, dash, 0, 1, 1, LIFT + 0.015)); }
+    else if (w >= 7) marks.push(strip(T, step, S, 0.1, 0.1 + lw, nm, 0, 1, 1, LIFT + 0.015), strip(T, step, S, -0.1 - lw, -0.1, nm, 0, 1, 1, LIFT + 0.015));
     else { const dash = p => nm(p) || (p.s % 9) > 3; marks.push(strip(T, step, S, -lw / 2, lw / 2, dash, 0, 1, 1, LIFT + 0.015)); }
   }
   // unpaved village streets / farm tracks: a thin earth ribbon just over the ground (tanks drive on the terrain)
@@ -296,7 +262,6 @@ export function buildRoads(T, scene, step = 1) {
     const left = p => Math.min(open[0] ? p.s : 1e9, open[1] ? S1 - p.s : 1e9);
     dirt.push(softStrip(T, step, S, () => -r.w, () => r.w, 0, 1, 2 * r.w * 2, 0.04, (p, x, z) => smooth(0, 14, left(p) - rough(x, z) * 5), Math.max(2, Math.ceil(r.w)), wet));
   }
-  roadHeightGrid(T, step);
   roadSurface(T, [...asph, ...shoulder, ...softA]); // exact: the height of the drawn asphalt / shoulder triangles
   const J0 = junctions(), aprons = J0.map(J => apron(T, step, J, T.roadAt));
   group.userData.bare = J0.map(J => ({ x: J.x, z: J.z, hx: J.R * 0.2, hz: J.R * 0.2 })); // no grass tufts there
@@ -310,12 +275,16 @@ export function buildRoads(T, scene, step = 1) {
     [merge(shoulder), off(new THREE.MeshStandardMaterial({ map: gt, color: gt ? 0xffffff : 0x7a7060, roughness: 1 }), -1)],
     [merge(marks), off(new THREE.MeshStandardMaterial({ color: 0xd8d6cc, roughness: 0.7 }), -4)],
   ];
-  for (const [g, m] of mats) { if (!g) continue; const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh); }
+  // cut into 800 m squares (they share the vertices), so only the roads near the view are drawn
+  const cut = g => { const C = 800, I = g.index.array, P = g.attributes.position, cells = new Map();
+    for (let i = 0; i < I.length; i += 3) { const k = Math.floor(P.getX(I[i]) / C) + ',' + Math.floor(P.getZ(I[i]) / C); let l = cells.get(k); if (!l) cells.set(k, l = []); l.push(I[i], I[i + 1], I[i + 2]); }
+    return [...cells.values()].map(l => { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(l); const bb = new THREE.Box3(), v = new THREE.Vector3(); for (const i of l) bb.expandByPoint(v.fromBufferAttribute(P, i)); q.boundingBox = bb; q.boundingSphere = bb.getBoundingSphere(new THREE.Sphere()); return q; }); };
+  for (const [g0, m] of mats) for (const g of g0 ? cut(g0) : []) { const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; group.add(mesh); }
   // the soft layers, bottom to top, before every other transparent thing; they write no depth, so where they overlap
   // the later one simply lies on top
   const soft = (map, color) => { const m = off(new THREE.MeshStandardMaterial({ map, color, roughness: 1, vertexColors: true, transparent: true }), -2); m.depthWrite = false; return m; };
   const softs = [[merge(dirt), soft(dirtTexture(), 0xffffff)], [merge(aprons), soft(earthTexture(), 0xffffff)], [merge(softS), soft(gt, gt ? 0xffffff : 0x7a7060)], [merge(softA), soft(at, at ? 0xffffff : 0x3b3b3d)]];
-  softs.forEach(([g, m], i) => { if (!g) return; const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.renderOrder = -0.9 + i * 0.1; mesh.name = 'roadSoft' + i; group.add(mesh); });
+  softs.forEach(([g0, m], i) => { if (g0) for (const g of cut(g0)) { const mesh = new THREE.Mesh(g, m); mesh.receiveShadow = true; mesh.matrixAutoUpdate = false; mesh.renderOrder = -0.9 + i * 0.1; mesh.name = 'roadSoft' + i; group.add(mesh); } });
   scene.add(group);
   return group;
 }
