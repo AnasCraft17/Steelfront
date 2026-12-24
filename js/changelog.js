@@ -5,6 +5,7 @@ export const CHANGES = [
   { id: 101, title: 'Ban, fender dan sambungan jalan', items: [
     'Ban tidak lagi menembus fender. Ruang di atas ban lebih tinggi, dan suspensi berhenti sebelum ban menyentuh fender.',
     'Debu pada ban dan roda kini merata melingkar, jadi warnanya tidak berubah saat roda berputar.',
+    'Celah tembus pandang antara ban dan pelek ditutup.',
     'Jalan aspal ke desa menyempit lalu melebur ke jalan tanah. Persimpangan jalan desa menyatu dengan sudut membulat.',
     'Ujung jalan aspal di pangkalan dan kawasan industri, serta ujung jalan ladang, memudar halus.',
   ] },

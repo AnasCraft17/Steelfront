@@ -303,7 +303,8 @@ function roadWheel(r, w, x, y, z, dual) {
 }
 function tyreWheel(r, w, x, y, z) {
   const out = [], seg = 26, side = Math.sign(x) || 1;
-  const prof = [[r * 0.62, -w / 2], [r * 0.93, -w / 2], [r, -w * 0.38], [r, w * 0.38], [r * 0.93, w / 2], [r * 0.62, w / 2]].map(([a, b]) => new THREE.Vector2(a, b));
+  const prof = [[r * 0.595, -w * 0.34], [r * 0.62, -w / 2], [r * 0.93, -w / 2], [r, -w * 0.38], [r, w * 0.38], [r * 0.93, w / 2], [r * 0.62, w / 2], [r * 0.595, w * 0.34]].map(([a, b]) => new THREE.Vector2(a, b));
+  // (the beads turn in behind the rim: no gap between tyre and disc)
   const g = new THREE.LatheGeometry(prof, seg); g.rotateZ(Math.PI / 2); g.translate(x, y, z); out.push(paint(g, RUBBER));
   for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; out.push(boxM(w * 0.9, 0.025, 0.07, x, y + Math.cos(a) * r, z + Math.sin(a) * r, RUBBER, 0, -a)); } // tread blocks
   out.push(cylX(r * 0.63, w * 0.82, x - side * 0.01, y, z, PAINT, 18)); out.push(cylX(r * 0.25, w * 0.95, x + side * 0.02, y, z, METAL, 10));
