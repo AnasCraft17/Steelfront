@@ -2,7 +2,7 @@
 // module damage diagram, minimap, status readouts and hit reports.
 import { TankIcon, drawSprite } from './tankicon.js';
 import * as THREE from 'three';
-import { GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
+import { ARTY_SIG, GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
 import { SURF, N, HALF, CELL, WORLD } from './terrain.js';
 import { S as CFG_S } from './config.js';
 const CFG_REAL = () => CFG_S.realistic === 1;
@@ -35,8 +35,10 @@ export class HUD {
   }
   drawShells() {
     const P = this.g.player;
+    const hw = !!P.M.howitzer, mb = this.g.input.btnEls && this.g.input.btnEls.mg; if (mb) mb.style.visibility = hw ? 'hidden' : '';
+    const sb = this.g.input.btnEls && this.g.input.btnEls.sight; if (sb) { const t = hw ? (this.g.view === 'arty' ? 'KEMBALI' : 'ARTILERI') : 'SIGHT'; if (sb.textContent !== t) { sb.textContent = t; sb.style.fontSize = hw ? '10px' : ''; } }
     for (const k of AMMO_ORDER) {
-      const b = this.shellEls[k];
+      const b = this.shellEls[k]; b.style.display = hw && k !== 'HE' && k !== 'SMOKE' ? 'none' : '';
       b.classList.toggle('sel', P.selAmmo === k);
       b.classList.toggle('loaded', P.loaded === k);
       const hk = P.hullAmmo ? P.hullAmmo[k] || 0 : 0;
@@ -265,6 +267,7 @@ export class HUD {
       if (gp) this.gunCircle(c, gp, r, ready, relF, true);
     }
     if ((view === 'third' || view === 'commander' || view === 'gunner') && g.mgPointScreen && P.alive) this.mgMark(c, g.mgPointScreen, r, gp);
+    if (view === 'arty') this.artySight(c, W, H, r, relF);
     if (view === 'gunner') this.gunnerSight(c, W, H, r, ready, relF);
     // aim mode too: where the barrel really points (the turret lags the sight while traversing) + reload sweep
     if (view === 'gunner' && gp) this.gunCircle(c, gp, r, ready, relF, false);
@@ -278,6 +281,32 @@ export class HUD {
       const a = hc.getBoundingClientRect(), b = this.cv.getBoundingClientRect(), kx = W / (b.width || 1), ky = H / (b.height || 1);
       if (a.width > 10) c.clearRect((a.left - b.left) * kx - 1, (a.top - b.top) * ky - 1, a.width * kx + 2, a.height * ky + 2);
     }
+  }
+  // artillery: cross on the aim point, the ring half of the rounds fall into, firing data, and the rounds on their way
+  artySight(c, W, H, r, relF) {
+    const g = this.g, P = g.player, T = g.artyT, S = g.artySol; if (!T || !S) return; const cam = g.camera, ok = !S.why;
+    const scr = (x, y, z) => { const q = new THREE.Vector3(x, y, z).project(cam); return q.z > 1 ? null : [(q.x + 1) / 2 * W, (1 - q.y) / 2 * H]; };
+    const wait = P.alive ? P.artyWait() : null, col = !ok ? '#ff6a4a' : !wait && P.loaded ? '#c8e64a' : '#ffc23a', cx = W / 2, cy = H / 2;
+    const path = (pts, close) => { c.beginPath(); let n = 0; for (const q of pts) if (q) { n++ ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]); } if (close) c.closePath(); };
+    const both = (w, f, cl = col) => { for (const [s, x] of [['rgba(0,0,0,.55)', w + 1.8], [cl, w]]) { c.strokeStyle = s; c.lineWidth = x * r; f(); c.stroke(); } };
+    if (ok) { // range / bearing spread at this distance -> ellipse on the ground (1.18 sigma: half of the rounds)
+      const b = Math.atan2(T.x - P.pos.x, T.z - P.pos.z), sR = Math.max(1.5, 2 * ARTY_SIG.v * g.artyR * 1.18), sA = Math.max(1.5, ARTY_SIG.az * g.artyR * 1.18), s = Math.sin(b), k = Math.cos(b);
+      const ring = m => Array.from({ length: 41 }, (_, i) => { const a = i / 40 * 2 * Math.PI, u = Math.cos(a) * sR * m, v = Math.sin(a) * sA * m; return scr(T.x + s * u + k * v, T.y + 0.3, T.z + k * u - s * v); });
+      both(1.6, () => path(ring(1), true)); c.globalAlpha = 0.6; both(1, () => path(ring(2.1), true)); c.globalAlpha = 1;
+    }
+    both(1.5, () => { c.beginPath(); for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(cx + x * 9 * r, cy + y * 9 * r); c.lineTo(cx + x * 26 * r, cy + y * 26 * r); } });
+    c.fillStyle = col; c.beginPath(); c.arc(cx, cy, 1.8 * r, 0, 7); c.fill();
+    if (relF < 1) both(2, () => { c.beginPath(); c.arc(cx, cy, 32 * r, -Math.PI / 2, -Math.PI / 2 + relF * 2 * Math.PI); }, '#ffffff');
+    const txt = (s, x, y, z = 13, cl = '#fff', al = 'left') => { c.font = `600 ${z * r}px "Barlow Condensed"`; c.textAlign = al; c.textBaseline = 'middle'; c.shadowColor = '#000'; c.shadowBlur = 4 * r; c.fillStyle = cl; c.fillText(s, x, y); c.shadowBlur = 0; };
+    const x0 = cx + 46 * r; let y = cy - 34 * r;
+    txt(`${Math.round(g.artyR)} m`, x0, y, 18, col);
+    if (ok) { txt(`Terbang ${S.tof.toFixed(0)} s`, x0, y += 18 * r); txt(`Muatan ${S.charge} · elevasi ${(S.elev * 180 / Math.PI).toFixed(0)}°`, x0, y += 15 * r, 12, 'rgba(255,255,255,.8)'); }
+    const st = !P.alive ? '' : !ok ? S.why : wait || (P.loaded ? 'SIAP TEMBAK' : P.loading ? 'Mengisi ' + P.reloadT.toFixed(0) + ' s' : 'Amunisi habis');
+    txt(st, cx, cy + 50 * r, 15, col, 'center');
+    if (P.deploy < 1 && P.deploy > 0) { c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(cx - 40 * r, cy + 62 * r, 80 * r, 4 * r); c.fillStyle = col; c.fillRect(cx - 40 * r, cy + 62 * r, 80 * r * P.deploy, 4 * r); }
+    // own rounds in the air: where they will land and when
+    let n = 0; for (const p of g.ballistics.list) { if (!p.alive || !p.arty || p.owner !== P || p.tof === undefined) continue; if (!p.aim) continue;
+      const q = scr(p.aim.x, p.aim.y, p.aim.z), left = Math.max(0, p.tof - p.life); if (!q) continue; both(1.5, () => { c.beginPath(); c.arc(q[0], q[1], (6 + left * 0.8) * r, 0, 7); }, '#ff9a4a'); txt(left.toFixed(0) + ' s', q[0], q[1] - (16 + left * 0.8) * r, 12, '#ffb070', 'center'); n++; }
   }
   gunnerSight(c, W, H, r, ready, relF) {
     const g = this.g, P = g.player, cx = W / 2, cy = H / 2;

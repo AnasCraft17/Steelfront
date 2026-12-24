@@ -40,6 +40,7 @@ const GP_IDLE = 0.12, SPOOL_UP = 0.6, SPOOL_DOWN = 0.3;
 const AGILITY = 1.3; // game handling: more drive force than the strict drivetrain model (players found it sluggish)
 export { RPM_MAX };
 
+export const ARTY_SIG = { v: 0.0025, az: 0.0012 }; // howitzer: spread of the muzzle velocity (fraction) and of the lay (rad), one sigma
 export const AMMO = {
   // pen(range, striking speed): kinetic rounds lose penetration with the speed they lose to drag (de Marre,
   // ~v^1.43), shaped charges do not. ricT: angle from the plate normal where ricochet starts / is certain.
@@ -740,6 +741,9 @@ export class Tank {
       const road = this.M.stations[s].road;
       this.wheels.push({ key, inner, hp: 100, gone: false, side, s, pivot, rest: P.pivot.clone(), r: this.M.stations[s].r || this.M.stations[s].rr, spinR: road ? Math.max(0.3, P.rad) : this.M.stations[s].rr, seat: road ? Math.min(0, this.M.trackTop - P.minY) : 0, road, travel: 0, ang: 0 });
     }
+    // an artillery lorry's rear spade: folded up on the move, let down on the ground to fire (deploy 0..1)
+    this.deploy = 0; this.deployWant = false; this.artyAim = null;
+    if (model.parts.spade) { const P = model.parts.spade; this.spade = new THREE.Group(); this.spade.position.copy(P.pivot); this.body.add(this.spade); mk('spade', this.spade).position.copy(P.pivot).negate(); this.spadeDown = P.down; }
     // turret & gun
     this.turret = new THREE.Group(); this.turret.position.copy(this.M.turretPivot); this.body.add(this.turret);
     this.turretMesh = mk('turret', this.turret); this.turretMesh.position.copy(this.M.turretPivot).negate();
@@ -766,11 +770,12 @@ export class Tank {
     for (const k of Object.keys(EXT_MODULES)) this.modules[k] = { id: k, name: (this.M.extNames && this.M.extNames[k]) || EXT_MODULES[k], hp: 100, max: 100, ext: true };
     this.fire = null; this.extinguishers = 2; this.autoHalon = true; this.repairKits = 2; this.repairing = 0;
     const L = opts.load || { APFSDS: 30, HEAT: 14, HE: 10, SMOKE: 6 };
-    const rk = splitRack(L, opts.rack); this.ammo = rk.ready; this.hullAmmo = rk.hull; this.mgAmmo = 2400; this.xferT = 0;
+    if (this.M.howitzer) { this.howitzerLoad(L); }
+    const rk = this.M.howitzer ? { ready: { APFSDS: 0, HEAT: 0, HE: this.hLoad.HE, SMOKE: this.hLoad.SMOKE }, hull: { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } } : splitRack(L, opts.rack); this.ammo = rk.ready; this.hullAmmo = rk.hull; this.mgAmmo = 2400; this.xferT = 0;
     // bought equipment brought into this battle (player only)
     const X = opts.extra || {};
     this.extinguishers += X.ext || 0; this.repairKits += X.repair || 0; this.medkits = X.med || 0; this.halonSpare = X.halon || 0; this.mgBelts = X.belt || 0; this.healing = 0;
-    this.selAmmo = 'APFSDS'; this.loaded = null; this.reloadT = 0; this.reloadTime = (this.M.reload || 6.0) * (1 - this.upg.reload * 0.075); this.reloadStage = 0;
+    this.selAmmo = this.M.howitzer ? 'HE' : 'APFSDS'; this.loaded = null; this.reloadT = 0; this.reloadTime = (this.M.reload || 6.0) * (1 - this.upg.reload * 0.075); this.reloadStage = 0;
     this.startReload();
     this.recoil = 0; this.mgCd = 0; this.mgHeat = 0;
     this.swap = { driver: 0, gunner: 0 }; this.repairT = 0;
@@ -827,7 +832,17 @@ export class Tank {
     if (ng !== this.gear) { this.gear = ng; this.shiftT = 0.35; if (this.isPlayer) this.game.audio.gearShift(); }
   }
   // ---------------- physics ----------------
+  // a howitzer carries HE and smoke only: the anti-tank rounds of the garage's loadout become HE (18 rounds in all, as on a CAESAR)
+  howitzerLoad(L) { const n = AMMO_ORDER.reduce((a, k) => a + (L[k] || 0), 0), sm = n ? Math.min(4, L.SMOKE || 0) : 0; this.hLoad = { HE: n ? 18 - sm : 0, SMOKE: sm }; }
+  // the spade: down when wanted and the lorry stands still; it cannot drive until it is up again
+  deployUpdate(dt) {
+    if (!this.M.howitzer) return;
+    const want = this.deployWant && this.alive, still = Math.abs(this.v) < 0.4 && !this.airborne;
+    if (want && (still || this.deploy > 0)) this.deploy = Math.min(1, this.deploy + dt / 2.4); else if (!want && this.alive) this.deploy = Math.max(0, this.deploy - dt / 1.8);
+    if (want || this.deploy > 0) { this.input.throttle = 0; this.input.steer = 0; this.input.brake = true; }
+  }
   update(dt) {
+    this.deployUpdate(dt);
     const world = this.game.world, T = world.T, inp = this.input;
     if (this.startT > 0) { this.startT -= dt; this.rpm = Math.min(0.35, this.rpm + dt * 0.2); if (this.startT <= 0) this.engineOn = true; }
     const surfIdx = T.surfaceAt(this.pos.x, this.pos.z), surf = SURF[surfIdx]; this.surfIdx = surfIdx;
@@ -1182,6 +1197,7 @@ export class Tank {
       T.room[k] = Math.max(rim * 1.08, out) / S; }
   }
   sync() {
+    if (this.spade) { const u = this.deploy, e = u * u * (3 - 2 * u); this.spade.rotation.x = this.spadeDown * e; }
     this.root.position.set(this.pos.x, this.y, this.pos.z);
     this.root.rotation.set(0, this.yaw, 0);
     this.hull.rotation.set(-this.pitch + (this.vib || 0), 0, this.roll, 'YXZ');
@@ -1302,21 +1318,24 @@ export class Tank {
   turretUpdate(dt) {
     const drive = this.modules.turretDrive.hp, gunnerOK = this.modules.gunner.hp > 0 || this.swap.gunner > 0;
     let rate = THREE.MathUtils.degToRad(this.M.trav || 40) * (drive <= 0 ? 0.12 : drive < 50 ? 0.5 : 1) * (gunnerOK ? 1 : 0) * (this.modules.gunner.hp <= 0 ? 0.7 : 1);
-    let erate = THREE.MathUtils.degToRad(25) * (drive <= 0 ? 0.3 : 1) * (gunnerOK ? 1 : 0);
+    let erate = THREE.MathUtils.degToRad(this.M.howitzer ? 14 : 25) * (drive <= 0 ? 0.3 : 1) * (gunnerOK ? 1 : 0);
     if (!this.alive) rate = erate = 0;
     const stab = drive > 30 && this.engineOn; this.stab = stab;
     if (!stab) { // without stabiliser, aim is carried by the hull
       this.aimYaw += -this.yawRate * dt;
     }
+    // indirect fire: the wanted direction is turned into the hull's own frame (at 60 degrees of elevation a slope of 2 degrees
+    // under the lorry would throw the round 50 m to the side)
+    let AL = null; if (this.artyAim) { AL = this.artyAim.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()); }
     // desired local angles from world aim
-    const desiredYaw = wrap(this.aimYaw - this.yaw);
+    const desiredYaw = AL ? Math.atan2(AL.x, AL.z) : wrap(this.aimYaw - this.yaw);
     const dy = wrap(desiredYaw - this.turretYaw);
     const st = THREE.MathUtils.clamp(dy, -rate * dt, rate * dt);
     this.turretYaw = wrap(this.turretYaw + st); this.turretRate = st / dt;
     if (this.M.travLim) { const l = this.M.travLim, c = THREE.MathUtils.clamp(this.turretYaw, -l, l); if (c !== this.turretYaw) { this.turretYaw = c; this.turretRate = 0; } } // casemate: limited traverse
     // pitch of hull along the turret direction
     const hullPitchAlong = this.pitch * Math.cos(this.turretYaw) + this.roll * Math.sin(this.turretYaw);
-    const desiredElev = THREE.MathUtils.clamp(this.aimPitch - hullPitchAlong, Math.max(this.depressionAt(this.turretYaw), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
+    const desiredElev = THREE.MathUtils.clamp(AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong, Math.max(this.depressionAt(this.turretYaw), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
     const de = THREE.MathUtils.clamp(desiredElev - this.gunElev, -erate * dt, erate * dt);
     this.gunElev += de; this.elevRate = de / dt;
     if (!stab) this.aimPitch = this.gunElev + hullPitchAlong + (this.aimPitch - this.gunElev - hullPitchAlong) * 0.98;
@@ -1368,10 +1387,19 @@ export class Tank {
   // drop n hull rounds (a wrecked rack), most numerous type first
   dropHull(n) { for (let i = 0; i < n; i++) { const k = AMMO_ORDER.reduce((a, b) => (this.hullAmmo[b] || 0) > (this.hullAmmo[a] || 0) ? b : a); if (!(this.hullAmmo[k] > 0)) break; this.hullAmmo[k]--; } }
   // add rounds (resupply): bustle first, then the hull
-  addAmmo(k, n) { for (let i = 0; i < n; i++) this.stowRound(k); }
+  addAmmo(k, n) { if (this.M.howitzer) { if (k === 'HE') this.ammo.HE = Math.min(24, this.ammo.HE + n); return; } for (let i = 0; i < n; i++) this.stowRound(k); }
   canFire() { return this.alive && this.loaded && this.modules.barrel.hp > 0 && this.modules.breech.hp > 0 && (this.modules.gunner.hp > 0 || this.swap.gunner > 0); }
+  // ready for an indirect shot: null, or why not
+  artyWait() {
+    const S = this.artyAim; if (!S) return this.artyWhy || 'Di luar jangkauan';
+    if (this.deploy < 1) return Math.abs(this.v) > 0.4 ? 'Berhenti dulu' : 'Menurunkan kaki penahan';
+    const e = Math.asin(THREE.MathUtils.clamp(S.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()).y, -1, 1)) * 180 / Math.PI;
+    if (e > this.M.elev[1] - 0.1) return 'Truk terlalu miring untuk jarak ini';
+    return this.gunDirWorld().angleTo(S.dir) > 0.004 ? 'Meriam sedang diarahkan' : null;
+  }
   fireMain() {
     if (!this.canFire()) return false;
+    const IS = this.indirect ? this.artyAim : null; if (this.indirect) { const w = this.artyWait(); if (w) { if (this.isPlayer) this.game.msg(w, 1.4); return false; } }
     const type = this.loaded; this.loaded = null;
     const A = AMMO[type];
     const mz = this.muzzleWorld(), dir = this.gunDirWorld();
@@ -1379,8 +1407,13 @@ export class Tank {
     dir.x += (Math.random() - .5) * 2 * disp; dir.y += (Math.random() - .5) * 2 * disp; dir.z += (Math.random() - .5) * 2 * disp; dir.normalize();
     const DS = this.M.design && this.M.design.stats, vm = DS && DS.vMul[type] || 1; // a workshop gun: its own muzzle velocity / penetration / HE blast
     const vel = dir.clone().multiplyScalar(A.v0 * vm).addScaledVector(this.forward, this.v);
+    if (IS) { // chosen charge: small differences in muzzle velocity and in the lay scatter the rounds (artyScatter)
+      const gs = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2, right = new THREE.Vector3(dir.z, 0, -dir.x).normalize();
+      vel.copy(this.gunDirWorld()).addScaledVector(right, gs() * ARTY_SIG.az * Math.hypot(dir.x, dir.z)).normalize().multiplyScalar(IS.v * (1 + gs() * ARTY_SIG.v));
+    }
     const pr = this.game.ballistics.spawn(this, type, mz, vel);
-    if (DS && pr) { pr.vMul = vm; pr.penMul = DS.penMul[type] || 1; pr.blastMul = DS.blastMul || 1; } this.lastShotT = performance.now() / 1000; // muzzle flash gives the position away
+    if (IS && pr) { pr.tof = IS.tof; pr.aim = IS.at; } // (the gun's own velocity, penetration and blast factors: Ballistics.spawn)
+    this.lastShotT = performance.now() / 1000; // muzzle flash gives the position away
     this.recoilImpulse();
     const aim = this.isPlayer && this.game.view === 'gunner'; // looking through the sight: keep the view clear
     this.game.fx.muzzle(mz, dir, true, aim);
@@ -1406,6 +1439,7 @@ export class Tank {
     const J = 25000 * (this.M.recoil !== undefined ? this.M.recoil : 1), Ip = this.M.Ip || 5.5, Ir = this.M.Ir || 1.6;
     const arm = Math.max(0.2, this.M.gunH !== undefined ? this.M.gunH - (this.M.cgY || 1.1) : 0.9), FEEL = 7.5;
     const w = J * arm / this.mass * FEEL * ce, wp = Math.min(6, w / Ip), wr = Math.min(6, w / Ir * 0.3);
+    if (this.deploy > 0.9) { this.pv += wp * c * 0.35; this.rv += wr * s * 0.35; this.recoilKick = 0; if (this.isPlayer) this.game.camShake = Math.max(this.game.camShake || 0, 0.9); return; } // the spade takes the recoil into the ground
     this.pv += wp * c; this.rv += wr * s;
     this.yv += 0.35 * Math.abs(c) * Math.min(3, J / this.mass / 0.4); // the front/back pair of road wheels compresses
     const back = -J / this.mass * c; this.vL += back; this.vR += back; // shoved back (momentum)
@@ -1638,8 +1672,10 @@ export class Tank {
     if (report) report.modules.push('Panel armor terlepas');
   }
   detonateOutside(proj, point, A, report) {
-    this.game.fx.explosion(point, A.kind === 'HE' ? 1.2 : 0.6); this.game.audio.explosion(point, A.kind === 'HE' ? 1 : 0.6);
-    // blast damages external modules near the impact
+    this.game.fx.explosion(point, proj.hw ? 2 : A.kind === 'HE' ? 1.2 : 0.6); this.game.audio.explosion(point, A.kind === 'HE' ? 1 : 0.6);
+    // blast damages external modules near the impact. A 155 mm shell (about 7 kg of explosive, twice the 120 mm's) breaks
+    // tracks from 3 m away, and its shock reaches the crew: game values, set by feel
+    const hw = proj.hw && A.kind === 'HE'; let near = 99;
     for (const pl of this.M.plates) {
       if (pl.type !== 'ext' && !pl.skirt) continue;
       if (pl.skirt && this.skirts[pl.id].gone) continue;
@@ -1647,12 +1683,13 @@ export class Tank {
       const fr = this.frames[pl.part]; const lp = fr.worldToLocal(point.clone());
       const c = new THREE.Vector3(THREE.MathUtils.clamp(lp.x, pl.min[0], pl.max[0]), THREE.MathUtils.clamp(lp.y, pl.min[1], pl.max[1]), THREE.MathUtils.clamp(lp.z, pl.min[2], pl.max[2]));
       fr.localToWorld(c);
-      const d = c.distanceTo(point), r = A.kind === 'HE' ? 3.5 : 2; if (d >= r) continue;
-      const k = 1 - d / r, trk = pl.module === 'trackL' || pl.module === 'trackR';
+      const d = c.distanceTo(point), r = hw ? 9 : A.kind === 'HE' ? 3.5 : 2; near = Math.min(near, d); if (d >= r) continue;
+      const k = hw ? Math.min(1.2, 1.35 * (1 - d / r)) : 1 - d / r, trk = pl.module === 'trackL' || pl.module === 'trackR';
       if (pl.skirt) this.damageSkirt(pl.id, (A.kind === 'HE' ? 130 : 60) * k, report, null, point);
       else this.damageModule(pl.module, (A.kind === 'HE' ? (trk ? 110 : 70) : (trk ? 60 : 35)) * k, report);
     }
-    if (A.kind === 'HE') { // concussion of crew through thin roof/rear armour
+    if (hw) { const q = Math.max(0, 1 - near / 5), thin = this.mass < 32000 ? 1.6 : 1; for (const id of this.crewIds()) this.damageModule(id, 62 * q * q * thin * (0.4 + Math.random()), report); }
+    else if (A.kind === 'HE') { // concussion of crew through thin roof/rear armour
       for (const id of this.crewIds()) if (Math.random() < 0.25) this.damageModule(id, 8, report);
     }
     this.game.world.explode(point, A.kind === 'HE' ? 5 : 2, A.kind === 'HE' ? 300 : 120);
@@ -1684,7 +1721,7 @@ export class Tank {
       hits.sort((a, b) => a.t - b.t);
       for (let i = 0; i < Math.min(f.pierce, hits.length); i++) this.damageModule(hits[i].id, f.dmg * (i ? 0.6 : 1), report);
     }
-    if (A.kind === 'HE') for (const id of this.crewIds()) this.damageModule(id, 30 * Math.random(), report);
+    if (A.kind === 'HE') for (const id of this.crewIds()) this.damageModule(id, proj.hw ? 60 + 70 * Math.random() : 30 * Math.random(), report);
     // internal flash
     const inside = point.clone().addScaledVector(dir, 0.8);
     this.game.fx.flash(inside, 40, 0.15, 0xff8030);
@@ -2053,8 +2090,8 @@ export class Tank {
     if (depth > 0.3 && sp > 2 && Math.random() < 0.4) fx.splash(this.body.localToWorld(new THREE.Vector3(0, 0.5, 4.1)), 3, 1.2);
     // exhaust (gas turbine at the rear deck)
     if (this.engineOn && Math.random() < 0.5 * fx.q) {
-      const p = this.body.localToWorld(new THREE.Vector3((Math.random() - .5) * 1.2, 1.4, -4.0));
-      fx.exhaust(p, f.clone().negate(), Math.min(1, this.rpm));
+      const X = this.M.exhaust, p = this.body.localToWorld(X ? X.clone() : new THREE.Vector3((Math.random() - .5) * 1.2, 1.4, -4.0));
+      fx.exhaust(p, X ? new THREE.Vector3(0, 1, 0) : f.clone().negate(), Math.min(1, this.rpm));
     }
   }
   serialize() { // compact state snapshot for networking / replays

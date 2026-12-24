@@ -175,7 +175,7 @@ export class Coop {
     const P = this.peers.get(tk.remote); if (!P) return;
     this.send(tk.remote, { t: 'hit', type: proj.type, pen: proj.pen, p: [r2(pos.x), r2(pos.y), r2(pos.z)], d: [r3(dir.x), r3(dir.y), r3(dir.z)], o: proj.owner ? proj.owner.id : 0, pl: first && first.plate ? first.plate.id : null });
   }
-  forwardBlast(tk, proj, pt) { this.send(tk.remote, { t: 'blast', type: proj.type, p: [r2(pt.x), r2(pt.y), r2(pt.z)], o: proj.owner ? proj.owner.id : 0 }); }
+  forwardBlast(tk, proj, pt) { this.send(tk.remote, { t: 'blast', type: proj.type, p: [r2(pt.x), r2(pt.y), r2(pt.z)], o: proj.owner ? proj.owner.id : 0, hw: proj.hw ? 1 : undefined }); }
   sendReport(owner, rep) {
     const r = { ...rep }; delete r.target; delete r.point; delete r.dir;
     if (rep.target) r.tid = rep.target.id; // the hit camera on the shooter's machine shows that tank
@@ -209,7 +209,7 @@ export class Coop {
       case 'hit': {
         const P = g.player; if (!P || !P.alive) return;
         const pos = new THREE.Vector3(...m.p), dir = new THREE.Vector3(...m.d);
-        const proj = { type: m.type, pen: m.pen, owner: this.byId.get(m.o) || null, hitTanks: new Set() };
+        const proj = { type: m.type, pen: m.pen, owner: this.byId.get(m.o) || null, hitTanks: new Set() }; proj.hw = !!(proj.owner && proj.owner.M.howitzer && m.type !== 'MG');
         // resolve against our own armour; start the ray slightly before the impact point
         const p0 = pos.clone().addScaledVector(dir, -1.5), hits = P.raycastPlates(p0, dir, 6);
         if (!hits.length) return;
@@ -219,7 +219,7 @@ export class Coop {
       }
       case 'blast': { const P = g.player; if (!P || !P.alive) return; const A = AMMO[m.type]; const pt = new THREE.Vector3(...m.p);
         const rep = { target: P, type: m.type, zone: 'Ledakan dekat', result: 'Kerusakan ledakan', modules: [] };
-        P.detonateOutside({ type: m.type, pen: A.pen || 0, owner: this.byId.get(m.o) || null }, pt, A, rep); if (rep.modules.length) g.playerHit(rep, null); break; }
+        P.detonateOutside({ type: m.type, hw: !!m.hw, pen: A.pen || 0, owner: this.byId.get(m.o) || null }, pt, A, rep); if (rep.modules.length) g.playerHit(rep, null); break; }
       case 'rep': { const r = { ...m.r, target: (m.r.tid != null && this.byId && this.byId.get(m.r.tid)) || true };
         if (m.r.p && m.r.d) { r.point = new THREE.Vector3().fromArray(m.r.p); r.dir = new THREE.Vector3().fromArray(m.r.d); }
         g.hitReport(r); break; }
@@ -305,14 +305,14 @@ export class Coop {
     // k: [x,y,z,yaw,pitch,roll,turretYaw,gunElev,vL,vR,rpm,flags]
     t.net = { x: k[0], y: k[1], z: k[2], yaw: k[3], pitch: k[4], roll: k[5], ty: k[6], ge: k[7], at: performance.now() };
     t.vL = k[8]; t.vR = k[9]; t.v = (k[8] + k[9]) / 2; t.rpm = k[10]; t.engineOn = !!(k[11] & 8);
-    t.netFire = !!(k[11] & 2);
+    t.netFire = !!(k[11] & 2); t.deployWant = !!(k[11] & 16); // (an artillery lorry's spade)
     if (k[12] !== undefined && t.applyDamageMask && k[12] !== t.netMask) { t.netMask = k[12]; t.applyDamageMask(k[12]); } // snapped tracks, lost skirts
     if (k[13] !== undefined && t.applyWheelMask && k[13] !== t.netWheels) { t.netWheels = k[13]; t.applyWheelMask(k[13]); } // wheels torn off
     if (k[14] && t.applyTileMask && k[14] !== t.netTiles) { t.netTiles = k[14]; t.applyTileMask(k[14]); } // armour panels knocked off
     if (t.puppetFresh === undefined) { t.puppetFresh = false; t.pos.set(k[0], 0, k[2]); t.y = k[1]; t.yaw = k[3]; t.turretYaw = k[6]; t.gunElev = k[7]; }
   }
   poseOf(t) {
-    const fl = (t.alive ? 1 : 0) | (t.fire ? 2 : 0) | (t.catastrophic ? 4 : 0) | (t.engineOn ? 8 : 0);
+    const fl = (t.alive ? 1 : 0) | (t.fire ? 2 : 0) | (t.catastrophic ? 4 : 0) | (t.engineOn ? 8 : 0) | (t.deployWant && t.deploy > 0 ? 16 : 0);
     return [r2(t.pos.x), r2(t.y), r2(t.pos.z), r3(t.yaw), r3(t.pitch), r3(t.roll), r3(t.turretYaw), r3(t.gunElev), r2(t.vL), r2(t.vR), r2(t.rpm), fl, t.damageMask ? t.damageMask() : 0, t.wheelMask ? t.wheelMask() : 0, t.tileMask ? t.tileMask() : ''];
   }
   // destroyed puppet: same look as knockOut, without scoring/game-over logic on this machine
@@ -341,6 +341,7 @@ export class Coop {
       t.yaw = ang(t.yaw, n.yaw); t.turretYaw = ang(t.turretYaw, n.ty || 0);
       if (!Number.isFinite(t.pitch + t.roll + t.gunElev + t.turretYaw)) { t.pitch = t.roll = t.gunElev = t.turretYaw = 0; } // never let a bad pose poison the hit boxes
       t.pitch += ((n.pitch || 0) - t.pitch) * f; t.roll += ((n.roll || 0) - t.roll) * f; t.gunElev += ((n.ge || 0) - t.gunElev) * f;
+      if (t.spade) t.deploy = Math.max(0, Math.min(1, t.deploy + (t.deployWant ? dt / 2.4 : -dt / 1.8)));
       if (t.gunFx) t.gunFx(dt); // barrel recoil + bore smoke
       const dy = t.yaw0 === undefined ? 0 : Math.atan2(Math.sin(t.yaw - t.yaw0), Math.cos(t.yaw - t.yaw0)); t.yaw0 = t.yaw; t.yawRate += (Math.max(-2, Math.min(2, -dy / Math.max(dt, 1e-3))) - t.yawRate) * f; // (its tyres lean in a turn)
       if (t.puppetWheels) t.puppetWheels(dt);

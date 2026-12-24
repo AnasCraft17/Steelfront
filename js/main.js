@@ -543,7 +543,7 @@ class Game {
   }
   // enemies come in every type the workshop offers (its preset designs) as well as the standard tank
   enemyType() {
-    const ids = ['b', ...Object.keys(BP_PRESETS)];
+    const ids = ['b', ...Object.keys(BP_PRESETS).filter(k => k !== 'arty')]; // (the AI fights in the line of sight: no artillery)
     return ids[Math.floor(Math.random() * ids.length)];
   }
   addEnemy(x, z, yaw, opts = {}) {
@@ -736,7 +736,7 @@ class Game {
         }
       }
     }
-    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') for (const k of AMMO_ORDER) P.ammo[k] = Math.max(P.ammo[k], 5);
+    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') for (const k of AMMO_ORDER) if (!P.M.howitzer || k === 'HE' || k === 'SMOKE') P.ammo[k] = Math.max(P.ammo[k], 5);
   }
   finish(win, draw = false) {
     if (this.hitCam) this.hitCam.hide();
@@ -843,13 +843,13 @@ class Game {
       if (this.paused || !P) continue;
       switch (e) {
         case 'fire': if (this.view !== 'free' && this.view !== 'loader') { if (P.fireMain()) { this.crewVoice('fire'); } else if (P.alive && !P.loaded) this.audio.click(); } break;
-        case 'sight': this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break;
-        case 'cam': case 'view': this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break; // only third person + aim (gunner sight)
-        case 'zoom': if (this.view === 'gunner') { const max = P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2; this.zoom = this.zoom < 5 ? max : 3; } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.camDist = this.camDist > 10 ? 7 : 13; break;
-        case 'zoomIn': if (this.view === 'gunner') this.zoom = Math.min(P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2, this.zoom + 1); else this.camDist = Math.max(6, this.camDist - 1.2); break;
-        case 'zoomOut': if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(26, this.camDist + 1.2); break;
+        case 'sight': if (P.M.howitzer) { this.setView(this.view === 'arty' ? 'third' : 'arty'); break; } this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break;
+        case 'cam': case 'view': this.setView(this.view === 'gunner' || this.view === 'arty' ? 'third' : 'gunner'); break; // only third person + aim (gunner sight)
+        case 'zoom': if (this.view === 'arty') { this.artyH = this.artyH > 200 ? 130 : this.artyH > 100 ? 70 : 240; break; } if (this.view === 'gunner') { const max = P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2; this.zoom = this.zoom < 5 ? max : 3; } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.camDist = this.camDist > 10 ? 7 : 13; break;
+        case 'zoomIn': if (this.view === 'arty') { this.artyH = Math.max(60, this.artyH * 0.88); break; } if (this.view === 'gunner') this.zoom = Math.min(P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2, this.zoom + 1); else this.camDist = Math.max(6, this.camDist - 1.2); break;
+        case 'zoomOut': if (this.view === 'arty') { this.artyH = Math.min(260, this.artyH / 0.88); break; } if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(26, this.camDist + 1.2); break;
         case 'ammo': { const i = AMMO_ORDER.indexOf(P.selAmmo); for (let k = 1; k <= 4; k++) { const n = AMMO_ORDER[(i + k) % 4]; if (P.ammo[n] > 0) { P.selAmmo = n; break; } } this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); this.audio.click(); break; }
-        case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
+        case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': if (P.M.howitzer && +e.slice(-1) < 3) { this.msg('Howitzer hanya membawa HE dan asap', 1.5); break; } P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
         case 'reload': P.manualReload(); this.msg('Isi ulang: ' + AMMO[P.selAmmo].name, 1.5); break;
         case 'engine': P.toggleEngine(); break;
         case 'gearUp': if (P.manual) P.shift(1); break;
@@ -861,12 +861,17 @@ class Game {
     }
     if (!P || this.paused) return;
     const d = I.driveOut;
-    if (this.view === 'free') { P.input.throttle = 0; P.input.steer = 0; }
+    if (this.view === 'free' || this.view === 'arty') { P.input.throttle = 0; P.input.steer = 0; }
     else { P.input.throttle = d.y; P.input.steer = d.x; }
     P.input.brake = I.isHeld('brake');
-    P.input.mg = I.isHeld('mg') && this.view !== 'free';
+    P.input.mg = I.isHeld('mg') && this.view !== 'free' && !P.M.howitzer; // (an artillery lorry has no machine gun)
     // aim
     const a = I.takeAim();
+    if (this.view === 'arty') { // move the aim point over the ground: drag, stick, arrow keys
+      const mpp = 2 * this.artyH * Math.tan(25 * Math.PI / 180) / innerHeight, inv = CFG.invert ? -1 : 1, sp = this.artyH * 0.75 * dt;
+      const rx = a.dx * mpp * (I.mouseLocked ? 0.7 : 1) * CFG.sens + (d.x + I.aimRate.x) * sp, fw = (-a.dy * mpp * CFG.sens - I.aimRate.y * sp) * inv + d.y * sp;
+      this.artyMove(rx, fw); return;
+    }
     const zf = this.view === 'gunner' || this.view === 'commander' ? 1 / this.zoom : 1;
     const k = 0.0032 * CFG.sens * zf * (I.mouseLocked ? 0.7 : 1);
     const inv = CFG.invert ? -1 : 1;
@@ -877,7 +882,10 @@ class Game {
   }
   setView(v) {
     const P = this.player; if (!P) return;
-    if (v !== 'gunner') v = 'third'; // camera modes: third person and aim only
+    if (v === 'arty' && P.M.howitzer && P.alive) { this.enterArty(P); return; }
+    P.deployWant = false; P.indirect = false; P.artyAim = null;
+    if (this.view === 'arty') { const T = this.artyT; this.camYaw = Math.atan2(T.x - P.pos.x, T.z - P.pos.z); this.camPitch = 0.05; }
+    if (v !== 'gunner') v = 'third'; // camera modes: third person and aim only (and the howitzer's view from above)
     // into the sight: look from the sight at the very point the third-person reticle was on (no jump up/down)
     if (this.view === 'third' && (v === 'gunner' || v === 'commander')) {
       const s = P.sightWorld(), tp = this.aimPoint || s.clone().add(new THREE.Vector3(Math.sin(this.camYaw), 0, Math.cos(this.camYaw)).multiplyScalar(500)), d = tp.clone().sub(s);
@@ -887,6 +895,29 @@ class Game {
     if (v === 'free') { this.freePos = this.camera.position.clone(); }
     this.view = v; this.zoom = v === 'gunner' ? 3 : 1;
     this.audio.setInterior(v === 'gunner' || v === 'driver' || v === 'loader' || v === 'commander');
+  }
+  // ---- artillery: the target area seen from above (an observation drone), the howitzer laid on the point in the middle
+  enterArty(P) {
+    let T = this.aimPoint ? this.aimPoint.clone() : null; const f = new THREE.Vector3(Math.sin(this.camYaw), 0, Math.cos(this.camYaw)), d = T ? Math.hypot(T.x - P.pos.x, T.z - P.pos.z) : 0;
+    if (this.artyT && this.artyOf === P) T = this.artyT; // back to the last target
+    else if (!T || d < 300 || d > 1200) T = P.pos.clone().addScaledVector(f, d < 300 ? 320 : 600);
+    this.artyOf = P; this.artyT = T; this.artyH = this.artyH || 130; this.artyYaw = Math.atan2(T.x - P.pos.x, T.z - P.pos.z);
+    this.camYaw = this.artyYaw; this.view = 'arty'; this.zoom = 1; this.audio.setInterior(false); this.artySolT = 0; P.artyAim = null; P.indirect = true; P.deployWant = true; this.artyMove(0, 0);
+    if (P.deploy < 1) this.msg(Math.abs(P.v) > 0.4 ? 'Hentikan truk untuk menurunkan kaki penahan' : 'Menurunkan kaki penahan', 2);
+  }
+  artyMove(rx, fw) {
+    const T = this.artyT, y = this.artyYaw, Z = this.terrain.zone, m = 20;
+    T.x += Math.sin(y) * fw - Math.cos(y) * rx; T.z += Math.cos(y) * fw + Math.sin(y) * rx;
+    if (Z) { T.x = THREE.MathUtils.clamp(T.x, Z.x0 + m, Z.x1 - m); T.z = THREE.MathUtils.clamp(T.z, Z.z0 + m, Z.z1 - m); } else { T.x = THREE.MathUtils.clamp(T.x, -HALF + m, HALF - m); T.z = THREE.MathUtils.clamp(T.z, -HALF + m, HALF - m); }
+    T.y = this.world.groundAt(T.x, T.z, 300);
+  }
+  // the lay for the aim point: charge, elevation and bearing, worked out 8 times a second
+  artySolve(dt, P) {
+    if ((this.artySolT -= dt) > 0) return; this.artySolT = 0.12;
+    const T = this.artyT, o = P.gun.getWorldPosition(new THREE.Vector3()), dx = T.x - o.x, dz = T.z - o.z, R = Math.hypot(dx, dz), Lb = P.M.muzzle.clone().sub(P.M.gunPivot).length() * 0.92;
+    const s = this.ballistics.indirect(R, T.y - o.y, Lb); this.artySol = s; this.artyR = R;
+    if (s.why) { P.artyAim = null; P.artyWhy = s.why; return; }
+    const b = Math.atan2(dx, dz); s.dir = new THREE.Vector3(Math.sin(b) * Math.cos(s.elev), Math.sin(s.elev), Math.cos(b) * Math.cos(s.elev)); s.at = T.clone(); P.artyAim = s; P.aimYaw = b; P.aimPitch = s.elev;
   }
   superFor(P) { const type = P.loaded || P.loading || P.selAmmo; const r = this.lasedRange || (type === 'APFSDS' ? 1200 : 800); return this.ballistics.superelevation(type, r, P.vMul(type)); }
   // automatic laser rangefinder (replaces the LASE button): the fire-control computer ranges whatever is under
@@ -909,6 +940,7 @@ class Game {
   }
   // ---------------------------------------------------------------- camera
   updateCamera(dt) {
+    if (this.view === 'arty' && this.player && (this.artyOf !== this.player || !this.player.alive)) this.setView('third'); // new vehicle, or knocked out
     const P = this.player || this.menuTank; const cam = this.camera;
     let fov = 60;
     const shake = this.camShake; this.camShake = Math.max(0, this.camShake - dt * 2.5);
@@ -942,6 +974,10 @@ class Game {
       P.aimYaw = hp > 4 ? yawP : camY; // right under the turret: follow the camera heading
       // bullet drop: the gun is raised for the range measured by the automatic rangefinder (autoRange)
       P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, this.lasedRange || 0), P.vMul(P.loaded || P.selAmmo));
+    } else if (v === 'arty') {
+      const T = this.artyT, H = this.artyH, s = Math.sin(this.artyYaw), c = Math.cos(this.artyYaw), k = this.artyHs = this.artyHs ? this.artyHs + (H - this.artyHs) * Math.min(1, dt * 8) : H;
+      this.artySolve(dt, P); this.lasedRange = 0;
+      cam.position.set(T.x - s * k * 0.36, T.y + k * 0.94, T.z - c * k * 0.36); cam.lookAt(T.x, T.y, T.z); fov = 50;
     } else if (v === 'gunner') {
       cam.position.copy(P.sightWorld());
       cam.lookAt(cam.position.clone().add(dir));
@@ -1143,8 +1179,15 @@ class Game {
     const insp = [['normal', 'Eksterior'], ['armor', 'Armor'], ['modules', 'Modul & kru'], ['interior', 'Interior (x-ray)']];
     $('inspChips').innerHTML = insp.map(([k, l]) => `<button class="chip ${this.gInspect === k || (!this.gInspect && k === 'normal') ? 'on' : ''}" data-i="${k}">${l}</button>`).join('');
     $('inspChips').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { this.setInspect(b.dataset.i); this.drawGarage(); });
-    $('modelChips').innerHTML = Object.entries(this.models).map(([k, m]) => `<button class="chip ${CFG.tankModel === k ? 'on' : ''}" data-m="${k}">${m.prof.name}</button>`).join('');
-    $('modelChips').querySelectorAll('[data-m]').forEach(b => b.onclick = () => { if (CFG.tankModel === b.dataset.m) return; CFG.tankModel = b.dataset.m; save(); const insp = this.gInspect; this.setInspect('normal'); this.gBushSel = null; this.makeGTank(); this.bushRebuild(); if (insp && insp !== 'normal') this.setInspect(insp); this.drawGarage(); if (this.menuTank) this.menuScene(); });
+    // the vehicle to drive: the M1, the artillery lorry, or the player's own workshop design (kept when the lorry is chosen)
+    const isA = CFG.useBp && CFG.bp && CFG.bp.base === 'arty', own = CFG.bp && CFG.bp.base !== 'arty' ? CFG.bp : CFG.bpOwn, VC = [['m1', 'M1 Abrams', !CFG.useBp], ['arty', 'Truk artileri 155 mm', isA], ...(own ? [['own', 'Bengkel: ' + own.name, CFG.useBp && !isA]] : [])];
+    $('modelChips').classList.remove('hidden'); $('modelChips').replaceChildren(...VC.map(([k, n, on]) => { const b = document.createElement('button'); b.className = 'chip' + (on ? ' on' : ''); b.textContent = n; b.dataset.m = k;
+      b.onclick = () => { if (on) return; const wasA = CFG.bp && CFG.bp.base === 'arty';
+        if (k === 'm1') CFG.useBp = false;
+        else if (k === 'arty') { if (!wasA) { CFG.bpOwn = CFG.bp; CFG.bp = CFG.bpArty || newBlueprint('arty'); } CFG.useBp = true; }
+        else { if (wasA) { CFG.bpArty = CFG.bp; CFG.bp = CFG.bpOwn; } CFG.useBp = true; }
+        save(); const insp = this.gInspect; this.setInspect('normal'); this.gBushSel = null; this.makeGTank(); this.bushRebuild(); if (insp && insp !== 'normal') this.setInspect(insp); this.drawGarage(); };
+      return b; }));
     $('camoChips').innerHTML = Object.entries(CAMOS).filter(([k]) => k !== 'enemy').map(([k, c]) => `<button class="chip ${CFG.camo === k ? 'on' : ''}" data-c="${k}">${c.name}</button>`).join('');
     $('camoChips').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { CFG.camo = b.dataset.c; save(); this.gTank.applyCamo(CFG.camo); this.drawGarage(); });
     this.drawBushUI();
@@ -1334,7 +1377,7 @@ class Game {
     if (this.skyfx) this.skyfx.update(dt, this.camera, !this.paused);
     this.cullView();
     // shadow camera follows the view
-    const focus = this.player ? this.player.root.position : this.menuTank.root.position;
+    const focus = this.player && this.view === 'arty' ? this.artyT : this.player ? this.player.root.position : this.menuTank.root.position;
     this.sun.position.copy(focus).addScaledVector(this.lightDir, 400); this.sun.target.position.copy(focus);
     if (this.rain.visible) this.updateRain(dt);
     this.water.position.x = 0;
@@ -1387,7 +1430,7 @@ class Game {
     for (const t of this.tanks) {
       if (t.team === P.team) continue;
       const d = t.pos.distanceTo(P.pos);
-      if (d < 120 || (d < 2000 && AI.prototype.hasLOS.call(los, eye, t.root.position.clone().setY(t.y + 1.6)))) {
+      if (d < 120 || (this.view === 'arty' && Math.hypot(t.pos.x - this.artyT.x, t.pos.z - this.artyT.z) < this.artyH * 0.6) || (d < 2000 && AI.prototype.hasLOS.call(los, eye, t.root.position.clone().setY(t.y + 1.6)))) {
         if (t._seenT && now - t._seenT > 25 && this.spotted.has(t)) t._back = true; // in sight again after a while: report it again
         t._seenT = now;
         if (!this.spotted.has(t) && t.alive && P.alive) { t._repT = now; // "Tank, two o'clock!": bearing from the hull's nose

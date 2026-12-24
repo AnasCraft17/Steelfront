@@ -35,6 +35,9 @@ export const GUNS = {
   m3_90: { name: '90 mm M3 (L/53)', short: 'M3 90', cal: 90, L: 53, Lmin: 48, Lmax: 60, v: [853, 600, 823], ap: 160, heatP: 0.3, heP: 0.65, mass: 1.0, reload: 6.0, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'APC M82: 853 m/s (M26 Pershing).' },
   d10t: { name: '100 mm D-10T (L/53,5)', short: 'D-10T', cal: 100, L: 53.5, Lmin: 48, Lmax: 60, v: [895, 900, 900], ap: 200, heatP: 0.55, heP: 0.8, mass: 1.95, reload: 7.0, evac: 'eccentric', evacPos: 0.85, sleeve: false, mrs: false, era: 'cold', note: 'BR-412: 895 m/s (T-54/55; ekstraktor asap di ujung laras).' },
   d25t: { name: '122 mm D-25T (L/43)', short: 'D-25T', cal: 122, L: 43, Lmin: 38, Lmax: 50, v: [800, 600, 800], ap: 200, heatP: 0.4, heP: 1.35, mass: 2.4, reload: 12.0, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'BR-471: 800 m/s, isian terpisah (IS-2): isi ulang lambat.' },
+  // a howitzer: separate propellant charges for high-angle indirect fire (Ballistics.indirect). 827 m/s is the 155 mm
+  // L/52's muzzle velocity with the heaviest charge; mass is the tipping part, blast relative to the 120 mm HE an estimate
+  how155: { name: '155 mm L/52 (howitzer)', short: '155 mm', cal: 155, L: 52, Lmin: 39, Lmax: 52, v: [827, 700, 827], ap: 120, heatP: 1, heP: 2.2, mass: 3.5, reload: 9.0, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, note: 'Meriam artileri 155 mm laras 8 m (CAESAR, Archer, PzH 2000). Hanya HE dan asap; bisa menembak tidak langsung dengan lintasan tinggi.' },
   rh130: { name: '130 mm Rh-130 L/51', short: 'Rh-130', cal: 130, L: 51, Lmin: 44, Lmax: 58, v: [1750, 1150, 900], keP: 1.32, heatP: 1.25, heP: 1.45, mass: 4.4, reload: 8.0, evac: 'concentric', evacPos: 0.42, sleeve: true, mrs: true, note: 'Meriam generasi baru (6,6 m). Kecepatan & penetrasi: estimasi (+~50% performa vs 120 mm menurut Rheinmetall).' },
 };
 export const gunOf = id => {

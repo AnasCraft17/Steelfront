@@ -2,6 +2,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 105, title: 'Truk artileri 155 mm', items: [
+    'Kendaraan baru di Garasi: truk artileri 6x6 dengan howitzer 155 mm. Desain bengkelmu tetap tersimpan.',
+    'Tombol ARTILERI membuka bidikan dari atas: geser untuk memilih sasaran, lalu tembak dengan lintasan tinggi dari sekitar 230 m sampai ujung peta.',
+    'Truk harus berhenti dan menurunkan kaki penahan dulu. Layar menampilkan jarak, waktu terbang, muatan, elevasi dan lingkaran sebaran.',
+    'HE 155 mm biasanya menghancurkan tank jika kena langsung, dan sering memutus rantai dari jarak 3 m. Truk ini hanya membawa HE dan asap, tanpa senapan mesin.',
+    'Di Bengkel tank: kabin truk, dudukan meriam terbuka dan howitzer 155 mm bisa dipakai di desain sendiri.',
+  ] },
   { id: 104, title: 'Ban mengikuti bentuk pijakan, indikator tank sesuai model', items: [
     'Ban kini kempes tepat di bagian yang menginjak: melekuk di batang kayu, tepi tangga dan puing, dan sejajar dengan tanjakan.',
     'Roda ban menggelinding naik lewat tepi rintangan, tidak lagi menunggu porosnya sampai di atasnya.',
