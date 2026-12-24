@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 99, title: 'Mode build di semua misi', items: [
+    'Tank rancangan sendiri kini bisa dipakai di semua mode: Misi tempur, Bertahan hidup, Kampanye, Co-op, dan PvP.',
+    'Tombol "Bengkel tank" ada di menu jeda semua mode. Di misi sendirian, pertempuran berhenti selama Anda membangun. Di mode online, pertempuran tetap berjalan.',
+    'Di misi, kerusakan serta amunisi dan perlengkapan yang terpakai ikut terbawa ke tank baru. Bila rancangan tidak berubah, tank tetap yang lama.',
+    'Di PvP, tank yang diubah kembali muncul di pangkalan tim.',
+  ] },
   { id: 98, title: 'Emosi suara kru: tenang, tegang, panik', items: [
     'Suara kru kini mengikuti keadaan. Tenang saat aman, tegang saat musuh terlihat, dan panik saat tank tertembus, terbakar, kehilangan kru, atau dikepung.',
     'Setelah keadaan aman, kru perlahan kembali tenang dalam waktu sekitar setengah sampai satu menit.',

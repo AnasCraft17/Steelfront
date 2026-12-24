@@ -43,7 +43,7 @@ const defaults = () => ({
   tankModel: 'b', // the M1 Abrams model 'b' (the only tank; the old model 'a' GLB was removed from the game)
   bushesB: [], // bush camouflage placed on model 'b'
   bp: null, // workshop blueprint (sandbox tank builder, builder.js); null = the default preset
-  useBp: false, // drive the workshop vehicle in the sandbox modes (free roam, training)
+  useBp: false, // drive the workshop vehicle (in every mode) instead of the garage's M1
   bushesC: [], // bush camouflage placed on the workshop vehicle
   bushes: [], // bush camouflage: { p: 'hull'|'turret', x, y, z (model coords), nx, ny, nz (surface normal), s (size), r (turn), v (variant) }
   upg: { engine: 0, armor: 0, reload: 0, optics: 0 },

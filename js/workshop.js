@@ -38,6 +38,7 @@ export class Workshop {
     clearTimeout(this.t);
     this.t = setTimeout(() => {
       CFG.bp = sanitizeBP(CFG.bp);
+      if (this.g.wsInGame && !CFG.useBp) { CFG.useBp = true; save(); full = true; } // building in the middle of a battle: that design is the one to drive
       const insp = this.g.gInspect; this.g.setInspect('normal'); this.g.makeGTank(); this.g.bushRebuild(); if (insp && insp !== 'normal') this.g.setInspect(insp);
       this.g.drawGarageTitle(); if (full) this.draw(); else this.drawStats();
       this.highlight();
@@ -103,7 +104,7 @@ export class Workshop {
   draw() {
     const bp = CFG.bp = sanitizeBP(CFG.bp);
     $('wsName').value = bp.name; $('wsName').onchange = () => { CFG.bp.name = $('wsName').value.slice(0, 32) || 'Rancangan'; save(); this.g.drawGarageTitle && this.g.drawGarageTitle(); };
-    // which vehicle the player drives in the sandbox modes (free roam, training, sandbox multiplayer)
+    // which vehicle the player drives (in every mode)
     $('wsDrive').querySelectorAll('[data-d]').forEach(b => { b.classList.toggle('on', +b.dataset.d === (CFG.useBp ? 1 : 0)); b.onclick = () => { CFG.useBp = b.dataset.d === '1'; save(); this.draw(); }; });
     $('wsReset').onclick = async () => { const base = PRESETS[CFG.bp.base] ? CFG.bp.base : 'mbt';
       if (!await askConfirm(`Kembalikan rancangan ke model dasar "${PRESETS[base].name}"? Semua perubahan akan hilang.`, 'Reset')) return;

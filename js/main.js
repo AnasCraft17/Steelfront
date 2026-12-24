@@ -741,6 +741,7 @@ class Game {
   finish(win, draw = false) {
     if (this.hitCam) this.hitCam.hide();
     if (!this.running) return;
+    this.leaveWorkshop();
     const net = this.coop.active;
     const s = this.stats, p = CFG.profile;
     const xp = s.kills * 100 + s.pens * 25 + (win ? 300 : 0);
@@ -762,6 +763,7 @@ class Game {
     this.showScreen('scrEnd');
   }
   endGame() {
+    this.leaveWorkshop();
     if (this.coop.active) { this.coop.stop(); this.clearTanks(); }
     this.running = false; this.paused = false; $('hud').classList.add('hidden'); $('ctl').classList.add('hidden'); this.input.setTouchVisible(false); this.input.enabled = false;
     document.exitPointerLock && document.exitPointerLock();
@@ -778,7 +780,6 @@ class Game {
   setPaused(p) {
     if (!this.running) return;
     this.paused = p; $('pause').classList.toggle('hidden', !p);
-    $('pWs').classList.toggle('hidden', !(this.mode === 'free' || this.mode === 'training' || this.mode === 'test' || this.mode === 'range' || this.sandboxNet));
     if (p) { document.exitPointerLock && document.exitPointerLock(); this.audio.ctx && this.audio.ctx.suspend(); } else this.audio.resume();
   }
   // ---------------------------------------------------------------- reports
@@ -1086,13 +1087,13 @@ class Game {
     this.bushRebuild();
     this.drawGarage();
   }
-  // workshop vehicles are driven in the sandbox modes only (free roam, training); the battles use the M1
-  // the player drives his workshop design in the sandbox modes (always in a sandbox session with friends)
+  // the player drives the workshop design (when it is chosen) in every mode; the garage's M1 otherwise
   get sandboxNet() { return this.mode === 'sbox' || (this.mode === 'coopc' && this.coop.kind === 'sandbox'); }
   playerModel(mode) {
-    const net = mode === 'sbox' || (mode === 'coopc' && this.coop.kind === 'sandbox');
-    return CFG.useBp && CFG.bp && (net || mode === 'free' || mode === 'training' || mode === 'test' || mode === 'range') ? 'c' : CFG.tankModel;
+    return CFG.useBp && CFG.bp ? 'c' : CFG.tankModel;
   }
+  get sandboxMode() { return ['free', 'training', 'test', 'range'].includes(this.mode) || this.sandboxNet; } // nothing at stake: a changed tank comes back new
+  designKey() { return CFG.useBp && CFG.bp ? JSON.stringify(CFG.bp) : CFG.tankModel; }
   gKey() { return this.wsOpen || CFG.useBp ? 'c' : CFG.tankModel; } // what the garage shows
   drawGarageTitle() { $('garageTitle').textContent = this.gKey() === 'c' ? 'GARASI · ' + ((CFG.bp && CFG.bp.name) || 'RANCANGAN').toUpperCase() : 'GARASI · M1 ABRAMS'; }
   // the garage's display tank (rebuilt when another tank model is chosen)
@@ -1107,8 +1108,13 @@ class Game {
   // behind it; back on the field the player gets a new tank built from the edited design where he stood
   openWorkshopInGame() {
     if (!this.running) return;
-    this.wsInGame = true; $('pause').classList.add('hidden'); this.paused = false;
-    const P = this.player; if (P) { P.input.throttle = 0; P.input.steer = 0; P.input.fire = false; P.input.mg = false; }
+    const P = this.player;
+    if (this.ended || (!this.sandboxMode && (!P || !P.alive))) { this.msg('Bengkel tidak bisa dibuka: tank sudah hancur atau misi selesai', 2.5); return; }
+    this.wsInGame = true; $('pause').classList.add('hidden'); this.paused = false; this.wsKey = this.designKey();
+    // a mission waits while the player builds (an online battle cannot); its engine and track sounds stop with it
+    this.wsFreeze = !this.coop.active && !this.sandboxMode;
+    if (this.wsFreeze) for (const id of [...this.audio.loops.keys()]) { if (/^(eng|trk)\d/.test(id)) this.audio.stopLoop(id); else if (id.startsWith('own-')) this.audio.setLoop(id, 0); }
+    if (P) { P.input.throttle = 0; P.input.steer = 0; P.input.fire = false; P.input.mg = false; }
     // the joystick and touch buttons (#touch) and the HUD go away while the workshop is open
     this.wsTouchWas = !$('touch').classList.contains('hidden');
     for (const id of ['hud', 'ctl', 'touch', 'hitCam']) $(id).classList.add('hidden'); this.input.enabled = false;
@@ -1117,14 +1123,20 @@ class Game {
     $('garageBack').classList.add('hidden'); // only "back to the battlefield" leads out, not to the menu
     $('wsBack').textContent = '← Kembali ke medan';
   }
-  closeWorkshopInGame() {
-    this.wsInGame = false; this.inGarage = false; this.setInspect('normal');
+  closeWorkshopInGame(ended) {
+    this.wsInGame = this.wsFreeze = false; this.inGarage = false; this.setInspect('normal'); this.last = performance.now();
     $('wsBack').textContent = '← Garasi'; $('garageBack').classList.remove('hidden'); $('garageUI').classList.add('hidden'); this.hideScreens();
+    if (ended) return;
     $('hud').classList.remove('hidden'); $('ctl').classList.remove('hidden'); if (this.wsTouchWas) $('touch').classList.remove('hidden'); this.input.enabled = true;
     this.audio.bgm('battle');
-    if (this.player && this.player.alive) this.respawnPlayer(true);
-    this.msg('Rancangan baru dipakai', 2.5);
+    const P = this.player, sb = this.sandboxMode, chg = this.designKey() !== this.wsKey;
+    if (!P || !P.alive) return; // (online: the new design is used at the next respawn)
+    if (!sb && !chg) { this.msg('Kembali ke medan', 1.5); return; }
+    const sx = this.sandboxNet || !this.coop.active; this.respawnPlayer(true, sb ? null : P);
+    this.msg(sb ? 'Rancangan baru dipakai' : sx ? 'Rancangan baru dipakai · kerusakan dan amunisi terpakai ikut terbawa' : 'Rancangan baru dipakai · kerusakan ikut terbawa', 3);
   }
+  // the battle ended (online) while the player was still building
+  leaveWorkshop() { if (!this.wsInGame) return; this.workshop.open = false; this.wsOpen = false; $('wsPanel').classList.add('hidden'); $('garagePanel').classList.remove('hidden'); $('wsBtn').classList.remove('hidden'); this.closeWorkshopInGame(true); }
   closeGarage() { if (this.wsOpen) { this.wsOpen = false; this.workshop.open = false; $('wsPanel').classList.add('hidden'); $('garagePanel').classList.remove('hidden'); $('wsBtn').classList.remove('hidden'); } this.gBushMode = this.gBushAdd = false; this.gBushSel = null; this.audio.bgm('menu'); this.inGarage = false; this.setInspect('normal'); $('garageUI').classList.add('hidden'); this.showScreen('scrMain'); }
   drawGarage() {
     this.drawGarageTitle();
@@ -1298,7 +1310,7 @@ class Game {
     this.last = now;
     const dt = Math.min(0.05, el); this.dtLast = dt;
     this.fps = this.fps ? this.fps * 0.95 + (1 / Math.max(el, 1e-3)) * 0.05 : 60;
-    const garageOnly = this.inGarage && !(this.wsInGame && this.running); // in-game workshop: the world keeps simulating
+    const garageOnly = this.inGarage && !(this.wsInGame && this.running && !this.wsFreeze); // in-game workshop: the world keeps simulating
     if (garageOnly) { if (this.skyfx) { this.skyfx.vis = 0; this.skyfx.box.style.opacity = '0'; } this.renderGarage(dt); return; }
     if (!this.inGarage) this.handleInput(dt);
     const simDt = this.paused && !this.coop.active ? 0 : dt; // a co-op session keeps running behind the pause menu
@@ -1494,13 +1506,24 @@ class Game {
       else this.crewVoice('dir_on');
     }
   }
-  respawnPlayer(here) {
+  // here: at the same place; from: the tank it replaces in a mission, whose damage and spent supplies carry over
+  // (rebuilding is no free repair)
+  respawnPlayer(here, from = null) {
     const P = this.player; let x = P.pos.x + (here ? 0 : 20), z = P.pos.z + (here ? 0 : 20), yaw = P.yaw;
     if (this.mode === 'pvp' || (this.mode === 'coopc' && this.coop.pvp)) { const b = this.teamBase(this.mode === 'pvp' ? 0 : this.coop.myTeam, Math.floor(Math.random() * 6)); x = b.x; z = b.z; yaw = b.yaw; }
-    P.dispose(); this.tanks.splice(this.tanks.indexOf(P), 1);
+    P.dispose(); this.tanks.splice(this.tanks.indexOf(P), 1); const bought = this.extra;
     const np = this.spawnTank({ team: 0, x, z, yaw, player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(this.mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
+    if (from) { this.extra = bought;
+      for (const [id, m] of Object.entries(np.modules)) { const o = from.modules[id]; if (o) m.hp = m.max * Math.max(0, o.hp / (o.max || 100)); }
+      for (const k of AMMO_ORDER) { np.ammo[k] = Math.min(np.ammo[k], from.ammo[k]); np.hullAmmo[k] = Math.min(np.hullAmmo[k], from.hullAmmo[k]); }
+      for (const k of ['mgAmmo', 'extinguishers', 'repairKits', 'medkits', 'halonSpare', 'mgBelts', 'selAmmo']) np[k] = from[k]; np.hits = from.hits; np.lastHitBy = from.lastHitBy; np.engineOn = from.engineOn;
+      if (from.fire && np.ignite) np.ignite(from.fire.src);
+      np.turretYaw = from.turretYaw; np.aimYaw = from.aimYaw;
+    }
+    for (const a of this.ais) if (a.target === P) a.target = np;
+    for (const id of ['eng' + P.id, 'trk' + P.id]) this.audio.stopLoop(id);
     np.manual = CFG.gearMode === 'manual'; this.player = np; this.view = 'third'; this.stress = 0; this.crewVoice('ready', 800); this.audio.setInterior(false); this.msg('Tank baru siap', 2);
-    if (this.coop.client) this.coop.send(0, { t: 'respawn', x: np.pos.x, z: np.pos.z, yaw: np.yaw, bp: np.netBp || undefined });
+    if (this.coop.client) this.coop.send(0, { t: 'respawn', x: np.pos.x, z: np.pos.z, yaw: np.yaw, model: np.modelId || CFG.tankModel, bp: np.netBp || null });
   }
 }
 

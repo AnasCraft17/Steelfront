@@ -81,7 +81,7 @@ export class Coop {
       else if (kind === 'leave') this.dropPeer(peer);
       else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.hostMsg(peer, m); }
     } else if (this.client) {
-      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, bp: (CFG.useBp && CFG.bp) || undefined, ver: VER, paint: CFG.paint, bush: { a: CFG.bushes || [], b: CFG.bushesB || [], c: CFG.bushesC || [] } }); } // bp: the workshop design (used in a sandbox room)
+      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, bp: (CFG.useBp && CFG.bp) || undefined, ver: VER, paint: CFG.paint, bush: { a: CFG.bushes || [], b: CFG.bushesB || [], c: CFG.bushesC || [] } }); } // bp: the workshop design 
       else if (kind === 'leave') { this.status(this.lastErr ? 'Galat: ' + this.lastErr : 'Terputus dari host'); const was = g.running && g.mode === 'coopc'; this.stop(); if (was) { g.msg('Host keluar — sesi co-op berakhir', 4); setTimeout(() => g.endGame(), 2500); } }
       else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.clientMsg(m); }
     }
@@ -118,13 +118,13 @@ export class Coop {
         if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false); } else if (m.tr) g.audio.mg(pos, false);
         break; }
       case 'w': this.hostWorldReq(m); break;
-      case 'respawn': { if (P.tank) this.removeTank(P.tank); if (m.bp && P.hello) P.hello.bp = m.bp; /* a sandbox player may come back with an edited design */ this.spawnPuppet(peer, m.x, m.z, m.yaw); /* client picked its spawn (team base in PvP) */ this.send(peer, { t: 'you', id: P.tank.id }); this.sendRoster(); break; }
+      case 'respawn': { if (P.tank) this.removeTank(P.tank); if (P.hello) { if (m.model) { P.hello.model = m.model; P.hello.bp = m.bp || undefined; } else if (m.bp) P.hello.bp = m.bp; } /* a player may come back with an edited design */ this.spawnPuppet(peer, m.x, m.z, m.yaw); /* client picked its spawn (team base in PvP) */ this.send(peer, { t: 'you', id: P.tank.id }); this.sendRoster(); break; }
       case 'bye': this.dropPeer(peer); break;
     }
   }
   spawnPuppet(peer, x, z, yaw) {
     const g = this.g, P = this.peers.get(peer), h = P.hello || {};
-    const own = this.kind === 'sandbox' && h.bp; // sandbox: the player's own design, rebuilt here from its blueprint
+    const own = h.bp; // the player's own design, rebuilt here from its blueprint
     const t = g.spawnTank({ team: P.team || 0, x, z, yaw, camo: h.camo || 'nato', model: own ? 'c' : h.model === 'c' ? 'b' : h.model, bp: own ? h.bp : undefined, upg: h.upg, load: h.load, name: P.name, paint: h.paint || undefined, bushSet: h.bush || undefined });
     t.puppet = true; t.remote = peer; t.manual = true; t.engineOn = true; P.tank = t;
     t.net = { x, y: t.y, z, yaw, pitch: 0, roll: 0, ty: 0, ge: 0, at: performance.now() };
