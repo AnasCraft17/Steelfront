@@ -12,3 +12,8 @@ const up = run(S, 0.1, 0, 0); ok('wheels up: belt never inside a wheel', S.d.eve
 const R = new TrackSag(ST.map(s => s.kind === 'idler' ? { ...s, kind: 'sprocket' } : s), [-1, 1], 0.014); R.settle([], low(R, 0)); ok('rear drive: loose accelerating', run(R, 0, 1, 0) < run(R, 0, -1, 0), ''); ok('rollers hold it up', R.fix.every(i => R.d[i] >= 0), '');
 let bad = 0, far = 0; for (let i = 0; i < 20000; i++) { S.step(0.003 + Math.random() * 0.1, W(Math.random() * 0.8 - 0.4), low(S, Math.random() * 0.8 - 0.4), Math.random() * 4 - 2, Math.random() * 40 - 20, Math.random() * 100 - 50, Math.random() * 100 - 50); for (const d of S.d) { if (!isFinite(d)) bad++; far = Math.min(far, d); } }
 ok('20,000 wild steps stay finite', !bad && far > -0.6, far.toFixed(2)); const c = performance.now(); for (let i = 0; i < 5000; i++) S.step(0.0167, W(0), 6, 0, 5); console.log('ms per track and frame', ((performance.now() - c) / 5000).toFixed(4));
+// rollers standing proud of the line between the ends: the taut line goes over them, and the belt rests on every one
+const P = new TrackSag(ST, [[-1.2, 1.2], [1.2, 1.22]], 0.01); P.settle([], 0);
+ok('taut line goes over raised rollers', P.fix.every((i, k) => Math.abs(P.y0[i] - [1.2, 1.22][k]) < 0.04 && P.d[i] >= 0), P.fix.map(i => P.y0[i].toFixed(2)));
+const deep = n => { const Q = new TrackSag(ST, Array.from({ length: n }, (_, i) => -3 + 6 * (i + 1) / (n + 1)), 0.01); Q.settle([], 0); return min(Q); };
+ok('fewer rollers hang deeper', deep(1) < deep(3) && deep(3) < deep(6), [1, 3, 6].map(n => deep(n).toFixed(2)));

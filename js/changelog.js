@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 111, title: 'Roda selang-seling dan rol rantai', items: [
+    'Bengkel, tab Gerak: susunan roda jalan kini bisa Selang-seling seperti Tiger I atau Tumpang tindih seperti Tiger II, juga untuk half-track.',
+    'Bengkel, tab Gerak: jumlah rol penahan rantai atas kini bisa diatur, dari 0 sampai 8 per sisi.',
+    'Jarak antar rol, posisi maju atau mundur, dan tingginya juga bisa diatur. Tombol Otomatis mengembalikan susunan awal.',
+    'Rantai yang kendor bertumpu di rol yang Anda pasang: rol sedikit membuatnya lebih melorot, rol banyak membuatnya lebih rata.',
+  ] },
   { id: 110, title: 'Rantai kendor', items: [
     'Bagian atas rantai kini menggantung karena beratnya sendiri dan bertumpu di roda, seperti rantai sungguhan.',
     'Rantai mengencang dan mengendur saat gas, rem dan melewati gundukan, dan bergetar saat melaju.',

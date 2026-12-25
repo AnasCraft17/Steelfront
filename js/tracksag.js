@@ -8,14 +8,17 @@
 export const SAG_N = 33;
 const KP = 6, KD = 1.5; // how fast the tension answers, and its damping
 
-// stations: the model's wheel stations; rollers: [z...] of the return rollers; slack: spare length as a part of the run
+// stations: the model's wheel stations; rollers: the return rollers, z or [z, y of their tops]; slack: spare length as a part of the run
 export class TrackSag {
   constructor(stations, rollers = [], slack = 0.008, scale = 0.92) {
     const ends = stations.map((s, i) => [s, i]).filter(([s]) => !s.road), a = ends[0][0], b = ends[ends.length - 1][0], N = SAG_N;
     this.z0 = a.z; this.z1 = b.z; this.dz = (b.z - a.z) / (N - 1); this.yc = Math.min(a.y, b.y); this.L = b.z - a.z; this.g = 9.81 / scale; this.base = slack * this.L;
     this.rearDrive = a.kind !== 'idler'; // the sprocket is at the back (the M1's ends carry no kind: rear)
-    this.y0 = new Float32Array(N); for (let i = 0; i < N; i++) this.y0[i] = a.y + a.rr + (b.y + b.rr - a.y - a.rr) * i / (N - 1);
-    this.fix = rollers.map(z => Math.round((z - this.z0) / this.dz)).filter(i => i > 0 && i < N - 1);
+    this.y0 = new Float32Array(N);
+    // the taut line runs over the ends and every roller that stands proud of it (upper hull)
+    const H = []; for (const p of [[a.z, a.y + a.rr], ...rollers.filter(Array.isArray).sort((p, q) => p[0] - q[0]), [b.z, b.y + b.rr]]) { while (H.length > 1) { const [o, q] = H.slice(-2); if ((q[0] - o[0]) * (p[1] - o[1]) - (q[1] - o[1]) * (p[0] - o[0]) >= 0) H.pop(); else break; } H.push(p); }
+    for (let i = 0, k = 0; i < N; i++) { const z = a.z + this.dz * i; while (k < H.length - 2 && z > H[k + 1][0]) k++; const [p, q] = [H[k], H[k + 1]]; this.y0[i] = p[1] + (q[1] - p[1]) * (z - p[0]) / (q[0] - p[0]); }
+    this.fix = rollers.map(q => Array.isArray(q) ? q[0] : q).map(z => Math.round((z - this.z0) / this.dz)).filter(i => i > 0 && i < N - 1);
     this.d = new Float32Array(N); this.v = new Float32Array(N); this.lo = new Float32Array(N); this.old = new Float32Array(N); this.c2 = 40; this.pull = 0; this.hi = 0.045; this.ready = false;
     this.lowRest = 0; this.excess = 0; this.ends = [a, b];
   }

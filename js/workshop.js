@@ -2,7 +2,7 @@
 // shows its numbers (mass, power to weight, line-of-sight armour, penetration, ground pressure) and warnings.
 import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
-import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, newBlueprint, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS } from './builder.js';
+import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, rollerLayout, stagCount, LAYS, newBlueprint, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS } from './builder.js';
 import { GUNS, gunOf } from './design.js';
 import { AMMO } from './tank.js';
 import { askConfirm } from './confirm.js';
@@ -136,6 +136,17 @@ export class Workshop {
     return this.slider('run.gap', 'Jarak depan–belakang (antar gandar)', ' m', w.custom ? 'diatur sendiri' : 'otomatis', [r2(w.min), r2(Math.max(w.max, w.min + 0.01)), 0.01], r2(w.gap))
       + (w.custom ? '<div class="chips wsc"><button class="chip" id="wsGapAuto">Otomatis</button></div>' : '');
   }
+  layNote(bp) {
+    if (!LAYS[bp.run.lay] || bp.run.lay === 'single') return ''; const w = rollerLayout(bp), c = Math.round((bp.run.D - w.pitch) * 100);
+    return `<p class="note">${esc(LAYS[bp.run.lay].note)} ${c > 0 ? `Roda saling menutupi ${c} cm.` : 'Roda belum saling menutupi: tambah jumlah roda atau diameternya.'} Diameter dibatasi agar roda pada bidang yang sama tidak bersentuhan.</p>`;
+  }
+  // tracked: the return rollers under the top run (number, spacing, place along the hull, height)
+  rollerSliders(bp) {
+    const w = rollerLayout(bp), r2 = x => Math.round(x * 100) / 100, a = w.auto ? 'otomatis' : 'diatur sendiri', S = (k, l, u, nt, lo, hi, v) => this.slider(k, l, u, nt, [r2(lo), r2(Math.max(hi, lo + 0.01)), 0.01], r2(v));
+    return '<div class="wsl">Rol penahan rantai atas</div>' + this.slider('run.rn', 'Jumlah rol per sisi', '', w.n ? a : a + ' · tanpa rol, rantai bertumpu di roda jalan', [0, 8, 1], w.n)
+      + (w.n > 1 ? S('run.rgap', 'Jarak antar rol', ' m', '', w.min, w.max, w.gap) : '') + (w.n ? S('run.rz', 'Geser semua rol maju (+) / mundur (−)', ' m', '', w.lo, w.hi, w.off) + S('run.rh', 'Tinggi rol tambahan', ' m', w.need > 0.005 ? 'sudah dinaikkan sedikit agar tidak menabrak roda jalan' : '', 0, Math.min(0.35, Math.max(0, w.roof - w.need)), w.auto ? 0 : Math.max(0, w.lift - w.need)) : '')
+      + (w.auto ? '' : '<div class="chips wsc"><button class="chip" id="wsRolAuto">Otomatis</button></div>');
+  }
   chips(k, opts, label) {
     const v = getK(CFG.bp, k);
     return `${label ? `<div class="wsl">${label}</div>` : ''}<div class="chips wsc">${Object.entries(opts).map(([id, o]) => `<button class="chip ${String(v) === String(id) ? 'on' : ''}" data-c="${k}" data-v="${id}" title="${esc(o.note || '')}">${esc(o.name || o)}</button>`).join('')}</div>`;
@@ -152,8 +163,9 @@ export class Workshop {
         ${this.toggle('hull.spon', 'Sponson (lambung atas melebar di atas rantai/roda)')}${this.toggle('hull.engFront', 'Mesin di depan')}`;
       case 'run': return `${this.chips('drive', DRIVES, 'Jenis penggerak')}
         ${d === 'wheel' ? this.slider('run.n', 'Jumlah gandar', '', `${bp.run.n * 2}x${bp.run.n * 2} · semua roda penggerak`, [2, 6, 1]) : this.slider('run.n', 'Roda jalan per sisi', '', '', [2, 10, 1])}
+        ${d !== 'wheel' ? this.chips('run.lay', LAYS, 'Susunan roda jalan') + this.layNote(bp) : ''}
         ${this.slider('run.D', d === 'wheel' ? 'Diameter ban' : 'Diameter roda jalan', ' m')}${this.slider('run.tw', d === 'wheel' ? 'Lebar ban' : 'Lebar rantai', ' m', d === 'wheel' ? '' : 'lebih lebar = tekanan tanah lebih kecil')}
-        ${d === 'wheel' ? this.gapSlider(bp) + this.slider('run.side', 'Jarak samping (roda keluar)', ' m', `lebar jejak kiri–kanan ${(bp.hull.W + 0.08 + bp.run.tw + 2 * (bp.run.side || 0)).toFixed(2)} m · lebih lebar = lebih stabil, tidak mudah terguling`) + this.slider('run.steerAx', 'Gandar kemudi', '') : ''}${d === 'half' ? this.slider('run.halfLen', 'Panjang unit rantai', '', 'bagian lambung') : ''}
+        ${d === 'wheel' ? this.gapSlider(bp) + this.slider('run.side', 'Jarak samping (roda keluar)', ' m', `lebar jejak kiri–kanan ${(bp.hull.W + 0.08 + bp.run.tw + 2 * (bp.run.side || 0)).toFixed(2)} m · lebih lebar = lebih stabil, tidak mudah terguling`) + this.slider('run.steerAx', 'Gandar kemudi', '') : ''}${d === 'half' ? this.slider('run.halfLen', 'Panjang unit rantai', '', 'bagian lambung') : ''}${d !== 'wheel' ? this.rollerSliders(bp) : ''}
         ${d !== 'track' ? this.chips('run.fender', FENDERS, 'Model fender roda') : ''}${d === 'wheel' ? this.chips('run.kit', SIDEKITS, 'Detail samping di sekitar roda (panel, pintu, kisi, lampu)') : ''}
         ${d === 'wheel' ? '<p class="note">Kendaraan roda memakai suspensi koil independen (atau hidropneumatik).</p>' + this.chips('run.susp', { coil: SUSP.coil, hydro: SUSP.hydro }, 'Suspensi') : this.chips('run.susp', Object.fromEntries(Object.entries(SUSP).filter(([k]) => k !== 'coil')), 'Suspensi')}
         <p class="note">${esc(SUSP[bp.run.susp].note)} Frekuensi ${SUSP[bp.run.susp].f} Hz, travel +${Math.round(SUSP[bp.run.susp].bump * 100)}/−${Math.round(SUSP[bp.run.susp].droop * 100)} cm.</p>
@@ -207,16 +219,19 @@ export class Workshop {
   }
   wire() {
     const B = $('wsBody');
+    const ra = $('wsRolAuto'); if (ra) ra.onclick = () => { Object.assign(CFG.bp.run, { rn: -1, rgap: 0, rz: 0, rh: 0 }); save(); this.changed(true); };
     const ga = $('wsGapAuto'); if (ga) ga.onclick = () => { CFG.bp.run.gap = 0; save(); this.changed(true); };
     B.querySelectorAll('input[type=range]').forEach(el => {
-      el.oninput = () => { const k = el.dataset.k, st = +el.step; setK(CFG.bp, k, +el.value); const lab = $('wsv_' + k.replace(/\./g, '_')); if (lab) lab.textContent = fmt(+el.value, st) + el.dataset.u; this.changed(false); };
-      el.onchange = () => { save(); if (['run.n', 'run.D', 'run.gap', 'run.side', 'gun.L'].includes(el.dataset.k)) this.changed(true); };
+      el.oninput = () => { const k = el.dataset.k, st = +el.step; if (/^run\.r(gap|z|h)$/.test(k) && CFG.bp.run.rn < 0) CFG.bp.run.rn = rollerLayout(CFG.bp).n; /* the automatic set becomes the user's own */ setK(CFG.bp, k, +el.value); const lab = $('wsv_' + k.replace(/\./g, '_')); if (lab) lab.textContent = fmt(+el.value, st) + el.dataset.u; this.changed(false); };
+      el.onchange = () => { save(); if (['run.n', 'run.D', 'run.halfLen', 'run.rn', 'run.rgap', 'run.rz', 'run.rh', 'run.gap', 'run.side', 'gun.L'].includes(el.dataset.k)) this.changed(true); };
     });
     B.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
       const k = b.dataset.c; let v = b.dataset.v; if (!isNaN(+v) && k !== 'gun.id' && k !== 'eng' && k !== 'trans') v = +v;
       setK(CFG.bp, k, v);
       if (k === 'gun.id') CFG.bp.gun.L = gunOf(v).L;
       if (k === 'drive') { if (v === 'wheel') { CFG.bp.run.susp = 'coil'; CFG.bp.run.n = Math.min(CFG.bp.run.n, 4); CFG.bp.run.D = Math.max(CFG.bp.run.D, 1.0); CFG.bp.trans = 'auto6'; } else if (CFG.bp.run.susp === 'coil') CFG.bp.run.susp = 'torsion'; }
+      if (k === 'run.lay') { // overlapping needs more axles; back in one row there is only room for wheels side by side
+        const R = CFG.bp.run, w = rollerLayout(CFG.bp); R.n = v === 'single' ? Math.max(2, Math.min(R.n, Math.floor((w.zB - w.zA) / (R.D + 0.01)) + 1)) : Math.max(R.n, stagCount(CFG.bp)); }
       save(); this.changed(true);
     });
     B.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.dataset.tg; setK(CFG.bp, k, !getK(CFG.bp, k)); save(); this.changed(true); });
