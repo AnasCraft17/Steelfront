@@ -21,4 +21,6 @@ setLang('ru');
 assert.equal(t('Target tersisa: 3/8 · amunisi tak terbatas'), 'Осталось целей: 3/8 · боекомплект не ограничен');
 assert.equal(t('120 mm'), '120 мм');
 setLang('id'); assert.equal(t('Gelombang 2'), 'Gelombang 2');
+const { CHANGES } = await import('../js/changelog.js');
+for (const l of ['en', 'ru']) { setLang(l); for (const c of CHANGES) for (const x of [c.title, ...c.items]) { const y = t(x); assert(y !== x || /^(Culling|Logo)/.test(x), l + ': ' + x); if (l === 'ru') assert(/[а-я]/i.test(y), y); } }
 console.log('i18n ok', DICT.length);

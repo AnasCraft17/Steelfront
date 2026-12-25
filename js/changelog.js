@@ -1,10 +1,14 @@
 // "Yang baru" — update notes shown in the game. Add a NEW ENTRY AT THE TOP with every update (id = previous id + 1).
+// Put its English and Russian texts in changelog-i18n.js.
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 120, title: 'Catatan update lama diterjemahkan', items: [
+    'Semua catatan update sejak rilis pertama kini tersedia dalam bahasa Inggris dan Rusia, mengikuti pilihan bahasa Anda.',
+  ] },
   { id: 119, title: 'Pilihan bahasa', items: [
     'Pilihan bahasa di menu utama dan Pengaturan: Indonesia, Inggris, atau Rusia. Menu, HUD, bengkel, dan pesan pertempuran ikut berganti saat itu juga.',
-    'Suara kru tetap memakai rekaman yang sama. Catatan update lama hanya tersedia dalam bahasa Indonesia.',
+    'Suara kru tetap memakai rekaman yang sama.',
   ] },
   { id: 118, title: 'Undo dan redo di bengkel', items: [
     'Bengkel: tombol Undo dan Redo di kiri atas untuk membatalkan atau mengulangi perubahan rancangan, sampai 100 langkah.',

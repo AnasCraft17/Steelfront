@@ -3,15 +3,17 @@
 // js/i18n-dict.js holds [Indonesian, English, Russian]: '#' = a number, '{}' = any text (itself translated when known).
 import { S, save } from './config.js';
 import { DICT } from './i18n-dict.js';
+import { NOTES } from './changelog-i18n.js';
 
 export const LANGS = [['id', 'Indonesia'], ['en', 'English'], ['ru', 'Русский']];
 const NUM = /\d+(?:[.,]\d+)?/g, TOK = /[\uE000-\uE0FF]/g; // a number stands in the text as one private character
-let col = 0, exact = new Map(), upper = new Map(), pats = [], cache = new Map();
+let col = 0, exact = new Map(), upper = new Map(), notes = new Map(), pats = [], cache = new Map();
 export const lang = () => LANGS[col][0];
 export const pick = (id, en, ru) => col === 1 ? en : col === 2 ? ru : id; // for single letters and the like
 
 function build() {
-  exact = new Map(); upper = new Map(); pats = []; cache = new Map(); if (!col) return;
+  exact = new Map(); upper = new Map(); pats = []; cache = new Map(); notes = new Map(); if (!col) return;
+  for (const e of NOTES) notes.set(e[0], e[col]);
   for (const e of DICT) {
     if (!e[0].includes('{}')) { exact.set(e[0], e[col]); upper.set(e[0].toUpperCase(), e[col]); continue; }
     const src = e[0].split('{}').map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/#/g, '[\\uE000-\\uE0FF]')).join('([\\s\\S]*?)');
@@ -45,6 +47,7 @@ function piece(s, deep = 0) {
 }
 export function t(s) {
   if (!col || typeof s !== 'string' || s.length < 2) return s;
+  const nt = s.length > 7 && notes.get(s); if (nt) return nt; // update notes: whole texts
   const nums = [], key = s.replace(NUM, m => { nums.push(m); return String.fromCharCode(0xE000 + Math.min(nums.length - 1, 255)); }); if (nums.length > 255) return s;
   let r = cache.get(key); if (r === undefined) { r = piece(key); if (cache.size > 4000) cache.clear(); cache.set(key, r); }
   return r === null ? s : r.replace(TOK, c => nums[c.charCodeAt(0) - 0xE000]);
