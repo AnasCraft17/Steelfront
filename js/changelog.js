@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 109, title: 'Cahaya di sisi tank', items: [
+    'Pelat samping M1 kini gelap saat membelakangi matahari, sama seperti bagian tank lainnya. Dulu tetap terang.',
+    'Rantai tank rancangan juga kini diterangi dari arah yang benar.',
+  ] },
   { id: 108, title: 'Grafik baru dan knalpot', items: [
     'Sungai punya tepi dangkal yang tembus pandang dan berbuih. Di grafik High dan Ultra air memantulkan jembatan, pohon dan tebing seperti cermin.',
     'Tanah, tembok, jalan dan baja tampak bertekstur. Tepi sungai dan tanah saat hujan menjadi gelap dan mengilap.',

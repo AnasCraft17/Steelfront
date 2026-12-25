@@ -407,6 +407,7 @@ export function prepareModelB(gltf) {
     const key = o.name.replace(/_\d+$/, ''), g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
     if (g.attributes.color && g.attributes.color.itemSize === 4) { // RGBA -> RGB (the game's panel helpers copy colours by item size)
       const a = g.attributes.color, c = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) { c[i * 3] = a.getX(i); c[i * 3 + 1] = a.getY(i); c[i * 3 + 2] = a.getZ(i); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
+    fixNormals(g);
     g.computeBoundingBox();
     (parts[key] || (parts[key] = { geos: [] })).geos.push({ geo: g, mat, mi: key.startsWith('track') ? 5 : key.startsWith('wheel') ? 8 : 0 });
   });
@@ -494,6 +495,18 @@ function triDark(col, t) { let l = 0; for (let k = 0; k < 3; k++) l += col.getX(
 // within reach of the track wrap round the sprocket (rear) or idler (front)
 function nearEnd(p) { for (const st of [STATIONS[0], STATIONS[STATIONS.length - 1]]) if (Math.hypot(p.y - st.y, p.z - st.z) < (st.rr || st.r || 0.4) + 0.3) return true; return false; }
 function triMaxY(pos, t) { return Math.max(pos.getY(t * 3), pos.getY(t * 3 + 1), pos.getY(t * 3 + 2)); }
+// The model file stores some normals (all the side skirts) pointing into the plate, so those faces were lit from the
+// wrong side: bright against the sun, dark towards it. The winding is right; turn such normals round to agree with it.
+export function fixNormals(g) {
+  const P = g.attributes.position, N = g.attributes.normal; if (!N) return 0; let n = 0;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), m = new THREE.Vector3();
+  for (let i = 0; i + 2 < P.count; i += 3) {
+    a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, i + 1).sub(a); c.fromBufferAttribute(P, i + 2).sub(a); b.cross(c); if (b.lengthSq() < 1e-14) continue;
+    let s = 0; for (let k = 0; k < 3; k++) s += m.fromBufferAttribute(N, i + k).dot(b); if (s >= 0) continue;
+    for (let k = 0; k < 3; k++) if (m.fromBufferAttribute(N, i + k).dot(b) < 0) N.setXYZ(i + k, -m.x, -m.y, -m.z); n++;
+  }
+  return n;
+}
 export function prepareModel(gltf) {
   const meshes = []; gltf.scene.traverse(o => { if (o.isMesh) meshes.push(o); });
   const parts = {}; // key -> {geos: [{geo, mat}], pivot}
@@ -501,6 +514,7 @@ export function prepareModel(gltf) {
   let trackUV = null;
   meshes.forEach((mesh, mi) => {
     let src = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry;
+    fixNormals(src);
     if (mi !== 5 && mi !== 8) src = splitSkirtSeams(src);
     const pos = src.attributes.position, n = pos.count / 3;
     const buckets = {};

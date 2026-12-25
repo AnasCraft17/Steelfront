@@ -448,7 +448,11 @@ function beltGeo(circles, x, w, th, pitch) {
   const total = sArr[N - 1] + Math.hypot(path[0][0] - path[N - 1][0], path[0][1] - path[N - 1][1]);
   const pos = [], uv = [], nor = [];
   const P = (i, o, xx) => [xx, path[i][1] + nrm[i][1] * o, path[i][0] + nrm[i][0] * o];
-  const quad = (A, B, Cc, D, ua, ub, va, vb, n0, n1) => { pos.push(...A, ...B, ...Cc, ...A, ...Cc, ...D); uv.push(ua, va, ub, va, ub, vb, ua, va, ub, vb, ua, vb); for (const n of [n0, n1, n1, n0, n1, n0]) nor.push(...n); };
+  // wound to agree with the normals: the belt is drawn from both sides, and a face wound the other way is lit from behind
+  const quad = (A, B, Cc, D, ua, ub, va, vb, n0, n1) => {
+    const e = B.map((v, k) => v - A[k]), f = Cc.map((v, k) => v - A[k]), out = (e[1] * f[2] - e[2] * f[1]) * n0[0] + (e[2] * f[0] - e[0] * f[2]) * n0[1] + (e[0] * f[1] - e[1] * f[0]) * n0[2] >= 0;
+    const V4 = [[A, ua, va, n0], [B, ub, va, n1], [Cc, ub, vb, n1], [D, ua, vb, n0]];
+    for (const k of out ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]) { const v = V4[k]; pos.push(...v[0]); uv.push(v[1], v[2]); nor.push(...v[3]); } };
   const xl = x + w / 2, xr = x - w / 2;
   for (let i = 0; i < N; i++) {
     const j = (i + 1) % N, u0 = sArr[i] / pitch, u1 = (j ? sArr[j] : total) / pitch;
