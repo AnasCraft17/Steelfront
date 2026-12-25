@@ -931,14 +931,14 @@ class Game {
     if (this.view === 'arty' || !P.alive) return; if (this.view !== 'third') this.setView('third');
     this.look = { P, yaw: this.camYaw, pitch: this.camPitch, aimYaw: P.aimYaw, aimPitch: P.aimPitch, T: (this.aimPoint || P.pos).clone() }; this.msg('Kamera bebas: turret diam', 1.6);
   }
-  endLook() { const L = this.look; if (!L) return; this.look = null; this.camYaw = L.yaw; this.camPitch = L.pitch; this.aimPoint = L.T; }
+  endLook() { const L = this.look; if (!L) return; this.look = null; if (L.hold) { L.P.deployWant = L.P.indirect = false; L.P.artyAim = null; this.artySolT = 0; } this.camYaw = L.yaw; this.camPitch = L.pitch; this.aimPoint = L.T; }
   setView(v) {
     const P = this.player; if (!P) return;
     this.endLook();
     if (v === 'arty' && P.M.howitzer && P.alive) { this.enterArty(P); return; }
     if (v === 'gunner' && P.M.rocket) v = 'third'; // (the launcher is laid by the artillery sight)
     P.deployWant = false; P.indirect = false; P.artyAim = null; this.artySolT = 0;
-    const held = this.view === 'arty' && P.M.rocket && this.artyOf === P && P.alive ? P.aimPitch : null;
+    const held = this.view === 'arty' && P.M.howitzer && this.artyOf === P && P.alive ? P.aimPitch : null;
     if (this.view === 'arty') { const T = this.artyT; this.camYaw = Math.atan2(T.x - P.pos.x, T.z - P.pos.z); this.camPitch = 0.05; }
     if (v !== 'gunner') v = 'third'; // camera modes: third person and aim only (and the howitzer's view from above)
     // into the sight: look from the sight at the very point the third-person reticle was on (no jump up/down)
@@ -949,8 +949,8 @@ class Game {
     if (v === 'third' && (this.view === 'gunner' || this.view === 'commander')) { this.camPitch = 0.05; }
     if (v === 'free') { this.freePos = this.camera.position.clone(); }
     this.view = v; this.zoom = v === 'gunner' ? 3 : 1;
-    // out of the artillery sight: the rocket rails stay laid on the target (free camera) until FREE is pressed
-    if (typeof held === 'number' && v === 'third') { this.look = { P, yaw: this.camYaw, pitch: this.camPitch, aimYaw: P.aimYaw, aimPitch: held, T: this.artyT.clone() }; this.msg('Roket tetap mengarah ke target · BEBAS untuk melepas', 2.5); }
+    // out of the artillery sight: the launcher or howitzer stays laid on the target (free camera) until FREE is pressed
+    if (typeof held === 'number' && v === 'third') { this.look = { P, yaw: this.camYaw, pitch: this.camPitch, aimYaw: P.aimYaw, aimPitch: held, T: this.artyT.clone(), hold: true, drvT: 0 }; P.indirect = true; P.deployWant = !P.M.rocket; this.msg((P.M.rocket ? 'Roket' : 'Meriam') + ' tetap mengarah ke target · BEBAS untuk melepas', 2.5); }
     this.audio.setInterior(v === 'gunner' || v === 'driver' || v === 'loader' || v === 'commander');
   }
   // ---- artillery: the target area seen from above (an observation drone), the howitzer laid on the point in the middle
@@ -1022,7 +1022,10 @@ class Game {
       cam.lookAt(pivot.clone().addScaledVector(dir, 40));
       if (cam.fov !== 60) { cam.fov = 60; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
-      const L = this.look; if (L) { P.aimYaw = L.aimYaw; P.aimPitch = L.aimPitch; if (P.M.rocket) { P.indirect = true; this.artySolve(dt, P, L.T); if (P.artyAim) { L.aimYaw = P.artyAim.yaw; L.aimPitch = P.artyAim.elev; } P.aimYaw = L.aimYaw; P.aimPitch = L.aimPitch; } }
+      const L = this.look; if (L) { P.aimYaw = L.aimYaw; P.aimPitch = L.aimPitch;
+        // the howitzer needs its jacks to fire: they go up when the player drives off and down again once the lorry has stopped
+        if (L.hold && !P.M.rocket) { const d = this.input.driveOut; L.drvT = d && Math.hypot(d.x, d.y) > 0.15 ? 1.2 : Math.max(0, L.drvT - dt); P.deployWant = L.drvT <= 0; }
+        if (P.M.rocket || L.hold) { P.indirect = true; this.artySolve(dt, P, L.T); if (P.artyAim) { L.aimYaw = P.artyAim.yaw; L.aimPitch = P.artyAim.elev; } P.aimYaw = L.aimYaw; P.aimPitch = L.aimPitch; } }
       else {
       // aim: ray from camera through the reticle
       const ndcY = 1 - 2 * this.aimScreenY;
@@ -1089,7 +1092,7 @@ class Game {
     // gun aim point on screen
     cam.updateMatrixWorld();
     let gd = P.gunDirWorld(), base = P.muzzleWorld();
-    let gR = 1500; const RA = v === 'third' && P.M.rocket && P.artyAim; if (RA) { const e = Math.asin(THREE.MathUtils.clamp(gd.y, -1, 1)) - RA.elev, a = Math.atan2(gd.x, gd.z), h = this.artyR; base = new THREE.Vector3(P.pos.x, RA.at.y, P.pos.z); gd = new THREE.Vector3(Math.sin(a) * h, e * h, Math.cos(a) * h); gR = 1; } // (where its rockets will fall: bearing of the rails, on the aim point once raised)
+    let gR = 1500; const RA = v === 'third' && (P.M.rocket || (this.look && this.look.hold)) && P.artyAim; if (RA) { const e = Math.asin(THREE.MathUtils.clamp(gd.y, -1, 1)) - RA.elev, a = Math.atan2(gd.x, gd.z), h = this.artyR; base = new THREE.Vector3(P.pos.x, RA.at.y, P.pos.z); gd = new THREE.Vector3(Math.sin(a) * h, e * h, Math.cos(a) * h); gR = 1; } // (where its rockets will fall: bearing of the rails, on the aim point once raised)
     if (v === 'gunner') { // aim mode: where the round lands at the aimed range: gun line from the muzzle, superelevation taken out
       gR = this.aimRange || 1200;
       const yw = Math.atan2(gd.x, gd.z), pt = Math.asin(THREE.MathUtils.clamp(gd.y, -1, 1)) - (this.aimSuper || 0);

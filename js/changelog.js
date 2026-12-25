@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 133, title: 'Meriam 155 mm juga tetap mengarah ke target', items: [
+    'Truk artileri 155 mm kini juga tetap membidik target terakhir saat Anda kembali ke kamera biasa, dan bisa menembak dari sana. Tekan BEBAS untuk melepasnya.',
+    'Kaki penahannya naik sendiri saat Anda menyetir, lalu turun lagi setelah truk berhenti.',
+  ] },
   { id: 132, title: 'Peluncur Katyusha tetap mengarah ke target', items: [
     'Saat kembali dari bidikan artileri ke kamera biasa, peluncur Katyusha tetap terangkat dan mengarah ke target terakhir, dan salvo bisa ditembakkan dari sana. Tekan BEBAS untuk melepasnya dan membidik dengan kamera lagi.',
   ] },
