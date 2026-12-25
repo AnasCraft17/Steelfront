@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 116, title: 'Jarak bogie, panjang rantai, posisi transmisi', items: [
+    'Bengkel, tab Gerak: jarak antar bogie dan letaknya bisa diatur, begitu juga panjang rantai dan geser maju mundurnya.',
+    'Transmisi bisa ditaruh di depan atau belakang, atau digeser halus di tab Posisi. Roda gigi penggerak rantai ikut pindah ke ujung terdekat.',
+  ] },
   { id: 115, title: 'Jumlah bogie bisa diatur', items: [
     'Bengkel, tab Gerak: pada susunan bogie, slider jumlah roda kini menambah atau mengurangi satu bogie (dua roda) tiap langkah, dari 1 sampai 5 bogie per sisi.',
   ] },

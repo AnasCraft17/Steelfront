@@ -142,15 +142,23 @@ export { getK, setK };
 // run.rn = number of rollers per side (-1 = automatic: only where the road wheels are small), run.rgap = their spacing
 // (0 = evenly spread), run.rz = the whole set moved forward (+) or back, run.rh = lifted above the line between the ends,
 // run.ro = each roller's own shift from its place in the row (rear to front); they keep their order and never touch
+// the track itself: run.tl = distance between sprocket and idler (0 = automatic, from the hull), run.tz = both moved forward (+) or back;
+// never so short that the road wheels touch. run.bgap = spacing of the bogies (0 = spread evenly), run.bz = all bogies moved.
+// the transmission (bp.off.trans = [0, z]) drives the nearer end: the sprocket is there, the idler at the other
 export const TRACK_T = 0.075, ROLLER_R = 0.105;
 export function rollerLayout(bp) {
   const r = bp.run, h = bp.hull, L = h.L, half = bp.drive === 'half', wR = r.D / 2, rs = Math.max(0.26, Math.min(0.42, wR * 0.8)), ri = Math.max(0.24, Math.min(0.4, wR * 0.75));
   const stag = r.lay === 'inter' || r.lay === 'over', kA = stag ? 1 : 0.7; // overlapping discs reach under the sprocket's plane: keep them clear of it
-  const zF = half ? -L / 2 + L * r.halfLen : L / 2 - 0.12 - rs * 0.4, zR = -(L / 2 - 0.12 - ri * 0.4), sprFront = half || !h.engFront; // a rear engine still drives front sprockets on most tanks
+  const zF0 = half ? -L / 2 + L * r.halfLen : L / 2 - 0.12 - rs * 0.4, zR0 = -(L / 2 - 0.12 - ri * 0.4), len0 = zF0 - zR0, tLo = -(L / 2 + 0.45), tHi = Math.max(zF0, half ? L / 2 - Math.max(0.5, L * 0.13) - 0.66 - rs : L / 2 + 0.45);
+  const wn = Math.max(1, r.lay === 'bogie' ? r.n + r.n % 2 : r.n), lenMax = Math.max(len0, tHi - tLo), lenMin = Math.min(lenMax, len0, Math.max(1.4, rs + ri + 2 * wR * kA + (wn - 1) * (stag ? (r.D + 0.05) / 2 : r.D + 0.04) + 0.001));
+  const len = r.tl > 0 ? Math.min(lenMax, Math.max(lenMin, r.tl)) : len0, tc0 = (zF0 + zR0) / 2, tzLo = Math.min(0, tLo + len / 2 - tc0), tzHi = Math.max(0, tHi - len / 2 - tc0), tShift = Math.min(tzHi, Math.max(tzLo, r.tz || 0));
+  const own0 = r.tl > 0 || !!r.tz, zF = own0 ? tc0 + tShift + len / 2 : zF0, zR = own0 ? tc0 + tShift - len / 2 : zR0, tq = bp.off && Array.isArray(bp.off.trans) ? bp.off.trans[1] : null;
+  const sprFront = tq !== null ? tq > (zF + zR) / 2 : half || !h.engFront; // a rear engine still drives front sprockets on most tanks
   const yS = TRACK_T + Math.max(wR, rs) + 0.18, yI = TRACK_T + Math.max(wR, ri) + 0.14, zA = zR + ri + wR * kA, zB = zF - rs - wR * kA, road = [];
   // bogies: the wheels stand in pairs, close together, with a wider space between the pairs
   const m = r.lay === 'bogie' && r.n >= 2 ? r.n >> 1 : 0, sp = r.D + 0.04, pair = m ? Math.max(sp, Math.min(r.D * 1.16, (zB - zA - (m - 1) * sp) / m)) : 0, bogies = [];
-  for (let i = 0; i < m; i++) { const c = m === 1 ? (zA + zB) / 2 : zA + pair / 2 + (zB - zA - pair) * i / (m - 1); bogies.push(c); road.push(c - pair / 2, c + pair / 2); }
+  const bSpan = zB - zA - pair, bMax = m > 1 ? bSpan / (m - 1) : 0, bMin = Math.min(bMax, pair + sp), bGap = r.bgap > 0 ? Math.min(bMax, Math.max(bMin, r.bgap)) : bMax, bRoom = m ? Math.max(0, (bSpan - bGap * (m - 1)) / 2) : 0, bOff = Math.min(bRoom, Math.max(-bRoom, r.bz || 0));
+  for (let i = 0; i < m; i++) { const c = (zA + zB) / 2 + bOff + bGap * (i - (m - 1) / 2); bogies.push(c); road.push(c - pair / 2, c + pair / 2); }
   const fits = !m || zB - zA >= (2 * m - 1) * sp - 1e-6;
   if (!m) for (let i = 0; i < r.n; i++) road.push(r.n === 1 ? (zA + zB) / 2 : zA + (zB - zA) * i / (r.n - 1));
   const circ = [{ z: zF, y: sprFront ? yS : yI, r: sprFront ? rs : ri }, { z: zR, y: sprFront ? yI : yS, r: sprFront ? ri : rs }], [f, b] = circ, top = z => b.y + b.r + (f.y + f.r - b.y - b.r) * (z - zR) / (zF - zR);
@@ -166,7 +174,7 @@ export function rollerLayout(bp) {
   // rollers must clear the road wheels below them; the set keeps one line, so all are lifted alike
   let need = 0; for (const z of zs) for (const w of road) { const q = Math.abs(z - w), d = wR + ROLLER_R + 0.02; if (q < d) need = Math.max(need, TRACK_T + wR + Math.sqrt(d * d - q * q) + ROLLER_R - top(z)); }
   const roof = Math.max(0, h.clr + h.H - 0.4 - Math.max(top(zF), top(zR))), lift = n ? Math.min(roof, need + (auto ? 0 : r.rh || 0)) : 0;
-  return { stag, bogies, pair, fits, zA, zB, pitch: r.n > 1 ? (zB - zA) / (r.n - 1) : 9, zF, zR, rs, ri, sprFront, circ, road, auto, n, gap, min, max, off, lo, hi, need, roof, lift, own, each, rollers: zs.map(z => ({ z, y: top(z) + lift - ROLLER_R, r: ROLLER_R })) };
+  return { len, lenMin, lenMax, tShift, tzLo, tzHi, own0, bMin, bMax, bGap, bRoom, bOff, stag, bogies, pair, fits, zA, zB, pitch: r.n > 1 ? (zB - zA) / (r.n - 1) : 9, zF, zR, rs, ri, sprFront, circ, road, auto, n, gap, min, max, off, lo, hi, need, roof, lift, own, each, rollers: zs.map(z => ({ z, y: top(z) + lift - ROLLER_R, r: ROLLER_R })) };
 }
 // overlapping road wheels: how many axles give the Tiger's overlap (axles 0.65 wheel diameters apart)
 export function stagCount(bp) { const w = rollerLayout(bp); return Math.min(LIMITS['run.n'][1], Math.max(3, Math.round((w.zB - w.zA) / (bp.run.D * 0.65)) + 1)); }
@@ -199,7 +207,7 @@ export function sanitizeBP(bp0) {
   bp.add = { era: ['none', 'k1', 'k5'].includes(A.era) ? A.era : 'none', slat: !!A.slat, app: Math.min(80, Math.max(0, Math.round(+A.app || 0))), spare: A.spare === undefined ? era === 'ww2' : !!A.spare, mg: A.mg === undefined ? true : !!A.mg, det: A.det === undefined ? true : !!A.det, smoke: A.smoke === undefined ? era !== 'ww2' : !!A.smoke };
   bp.crew.radio = !!bp.crew.radio;
   bp.run.rn = Number.isFinite(+bp.run.rn) && bp.run.rn !== null && +bp.run.rn >= 0 ? Math.min(8, Math.round(+bp.run.rn)) : -1; // return rollers, see rollerLayout
-  for (const [k, a, b] of [['rgap', 0, 6], ['rz', -5, 5], ['rh', 0, 0.35]]) bp.run[k] = Math.min(b, Math.max(a, +bp.run[k] || 0));
+  for (const [k, a, b] of [['tl', 0, 14], ['tz', -5, 5], ['bgap', 0, 8], ['bz', -5, 5], ['rgap', 0, 6], ['rz', -5, 5], ['rh', 0, 0.35]]) bp.run[k] = Math.min(b, Math.max(a, +bp.run[k] || 0));
   bp.run.ro = Array.isArray(bp.run.ro) ? bp.run.ro.slice(0, 8).map(v => Math.min(8, Math.max(-8, +v || 0))) : [];
   if (!LAYS[bp.run.lay]) bp.run.lay = 'single';
   if (!WHEELS[bp.run.wm]) bp.run.wm = 'dish';
@@ -214,7 +222,7 @@ export function sanitizeBP(bp0) {
   if (!SIDEKITS[bp.run.kit]) bp.run.kit = 'full';
   if (!CABS[bp.hull.cab]) bp.hull.cab = 'hatch';
   const O = bp.off && typeof bp.off === 'object' ? bp.off : {}; bp.off = {}; // moved fittings: [left, forward] in metres from their usual place
-  for (const k of ['cup', 'hat', 'sgt', 'box', 'exh']) { const q = O[k]; if (Array.isArray(q) && q.length === 2) bp.off[k] = q.map(v => Math.min(6, Math.max(-6, +v || 0))); }
+  for (const k of ['cup', 'hat', 'sgt', 'box', 'exh', 'trans']) { const q = O[k]; if (Array.isArray(q) && q.length === 2) bp.off[k] = q.map(v => Math.min(6, Math.max(-6, +v || 0))); }
   if (Array.isArray(O.gun) && O.gun.length === 3) bp.off.gun = O.gun.map(v => Math.min(3, Math.max(-3, +v || 0))); // gun and mantlet: [left, forward, up]
   if (Array.isArray(O.cam) && O.cam.length === 3) bp.off.cam = O.cam.map((v, i) => Math.min(i === 2 ? 2 : 6, Math.max(i === 2 ? -2 : -6, +v || 0))); // aim camera: [left, forward, up] from the sight
   const pos = {}; for (const id of ['driver', 'radio', 'gunner', 'commander', 'loader']) { const q = bp.crew.pos && bp.crew.pos[id]; if (Array.isArray(q) && q.length === 2) pos[id] = [Math.min(1, Math.max(-1, +q[0] || 0)), Math.min(id === 'driver' ? 7 : 1.5, Math.max(id === 'driver' ? -7 : -1.5, +q[1] || 0))]; if (id === 'driver' && pos[id]) pos[id][0] = Math.min(2.5, Math.max(-2.5, +q[0] || 0)); if (id === 'gunner' && pos[id]) pos[id] = q.map(v => Math.min(4, Math.max(-4, +v || 0))); } bp.crew.pos = pos;
@@ -897,7 +905,8 @@ export function buildVehicle(bp0, opts = {}) {
   mv.driver = { p: [dx, topAt(dz) + (cabin ? cH : 0.08), dz], v: [dx - dx0, dz - dz0], x: [-dxm - dx0, dxm - dx0], z: [zrT + dzm - dz0, Math.max(zrT + dzm, zfT - dzm + 0.02) - dz0] };
   // the engine bay: moves along the hull with its deck grille and exhausts
   const eL = 1.0 + E.kW / 1100 * 0.8 + (E.type === 'turbine' ? -0.2 : 0);
-  const e00 = h.engFront ? front - eL : rear + 0.35, eA = rear + 0.05 + (h.engFront ? 0 : 0.3), eB = Math.max(eA, front - eL), e0 = clampR(e00 + h.engZ, eA, eB), engOff = e0 - e00;
+  const e00 = h.engFront ? front - eL : rear + 0.35, trq = bp.off.trans, trLo = rear + 0.175, trHi = Math.max(trLo, front + 0.21), trC = trq ? clampR(trq[1], trLo, trHi) : h.engFront ? trHi : trLo; // transmission: its middle
+  const eA = rear + 0.05 + (h.engFront || trC > rear + 0.55 ? 0 : 0.3), eB = Math.max(eA, front - eL), e0 = clampR(e00 + h.engZ, eA, eB), engOff = e0 - e00;
   if (!freeH && !truck) for (const s of [1, -1]) {
     hullG.push(cylZ(0.09, 0.12, s * (W / 2 - 0.15), yn + (yt - yn) * 0.35 + 0.05, zN - (yt - yn) * 0.35 * Math.tan(h.ufA * D2R) + 0.06, METAL, 12));
     hullG.push(cylZ(0.07, 0.02, s * (W / 2 - 0.15), yn + (yt - yn) * 0.35 + 0.05, zN - (yt - yn) * 0.35 * Math.tan(h.ufA * D2R) + 0.125, LAMP, 12));
@@ -989,6 +998,7 @@ export function buildVehicle(bp0, opts = {}) {
   for (const q of [-1, 1]) hullG.push(boxM(0.05, 0.05, gl + 0.05, gx + q * gw / 2, topAt(gc) + 0.02, gc, PAINT), boxM(gw, 0.05, 0.05, gx, topAt(gc + q * gl / 2) + 0.02, gc + q * gl / 2, PAINT));
   for (let i = 0; i < 9; i++) { const zg = gz0 + gl * (i + 0.5) / 9; hullG.push(boxM(gw, 0.035, 0.05, gx, topAt(zg) + 0.03, zg, METAL, 0, 0.5)); }
   }
+  mv.trans = { p: [0, topAt(trC) + 0.08, trC], v: [0, trC], x: null, z: [trLo, trHi], abs: true };
   mv.engine = { p: [gx, topAt(gc) + 0.08, gc], v: [0, engOff], x: null, z: [eA - e00, eB - e00] };
   const stack = h.engFront || engOff > 0.6; // away from the tail the exhausts come up through the deck
   const bq = bp.off.box || [0, 0], bxm = hw(yt) - 0.15, bx = clampR(bxm + bq[0], 0.3, bxm + 0.12), bz0 = (zrT + zfT) / 2 - 0.4, bz = clampR(bz0 + bq[1], zrT + 0.45, zfT - 0.45);
@@ -1065,8 +1075,8 @@ export function buildVehicle(bp0, opts = {}) {
   }
   // side skirts (spaced armour over the upper run)
   if (h.skirt > 0 && drive !== 'wheel') for (const s of [1, -1]) {
-    const x = s * (trackX + tw / 2 + 0.05), y0 = runTop * 0.42, y1 = Math.min(ys + 0.02, runTop + 0.05), z0 = -L * 0.46;
-    const zz1 = drive === 'half' ? roadZ[roadZ.length - 1] + wheelR + 0.4 : L * 0.46;
+    const x = s * (trackX + tw / 2 + 0.05), y0 = runTop * 0.42, y1 = Math.min(ys + 0.02, runTop + 0.05), z0 = r.tl > 0 || r.tz ? stations[0].z - stations[0].rr * 0.3 : -L * 0.46;
+    const zz1 = (r.tl > 0 || r.tz) && drive === 'track' ? stations[stations.length - 1].z + stations[stations.length - 1].rr * 0.3 : drive === 'half' ? roadZ[roadZ.length - 1] + wheelR + 0.4 : L * 0.46;
     hullG.push(boxM(Math.max(0.012, h.skirt / 1000), y1 - y0, zz1 - z0, x, (y0 + y1) / 2, (z0 + zz1) / 2, PAINT));
     plates.push({ id: 'skirt' + (s > 0 ? 'L' : 'R'), part: 'hull', min: [(x - 0.03) * K, y0 * K, z0 * K], max: [(x + 0.03) * K, y1 * K, zz1 * K], t: { f: h.skirt, b: h.skirt, s: h.skirt, u: h.skirt, d: h.skirt }, type: 'spaced', zone: 'Rok samping' });
     mass.armour += (y1 - y0) * (zz1 - z0) * h.skirt * AREAL * 0.8;
@@ -1250,12 +1260,16 @@ export function buildVehicle(bp0, opts = {}) {
   const box3r = (id, name, part, x0, x1, y0, y1, z0, z1, ex = {}) => modules.push({ id, name, part, min: [Math.min(x0, x1) * K, y0 * K, Math.min(z0, z1) * K], max: [Math.max(x0, x1) * K, y1 * K, Math.max(z0, z1) * K], hp: 100, ...ex });
   if (h.engFront) {
     box3('engine', 'Mesin', 'hull', xin * 0.95, 0.05, y0i, Math.min(y1i, y0i + 1.0), e0, e0 + eL, {});
-    box3('trans', 'Transmisi', 'hull', xin * 0.9, -xin * 0.9, y0i, y0i + 0.55, front + 0.02, front + 0.4);
+    if (!trq) box3('trans', 'Transmisi', 'hull', xin * 0.9, -xin * 0.9, y0i, y0i + 0.55, front + 0.02, front + 0.4);
     box3('driver', 'Pengemudi', 'hull', -0.05, -Math.min(xin, 0.85), y0i, Math.min(y1i, y0i + 0.95), front - 1.0, front, { crew: true });
   } else {
     box3('engine', 'Mesin', 'hull', xin * 0.95, -xin * 0.95, y0i, Math.min(y1i, y0i + 1.0), e0, e0 + eL);
-    box3('trans', 'Transmisi', 'hull', xin * 0.95, -xin * 0.95, y0i, y0i + 0.7, rear, rear + 0.35);
+    if (!trq) box3('trans', 'Transmisi', 'hull', xin * 0.95, -xin * 0.95, y0i, y0i + 0.7, rear, rear + 0.35);
     box3('driver', 'Pengemudi', 'hull', Math.min(xin, 0.85), 0.05, y0i, Math.min(y1i, y0i + 0.95), front - 1.0, front, { crew: true });
+  }
+  if (trq) { // moved: low in the hull across its width
+    box3('trans', 'Transmisi', 'hull', xin * 0.92, -xin * 0.92, y0i, y0i + 0.6, trC - 0.18, trC + 0.18);
+    const T = modules.find(m => m.id === 'trans'); for (const [id, l] of [['engine', 'mesin'], ['driver', 'kursi pengemudi']]) { const m = modules.find(q => q.id === id); if (m && Math.min(T.max[2], m.max[2]) - Math.max(T.min[2], m.min[2]) > 0.08) warn.push(`Transmisi menabrak ${l}: geser salah satunya.`); }
   }
   if (bp.crew.radio) { // a fifth man: radio operator / hull machine gunner beside the driver
     const sx = h.engFront ? -1 : 1, dzr = h.engFront ? 0 : 0;
