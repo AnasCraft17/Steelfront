@@ -31,10 +31,12 @@ export class TrackSag {
     lo.fill(-1); for (const i of this.fix) lo[i] = 0;
     for (const [z, y, r] of wheels) { const i0 = Math.max(1, Math.ceil((z - r - this.z0) / dz)), i1 = Math.min(N - 2, Math.floor((z + r - this.z0) / dz));
       for (let i = i0; i <= i1; i++) { const q = this.z0 + i * dz - z; lo[i] = Math.max(lo[i], Math.min(this.hi, y + Math.sqrt(Math.max(0, r * r - q * q)) - y0[i])); } }
-    this.pull += (Math.max(-1, Math.min(1, force)) * (this.rearDrive ? 1 : -1) - this.pull) * Math.min(1, dt * 8);
+    this.pull += (Math.max(-1, Math.min(1, force)) * (this.rearDrive ? 1 : -1) - this.pull) * Math.min(1, dt * 11);
     if (!this.lowRest) this.lowRest = lowLen;
-    const s = this.slack = Math.max(this.base * 0.12, Math.min(this.base * 2.6, this.base * (1 + 0.65 * this.pull) + (this.lowRest - lowLen) * 0.6));
-    const n = Math.max(1, Math.min(3, Math.ceil(dt / 0.012))), h = Math.min(dt, 0.036) / n, damp = Math.exp(-4 * h), kick = quiet ? 0 : 0.25 * Math.min(12, Math.abs(speed)) * Math.sqrt(h);
+    // the sprocket hauling on the top run takes nearly all its slack away (it is then a straight line from roller to roller)
+    const free = this.pull < 0 ? 1 + this.pull * 0.98 : 1;
+    const s = this.slack = Math.max(this.base * 0.02, Math.min(this.base * 2.6, (this.base * (1 + 0.9 * Math.max(0, this.pull)) + (this.lowRest - lowLen) * 0.6) * free));
+    const n = Math.max(1, Math.min(3, Math.ceil(dt / 0.012))), h = Math.min(dt, 0.036) / n, damp = Math.exp(-4 * h), kick = quiet ? 0 : 0.25 * Math.min(12, Math.abs(speed)) * Math.sqrt(h) * Math.sqrt(free);
     for (let m = 0; m < n; m++) {
       const a = h * h * this.c2 / (dz * dz), k = 1 / (1 + 2 * a); old.set(d);
       for (let i = 1; i < N - 1; i++) { const ac = accR + (accF - accR) * i / (N - 1); v[i] = v[i] * damp + (kick ? (Math.random() - 0.5) * kick : 0) - h * Math.max(-10, Math.min(45, this.g + ac)); }
@@ -42,7 +44,7 @@ export class TrackSag {
       let e = 0; for (let i = 1; i < N; i++) { const p = (d[i] - d[i - 1] + y0[i] - y0[i - 1]) / dz, q = (y0[i] - y0[i - 1]) / dz; e += (p * p - q * q) * 0.5 * dz; }
       for (let i = 1; i < N - 1; i++) v[i] = (d[i] - old[i]) / h;
       // the tension that keeps the length: grows while the string is too long or getting longer (the second part damps it)
-      const r = e / s, dr = (e - this.excess) / (s * h); this.excess = e; this.c2 = Math.max(4, Math.min(3000, this.c2 * Math.exp(h * (KP * Math.max(-0.8, Math.min(2, r - 1)) + KD * Math.max(-12, Math.min(12, dr))))));
+      const r = e / s, dr = (e - this.excess) / (Math.max(s, e, this.base * 0.3) * h); this.excess = e; this.c2 = Math.max(4, Math.min(3000, this.c2 * Math.exp(h * (KP * Math.max(-0.8, Math.min(2, r - 1)) + KD * Math.max(-12, Math.min(12, dr))))));
     }
   }
   settle(wheels, lowLen) { for (let i = 0; i < 160; i++) this.step(0.03, wheels, lowLen, 0, 0, 0, 0, true); this.v.fill(0); this.ready = true; }

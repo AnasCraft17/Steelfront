@@ -1042,16 +1042,17 @@ export class Tank {
     const brakeK = inp.brake || !this.alive ? 1 : opposing ? Math.min(1, (Math.abs(thr) - 0.05) / 0.6) : 0.1;
     const brakeOn = inp.brake || !this.alive || opposing;
     this.braking = brakeOn ? brakeK : 0;
-    const both = [[FL, 'vL', cL], [FR, 'vR', cR]];
+    const both = [[FL, 'vL', cL], [FR, 'vR', cR]]; if (!this.beltF) this.beltF = {};
     const hm = m * 0.5;
     for (const [f0, key, c] of both) {
       let f = f0; const v = this[key];
       // (wheels sink in: more rolling resistance on soft ground, but always less than the grip, or a wheeled
       // vehicle could never move off mud: it did, stuck with its wheels spinning on a river bank)
       const rr0 = surf.rr * (dv0 === 'wheel' ? (soft ? 1.25 : 0.4) : dv0 === 'half' ? (soft ? 1.1 : 0.7) : 1);
-      let res = (rr0 + (CLIMB_RR - rr0) * dig) * W * 0.5 + (depth > 0 ? v * v * 900 * Math.min(depth, 1.5) : 0);
+      let res = (rr0 + (CLIMB_RR - rr0) * dig) * W * 0.5 + (depth > 0 ? v * v * 900 * Math.min(depth, 1.5) : 0); const r1 = res;
       if (this.modules['track' + (key === 'vL' ? 'L' : 'R')].hp <= 0) res += W * 0.25; // dragging a broken track
       if (brakeOn || (Math.abs(c) < 0.02 && Math.abs(thr) < 0.05 && !steer)) res += 0.85 * surf.mu * W * 0.5 * brakeK;
+      this.beltF[key] = (f - Fg - Math.sign(v) * (res - r1)) / hm; // what the sprocket hauls on the belt with (engine, steering, brakes), per mass
       // resistance opposes motion; static when nearly stopped
       if (Math.abs(v) < 0.08 && Math.abs(f) <= res) { this[key] = 0; continue; }
       const a = (f - Math.sign(v || f) * res) / hm;
@@ -1389,8 +1390,8 @@ export class Tank {
       if (!R.ready || (near && dt)) {
         const W = [], pts = []; for (const wh of this.wheels) if (wh.side === side && wh.road && !wh.inner.userData.tyre) { pts.push([wh.rest.z, this.trackBot + wh.travel]); if (!wh.gone) W.push([wh.pivot.position.z, wh.pivot.position.y, wh.spinR]); }
         const len = R.low(pts); if (!R.ready) { R.lowRest = R.low(pts.map(q => [q[0], this.trackBot])); R.settle(W, R.lowRest); R.pv = v; }
-        else { // this side's pull: speeding up, climbing and rolling resistance
-          const acc = (v - (R.pv || 0)) / dt; R.pv = v; R.step(dt, W, len, (acc + 9.8 * Math.sin(this.pitch) + 0.5 * Math.sign(v) * Math.min(1, Math.abs(v))) / 3, v / S, (this._ay + this._ap * R.z0 * S) / S, (this._ay + this._ap * R.z1 * S) / S); }
+        else { // this side's pull: the sprocket's own force; for a tank driven over the network, from its speeding up, climb and rolling resistance
+          const acc = (v - (R.pv || 0)) / dt; R.pv = v; const f = this.beltF ? this.beltF[side === 'L' ? 'vL' : 'vR'] || 0 : acc + 9.8 * Math.sin(this.pitch) + 0.5 * Math.sign(v) * Math.min(1, Math.abs(v)); R.step(dt, W, len, f / 1.6, v / S, (this._ay + this._ap * R.z0 * S) / S, (this._ay + this._ap * R.z1 * S) / S); }
       }
       t.U.uSag.value.set(R.d); t.U.uSagP.value.set(R.z0, 1 / R.dz, R.yc, 1);
     }
@@ -1404,8 +1405,12 @@ export class Tank {
     const f = ((yaw / (Math.PI * 2)) % 1 + 1) % 1 * tab.length, i = Math.floor(f) % tab.length, u = f - Math.floor(f);
     return tab[i] + (tab[(i + 1) % tab.length] - tab[i]) * u;
   }
+  // the same for every bearing the gun passes on its way from yaw by dy (looks at most half a radian ahead)
+  depressionOver(yaw, dy) { dy = THREE.MathUtils.clamp(dy, -0.5, 0.5); let m = this.depressionAt(yaw); const n = Math.ceil(Math.abs(dy) / 0.05); for (let i = 1; i <= n; i++) m = Math.max(m, this.depressionAt(yaw + dy * i / n)); return m; }
+  // level gun, or just as high as it must be to stay clear of the vehicle (spawn, garage, pictures)
+  restGun() { this.gunElev = Math.max(0, this.depressionAt(this.turretYaw)); }
   buildDepression() {
-    const MECH = THREE.MathUtils.degToRad(-15), CLEAR = 0.12, G = 0.15, NA = 72;
+    const MECH = THREE.MathUtils.degToRad(-15), CLEAR = 0.05, G = 0.12, NA = 144;
     // hull height map in hull-local metres: highest triangle point per 15 cm cell, turret and gun excluded
     this.root.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(this.hull.matrixWorld).invert(), hm = new Map(), A = new THREE.Vector3(), B = new THREE.Vector3(), Cv = new THREE.Vector3(), P = new THREE.Vector3();
@@ -1418,7 +1423,8 @@ export class Tank {
       for (let t = 0; t < n; t += 3) {
         const ia = idx ? idx.getX(t) : t, ib = idx ? idx.getX(t + 1) : t + 1, ic = idx ? idx.getX(t + 2) : t + 2;
         A.fromBufferAttribute(pos, ia).applyMatrix4(M); B.fromBufferAttribute(pos, ib).applyMatrix4(M); Cv.fromBufferAttribute(pos, ic).applyMatrix4(M);
-        const e = Math.max(A.distanceTo(B), B.distanceTo(Cv), Cv.distanceTo(A)), k = Math.min(60, Math.max(1, Math.ceil(e / G)));
+        const ea = A.distanceTo(B), eb = B.distanceTo(Cv), ec = Cv.distanceTo(A), e = Math.max(ea, eb, ec); if (Math.min(ea, eb, ec) < 0.035 && Math.max(A.y, B.y, Cv.y) - Math.min(A.y, B.y, Cv.y) > 0.5) continue; // whip antennas bend away
+        const k = Math.min(60, Math.max(1, Math.ceil(e / G)));
         for (let a = 0; a <= k; a++) for (let b = 0; a + b <= k; b++) {
           const u = a / k, v = b / k; P.copy(A).multiplyScalar(1 - u - v).addScaledVector(B, u).addScaledVector(Cv, v);
           const kk = key(P.x, P.z), h = hm.get(kk); if (h === undefined || P.y > h) hm.set(kk, P.y);
@@ -1426,19 +1432,34 @@ export class Tank {
       }
     });
     const tp = this.M.turretPivot.clone().multiplyScalar(S), off = this.M.gunPivot.clone().sub(this.M.turretPivot).multiplyScalar(S);
-    const len = this.M.muzzle.clone().sub(this.M.gunPivot).length() * S;
-    const tab = [];
+    let len = this.M.muzzle.clone().sub(this.M.gunPivot).length() * S;
+    // the gun's own thickness along its length (muzzle brake, sleeve): how far it reaches down and to the sides of its axis
+    const low = [], wide = [], gi = new THREE.Matrix4().makeScale(S, S, S).multiply(new THREE.Matrix4().copy(this.gun.matrixWorld).invert());
+    this.gun.traverse(o => {
+      if (!o.isMesh || !o.visible || o.material.transparent) return;
+      const pos = o.geometry.attributes.position, idx = o.geometry.index, M = new THREE.Matrix4().multiplyMatrices(gi, o.matrixWorld), n = idx ? idx.count : pos.count;
+      for (let t = 0; t < n; t += 3) {
+        const [ia, ib, ic] = idx ? [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)] : [t, t + 1, t + 2];
+        A.fromBufferAttribute(pos, ia).applyMatrix4(M); B.fromBufferAttribute(pos, ib).applyMatrix4(M); Cv.fromBufferAttribute(pos, ic).applyMatrix4(M);
+        for (const [p, q] of [[A, B], [B, Cv], [Cv, A]]) for (let i = 0, k = Math.max(1, Math.ceil(p.distanceTo(q) / G)); i <= k; i++) { P.lerpVectors(p, q, i / k); if (P.z < 0) continue; const j = Math.floor(P.z / G); low[j] = Math.max(low[j] || 0, -P.y); wide[j] = Math.max(wide[j] || 0, Math.abs(P.x)); }
+      }
+    });
+    len = Math.min(len + 0.6, Math.max(len, low.length * G));
+    const maxE = THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20), raw = [];
     for (let a = 0; a < NA; a++) {
       const yaw = a / NA * Math.PI * 2, sy = Math.sin(yaw), cy = Math.cos(yaw);
       const px = tp.x + off.x * cy + off.z * sy, pz = tp.z - off.x * sy + off.z * cy, py = tp.y + off.y; // trunnion
       let lim = MECH;
       for (let t = 0.6; t <= len; t += G) {
-        const h = hm.get(key(px + sy * t, pz + cy * t)); if (h === undefined) continue;
-        const need = Math.asin(Math.max(-1, Math.min(1, (h + CLEAR - py) / t))); if (need > lim) lim = need;
+        const j = Math.floor(t / G), cap = t < 1.5 ? 0.1 : 0.3, r = Math.min(cap, low[j] || 0.08), w = Math.min(cap, wide[j] || 0.08); // (close in it is the mantlet, which belongs to the turret)
+        for (const s of [-w, 0, w]) {
+          const h = hm.get(key(px + sy * t + cy * s, pz + cy * t - sy * s)); if (h === undefined) continue;
+          const need = Math.asin(Math.max(-1, Math.min(1, (h + CLEAR + r - py) / t))); if (need > lim) lim = need;
+        }
       }
-      tab.push(Math.min(lim, THREE.MathUtils.degToRad(-3)));
+      raw.push(Math.min(lim, maxE));
     }
-    return tab;
+    return raw.map((v, i) => Math.max(v, raw[(i + 1) % NA], raw[(i + NA - 1) % NA])); // (the edges of the cab between two bearings)
   }
   // a workshop gun's muzzle velocity multiplier for a round (the fire control / sight / AI lead must use it)
   vMul(type) { const DS = this.M.design && this.M.design.stats; return (DS && type && DS.vMul[type]) || 1; }
@@ -1457,12 +1478,16 @@ export class Tank {
     // desired local angles from world aim
     const desiredYaw = AL ? Math.atan2(AL.x, AL.z) : wrap(this.aimYaw - this.yaw);
     const dy = wrap(desiredYaw - this.turretYaw);
-    const st = THREE.MathUtils.clamp(dy, -rate * dt, rate * dt);
+    if (!this.gunSet) { this.gunSet = true; if (this.depressionAt(this.turretYaw) > this.gunElev) this.restGun(); }
+    let st = THREE.MathUtils.clamp(dy, -rate * dt, rate * dt);
+    // the gun is lifted over whatever stands in its way (a cab, a hatch, the engine deck) before the turret swings it there
+    const way = this.depressionOver(this.turretYaw, dy), nextE = this.depressionAt(this.turretYaw + st);
+    if (nextE > this.gunElev + 0.003 && nextE > this.depressionAt(this.turretYaw) + 1e-4) st = 0;
     this.turretYaw = wrap(this.turretYaw + st); this.turretRate = st / dt;
     if (this.M.travLim) { const l = this.M.travLim, c = THREE.MathUtils.clamp(this.turretYaw, -l, l); if (c !== this.turretYaw) { this.turretYaw = c; this.turretRate = 0; } } // casemate: limited traverse
     // pitch of hull along the turret direction
     const hullPitchAlong = this.pitch * Math.cos(this.turretYaw) + this.roll * Math.sin(this.turretYaw);
-    const desiredElev = THREE.MathUtils.clamp(AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong, Math.max(this.depressionAt(this.turretYaw), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
+    const desiredElev = THREE.MathUtils.clamp(AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong, Math.max(way, THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
     const de = THREE.MathUtils.clamp(desiredElev - this.gunElev, -erate * dt, erate * dt);
     this.gunElev += de; this.elevRate = de / dt;
     if (!stab) this.aimPitch = this.gunElev + hullPitchAlong + (this.aimPitch - this.gunElev - hullPitchAlong) * 0.98;

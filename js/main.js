@@ -1166,7 +1166,7 @@ class Game {
     }
     const S = this.picScene, R = this.renderer, src = R.domElement, mdl = v.bp ? builderModel(sanitizeBP(v.bp), this.models.b.parts.hull.geos[0].mat) : this.models.b;
     const t = new Tank({ ...this, scene: S, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, mdl, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, rack: CFG.rack });
-    t.yaw = 0; t.sync(); S.add(t.root); t.root.updateMatrixWorld(true);
+    t.yaw = 0; t.restGun(); t.sync(); S.add(t.root); t.root.updateMatrixWorld(true);
     // from the front left, as close as the whole vehicle still fits
     const w = Math.min(400, src.width, Math.floor(src.height / 0.52)), h = Math.floor(w * 0.52), bb = new THREE.Box3().setFromObject(t.root), c = bb.getCenter(new THREE.Vector3()), cam = new THREE.PerspectiveCamera(24, w / h, 0.5, 200), q = new THREE.Vector3();
     const pts = []; t.root.traverse(o => { const P = o.isMesh && o.visible && o.geometry.attributes.position; if (P) for (let i = 0, n = Math.max(1, P.count / 400 | 0); i < P.count; i += n) pts.push(new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld)); });
@@ -1186,6 +1186,11 @@ class Game {
       t.root.traverse(o => { if (!o.isMesh) return; if (v.bp) o.geometry.dispose(); for (const m of [].concat(o.material)) m.dispose(); });
     }
     C.set(v.id, { key, cv }); return cv;
+  }
+  // the pictures on the garage's vehicle buttons: the last ones at once, new ones (one a frame) once the paint has been left alone for a moment
+  garagePics() {
+    this.gPicL = this.ownTanks().map(v => [v, document.querySelector(`#modelChips [data-m="${v.id}"] .pic`)]).filter(q => q[1]); this.gPicT = 0;
+    for (const [v, e] of this.gPicL) { const o = this._pics && this._pics.get(v.id); if (o) { if (o.cv.parentNode !== e) e.replaceChildren(o.cv); this.gPicT = 0.6; } }
   }
   pickVehicle(k) {
     const wasA = CFG.bp && CFG.bp.base === 'arty';
@@ -1249,10 +1254,11 @@ class Game {
     $('inspChips').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { this.setInspect(b.dataset.i); this.drawGarage(); });
     // the vehicle to drive: the M1, the artillery lorry, or the player's own workshop design (kept when the lorry is chosen)
     const VC = this.ownTanks().map(v => [v.id, v.name, v.on]);
-    $('modelChips').classList.remove('hidden'); $('modelChips').replaceChildren(...VC.map(([k, n, on]) => { const b = document.createElement('button'); b.className = 'chip' + (on ? ' on' : ''); b.textContent = n; b.dataset.m = k;
+    $('modelChips').classList.remove('hidden'); $('modelChips').replaceChildren(...VC.map(([k, n, on]) => { const b = document.createElement('button'); b.className = 'chip' + (on ? ' on' : ''); b.dataset.m = k; const pic = document.createElement('span'), nm = document.createElement('b'); pic.className = 'pic'; nm.textContent = n; b.append(pic, nm);
       b.onclick = () => { if (on) return; this.pickVehicle(k);
         save(); const insp = this.gInspect; this.setInspect('normal'); this.gBushSel = null; this.makeGTank(); this.bushRebuild(); if (insp && insp !== 'normal') this.setInspect(insp); this.drawGarage(); };
       return b; }));
+    this.garagePics();
     $('camoChips').innerHTML = Object.entries(CAMOS).filter(([k]) => k !== 'enemy').map(([k, c]) => `<button class="chip ${CFG.camo === k ? 'on' : ''}" data-c="${k}">${c.name}</button>`).join('');
     $('camoChips').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { CFG.camo = b.dataset.c; save(); this.gTank.applyCamo(CFG.camo); this.drawGarage(); });
     this.drawBushUI();
@@ -1282,7 +1288,7 @@ class Game {
     // saved palettes from before the colour update: move to the new (lighter, real-paint) version of the same palette
     const OLD = [['#4a5a33', '#2a2a1f', '#6e5b3b'], ['#c4aa7a', '#8c7049', '#e3d3a6'], ['#8b8e91', '#4c5054', '#c6c9cc'], ['#e6eaed', '#9aa0a4', '#5e6367'], ['#3b5a2a', '#1e2918', '#7b8a3c'], ['#b59b66', '#5c6a39', '#3b3427']];
     const oi = OLD.findIndex(c => c.join() === P.cols.join()); if (oi >= 0) { P.cols = [...PAINT_PALETTES[oi][1]]; save(); }
-    const apply = () => { save(); this.gTank && this.gTank.applyPaint(CFG.paint); this.drawPaintUI(); };
+    const apply = () => { save(); this.gTank && this.gTank.applyPaint(CFG.paint); this.drawPaintUI(); this.garagePics(); };
     $('paintPat').innerHTML = PAINT_PATTERNS.map(([k, n]) => `<button class="chip ${P.pattern === k ? 'on' : ''}" data-p="${k}">${n}</button>`).join('');
     $('paintPat').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { P.pattern = b.dataset.p; apply(); });
     $('paintMore').classList.toggle('hidden', P.pattern === 'none');
@@ -1292,7 +1298,7 @@ class Game {
     // how well this paint blends into each kind of ground (the AI spots a well matched, still tank later)
     const mt = matchTable(P, this.gTank && this.gTank.camo).sort((a, b) => b[1] - a[1]);
     $('paintMatch').innerHTML = 'Kecocokan dengan medan (AI lebih sulit melihat): ' + mt.map(([n, v]) => `<span style="white-space:nowrap;color:${v > 0.6 ? 'var(--acc)' : v > 0.3 ? '#e8e2c8' : 'var(--dim)'}">${n} ${Math.round(v * 100)}%</span>`).join(' · ');
-    $('paintScale').value = P.scale; $('paintScale').oninput = () => { P.scale = +$('paintScale').value; this.gTank && this.gTank.applyPaint(P); }; $('paintScale').onchange = () => save();
+    $('paintScale').value = P.scale; $('paintScale').oninput = () => { P.scale = +$('paintScale').value; this.gTank && this.gTank.applyPaint(P); }; $('paintScale').onchange = () => { save(); this.garagePics(); };
   }
   // ---------------------------------------------------------------- bush camouflage editor (garage)
   rayFrom(e) {
@@ -1397,7 +1403,8 @@ class Game {
     c.pan.x = THREE.MathUtils.clamp(c.pan.x, -6, 6); c.pan.z = THREE.MathUtils.clamp(c.pan.z, -6, 6); c.pan.y = THREE.MathUtils.clamp(c.pan.y, -1.2, 3);
   }
   renderGarage(dt) {
-    const c = this.gCam, cam = this.camera; this.gTank.turretYaw = this.gBushMode || this.wsOpen ? 0 : Math.sin(performance.now() / 3000) * 0.4; this.gTank.sync();
+    if (this.gPicL && this.gPicL.length && !this.wsOpen && (this.gPicT -= dt) <= 0) { const [v, e] = this.gPicL.shift(); try { const cv = this.tankPic(v); if (cv.parentNode !== e) e.replaceChildren(cv); } catch (x) { console.warn('picture of ' + v.id, x); } }
+    const c = this.gCam, cam = this.camera; this.gTank.turretYaw = this.gBushMode || this.wsOpen ? 0 : Math.sin(performance.now() / 3000) * Math.min(0.4, this.gTank.M.travLim || 9); this.gTank.restGun(); this.gTank.sync();
     const tx = c.pan.x, ty = 1.4 + c.pan.y, tz = c.pan.z;
     cam.position.set(tx + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, ty + 0.2 + Math.sin(c.pitch) * c.dist, tz + Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist);
     cam.lookAt(tx, ty, tz); cam.fov = 45;

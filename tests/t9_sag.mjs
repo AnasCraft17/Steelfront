@@ -8,6 +8,7 @@ const S = new TrackSag(ST, [], 0.014); S.settle(W(0), low(S, 0)); const rest = m
 ok('hangs 3-20 cm at rest', rest < -0.03 && rest > -0.2, rest.toFixed(3)); ok('keeps its length', Math.abs(S.excess / S.slack - 1) < 0.15, (S.excess / S.slack).toFixed(2));
 ok('lies on the wheels, not in them', W(0).every(([z, y, r]) => { const i = Math.round((z - S.z0) / S.dz); return S.y0[i] + S.d[i] > y + r - 0.02; }), '');
 const acc = run(S, 0, 1, 0), brk = run(S, 0, -1, 0); ok('front drive: tight accelerating, loose braking', acc > rest + 0.01 && brk < rest - 0.005, [acc, brk].map(v => v.toFixed(3)));
+ok('hard pull takes most of the sag away', acc > rest * 0.45, (acc / rest).toFixed(2));
 const up = run(S, 0.1, 0, 0); ok('wheels up: belt never inside a wheel', S.d.every((d, i) => d >= S.lo[i] - 1e-6), up.toFixed(3));
 const R = new TrackSag(ST.map(s => s.kind === 'idler' ? { ...s, kind: 'sprocket' } : s), [-1, 1], 0.014); R.settle([], low(R, 0)); ok('rear drive: loose accelerating', run(R, 0, 1, 0) < run(R, 0, -1, 0), ''); ok('rollers hold it up', R.fix.every(i => R.d[i] >= 0), '');
 let bad = 0, far = 0; for (let i = 0; i < 20000; i++) { S.step(0.003 + Math.random() * 0.1, W(Math.random() * 0.8 - 0.4), low(S, Math.random() * 0.8 - 0.4), Math.random() * 4 - 2, Math.random() * 40 - 20, Math.random() * 100 - 50, Math.random() * 100 - 50); for (const d of S.d) { if (!isFinite(d)) bad++; far = Math.min(far, d); } }

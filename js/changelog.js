@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 124, title: 'Gambar kendaraan di garasi, tarikan rantai, dan laras yang menembus bodi', items: [
+    'Laras tidak lagi menembus kabin, knalpot, atau bodi, di semua kendaraan. Meriam terangkat dulu sebelum turret berputar melewati penghalang, juga di Garasi.',
+    'Saat gas diinjak, roda gigi penggerak kini menarik rantai dengan kuat. Penggerak depan: bagian atas rantai langsung tegang dan lurus. Penggerak belakang: bagian bawah yang tegang, bagian atas mengendur. Saat mengerem atau mundur, sebaliknya.',
+    'Pilihan kendaraan di Garasi kini menampilkan bentuk tiap kendaraan. Gambarnya ikut berubah saat kamuflase, cat, atau rancangan Bengkel diubah.',
+  ] },
   { id: 123, title: 'Pilih tank dengan gambar', items: [
     'Di 10 vs 10, panel pilihan tank kini menampilkan bentuk tiap kendaraan, lengkap dengan kamuflase dan cat Anda. Rancangan Bengkel tampil sesuai bentuk terakhirnya.',
   ] },
