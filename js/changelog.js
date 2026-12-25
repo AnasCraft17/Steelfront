@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 129, title: 'Truk Katyusha dan kamera drone untuk artileri', items: [
+    'Kendaraan baru: truk Katyusha BM-13 dengan 16 roket 132 mm di atas rel. Pilih di garasi atau sebelum pertempuran; seperti artileri, mulainya paling belakang.',
+    'Tekan TEMBAK sekali untuk meluncurkan roket beruntun, tekan lagi untuk berhenti. Roket di rel berkurang satu per satu dan diisi kembali satu per satu.',
+    'Peluncur Katyusha hanya bisa berputar 35° ke kiri dan kanan: arahkan truknya ke sasaran. Sebaran roket lebih luas daripada artileri 155 mm.',
+    'Bidikan artileri punya dua mode kamera: inframerah dan drone analog berwarna dengan semut dan garis. Ganti dengan tombol KAMERA.',
+  ] },
   { id: 128, title: 'Tabrak musuh, isi amunisi di base, dan artileri lebih kuat', items: [
     'Menabrak tank musuh dalam kecepatan tinggi kini merusaknya: rantai, skirt, mesin, dan kru. Makin cepat dan makin berat tank Anda, makin besar kerusakannya; tank Anda sendiri juga kena sedikit.',
     'Kembali ke base dan pelankan tank: amunisi terisi otomatis sampai penuh. Letak base ditandai di minimap dan peta.',

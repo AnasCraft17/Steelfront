@@ -38,6 +38,9 @@ export const GUNS = {
   // a howitzer: separate propellant charges for high-angle indirect fire (Ballistics.indirect). 827 m/s is the 155 mm
   // L/52's muzzle velocity with the heaviest charge; mass is the tipping part, blast relative to the 120 mm HE an estimate
   how155: { name: '155 mm L/52 (howitzer)', short: '155 mm', cal: 155, L: 52, Lmin: 39, Lmax: 52, v: [827, 700, 827], ap: 120, heatP: 1, heP: 2.2, mass: 3.5, reload: 9.0, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, note: 'Meriam artileri 155 mm laras 8 m (CAESAR, Archer, PzH 2000). Hanya HE dan asap; bisa menembak tidak langsung dengan lintasan tinggi.' },
+  // rockets on rails (BM-13). Real: 132 mm, 1.41 m, 42.5 kg with 4.9 kg of explosive, 355 m/s at burn-out, 8.5 km; here the speed
+  // is scaled to the map like the howitzer's charges (Ballistics.indirect). reload: seconds per rocket (a crew needs minutes for all 16)
+  m13: { name: '132 mm M-13 (roket BM-13)', short: 'M-13', cal: 132, L: 36.7, Lmin: 36.7, Lmax: 36.7, v: [355, 355, 355], ap: 30, heatP: 1, heP: 1.0, mass: 2.1, reload: 2.2, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, rocket: 16, era: 'ww2', note: 'Peluncur Katyusha: 16 roket di 8 rel sepanjang 5 m, ditembakkan beruntun. Sebaran luas, isi ulang lama. Hanya bisa dipasang di dudukan terbuka.' },
   rh130: { name: '130 mm Rh-130 L/51', short: 'Rh-130', cal: 130, L: 51, Lmin: 44, Lmax: 58, v: [1750, 1150, 900], keP: 1.32, heatP: 1.25, heP: 1.45, mass: 4.4, reload: 8.0, evac: 'concentric', evacPos: 0.42, sleeve: true, mrs: true, note: 'Meriam generasi baru (6,6 m). Kecepatan & penetrasi: estimasi (+~50% performa vs 120 mm menurut Rheinmetall).' },
 };
 export const gunOf = id => {
@@ -82,7 +85,7 @@ export function gunStats(d) {
   // long-rod penetration ~ v^1.43 at the same calibre; shaped charge and HE do not depend on velocity
   const penMul = { APFSDS: g.keP * Math.pow(v.APFSDS / g.v[0], 1.43) * Math.pow(g.v[0] / 1650, 1.43), HEAT: g.heatP, HE: g.heP, SMOKE: 1 };
   const brake = d.brake === 'baffle' ? 0.7 : d.brake === 'multi' ? 0.62 : 1;
-  const recoil = Math.pow(g.cal / 120, 3) * Math.pow(v.APFSDS / 1650, 2) * brake;
+  const recoil = g.rocket ? 0 : Math.pow(g.cal / 120, 3) * Math.pow(v.APFSDS / 1650, 2) * brake;
   const mass = g.mass * (0.55 + 0.45 * lr) + (d.brake !== 'none' ? 0.12 : 0) + (d.sleeve ? 0.05 : 0);
   const lengthM = g.cal * d.L / 1000;
   return { g, v, vMul, penMul, blastMul: g.heP, recoil, mass, reload: g.reload, lengthM, cal: g.cal, name: g.short + ' L/' + Math.round(d.L) };
@@ -169,6 +172,17 @@ function portRow(r0, r1, za, zb, nH, turn, rh, x, y, z0) {
 const SOOT = [0.045, 0.04, 0.034]; // powder-blackened steel inside the bore and the brake
 
 // barrel in the gun frame (model units): from z0 (mantlet face) forward along +z on the gun line (x, y)
+// one M-13 rocket, metres, tail at z = 0, nose forward: motor tube, thicker warhead with its fuze, four fins, nozzle
+export const ROCKET_COL = [0.075, 0.085, 0.045];
+export function rocketGeo() {
+  const o = [], R = 0.066, body = new THREE.LatheGeometry([[0.001, 0.02], [0.035, 0.02], [0.05, 0], [0.056, 0.02], [0.056, 0.86], [R, 0.89], [R, 1.12], [0.058, 1.22], [0.042, 1.31], [0.024, 1.375]].map(q => new THREE.Vector2(...q)), 16); body.rotateX(Math.PI / 2); o.push(prep(body, ROCKET_COL));
+  const fz = new THREE.LatheGeometry([[0.024, 1.375], [0.02, 1.4], [0.012, 1.425], [0.001, 1.43]].map(q => new THREE.Vector2(...q)), 12); fz.rotateX(Math.PI / 2); o.push(prep(fz, [0.32, 0.27, 0.12]));
+  const band = new THREE.CylinderGeometry(R + 0.002, R + 0.002, 0.025, 16, 1, true); band.rotateX(Math.PI / 2); band.translate(0, 0, 0.93); o.push(prep(band, METAL));
+  const noz = new THREE.CircleGeometry(0.036, 12); noz.rotateY(Math.PI); noz.translate(0, 0, 0.012); o.push(prep(noz, DARK));
+  for (let i = 0; i < 4; i++) { const sh = new THREE.Shape([[0.05, 0.0], [0.15, 0.0], [0.15, 0.12], [0.05, 0.3]].map(q => new THREE.Vector2(...q))), f = new THREE.ExtrudeGeometry(sh, { depth: 0.005, bevelEnabled: false }); f.translate(0, 0, -0.0025); f.rotateX(Math.PI / 2); f.rotateZ(Math.PI / 4 + i * Math.PI / 2); o.push(prep(f, ROCKET_COL)); }
+  return mergeGeometries(o, false);
+}
+
 export function buildBarrel(d, P, z0, visL) {
   const gs = gunStats(d), cal = gs.cal / 1000, L = visL || gs.lengthM - (1.0 + cal * 9); // visible length: the chamber, breech and cradle are inside the turret
   const x = P.gunPivot.x, y = P.gunPivot.y;

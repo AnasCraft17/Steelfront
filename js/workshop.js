@@ -78,7 +78,7 @@ export class Workshop {
     const id = this.mvSel, m = this.mv(id), row = (ax, lab) => { const l = m && m['xzy'[ax]]; if (!l || l[1] - l[0] < 0.02) return ''; const v = m.v[ax]; return `<div class="wsr"><label>${lab}</label><b id="wsMv${ax}">${v.toFixed(2)} m</b><input type="range" data-mv="${ax}" min="${l[0].toFixed(2)}" max="${l[1].toFixed(2)}" step="0.01" value="${v.toFixed(2)}"></div>`; };
     return `<p class="note">Pilih bagian lalu geser dengan slider, atau seret titiknya langsung di model. Titik kuning = bagian terpilih, biru = kamera bidik.</p>
       <div class="chips wsc">${Object.entries(PARTS).map(([k, l]) => `<button class="chip ${id === k ? 'on' : ''}" data-part2="${k}">${k === 'tur' && bp.tur.type === 'casemate' ? 'Kasemat + meriam' : l}</button>`).join('')}</div>
-      ${row(1, 'Geser maju (+) / mundur (−)')}${row(0, id === 'box' || (id === 'exh' && bp.hull.cab !== 'truck') ? 'Geser keluar (+) / ke tengah (−)' : 'Geser kiri (+) / kanan (−)')}${id === 'cam' || id === 'gun' ? row(2, 'Naik (+) / turun (−)') : ''}
+      ${row(1, 'Geser maju (+) / mundur (−)')}${row(0, id === 'box' || (id === 'exh' && !['truck', 'bonnet'].includes(bp.hull.cab)) ? 'Geser keluar (+) / ke tengah (−)' : 'Geser kiri (+) / kanan (−)')}${id === 'cam' || id === 'gun' ? row(2, 'Naik (+) / turun (−)') : ''}
       ${id === 'gun' ? '<p class="note">' + (m ? 'Laras bergeser bersama mantlet, sungsang, dan senapan koaksial. Di model, seret titiknya ke samping atau ke atas dan bawah; maju mundur lewat slider. Laras hanya bisa digeser sejauh masih ada pelat depan di belakang mantlet.' : 'Meriam pada dudukan terbuka terikat di penyangganya, jadi tidak bisa digeser sendiri.') + '</p>' : ''}
       ${id === 'cam' ? '<p class="note">Tempat mata Anda saat mode bidik. Jaraknya dihitung dari optik penembak dan ikut bergeser bersamanya. Kamera tinggi bisa mengintip dari balik gundukan, tetapi laras belum tentu bebas dari rintangan.</p>' : ''}
       ${id === 'gunner' ? '<p class="note">Kursi penembak di dalam turret. Letaknya menentukan bagian mana yang mengenai penembak saat armor tertembus. Lihat hasilnya di tampilan Modul &amp; kru.</p>' : ''}
@@ -234,7 +234,7 @@ export class Workshop {
         ${this.slider('tur.z', 'Posisi maju/mundur', ' m')}${tr !== 'casemate' ? this.slider('tur.bustle', 'Bustle (rak amunisi belakang)', ' m', '0 = tanpa bustle') : ''}`;
       case 'gun': {
         const g = gunOf(bp.gun.id), era = (k) => GUNS[k].era === 'ww2' ? 'PD II' : GUNS[k].era === 'cold' ? 'Perang Dingin' : 'Modern';
-        const list = Object.fromEntries(Object.keys(GUNS).map(k => [k, { name: `${gunOf(k).short} · ${gunOf(k).cal} mm`, note: era(k) + ': ' + (GUNS[k].note || '') }]));
+        const list = Object.fromEntries(Object.keys(GUNS).filter(k => !GUNS[k].rocket || bp.tur.type === 'open').map(k => [k, { name: `${gunOf(k).short} · ${gunOf(k).cal} mm`, note: era(k) + ': ' + (GUNS[k].note || '') }]));
         return `${this.chips('gun.id', list, 'Meriam')}<p class="note">${esc(g.note || '')}</p>
           ${this.slider('gun.L', 'Panjang laras', ' kal.', `${f1(g.cal * bp.gun.L / 1000)} m · lebih panjang = lebih cepat & tembus, lebih berat`, [g.Lmin, g.Lmax, 0.5])}
           ${this.chips('gun.brake', { none: 'Tanpa rem moncong', baffle: 'Rem moncong ganda', multi: 'Rem moncong multi-lubang' }, 'Rem moncong (mengurangi rekoil)')}

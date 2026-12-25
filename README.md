@@ -111,6 +111,8 @@ Game 3D tank berbasis web (Three.js r160, JavaScript modular tanpa build step) y
 | Tabrakan | Selesai (diuji di browser) | `collideTanks` / `ramDamage` di `js/tank.js`, `onRam` / `ramTake` di `js/main.js`: di atas 16 km/jam menabrak merusak rantai, skirt, mesin, dan kru menurut kecepatan dan berat; penabrak kena lebih sedikit; rekan setim tidak terluka. Panjang badan mengikuti kendaraan. Mabar: pesan `ram`. |
 | Isi amunisi di base | Selesai (diuji di browser) | `updateSupply` di `js/main.js`: radius 50 m dari base tim (artileri: base belakangnya) atau titik awal di mode lain, saat tank pelan. Ditandai di minimap dan peta. |
 | Papan skor tim | Selesai (diuji di browser) | `scoreboard` di `js/main.js`, `#score` di `index.html`: biru kiri, merah kanan, waktu, sisa tank, kesempatan. |
+| Truk Katyusha BM-13 | Selesai (diuji di browser) | Preset `katyusha`, kabin `bonnet`, peluncur `m13` (`js/builder.js`, `js/design.js`): 16 roket di 8 rel, salvo `fireRockets` / `ripUpdate` di `js/tank.js`, lintasan `Ballistics.indirect` (tabel kecepatan sendiri), api dan asap `rocketFly` / `launch` di `js/fx.js`. Putar ±35° (aslinya ±10°); kecepatan roket diperkecil untuk peta 3,2 km. Diuji `tests/t20_rockets.mjs`. |
+| Kamera artileri: inframerah / drone analog | Selesai (diuji di browser) | Tombol KAMERA di bidikan artileri; `sightLook` di `js/main.js` dan `droneOSD` di `js/hud.js`. |
 | Bidikan artileri inframerah | Selesai (diuji di browser) | `sightLook` di `js/main.js`, `setHeat` di `js/tank.js`: putih = panas. |
 | Rantai besi | Selesai (diuji di browser) | `steelFrag` dan `pinJoints` di `js/tank.js` (M1), `trackTexture` di `js/builder.js` (Bengkel). |
 | Posisi laras | Selesai (diuji di browser, belum di HP) | Bengkel, tab Posisi: `off.gun` = [kiri, maju, atas] dibatasi pelat depan turret (`frontRay` di `js/builder.js`); koreksi arah bidik `Tank.gunSide`; momen rekoil dari letak meriam di `recoilImpulse`. |
@@ -329,8 +331,10 @@ Rekaman tank Leopard 2A4 oleh **JoniHeinonen** (Freesound, paket *Heavy trucks, 
 ## Kredit suara (CC0 / domain publik)
 
 - `mg_shot.ogg` — *Machine Gun Single Shot* (M240) oleh qubodup, CC0 — https://freesound.org/s/854347/ (ditambah gema pendek dan dinormalisasi)
+- `sfx/rocket_1.ogg` — *hobby rocket blastoff* oleh reg7783, CC0 — https://freesound.org/s/730041/ (dipotong, mono, dinormalisasi)
+- `sfx/rocket_2.ogg` — *Rocket Launch* oleh gracenew, CC0 — https://freesound.org/s/857959/ (dipotong, mono, dinormalisasi)
 
-Semua SFX di `assets/audio/sfx/` berasal dari paket CC0 di OpenGameArt (atribusi tidak wajib, dicantumkan sebagai terima kasih), dipotong, dijadikan mono dan dinormalisasi:
+SFX lainnya di `assets/audio/sfx/` berasal dari paket CC0 di OpenGameArt (atribusi tidak wajib, dicantumkan sebagai terima kasih), dipotong, dijadikan mono dan dinormalisasi:
 
 - *100 CC0 metal and wood SFX* — rubberduck: https://opengameart.org/content/100-cc0-metal-and-wood-sfx
 - *27 Metal Audio Samples* — blacklodgegames: https://opengameart.org/content/27-metal-audio-samples-sfx

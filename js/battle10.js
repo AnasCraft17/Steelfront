@@ -67,7 +67,7 @@ export class Battle10 {
       $('pick10T').textContent = `Pilih tank berikutnya · kesempatan tersisa ${this.lives}`;
       this.pics = [];
       $('pick10B').replaceChildren(...g.ownTanks().map(v => { const b = btn('', () => { g.pickVehicle(v.id); save(); this.pickT = 0; this.hide(); g.respawnT = Math.max(0.05, this.downT); }, v.on), el = (tag, txt) => { const e = document.createElement(tag); e.textContent = txt; return e; }, pic = el('span', '');
-        pic.className = 'pic'; b.append(pic, el('b', v.name), el('small', v.id === 'arty' ? 'mulai paling belakang' : '')); this.pics.push([v, pic]); return b; }));
+        pic.className = 'pic'; b.append(pic, el('b', v.name), el('small', v.far ? 'mulai paling belakang' : '')); this.pics.push([v, pic]); return b; }));
     } else {
       this.nextSpec(); $('pick10B').replaceChildren(btn('Tank berikutnya ▸', () => this.nextSpec()), btn('Menu utama', () => { this.hide(); g.endGame(); }));
     }

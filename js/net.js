@@ -6,7 +6,8 @@
 // AI tanks, waves and all world destruction. A client's shells are cosmetic on the client and real on the host;
 // hits from the host's shells on a client's tank are forwarded to that client and resolved there.
 import * as THREE from 'three';
-import { AMMO } from './tank.js';
+import { AMMO, HW, HR, bigShell } from './tank.js';
+import { isLorry } from './builder.js';
 import { S as CFG } from './config.js';
 import { CHANGES } from './changelog.js';
 const VER = CHANGES[0].id; // game version for co-op: players on different builds see each other's tanks wrongly (e.g. no paint / bushes)
@@ -98,7 +99,7 @@ export class Coop {
         const inGame = [...this.peers.values()].filter(q => q.tank).length + 1;
         if (inGame >= this.max) { this.send(peer, { t: 'deny', why: `Room penuh (${this.max} pemain)` }); return; }
         let sp, yaw;
-        const arty = !!(m.bp && m.bp.base === 'arty'); let lives;
+        const arty = isLorry(m.bp); let lives;
         if (g.b10) { // 10 vs 10: takes over the place of an AI crew
           const s = g.b10.join(peer, P.name); if (!s) { this.send(peer, { t: 'deny', why: 'Kesempatan Anda di pertempuran ini sudah habis' }); return; }
           P.team = s.team; lives = s.lives; sp = g.teamBase(P.team, 0, arty); yaw = sp.yaw;
@@ -119,7 +120,7 @@ export class Coop {
         break; }
       case 'fire': { const t = P.tank; if (!t) return; const pos = new THREE.Vector3(m.p[0], m.p[1], m.p[2]), vel = new THREE.Vector3(m.v[0], m.v[1], m.v[2]);
         g.ballistics.spawn(t, m.type, pos, vel, m.tr !== 0);
-        if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false); } else if (m.tr) g.audio.mg(pos, false);
+        if (t.M.rocket && m.type !== 'MG') t.rocketAway(pos, vel.clone().normalize()); else if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false); } else if (m.tr) g.audio.mg(pos, false);
         break; }
       case 'w': this.hostWorldReq(m); break;
       case 'ram': { // a player drove into a tank: ours or an AI's here, or passed on to the player who has it
@@ -185,7 +186,7 @@ export class Coop {
   }
   // our tank (or, on the host, an AI's) drove into somebody else's: tell the machine it runs on
   sendRam(tk, by, at, dmg) { const m = { t: 'ram', id: tk.id, o: by.id, d: Math.round(dmg), p: [r2(at.x), r2(at.y), r2(at.z)] }; if (this.host && tk.remote) this.send(tk.remote, m); else if (this.client) this.send(0, m); }
-  forwardBlast(tk, proj, pt) { this.send(tk.remote, { t: 'blast', type: proj.type, p: [r2(pt.x), r2(pt.y), r2(pt.z)], o: proj.owner ? proj.owner.id : 0, hw: proj.hw ? 1 : undefined }); }
+  forwardBlast(tk, proj, pt) { this.send(tk.remote, { t: 'blast', type: proj.type, p: [r2(pt.x), r2(pt.y), r2(pt.z)], o: proj.owner ? proj.owner.id : 0, hw: proj.hw ? proj.hw === HR ? 2 : 1 : undefined }); }
   sendReport(owner, rep) {
     const r = { ...rep }; delete r.target; delete r.point; delete r.dir;
     if (rep.target) r.tid = rep.target.id; // the hit camera on the shooter's machine shows that tank
@@ -219,7 +220,7 @@ export class Coop {
       case 'hit': {
         const P = g.player; if (!P || !P.alive) return;
         const pos = new THREE.Vector3(...m.p), dir = new THREE.Vector3(...m.d);
-        const proj = { type: m.type, pen: m.pen, owner: this.byId.get(m.o) || null, hitTanks: new Set() }; proj.hw = !!(proj.owner && proj.owner.M.howitzer && m.type !== 'MG');
+        const proj = { type: m.type, pen: m.pen, owner: this.byId.get(m.o) || null, hitTanks: new Set() }; proj.hw = m.type !== 'MG' ? bigShell(proj.owner) : null;
         // resolve against our own armour; start the ray slightly before the impact point
         const p0 = pos.clone().addScaledVector(dir, -1.5), hits = P.raycastPlates(p0, dir, 6);
         if (!hits.length) return;
@@ -229,7 +230,7 @@ export class Coop {
       }
       case 'blast': { const P = g.player; if (!P || !P.alive) return; const A = AMMO[m.type]; const pt = new THREE.Vector3(...m.p);
         const rep = { target: P, type: m.type, zone: 'Ledakan dekat', result: 'Kerusakan ledakan', modules: [] };
-        const own = this.byId.get(m.o) || null, by = P.lastHitBy; P.lastHitBy = own || by; P.detonateOutside({ type: m.type, hw: !!m.hw, pen: A.pen || 0, owner: own }, pt, A, rep); if (P.alive && !rep.modules.length) P.lastHitBy = by; if (rep.modules.length) g.playerHit(rep, null); break; }
+        const own = this.byId.get(m.o) || null, by = P.lastHitBy; P.lastHitBy = own || by; P.detonateOutside({ type: m.type, hw: m.hw === 2 ? HR : m.hw ? HW : null, pen: A.pen || 0, owner: own }, pt, A, rep); if (P.alive && !rep.modules.length) P.lastHitBy = by; if (rep.modules.length) g.playerHit(rep, null); break; }
       case 'ram': { const P = g.player; if (P && P.alive) g.ramTake(P, this.byId.get(m.o) || null, new THREE.Vector3(...m.p), m.d); break; }
       case 'rep': { const r = { ...m.r, target: (m.r.tid != null && this.byId && this.byId.get(m.r.tid)) || true };
         if (m.r.p && m.r.d) { r.point = new THREE.Vector3().fromArray(m.r.p); r.dir = new THREE.Vector3().fromArray(m.r.d); }
@@ -283,7 +284,8 @@ export class Coop {
     const g = this.g, owner = this.byId.get(e[1]) || null, type = e[2];
     const pos = new THREE.Vector3(e[3], e[4], e[5]), vel = new THREE.Vector3(e[6], e[7], e[8]);
     this._spawning = true; g.ballistics.spawn(owner, type, pos, vel, e[9] === 1); this._spawning = false;
-    if (type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false); if (owner && owner.recoilImpulse) owner.recoilImpulse(); }
+    if (type !== 'MG' && owner && owner.M.rocket) owner.rocketAway(pos, vel.clone().normalize());
+    else if (type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false); if (owner && owner.recoilImpulse) owner.recoilImpulse(); }
     else if (e[9] === 1) g.audio.mg(pos, false);
   }
   syncRoster(list) {

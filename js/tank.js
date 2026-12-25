@@ -46,6 +46,7 @@ const AGILITY = 1.3; // game handling: more drive force than the strict drivetra
 const LOW_TORQUE = 0.25, CLIMB_TORQUE = 0.6, CLIMB_MU = 0.72, CLIMB_RR = 0.06;
 export { RPM_MAX };
 
+export const ROCKET_SIG = { v: 0.012, az: 0.011 }; // rockets scatter far more (with the jacks down; a third more without)
 export const ARTY_SIG = { v: 0.0025, az: 0.0012 }; // howitzer: spread of the muzzle velocity (fraction) and of the lay (rad), one sigma
 export const AMMO = {
   // pen(range, striking speed): kinetic rounds lose penetration with the speed they lose to drag (de Marre,
@@ -59,7 +60,12 @@ export const AMMO = {
 };
 // the 155 mm shell: fx = size of the explosion, area / pow = times the 120 mm's radius and force against buildings,
 // near = how close (m) to a tank's centre it matters, reach / shock = how far (m) it breaks tracks / hurts the crew
-export const HW = { fx: 3, area: 1.6, pow: 1.7, near: 23, reach: 17, shock: 11 };
+// crew = harm to the crew right beside it, ex / exP = its crater's reach and force, snd = loudness
+export const HW = { fx: 3, area: 1.6, pow: 1.7, near: 23, reach: 17, shock: 11, crew: 130, ex: 11, exP: 900, snd: 1.8 };
+// an M-13 rocket (4.9 kg of explosive): less than a 155 mm shell each, but sixteen of them come down together
+export const HR = { fx: 2, area: 1.25, pow: 1.1, near: 16, reach: 9, shock: 6.5, crew: 85, ex: 8, exP: 520, snd: 1.35 };
+export const bigShell = t => t && t.M.rocket ? HR : t && t.M.howitzer ? HW : null; // which of the two a vehicle fires
+export const RIPPLE = 0.42; // seconds between two rockets of a salvo
 // War Thunder-like ricochet: none below ricT[0], certain above ricT[1], linear chance in between; a plate much
 // thinner than the round (overmatch) cannot deflect a long-rod penetrator
 export function ricochets(A, angle, thick) {
@@ -881,6 +887,10 @@ export class Tank {
     this.mantletMesh = mk('mantlet', this.gunFrame);
     this.barrelRecoil = new THREE.Group(); this.gunFrame.add(this.barrelRecoil);
     this.barrelMesh = mk('barrel', this.barrelRecoil);
+    // rockets on their rails: one mesh drawn as many times as there are rockets left (Tank.rails)
+    if (model.parts.rocket) { const P = model.parts.rocket, q = P.geos[0], m = q.mat.clone(); this.mats.push({ m, mi: 8, base: q.mat.color.clone(), track: true });
+      const I = this.rocketMesh = new THREE.InstancedMesh(q.geo, m, P.pos.length), X = new THREE.Matrix4(); P.pos.forEach((v, i) => I.setMatrixAt(P.pos.length - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
+      I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; this.barrelRecoil.add(I); }
     this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil };
     this.applyCamo(this.camo);
     // ---- state ----
@@ -905,6 +915,7 @@ export class Tank {
     // bought equipment brought into this battle (player only)
     const X = opts.extra || {};
     this.extinguishers += X.ext || 0; this.repairKits += X.repair || 0; this.medkits = X.med || 0; this.halonSpare = X.halon || 0; this.mgBelts = X.belt || 0; this.healing = 0;
+    if (this.M.rocket) { this.rails = this.M.rocket; this.ammo.HE = Math.max(0, this.ammo.HE - this.rails); } this.ripple = false; // starts with full rails
     this.selAmmo = this.M.howitzer ? 'HE' : 'APFSDS'; this.loaded = null; this.reloadT = 0; this.reloadTime = (this.M.reload || 6.0) * (1 - this.upg.reload * 0.075); this.reloadStage = 0;
     this.startReload();
     this.recoil = 0; this.mgCd = 0; this.mgHeat = 0;
@@ -965,7 +976,8 @@ export class Tank {
   }
   // ---------------- physics ----------------
   // a howitzer carries HE and smoke only: the anti-tank rounds of the garage's loadout become HE (18 rounds in all, as on a CAESAR)
-  howitzerLoad(L) { const n = AMMO_ORDER.reduce((a, k) => a + (L[k] || 0), 0), sm = n ? Math.min(4, L.SMOKE || 0) : 0; this.hLoad = { HE: n ? 18 - sm : 0, SMOKE: sm }; }
+  howitzerLoad(L) { const n = AMMO_ORDER.reduce((a, k) => a + (L[k] || 0), 0); if (this.M.rocket) { this.hLoad = { HE: n ? this.M.rocket * 3 : 0, SMOKE: 0 }; return; } // (a rocket lorry: three salvoes, one of them on the rails)
+    const sm = n ? Math.min(4, L.SMOKE || 0) : 0; this.hLoad = { HE: n ? 18 - sm : 0, SMOKE: sm }; }
   // the spade: down when wanted and the lorry stands still; it cannot drive until it is up again
   deployUpdate(dt) {
     if (!this.M.howitzer) return;
@@ -1346,6 +1358,7 @@ export class Tank {
     // barrel stays steady in the world while the hull rumbles; without stabiliser it shakes with the hull
     this.gun.rotation.x = -this.gunElev - (this.stab ? (this.vib || 0) * Math.cos(this.turretYaw) : 0);
     this.barrelRecoil.position.z = -this.recoil;
+    if (this.rocketMesh) this.rocketMesh.count = this.rails;
     this.root.updateMatrixWorld(true);
     // per-wheel suspension travel & rotation
     const inv = this.body.matrixWorld.clone().invert(), p = new THREE.Vector3();
@@ -1469,7 +1482,7 @@ export class Tank {
     // the gun's own thickness along its length (muzzle brake, sleeve): how far it reaches down and to the sides of its axis
     const low = [], wide = [], gi = new THREE.Matrix4().makeScale(S, S, S).multiply(new THREE.Matrix4().copy(this.gun.matrixWorld).invert());
     this.gun.traverse(o => {
-      if (!o.isMesh || !o.visible || o.material.transparent) return;
+      if (!o.isMesh || o.isInstancedMesh || !o.visible || o.material.transparent) return;
       const pos = o.geometry.attributes.position, idx = o.geometry.index, M = new THREE.Matrix4().multiplyMatrices(gi, o.matrixWorld), n = idx ? idx.count : pos.count;
       for (let t = 0; t < n; t += 3) {
         const [ia, ib, ic] = idx ? [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)] : [t, t + 1, t + 2];
@@ -1527,6 +1540,11 @@ export class Tank {
   }
   // ---------------- weapons ----------------
   startReload() {
+    if (this.M.rocket) { // the crew lifts rocket after rocket onto the empty rails (weaponUpdate counts them)
+      const n = Math.min(this.M.rocket - this.rails, this.ammo.HE); this.fromHull = false; this.reloadStage = 0;
+      if (n <= 0) { this.loaded = this.rails > 0 ? 'HE' : null; this.loading = null; this.reloadT = 0; return; }
+      this.loading = 'HE'; this.loaded = null; this.railN = n; this.railF = 0; this.reloadT = this.reloadDuration(); return;
+    }
     // selected type from the bustle; else the same type from the hull rack (slow); else any type
     const H = this.hullAmmo || {}; let a = this.selAmmo, hull = false;
     if (!this.ammo[a]) { if (H[a] > 0) hull = true; else { a = AMMO_ORDER.find(k => this.ammo[k] > 0); if (!a) { a = AMMO_ORDER.find(k => H[k] > 0); hull = !!a; } } }
@@ -1539,11 +1557,13 @@ export class Tank {
     let t = this.reloadTime;
     if (this.modules.loader.hp <= 0 || this.loaderBusy) t *= 2.4;
     if (this.modules.breech.hp < 50) t *= 1.5;
+    if (this.M.rocket) t *= this.railN || 1; // reloadTime is one rocket's
     if (this.fromHull) t *= 2.2; // loader reaches down into the hull rack
     return t;
   }
   manualReload() { // unload current round and load the selected type
     if (!this.alive) return;
+    if (this.M.rocket) { if (!this.ripple && !this.loading) this.startReload(); return; }
     const back = this.loaded || this.loading; if (back) this.stowRound(back);
     this.loaded = null; this.startReload();
   }
@@ -1556,6 +1576,7 @@ export class Tank {
   // rounds in one ammo rack module and how full it is (War Thunder-like staged stowage): the extra hull racks are
   // filled last and emptied first, so carrying fewer rounds leaves them empty
   rackFill(rack) {
+    if (rack === 'ready' && this.M.rocket) return { n: this.rails, f: this.rails / this.M.rocket };
     if (rack === 'ready') { const n = this.readyCount(); return { n, f: n / RACK_READY }; }
     const h = this.hullCount(), n = rack === 'hull1' ? Math.min(h, HULL_STAGE1) : Math.max(0, h - HULL_STAGE1);
     return { n, f: n / (rack === 'hull1' ? HULL_STAGE1 : RACK_HULL - HULL_STAGE1) };
@@ -1572,17 +1593,46 @@ export class Tank {
   // drop n hull rounds (a wrecked rack), most numerous type first
   dropHull(n) { for (let i = 0; i < n; i++) { const k = AMMO_ORDER.reduce((a, b) => (this.hullAmmo[b] || 0) > (this.hullAmmo[a] || 0) ? b : a); if (!(this.hullAmmo[k] > 0)) break; this.hullAmmo[k]--; } }
   // add rounds (resupply): bustle first, then the hull
-  addAmmo(k, n) { if (this.M.howitzer) { if (k === 'HE') this.ammo.HE = Math.min(24, this.ammo.HE + n); return; } for (let i = 0; i < n; i++) this.stowRound(k); }
+  addAmmo(k, n) { if (this.M.howitzer) { if (k === 'HE') this.ammo.HE = Math.min(this.M.rocket ? this.M.rocket * 2 : 24, this.ammo.HE + n); return; } for (let i = 0; i < n; i++) this.stowRound(k); }
   canFire() { return this.alive && this.loaded && this.modules.barrel.hp > 0 && this.modules.breech.hp > 0 && (this.modules.gunner.hp > 0 || this.swap.gunner > 0); }
   // ready for an indirect shot: null, or why not
   artyWait() {
     const S = this.artyAim; if (!S) return this.artyWhy || 'Di luar jangkauan';
-    if (this.deploy < 1) return Math.abs(this.v) > 0.4 ? 'Berhenti dulu' : 'Menurunkan kaki penahan';
-    const e = Math.asin(THREE.MathUtils.clamp(S.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()).y, -1, 1)) * 180 / Math.PI;
+    if (this.M.rocket && !this.deployWant) { if (Math.abs(this.v) > 1.5) return 'Berhenti dulu'; } // (rockets can be let off without the jacks, less evenly)
+    else if (this.deploy < 1) return Math.abs(this.v) > 0.4 ? 'Berhenti dulu' : 'Menurunkan kaki penahan';
+    const l = S.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()), e = Math.asin(THREE.MathUtils.clamp(l.y, -1, 1)) * 180 / Math.PI;
+    if (this.M.travLim && Math.abs(Math.atan2(l.x, l.z)) > this.M.travLim + 0.004) return 'Putar truk ke arah sasaran';
     if (e > this.M.elev[1] - 0.1) return 'Truk terlalu miring untuk jarak ini';
-    return this.gunDirWorld().angleTo(S.dir) > 0.004 ? 'Meriam sedang diarahkan' : null;
+    return this.gunDirWorld().angleTo(S.dir) > (this.M.rocket ? 0.012 : 0.004) ? (this.M.rocket ? 'Peluncur sedang diarahkan' : 'Meriam sedang diarahkan') : null;
+  }
+  // ---- rocket lorry: FIRE lets the rails off one after the other until they are empty; pressed again it stops
+  fireRockets() {
+    if (this.ripple) { this.ripple = false; if (this.isPlayer) this.game.msg(`Salvo dihentikan · ${this.rails} roket di rel`, 1.6); return false; }
+    if (this.loading && this.rails > 0) { this.loading = null; this.loaded = 'HE'; this.reloadT = 0; } // break off loading and fire what is on the rails
+    if (!this.canFire() || !this.rails) return false;
+    const w = this.artyWait(); if (w) { if (this.isPlayer) this.game.msg(w, 1.4); return false; }
+    this.ripple = true; this.ripT = 0; this.ripAim = this.artyAim; return true;
+  }
+  ripUpdate(dt) {
+    if (!this.ripple) return; if (!this.canFire() || this.rails <= 0) { this.ripple = false; return; }
+    if (this.artyAim) this.ripAim = this.artyAim; if ((this.ripT -= dt) > 0) return; this.ripT += RIPPLE; if (this.ripT < 0) this.ripT = 0;
+    const S0 = this.ripAim, v = this.M.rails[this.M.rocket - this.rails], pos = this.barrelRecoil.localToWorld(new THREE.Vector3(v.x, v.y, this.M.muzzle.z)), dir = this.gunDirWorld();
+    const gs = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2, k = this.deploy >= 1 ? 1 : 1.35, right = new THREE.Vector3(dir.z, 0, -dir.x).normalize();
+    const vel = dir.clone().addScaledVector(right, gs() * ROCKET_SIG.az * k * Math.hypot(dir.x, dir.z)).normalize().multiplyScalar(S0.v * (1 + gs() * ROCKET_SIG.v * k));
+    const pr = this.game.ballistics.spawn(this, 'HE', pos, vel); if (pr) { pr.tof = S0.tof; pr.aim = S0.at; }
+    this.rocketAway(pos, dir); this.lastShotT = performance.now() / 1000;
+    if (this.isPlayer) this.game.stats.shots++; this.game.onShot && this.game.onShot(this);
+    if (this.rails <= 0) { this.ripple = false; this.loaded = null; this.startReload(); }
+  }
+  // what is seen and heard of one rocket leaving (also for the other players' lorries)
+  rocketAway(pos, dir) {
+    const own = this.isPlayer && this.game.isOwnView();
+    this.rails = Math.max(0, this.rails - 1); this.railIdle = 0;
+    this.game.fx.launch(pos, dir, this.barrelRecoil.localToWorld(new THREE.Vector3(0, this.M.muzzle.y, this.M.rails[0].z)));
+    this.game.audio.rocket(pos, own); if (!this.puppet) this.pv -= 0.012; if (this.isPlayer) this.shake(0.22);
   }
   fireMain() {
+    if (this.M.rocket) return this.fireRockets();
     if (!this.canFire()) return false;
     const IS = this.indirect ? this.artyAim : null; if (this.indirect) { const w = this.artyWait(); if (w) { if (this.isPlayer) this.game.msg(w, 1.4); return false; } }
     const type = this.loaded; this.loaded = null;
@@ -1639,6 +1689,7 @@ export class Tank {
   }
   // barrel run-out & counter-recoil and the lingering bore smoke; also used for network puppets
   gunFx(dt) {
+    if (this.puppet && this.rails < this.M.rocket) { this.railIdle = (this.railIdle || 0) + dt; if (this.railIdle > 6) { this.railIdle -= 2.2; this.rails++; } } // another player's lorry: about when its rails fill again
     if (this.recoilT !== undefined && this.recoilT < 1.2) {
       this.recoilT += dt; const t = this.recoilT, L = 0.36; // model units (~0.33 m stroke)
       if (t < 0.03) this.recoil = L * t / 0.03; // run back in ~30 ms
@@ -1656,11 +1707,12 @@ export class Tank {
     }
   }
   weaponUpdate(dt) {
-    this.gunFx(dt);
+    this.gunFx(dt); this.ripUpdate(dt);
     if (this.reloadT > 0 && this.alive) {
       this.reloadT -= dt;
       const total = this.reloadDuration(), f = 1 - this.reloadT / total;
-      if (this.isPlayer) {
+      if (this.M.rocket) { while (this.railF < this.railN && f * this.railN >= this.railF + 1 - 1e-6) { this.railF++; if (this.ammo.HE > 0) { this.ammo.HE--; this.rails++; } if (this.isPlayer) this.game.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.5, own: true }); } }
+      else if (this.isPlayer) {
         if (this.reloadStage === 0 && f > 0.15) { this.reloadStage = 1; this.game.audio.reload(0); }
         if (this.reloadStage === 1 && f > 0.55) { this.reloadStage = 2; this.game.audio.reload(1); }
         if (this.reloadStage === 2 && f > 0.92) { this.reloadStage = 3; this.game.audio.reload(2); }
@@ -1688,7 +1740,7 @@ export class Tank {
   }
   // resupply at the base: one round of what is missing from the load it set out with, null when full
   ammoShort() { let n = 0; for (const k of AMMO_ORDER) n += Math.max(0, this.short(k)); return n; }
-  short(k) { return (this.fullLoad[k] || 0) - (this.ammo[k] || 0) - (this.hullAmmo[k] || 0) - (this.loaded === k || this.loading === k ? 1 : 0); }
+  short(k) { return (this.fullLoad[k] || 0) - (this.ammo[k] || 0) - (this.hullAmmo[k] || 0) - (this.M.rocket ? k === 'HE' ? this.rails : 0 : this.loaded === k || this.loading === k ? 1 : 0); }
   resupply() {
     const k = this.short(this.selAmmo) > 0 ? this.selAmmo : AMMO_ORDER.reduce((a, b) => this.short(b) > (a ? this.short(a) : 0) ? b : a, null);
     if (this.mgAmmo < 2400) this.mgAmmo = Math.min(2400, this.mgAmmo + 120);
@@ -1874,10 +1926,10 @@ export class Tank {
     if (report) report.modules.push('Panel armor terlepas');
   }
   detonateOutside(proj, point, A, report) {
-    this.game.fx.explosion(point, proj.hw ? HW.fx : A.kind === 'HE' ? 1.2 : 0.6); this.game.audio.explosion(point, proj.hw ? 1.8 : A.kind === 'HE' ? 1 : 0.6);
+    this.game.fx.explosion(point, proj.hw ? proj.hw.fx : A.kind === 'HE' ? 1.2 : 0.6); this.game.audio.explosion(point, proj.hw ? proj.hw.snd : A.kind === 'HE' ? 1 : 0.6);
     // blast damages external modules near the impact. A 155 mm shell (about 7 kg of explosive, twice the 120 mm's) breaks
     // tracks from 9 m away, and its shock reaches the crew: game values, set by feel
-    const hw = proj.hw && A.kind === 'HE'; let near = 99;
+    const hw = A.kind === 'HE' && proj.hw; let near = 99;
     for (const pl of this.M.plates) {
       if (pl.type !== 'ext' && !pl.skirt) continue;
       if (pl.skirt && this.skirts[pl.id].gone) continue;
@@ -1885,17 +1937,17 @@ export class Tank {
       const fr = this.frames[pl.part]; const lp = fr.worldToLocal(point.clone());
       const c = new THREE.Vector3(THREE.MathUtils.clamp(lp.x, pl.min[0], pl.max[0]), THREE.MathUtils.clamp(lp.y, pl.min[1], pl.max[1]), THREE.MathUtils.clamp(lp.z, pl.min[2], pl.max[2]));
       fr.localToWorld(c);
-      const d = c.distanceTo(point), r = hw ? HW.reach : A.kind === 'HE' ? 3.5 : 2; near = Math.min(near, d); if (d >= r) continue;
+      const d = c.distanceTo(point), r = hw ? hw.reach : A.kind === 'HE' ? 3.5 : 2; near = Math.min(near, d); if (d >= r) continue;
       const k = hw ? Math.min(1.7, 2.3 * (1 - d / r)) : 1 - d / r, trk = pl.module === 'trackL' || pl.module === 'trackR';
       if (pl.skirt) this.damageSkirt(pl.id, (A.kind === 'HE' ? 130 : 60) * k, report, null, point);
       else this.damageModule(pl.module, (A.kind === 'HE' ? (trk ? 110 : 70) : (trk ? 60 : 35)) * k, report);
     }
-    if (hw) { const q = Math.max(0, 1 - near / HW.shock), thin = this.mass < 32000 ? 1.6 : 1; for (const id of this.crewIds()) this.damageModule(id, 130 * q * q * thin * (0.4 + Math.random()), report);
+    if (hw) { const q = Math.max(0, 1 - near / hw.shock), thin = this.mass < 32000 ? 1.6 : 1; for (const id of this.crewIds()) this.damageModule(id, hw.crew * q * q * thin * (0.4 + Math.random()), report);
       if (near < 4) for (const id of ['engine', 'trans']) this.damageModule(id, 70 * (1 - near / 4) * thin * (0.5 + Math.random()), report); }
     else if (A.kind === 'HE') { // concussion of crew through thin roof/rear armour
       for (const id of this.crewIds()) if (Math.random() < 0.25) this.damageModule(id, 8, report);
     }
-    this.game.world.explode(point, hw ? 11 : A.kind === 'HE' ? 5 : 2, hw ? 900 : A.kind === 'HE' ? 300 : 120);
+    this.game.world.explode(point, hw ? hw.ex : A.kind === 'HE' ? 5 : 2, hw ? hw.exP : A.kind === 'HE' ? 300 : 120);
   }
   penetrate(proj, A, point, dir, residual, report, weak = false) {
     // the penetrator / jet continues and fragments (spall) spray into the interior
@@ -1924,7 +1976,7 @@ export class Tank {
       hits.sort((a, b) => a.t - b.t);
       for (let i = 0; i < Math.min(f.pierce, hits.length); i++) this.damageModule(hits[i].id, f.dmg * (i ? 0.6 : 1), report);
     }
-    if (A.kind === 'HE') for (const id of this.crewIds()) this.damageModule(id, proj.hw ? 90 + 90 * Math.random() : 30 * Math.random(), report);
+    if (A.kind === 'HE') for (const id of this.crewIds()) this.damageModule(id, proj.hw ? (90 + 90 * Math.random()) * (proj.hw.crew / 130) : 30 * Math.random(), report);
     // internal flash
     const inside = point.clone().addScaledVector(dir, 0.8);
     this.game.fx.flash(inside, 40, 0.15, 0xff8030);
@@ -1966,12 +2018,12 @@ export class Tank {
       case 'ammoRack':
         // only a heavy blow sets the ready rack off (a few fragments mostly just damage it): chance grows with damage
         if (destroyed || (dmg > 25 && Math.random() < Math.min(0.6, dmg / 160) * (0.3 + 0.7 * this.rackFill('ready').f))) { // blow-off panels vent the explosion upwards; a full rack goes up more easily
-          m.hp = 0; for (const k of AMMO_ORDER) this.ammo[k] = 0; // the whole ready rack burns; the hull rack is left
+          m.hp = 0; if (this.M.rocket) { this.rails = 0; this.ripple = false; this.loaded = null; } else for (const k of AMMO_ORDER) this.ammo[k] = 0; // the whole ready rack burns; the hull rack is left
           this.game.fx.fire(this.turretMesh, this.M.bustle.clone(), 7, 2.2);
           this.game.fx.explosion(this.turretMesh.localToWorld(this.M.bustle.clone().setY(this.M.bustle.y + 0.1)), 1);
           this.game.audio.explosion(this.root.position, 1.2);
-          if (report) report.modules.push('Panel blow-off terbuka');
-          if (this.isPlayer) this.game.msg('Rak bustle meledak — panel blow-off menyelamatkan kru. Sisa: rak lambung', 4);
+          if (report) report.modules.push(this.M.rocket ? 'Roket di rel meledak' : 'Panel blow-off terbuka');
+          if (this.M.rocket) { if (this.isPlayer) this.game.msg('Roket di rel meledak!', 3); } else if (this.isPlayer) this.game.msg('Rak bustle meledak — panel blow-off menyelamatkan kru. Sisa: rak lambung', 4);
         }
         break;
       case 'trackL': case 'trackR': {

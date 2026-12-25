@@ -50,7 +50,7 @@ setLang(CFG.lang); // before anything is shown
 import { attachBushes, MAX_BUSHES } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
 import { Battle10, TIME as TIME10, SIZE as SIZE10, LIVES as LIVES10 } from './battle10.js';
-import { builderModel, sanitizeBP, newBlueprint, PRESETS as BP_PRESETS } from './builder.js';
+import { builderModel, sanitizeBP, newBlueprint, isLorry, LORRIES, PRESETS as BP_PRESETS } from './builder.js';
 import { askConfirm } from './confirm.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
 import { ContactShadows } from './contact.js';
@@ -551,7 +551,7 @@ class Game {
   }
   // enemies come in every type the workshop offers (its preset designs) as well as the standard tank
   enemyType() {
-    const ids = ['b', ...Object.keys(BP_PRESETS).filter(k => k !== 'arty')]; // (the AI fights in the line of sight: no artillery)
+    const ids = ['b', ...Object.keys(BP_PRESETS).filter(k => !LORRIES.includes(k))]; // (the AI fights in the line of sight: no artillery)
     return ids[Math.floor(Math.random() * ids.length)];
   }
   addEnemy(x, z, yaw, opts = {}) {
@@ -778,7 +778,7 @@ class Game {
         }
       }
     }
-    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') for (const k of AMMO_ORDER) if (!P.M.howitzer || k === 'HE' || k === 'SMOKE') P.ammo[k] = Math.max(P.ammo[k], 5);
+    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') for (const k of AMMO_ORDER) if (!P.M.howitzer || k === 'HE' || (k === 'SMOKE' && !P.M.rocket)) P.ammo[k] = Math.max(P.ammo[k], P.M.rocket || 5);
   }
   finish(win, draw = false) {
     if (this.hitCam) this.hitCam.hide();
@@ -888,12 +888,12 @@ class Game {
       switch (e) {
         case 'fire': if (this.view !== 'free' && this.view !== 'loader') { if (P.fireMain()) { this.crewVoice('fire'); } else if (P.alive && !P.loaded) this.audio.click(); } break;
         case 'sight': if (P.M.howitzer) { this.setView(this.view === 'arty' ? 'third' : 'arty'); break; } this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break;
-        case 'cam': case 'view': this.setView(this.view === 'gunner' || this.view === 'arty' ? 'third' : 'gunner'); break; // only third person + aim (gunner sight)
+        case 'cam': case 'view': if (this.view === 'arty') { CFG.artyCam = CFG.artyCam === 'drone' ? 'ir' : 'drone'; save(); this.audio.click(); this.msg(CFG.artyCam === 'drone' ? 'Kamera drone analog' : 'Kamera inframerah', 1.5); break; } if (P.M.rocket) { this.setView('arty'); break; } this.setView(this.view === 'gunner' || this.view === 'arty' ? 'third' : 'gunner'); break; // only third person + aim (gunner sight)
         case 'zoom': if (this.view === 'arty') { this.artyH = this.artyH > 200 ? 130 : this.artyH > 100 ? 70 : 240; break; } if (this.view === 'gunner') { const max = P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2; this.zoom = this.zoom < 5 ? max : 3; } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.camDist = this.camDist > 10 ? 7 : 13; break;
         case 'zoomIn': if (this.view === 'arty') { this.artyH = Math.max(60, this.artyH * 0.88); break; } if (this.view === 'gunner') this.zoom = Math.min(P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2, this.zoom + 1); else this.camDist = Math.max(6, this.camDist - 1.2); break;
         case 'zoomOut': if (this.view === 'arty') { this.artyH = Math.min(260, this.artyH / 0.88); break; } if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(26, this.camDist + 1.2); break;
         case 'ammo': { const i = AMMO_ORDER.indexOf(P.selAmmo); for (let k = 1; k <= 4; k++) { const n = AMMO_ORDER[(i + k) % 4]; if (P.ammo[n] > 0) { P.selAmmo = n; break; } } this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); this.audio.click(); break; }
-        case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': if (P.M.howitzer && +e.slice(-1) < 3) { this.msg('Howitzer hanya membawa HE dan asap', 1.5); break; } P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
+        case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': if (P.M.rocket) { this.msg('Katyusha hanya membawa roket HE', 1.5); break; } if (P.M.howitzer && +e.slice(-1) < 3) { this.msg('Howitzer hanya membawa HE dan asap', 1.5); break; } P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
         case 'reload': P.manualReload(); this.msg('Isi ulang: ' + AMMO[P.selAmmo].name, 1.5); break;
         case 'engine': P.toggleEngine(); break;
         case 'gearUp': if (P.manual) P.shift(1); break;
@@ -927,7 +927,8 @@ class Game {
   setView(v) {
     const P = this.player; if (!P) return;
     if (v === 'arty' && P.M.howitzer && P.alive) { this.enterArty(P); return; }
-    P.deployWant = false; P.indirect = false; P.artyAim = null;
+    if (v === 'gunner' && P.M.rocket) v = 'third'; // (the launcher is laid by the artillery sight)
+    P.deployWant = false; P.indirect = false; P.artyAim = null; this.artySolT = 0;
     if (this.view === 'arty') { const T = this.artyT; this.camYaw = Math.atan2(T.x - P.pos.x, T.z - P.pos.z); this.camPitch = 0.05; }
     if (v !== 'gunner') v = 'third'; // camera modes: third person and aim only (and the howitzer's view from above)
     // into the sight: look from the sight at the very point the third-person reticle was on (no jump up/down)
@@ -956,10 +957,10 @@ class Game {
     T.y = this.world.groundAt(T.x, T.z, 300);
   }
   // the lay for the aim point: charge, elevation and bearing, worked out 8 times a second
-  artySolve(dt, P) {
-    if ((this.artySolT -= dt) > 0) return; this.artySolT = 0.12;
-    const T = this.artyT, o = P.gun.getWorldPosition(new THREE.Vector3()), dx = T.x - o.x, dz = T.z - o.z, R = Math.hypot(dx, dz), Lb = P.M.muzzle.clone().sub(P.M.gunPivot).length() * 0.92;
-    const s = this.ballistics.indirect(R, T.y - o.y, Lb); this.artySol = s; this.artyR = R;
+  artySolve(dt, P, T = this.artyT) {
+    if ((this.artySolT = (this.artySolT || 0) - dt) > 0) return; this.artySolT = 0.12;
+    const o = P.gun.getWorldPosition(new THREE.Vector3()), dx = T.x - o.x, dz = T.z - o.z, R = Math.hypot(dx, dz), Lb = P.M.muzzle.clone().sub(P.M.gunPivot).length() * 0.92;
+    const s = this.ballistics.indirect(R, T.y - o.y, Lb, !!P.M.rocket); this.artySol = s; this.artyR = R;
     if (s.why) { P.artyAim = null; P.artyWhy = s.why; return; }
     const b = Math.atan2(dx, dz); s.dir = new THREE.Vector3(Math.sin(b) * Math.cos(s.elev), Math.sin(s.elev), Math.cos(b) * Math.cos(s.elev)); s.at = T.clone(); P.artyAim = s; P.aimYaw = b; P.aimPitch = s.elev;
   }
@@ -1021,6 +1022,8 @@ class Game {
       P.aimYaw = hp > 4 ? yawP - P.gunSide(hp) : camY; // right under the turret: follow the camera heading
       // bullet drop: the gun is raised for the range measured by the automatic rangefinder (autoRange)
       P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, this.lasedRange || 0), P.vMul(P.loaded || P.selAmmo));
+      // rockets: laid for the point under the reticle in the same way as in the artillery view, without the jacks
+      if (P.M.rocket) { P.indirect = true; this.artySolve(dt, P, target); if (!P.artyAim) P.aimPitch = 0.4; }
     } else if (v === 'arty') {
       const T = this.artyT, H = this.artyH, s = Math.sin(this.artyYaw), c = Math.cos(this.artyYaw), k = this.artyHs = this.artyHs ? this.artyHs + (H - this.artyHs) * Math.min(1, dt * 8) : H;
       this.artySolve(dt, P); this.lasedRange = 0;
@@ -1070,7 +1073,7 @@ class Game {
     // gun aim point on screen
     cam.updateMatrixWorld();
     let gd = P.gunDirWorld(), base = P.muzzleWorld();
-    let gR = 1500;
+    let gR = 1500; const RA = v === 'third' && P.M.rocket && P.artyAim; if (RA) { const e = Math.asin(THREE.MathUtils.clamp(gd.y, -1, 1)) - RA.elev, a = Math.atan2(gd.x, gd.z), h = this.artyR; base = new THREE.Vector3(P.pos.x, RA.at.y, P.pos.z); gd = new THREE.Vector3(Math.sin(a) * h, e * h, Math.cos(a) * h); gR = 1; } // (where its rockets will fall: bearing of the rails, on the aim point once raised)
     if (v === 'gunner') { // aim mode: where the round lands at the aimed range: gun line from the muzzle, superelevation taken out
       gR = this.aimRange || 1200;
       const yw = Math.atan2(gd.x, gd.z), pt = Math.asin(THREE.MathUtils.clamp(gd.y, -1, 1)) - (this.aimSuper || 0);
@@ -1094,10 +1097,11 @@ class Game {
   }
   // the picture of the thermal sight (night, gunner) and of the artillery's infrared camera
   sightLook(v) {
-    const th = this.night && v === 'gunner', ir = v === 'arty', mode = ir ? (this.night ? 'irN' : 'ir') : th ? 'green' : '';
+    const th = this.night && v === 'gunner', ar = v === 'arty', drone = ar && CFG.artyCam === 'drone', ir = ar && !drone, mode = ir ? (this.night ? 'irN' : 'ir') : drone ? (this.night ? 'drN' : 'dr') : th ? 'green' : '';
     if (mode !== this.sightMode) { this.sightMode = mode; this.thermal = th;
-      this.renderer.domElement.style.filter = th ? 'grayscale(1) brightness(2.4) contrast(1.5) sepia(1) hue-rotate(55deg) saturate(2.2)' /* green phosphor thermal */ : ir ? `grayscale(1) brightness(0.8) contrast(1.4)` : ''; /* the drone's infrared camera, white = hot */
-      if (!ir && this.irLit) { this.irLit = false; this.setTime(this.hour); } if (!ir) for (const t of this.tanks) t.setHeat(0); }
+      this.renderer.domElement.style.filter = th ? 'grayscale(1) brightness(2.4) contrast(1.5) sepia(1) hue-rotate(55deg) saturate(2.2)' /* green phosphor thermal */ : ir ? `grayscale(1) brightness(0.8) contrast(1.4)` : drone ? (this.night ? 'brightness(2.6) contrast(1.15) saturate(0.35)' : 'brightness(1.06) contrast(1.22) saturate(0.68) sepia(0.12)') /* a cheap analogue video link */ : ''; /* the drone's infrared camera, white = hot */
+      if (this.irLit) { this.irLit = false; this.setTime(this.hour); } if (!ir) for (const t of this.tanks) t.setHeat(0); }
+    if (drone && this.night) { this.irLit = true; this.hemi.intensity = 0.95; this.hemi.color.setHex(0xb9c8dc); } // its gain turned right up: a pale, noisy picture
     if (ir && this.night) { this.irLit = true; this.hemi.intensity = 2.4; this.hemi.color.setHex(0xffffff); } // warmth of the ground: the camera sees it at night too
     if (ir) for (const t of this.tanks) t.setHeat(t.alive ? (t.engineOn ? 1 : 0.6) : t.fire ? 0.9 : 0.3);
   }
@@ -1185,10 +1189,10 @@ class Game {
   // the player drives the workshop design (when it is chosen) in every mode; the garage's M1 otherwise
   get sandboxNet() { return this.mode === 'sbox' || (this.mode === 'coopc' && this.coop.kind === 'sandbox'); }
   // the vehicles the player owns, and choosing one: the M1, the artillery lorry, or the workshop design (kept when the lorry is chosen)
-  artyChosen() { return !!(CFG.useBp && CFG.bp && CFG.bp.base === 'arty'); }
+  artyChosen() { return !!CFG.useBp && isLorry(CFG.bp); } // one of the lorries (they start far behind)
   ownTanks() {
-    const isA = this.artyChosen(), own = CFG.bp && CFG.bp.base !== 'arty' ? CFG.bp : CFG.bpOwn;
-    return [{ id: 'm1', name: 'M1 Abrams', on: !CFG.useBp, bp: null }, { id: 'arty', name: 'Truk artileri 155 mm', on: isA, bp: CFG.bp && CFG.bp.base === 'arty' ? CFG.bp : CFG.bpArty || newBlueprint('arty') }, ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && !isA }] : [])];
+    const isA = this.artyChosen(), own = CFG.bp && !isLorry(CFG.bp) ? CFG.bp : CFG.bpOwn, now = k => CFG.bp && CFG.bp.base === k, lorry = (id, name) => ({ id, name, far: true, on: isA && now(id), bp: now(id) ? CFG.bp : (id === 'arty' ? CFG.bpArty : CFG.bpKat) || newBlueprint(id) });
+    return [{ id: 'm1', name: 'M1 Abrams', on: !CFG.useBp, bp: null }, lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && !isA }] : [])];
   }
   // a picture (canvas) of a vehicle in the player's paint, drawn in a corner of the game's own canvas just before the frame
   // that covers it again; kept until the design or the paint changes
@@ -1203,7 +1207,7 @@ class Game {
     t.yaw = 0; t.restGun(); t.sync(); S.add(t.root); t.root.updateMatrixWorld(true);
     // from the front left, as close as the whole vehicle still fits
     const w = Math.min(400, src.width, Math.floor(src.height / 0.52)), h = Math.floor(w * 0.52), bb = new THREE.Box3().setFromObject(t.root), c = bb.getCenter(new THREE.Vector3()), cam = new THREE.PerspectiveCamera(24, w / h, 0.5, 200), q = new THREE.Vector3();
-    const pts = []; t.root.traverse(o => { const P = o.isMesh && o.visible && o.geometry.attributes.position; if (P) for (let i = 0, n = Math.max(1, P.count / 400 | 0); i < P.count; i += n) pts.push(new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld)); });
+    const pts = []; t.root.traverse(o => { const P = o.isMesh && !o.isInstancedMesh && o.visible && o.geometry.attributes.position; if (P) for (let i = 0, n = Math.max(1, P.count / 400 | 0); i < P.count; i += n) pts.push(new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld)); });
     let d = 30; const tan = Math.tan(cam.fov * Math.PI / 360);
     for (let k = 0; k < 6; k++) { // centre on what is seen of it and come closer
       cam.position.set(c.x + d * 0.72, c.y + d * 0.24, c.z + d * 0.65); cam.lookAt(c); cam.updateMatrixWorld(); let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
@@ -1227,10 +1231,9 @@ class Game {
     for (const [v, e] of this.gPicL) { const o = this._pics && this._pics.get(v.id); if (o) { if (o.cv.parentNode !== e) e.replaceChildren(o.cv); this.gPicT = 0.6; } }
   }
   pickVehicle(k) {
-    const wasA = CFG.bp && CFG.bp.base === 'arty';
+    const was = isLorry(CFG.bp) ? CFG.bp.base : null, slot = id => id === 'arty' ? 'bpArty' : id === 'katyusha' ? 'bpKat' : 'bpOwn'; // each has its own place to be kept in
     if (k === 'm1') CFG.useBp = false;
-    else if (k === 'arty') { if (!wasA) { CFG.bpOwn = CFG.bp; CFG.bp = CFG.bpArty || newBlueprint('arty'); } CFG.useBp = true; }
-    else { if (wasA) { CFG.bpArty = CFG.bp; CFG.bp = CFG.bpOwn; } CFG.useBp = true; }
+    else { const id = LORRIES.includes(k) ? k : null; if (id !== was) { if (CFG.bp) CFG[slot(was)] = CFG.bp; CFG.bp = CFG[slot(id)] || newBlueprint(id || undefined); } CFG.useBp = true; }
   }
   playerModel(mode) {
     return CFG.useBp && CFG.bp ? 'c' : CFG.tankModel;
@@ -1721,6 +1724,7 @@ class Game {
     if (from) { this.extra = bought;
       for (const [id, m] of Object.entries(np.modules)) { const o = from.modules[id]; if (o) m.hp = m.max * Math.max(0, o.hp / (o.max || 100)); }
       for (const k of AMMO_ORDER) { np.ammo[k] = Math.min(np.ammo[k], from.ammo[k]); np.hullAmmo[k] = Math.min(np.hullAmmo[k], from.hullAmmo[k]); }
+      if (np.M.rocket && from.M.rocket) { np.rails = from.rails; np.loaded = np.loading = null; np.reloadT = 0; np.startReload(); }
       for (const k of ['mgAmmo', 'extinguishers', 'repairKits', 'medkits', 'halonSpare', 'mgBelts', 'selAmmo']) np[k] = from[k]; np.hits = from.hits; np.lastHitBy = from.lastHitBy; np.engineOn = from.engineOn;
       if (from.fire && np.ignite) np.ignite(from.fire.src);
       np.turretYaw = from.turretYaw; np.aimYaw = from.aimYaw;

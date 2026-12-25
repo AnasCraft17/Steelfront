@@ -1,7 +1,7 @@
 // Ballistic projectiles: gravity + quadratic drag, travel time, terrain / water / structure / tank
 // impacts, ricochet, over-penetration and a fire-control solver for superelevation.
 import * as THREE from 'three';
-import { AMMO, HW } from './tank.js';
+import { AMMO, bigShell } from './tank.js';
 import { SURF, WATER_Y, HALF } from './terrain.js';
 
 const G = 9.81;
@@ -9,6 +9,7 @@ const G = 9.81;
 // down (58-204 m/s) to give true high arcs (46-70 degrees, 8 to 38 s in the air) over 250 m to the map's far corner.
 export const ARTY_CHARGES = [58, 67, 77, 88, 101, 116, 134, 154, 177, 204]; // each 15% faster than the last, so that their ranges overlap
 const ARTY_VMAX = 240, ARTY_DRAG = 4e-5, ARTY_LO = 46 * Math.PI / 180, ARTY_HI = 69.5 * Math.PI / 180;
+const ROCKET_V = [48, 54, 60, 67, 75, 84, 94, 105, 118, 132, 148, 166, 186, 206], ROCKET_FAR = 30 * Math.PI / 180, ROCKET_NEAR = 20 * Math.PI / 180;
 const tmp = new THREE.Vector3(), p1 = new THREE.Vector3(), dir = new THREE.Vector3();
 
 export class Ballistics {
@@ -18,8 +19,9 @@ export class Ballistics {
     const p = { owner, type, pos: pos.clone(), vel: vel.clone(), start: pos.clone(), life: 0, traveled: 0, pen: 0, alive: true, hitTanks: new Set(), ricochets: 0 };
     const DS = type !== 'MG' && owner && owner.M && owner.M.design && owner.M.design.stats; // a workshop gun: its own muzzle velocity / penetration / HE blast
     if (DS) { p.vMul = DS.vMul[type] || 1; p.penMul = DS.penMul[type] || 1; p.blastMul = DS.blastMul || 1; }
-    p.hw = !!(DS && owner.M.howitzer); p.arty = p.hw && vel.length() < ARTY_VMAX; // a howitzer's round; fired in a high arc
-    if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? 6 : p.arty ? 2 : 16, type === 'MG' ? 0.6 : p.arty ? 0.7 : 1.6);
+    p.hw = DS ? bigShell(owner) : null; p.rocket = !!(p.hw && owner.M.rocket); p.arty = p.rocket || !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
+    if (p.rocket) p.tracer = this.game.fx.rocket();
+    else if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? 6 : p.arty ? 2 : 16, type === 'MG' ? 0.6 : p.arty ? 0.7 : 1.6);
     // main-gun rounds leave a glowing trail of where they have been: the arc of the drop is plain to see
     if (tracer && type !== 'MG' && !p.arty) p.trail = this.game.fx.trail(A.col);
     this.list.push(p);
@@ -67,6 +69,7 @@ export class Ballistics {
       p.tracer.position.copy(p.pos).addScaledVector(p.vel, -0.008);
       p.tracer.lookAt(tmp.copy(p.pos).add(p.vel));
       p.tracer.visible = p.life > 0.012;
+      if (p.rocket) { this.game.fx.rocketFly(p, dt); return; }
       // keep the tracer at least a few pixels wide however far it is or however much the sight zooms
       const cam = this.game.camera;
       if (cam && cam.isPerspectiveCamera) {
@@ -138,7 +141,7 @@ export class Ballistics {
           return { ricochet: { pos: pt.clone().addScaledVector(nrm, 0.2), dir: d.clone().reflect(nrm).normalize() } };
         }
         if (A.kind === 'KE') { g.fx.dust(pt, s.dust, g.fx.n(14), 3, 6, 2); g.audio.ground(pt); }
-        else { g.fx.explosion(pt, p.hw ? HW.fx : A.kind === 'HE' ? 1.3 : 0.8, s.dust); g.audio.explosion(pt, p.hw ? 1.8 : A.kind === 'HE' ? 1 : 0.7); g.world.explode(pt, A.blast * Math.sqrt(p.blastMul || 1) * (p.hw ? HW.area : 1), A.bpow * (p.blastMul || 1) * (p.hw ? HW.pow : 1)); this.blastTanks(pt, A, p); }
+        else { g.fx.explosion(pt, p.hw ? p.hw.fx : A.kind === 'HE' ? 1.3 : 0.8, s.dust); g.audio.explosion(pt, p.hw ? p.hw.snd : A.kind === 'HE' ? 1 : 0.7); g.world.explode(pt, A.blast * Math.sqrt(p.blastMul || 1) * (p.hw ? p.hw.area : 1), A.bpow * (p.blastMul || 1) * (p.hw ? p.hw.pow : 1)); this.blastTanks(pt, A, p); }
         p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Tanah', type: p.type });
         return null;
       }
@@ -155,8 +158,8 @@ export class Ballistics {
           if (p.pen - thick > 60) { p.penLoss = (p.penLoss || 0) + thick; return { continueFrom: pt.clone().addScaledVector(d, 0.05) }; }
           p.alive = false; return null;
         }
-        g.fx.explosion(pt, p.hw ? HW.fx : A.kind === 'HE' ? 1.4 : 0.8, [0.6, 0.6, 0.58]); g.audio.explosion(pt, p.hw ? 1.8 : A.kind === 'HE' ? 1 : 0.7);
-        g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast * Math.sqrt(p.blastMul || 1) * (p.hw ? HW.area : 1), A.bpow * (p.blastMul || 1) * (p.hw ? HW.pow : 1));
+        g.fx.explosion(pt, p.hw ? p.hw.fx : A.kind === 'HE' ? 1.4 : 0.8, [0.6, 0.6, 0.58]); g.audio.explosion(pt, p.hw ? p.hw.snd : A.kind === 'HE' ? 1 : 0.7);
+        g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast * Math.sqrt(p.blastMul || 1) * (p.hw ? p.hw.area : 1), A.bpow * (p.blastMul || 1) * (p.hw ? p.hw.pow : 1));
         g.audio.crumble(pt, b.mat);
         this.blastTanks(pt, A, p);
         p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type });
@@ -167,8 +170,8 @@ export class Ballistics {
         if (p.type === 'SMOKE') { g.fx.smokeScreen(pt.clone().addScaledVector(hit.normal, 2)); p.alive = false; return null; }
         if (p.type === 'MG') { mb.hit(o, hit.chunk, 2, d, pt); g.fx.sparks(pt, 2, hit.normal); p.alive = false; return null; }
         if (A.kind === 'KE') { mb.hit(o, hit.chunk, 320, d, pt); g.fx.dust(pt, [0.6, 0.6, 0.58], g.fx.n(10), 3, 3, 2); g.fx.sparks(pt, 6, hit.normal); g.audio.crumble(pt, 'concrete'); p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type }); return null; }
-        g.fx.explosion(pt, p.hw ? HW.fx : A.kind === 'HE' ? 1.4 : 0.8, [0.6, 0.6, 0.58]); g.audio.explosion(pt, p.hw ? 1.8 : A.kind === 'HE' ? 1 : 0.7);
-        mb.hit(o, hit.chunk, A.bpow * 0.6, d, pt); g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast * Math.sqrt(p.blastMul || 1) * (p.hw ? HW.area : 1), A.bpow * (p.blastMul || 1) * (p.hw ? HW.pow : 1));
+        g.fx.explosion(pt, p.hw ? p.hw.fx : A.kind === 'HE' ? 1.4 : 0.8, [0.6, 0.6, 0.58]); g.audio.explosion(pt, p.hw ? p.hw.snd : A.kind === 'HE' ? 1 : 0.7);
+        mb.hit(o, hit.chunk, A.bpow * 0.6, d, pt); g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast * Math.sqrt(p.blastMul || 1) * (p.hw ? p.hw.area : 1), A.bpow * (p.blastMul || 1) * (p.hw ? p.hw.pow : 1));
         this.blastTanks(pt, A, p);
         p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type });
         return null;
@@ -178,8 +181,8 @@ export class Ballistics {
         if (p.type === 'MG') { g.fx.sparks(pt, 2, hit.normal); g.fx.dust(pt, [0.6, 0.6, 0.58], 1, 0.6, 1, 0.3); p.alive = false; return null; }
         if (A.kind === 'KE') { g.fx.dust(pt, [0.6, 0.6, 0.58], g.fx.n(12), 3, 4, 2); g.fx.sparks(pt, 6, hit.normal); g.audio.crumble(pt, 'concrete'); }
         else {
-          g.fx.explosion(pt, p.hw ? HW.fx : A.kind === 'HE' ? 1.3 : 0.8, [0.6, 0.6, 0.58]); g.audio.explosion(pt, p.hw ? 1.8 : A.kind === 'HE' ? 1 : 0.7);
-          g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast * Math.sqrt(p.blastMul || 1) * (p.hw ? HW.area : 1), A.bpow * (p.blastMul || 1) * (p.hw ? HW.pow : 1)); this.blastTanks(pt, A, p);
+          g.fx.explosion(pt, p.hw ? p.hw.fx : A.kind === 'HE' ? 1.3 : 0.8, [0.6, 0.6, 0.58]); g.audio.explosion(pt, p.hw ? p.hw.snd : A.kind === 'HE' ? 1 : 0.7);
+          g.world.explode(pt.clone().addScaledVector(hit.normal, 0.2), A.blast * Math.sqrt(p.blastMul || 1) * (p.hw ? p.hw.area : 1), A.bpow * (p.blastMul || 1) * (p.hw ? p.hw.pow : 1)); this.blastTanks(pt, A, p);
         }
         p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Puing', type: p.type });
         return null;
@@ -192,7 +195,7 @@ export class Ballistics {
         if (hit.kind === 'car' || hit.kind === 'fuel') { if (p.type !== 'MG' || Math.random() < 0.08) g.world.blowCar(o); else { g.fx.sparks(pt, 3, hit.normal); p.alive = false; return null; } }
         if (A.kind === 'KE' || hit.kind === 'pole' && A.kind !== 'HE' || (p.type === 'MG' && hit.kind === 'fence')) { p.penLoss = (p.penLoss || 0) + 30; return { continueFrom: pt.clone().addScaledVector(d, 0.1) }; }
         if (p.type === 'SMOKE') { g.fx.smokeScreen(pt); p.alive = false; return null; }
-        g.fx.explosion(pt, p.hw ? HW.fx : A.kind === 'HE' ? 1.2 : 0.7); g.audio.explosion(pt, p.hw ? 1.8 : 0.8); g.world.explode(pt, A.blast * Math.sqrt(p.blastMul || 1) * (p.hw ? HW.area : 1), A.bpow * (p.blastMul || 1) * (p.hw ? HW.pow : 1)); this.blastTanks(pt, A, p);
+        g.fx.explosion(pt, p.hw ? p.hw.fx : A.kind === 'HE' ? 1.2 : 0.7); g.audio.explosion(pt, p.hw ? p.hw.snd : 0.8); g.world.explode(pt, A.blast * Math.sqrt(p.blastMul || 1) * (p.hw ? p.hw.area : 1), A.bpow * (p.blastMul || 1) * (p.hw ? p.hw.pow : 1)); this.blastTanks(pt, A, p);
         p.alive = false; return null;
       }
       case 'tank': {
@@ -222,14 +225,14 @@ export class Ballistics {
   // HE / HEAT blast near tanks damages their external modules even without a direct hit
   blastTanks(pt, A, p, except) {
     if (!A.blast) return;
-    if (A.kind === 'HE') this.game.world.blastRubble(pt, 2.2 * Math.cbrt(p.blastMul || 1) * (p.hw ? HW.area : 1)); // only HE clears rubble
+    if (A.kind === 'HE') this.game.world.blastRubble(pt, 2.2 * Math.cbrt(p.blastMul || 1) * (p.hw ? p.hw.area : 1)); // only HE clears rubble
     const co = this.game.coop; if (co && co.client) return;
     for (const tk of this.game.tanks) {
       if (tk === except || !tk.alive) continue;
       if (co && co.friendly(p.owner, tk)) continue;
-      if (co && co.host && tk.remote) { if (tk.root.position.distanceTo(pt) < (p.hw ? HW.near : A.blast + 3)) co.forwardBlast(tk, p, pt); continue; }
+      if (co && co.host && tk.remote) { if (tk.root.position.distanceTo(pt) < (p.hw ? p.hw.near : A.blast + 3)) co.forwardBlast(tk, p, pt); continue; }
       const c = tk.root.position; const d = c.distanceTo(pt);
-      if (d < (p.hw ? HW.near : A.blast + 3)) {
+      if (d < (p.hw ? p.hw.near : A.blast + 3)) {
         const rep = { target: tk, type: p.type, zone: 'Ledakan dekat', result: 'Kerusakan ledakan', modules: [] };
         const by = tk.lastHitBy; tk.lastHitBy = p.owner; tk.detonateOutside(p, pt, A, rep); if (tk.alive && !rep.modules.length) tk.lastHitBy = by;
         if (rep.modules.length) { if (p.owner && p.owner.isPlayer) this.game.hitReport(rep); if (tk.isPlayer) this.game.playerHit(rep, p.owner); if (p.owner && p.owner.remote && co) co.sendReport(p.owner, rep); }
@@ -260,18 +263,20 @@ export class Ballistics {
   }
   // high-angle fire on a point at horizontal distance R and height dh from the trunnions; Lb: trunnion to muzzle.
   // -> { v, charge, elev, tof } with the smallest charge that gets there, or { why } when it cannot
-  indirect(R, dh, Lb = 6) {
+  // rockets: a flatter arc (20-30 degrees), the speed taken from a finer table so that every distance is covered
+  indirect(R, dh, Lb = 6, rocket = false) {
+    const CH = rocket ? ROCKET_V : ARTY_CHARGES, LO = rocket ? ROCKET_FAR : ARTY_LO, HI = rocket ? ROCKET_NEAR : ARTY_HI; // LO throws farthest, HI nearest
     const fly = (v, a) => { // horizontal distance and time where the round comes down through the height dh
       let x = Lb * Math.cos(a), y = Lb * Math.sin(a), vx = v * Math.cos(a), vy = v * Math.sin(a), t = 0; const dt = 0.05;
       for (let i = 0; i < 1200; i++) { const sp = Math.hypot(vx, vy), k = 1 - ARTY_DRAG * sp * dt, nx = vx * k, ny = vy * k - G * dt, y1 = y + (vy + ny) / 2 * dt, x1 = x + (vx + nx) / 2 * dt;
         if (ny < 0 && y1 <= dh) { const u = Math.max(0, Math.min(1, (y - dh) / Math.max(1e-6, y - y1))); return [x + (x1 - x) * u, t + dt * u]; }
         x = x1; y = y1; vx = nx; vy = ny; t += dt; }
       return [x, t]; };
-    if (R < fly(ARTY_CHARGES[0], ARTY_HI)[0]) return { why: 'Terlalu dekat' };
-    for (let c = 0; c < ARTY_CHARGES.length; c++) { const v = ARTY_CHARGES[c];
-      if (fly(v, ARTY_LO)[0] < R) continue;
-      if (fly(v, ARTY_HI)[0] > R + 1) return { why: 'Tidak terjangkau' }; // (between two charges: a target far above or below)
-      let lo = ARTY_LO, hi = ARTY_HI, tof = 0; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2, [x, t] = fly(v, m); tof = t; if (x > R) lo = m; else hi = m; } // steeper = shorter
+    if (R < fly(CH[0], HI)[0]) return { why: 'Terlalu dekat' };
+    for (let c = 0; c < CH.length; c++) { const v = CH[c];
+      if (fly(v, LO)[0] < R) continue;
+      if (fly(v, HI)[0] > R + 1) return { why: 'Tidak terjangkau' }; // (between two charges: a target far above or below)
+      let lo = LO, hi = HI, tof = 0; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2, [x, t] = fly(v, m); tof = t; if (x > R) lo = m; else hi = m; } // steeper = shorter
       return { v, charge: c + 1, elev: (lo + hi) / 2, tof };
     }
     return { why: 'Di luar jangkauan' };
