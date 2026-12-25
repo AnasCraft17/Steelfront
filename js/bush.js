@@ -1,5 +1,5 @@
 // Bush camouflage: leafy branches the player places anywhere on the hull or turret in the garage.
-// Each bush is a clump of crossed leaf cards (alpha-tested canvas texture, casts leafy shadows).
+// Each bush is a bundle of cut boughs: woody stems with small sprays of photographed leaves (alpha-tested, casts leafy shadows).
 // Concealment: enemy crews see a bush-covered side much later, and not at all while the tank holds still,
 // has not fired for a few seconds and shows them a side that is well covered with bushes.
 import { LUX, LUX_PARS, translucent } from './lux.js';
@@ -33,68 +33,71 @@ function leafTexture() {
   const t = new THREE.CanvasTexture(at); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
-// the leaf atlas is baked from CC0 photo leaf sets (ambientCG LeafSet019 spruce twigs, LeafSet005 / LeafSet013 leaves);
+// the leaf atlas is baked from CC0 photo leaves (ambientCG LeafSet024 beech, LeafSet019 conifer) by tools/make_bush_atlas.py;
 // the procedural canvas above stands in until it has loaded, or if it fails to load
 export function bushMaterial() {
   if (MAT) return MAT;
-  MAT = new THREE.MeshStandardMaterial({ map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 });
-  MAT.onBeforeCompile = sh => { Object.assign(sh.uniforms, LUX); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LUX_PARS).replace('#include <lights_fragment_end>', translucent(0.5, 0.4)); };
+  MAT = new THREE.MeshStandardMaterial({ map: leafTexture(), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.78, metalness: 0 });
+  MAT.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, LUX);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LUX_PARS).replace('#include <lights_fragment_end>', translucent(0.4, 0.4))
+      // far away the leaves melt together in the small mip levels: keep as much of the bush covered as close by, with crisp edges
+      .replace('#include <alphatest_fragment>', `{ vec2 q = vMapUv * 1024.0; float lod = max(0.0, 0.5 * log2(max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q))))); diffuseColor.a *= 1.0 + lod * 0.22; }
+#include <alphatest_fragment>`)
+      // both sides of a leaf take the light of the place it has in the bush (the normals point out of the bush)
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
+  };
   new THREE.TextureLoader().load('assets/tex/bush.webp', t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const old = MAT.map; MAT.map = t; MAT.needsUpdate = true; old.dispose(); });
   return MAT;
 }
 
-// a clump of leaf cards around the origin, base at y = 0, radius ~0.6 m, height ~0.8 m (before scaling)
-// Atlas cells (assets/tex/bush.webp, 2x2): 0 spruce branch, 1 leafy twig, 2 round clump, 3 spruce + leaves.
-// Branch cells run from the base (left edge) to the tip (right edge).
+// Atlas (assets/tex/bush.webp, 2x2 cells): cut sprays from the base (left edge) to the tip (right edge): 0 beech, 1 beech with some
+// dry leaves, 2 and 3 conifer; the middle of the picture is bark.
 const CELL = [[0, 0.5], [0.5, 0.5], [0, 0], [0.5, 0]]; // u0, v0 of each cell (v up)
-// A bush like real cut camouflage: a dense clump of foliage in the middle and 16-20 cut branches that
-// stick out from it in all directions, each a 3-segment strip that droops towards its tip and lies at its
-// own roll angle (mostly flat, some on edge), so the outline is ragged instead of a ball.
+// the variants: which sprays they are made of, how many boughs, how far they reach up and out
+const KIND = [{ c: [0, 0, 1], n: 12, up: 1 }, { c: [2, 3, 2], n: 12, up: 0.8 }, { c: [1, 0, 1], n: 11, up: 1.15 }, { c: [0, 2, 1, 3], n: 12, up: 0.85 }];
+// A bush of cut boughs, base at y = 0, radius ~0.95 m, height ~0.95 m (before scaling): woody stems (thin tapering tubes) that
+// rise from one spot, arch outwards and carry small sprays of leaves of true size. Each spray is folded along its twig
+// and hangs a little. Vertex colours darken what lies deep inside and tint every spray a little differently.
 function bushGeometry(v) {
   if (GEOS[v]) return GEOS[v];
-  let seed = 101 + v * 977; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const pos = [], uv = [], nor = [], idx = [];
-  const P = new THREE.Vector3(), T = new THREE.Vector3(), D = new THREE.Vector3(), H = new THREE.Vector3(), SD = new THREE.Vector3(), N = new THREE.Vector3(), UPv = new THREE.Vector3(0, 1, 0);
-  const vert = (p, u, vv, n) => { pos.push(p.x, p.y, p.z); uv.push(u, vv); nor.push(n.x, n.y, n.z); };
-  // core: three crossed upright clump cards and one lying on top
-  for (let k = 0; k < 6; k++) {
-    const [u0, v0] = CELL[2], w = 0.8 + rnd() * 0.3, top = k >= 4, ang = k * Math.PI / 4 + rnd() * 0.3, b0 = pos.length / 3;
-    const ax = new THREE.Vector3(Math.cos(ang), 0, Math.sin(ang)), up = top ? new THREE.Vector3(-Math.sin(ang), 0, Math.cos(ang)) : UPv.clone();
-    const c = new THREE.Vector3((rnd() - 0.5) * 0.2, top ? 0.42 + (k - 4) * 0.12 : 0.32, (rnd() - 0.5) * 0.2);
-    for (const [su, sv] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.copy(c).addScaledVector(ax, (su - 0.5) * w).addScaledVector(up, (sv - 0.5) * w * (top ? 1 : 0.8)); N.set(P.x, 0.8, P.z).normalize(); vert(P, u0 + su * 0.5, v0 + sv * 0.5, N); }
-    idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
-  }
-  // smaller leafy clumps around the core so the bush looks full, not like a star of single fronds
-  for (let k = 0; k < 7; k++) {
-    const [u0, v0] = CELL[2], w = 0.45 + rnd() * 0.3, a = rnd() * Math.PI * 2, r = 0.3 + rnd() * 0.35, b0 = pos.length / 3;
-    const c = new THREE.Vector3(Math.cos(a) * r, 0.12 + rnd() * 0.35, Math.sin(a) * r), ang = rnd() * Math.PI;
-    const ax = new THREE.Vector3(Math.cos(ang), (rnd() - 0.5) * 0.6, Math.sin(ang)).normalize(), up = new THREE.Vector3(-Math.sin(ang) * 0.5, 1, Math.cos(ang) * 0.5).normalize();
-    for (const [su, sv] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { P.copy(c).addScaledVector(ax, (su - 0.5) * w).addScaledVector(up, (sv - 0.5) * w); N.set(c.x, 0.7, c.z).normalize(); vert(P, u0 + su * 0.5, v0 + sv * 0.5, N); }
-    idx.push(b0, b0 + 1, b0 + 2, b0, b0 + 2, b0 + 3);
-  }
-  // cut branches
-  const NB = 16 + Math.floor(rnd() * 5);
-  for (let i = 0; i < NB; i++) {
-    const [u0, v0] = CELL[[0, 1, 3, 0, 3][Math.floor(rnd() * 5)]];
-    const inner = i % 2 === 1; // every other branch is a shorter one closer in, to fill the bush
-    const az = (i / NB) * Math.PI * 2 * 2 + (rnd() - 0.5) * 0.7, len = (inner ? 0.5 : 0.8) + rnd() * 0.55, w = 0.55 + rnd() * 0.3;
-    let pitch = -0.15 + rnd() * 0.75; const droop = 0.18 + rnd() * 0.3;
-    const roll = rnd() < 0.7 ? (rnd() - 0.5) * 1.0 : (rnd() < 0.5 ? 1 : -1) * (1.0 + rnd() * 0.5);
-    D.set(Math.sin(az), 0, Math.cos(az)); H.set(Math.cos(az), 0, -Math.sin(az));
-    SD.copy(H).multiplyScalar(Math.cos(roll)).addScaledVector(UPv, Math.sin(roll)); // width direction of the strip
-    P.set((rnd() - 0.5) * 0.25, 0.15 + rnd() * 0.3, (rnd() - 0.5) * 0.25);
-    const b0 = pos.length / 3, SEG = 3;
-    for (let k = 0; k <= SEG; k++) {
-      T.copy(D).multiplyScalar(Math.cos(pitch)).addScaledVector(UPv, Math.sin(pitch));
-      N.crossVectors(T, SD).normalize(); if (N.y < 0) N.negate(); N.lerp(new THREE.Vector3(D.x * 0.4, 0.7, D.z * 0.4), 0.5).normalize();
-      const u = u0 + 0.5 * k / SEG, half = w * 0.5 * (1 - 0.25 * k / SEG);
-      vert(P.clone().addScaledVector(SD, -half), u, v0, N); vert(P.clone().addScaledVector(SD, half), u, v0 + 0.5, N);
-      if (k < SEG) { P.addScaledVector(T, len / SEG); pitch -= droop; }
+  let seed = 101 + v * 977; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + rnd() * (b - a);
+  const pos = [], uv = [], nor = [], col = [], idx = [], K = KIND[v], V = (x, y, z) => new THREE.Vector3(x, y, z), Y = V(0, 1, 0), MIDP = V(0, 0.22, 0);
+  const vert = (p, u, w, n, c) => { pos.push(p.x, p.y, p.z); uv.push(u, w); nor.push(n.x, n.y, n.z); col.push(c[0], c[1], c[2]); return pos.length / 3 - 1; };
+  // light that reaches a point: little in the heart of the bush and near the ground, all of it at the outside
+  const light = p => { const o = Math.hypot(p.x / 0.9, (p.y - 0.15) / 0.75, p.z / 0.9), k = Math.max(0, Math.min(1, (o - 0.2) / 0.65)); return (0.42 + 0.78 * k * k * (3 - 2 * k)) * (0.72 + 0.28 * Math.min(1, Math.max(0, p.y) / 0.45)); };
+  const stem = (pts, r) => { // three-sided tube
+    let last = null; pts.forEach((p, i) => {
+      const t = (pts[i + 1] || p).clone().sub(pts[i - 1] || p).normalize(), a = V(t.z, 0, -t.x); if (a.lengthSq() < 1e-4) a.set(1, 0, 0); a.normalize(); const b = t.clone().cross(a), R = r * (1 - 0.75 * i / (pts.length - 1)), ring = [], l = 0.35 + 0.65 * light(p);
+      for (let k = 0; k < 3; k++) { const q = k * Math.PI * 2 / 3, n = a.clone().multiplyScalar(Math.cos(q)).addScaledVector(b, Math.sin(q)); ring.push(vert(p.clone().addScaledVector(n, R), 0.485 + 0.03 * (i % 2), 0.485 + 0.015 * k, n, [l, l, l])); }
+      if (last) for (let k = 0; k < 3; k++) { const m = (k + 1) % 3; idx.push(last[k], ring[k], ring[m], last[k], ring[m], last[m]); } last = ring;
+    });
+  };
+  const spray = (p0, dir, L) => { // 3 rows x (edge, twig, edge), folded along the twig
+    const [u0, v0] = CELL[K.c[(rnd() * K.c.length) | 0]], flip = rnd() < 0.5, W = L * rr(0.85, 1.05), d = dir.clone().normalize(), p = p0.clone(), roll = rr(-0.8, 0.8), fold = rr(0.12, 0.4), hang = rr(0.05, 0.3), br = rr(0.78, 1.16), warm = rr(-0.07, 0.09), rows = [];
+    let side = d.clone().cross(Y); if (side.lengthSq() < 0.02) side.set(1, 0, 0); side.normalize().applyAxisAngle(d, roll);
+    for (let i = 0; i < 3; i++) {
+      const up = side.clone().cross(d).normalize(), row = [];
+      for (const s of [-1, 0, 1]) {
+        const q = p.clone().addScaledVector(side, s * W / 2 * Math.cos(fold)).addScaledVector(up, Math.abs(s) * W / 2 * Math.sin(fold) * 0.8);
+        const n = q.clone().sub(MIDP).normalize().lerp(up.y < 0 ? up.clone().negate() : up, 0.35); n.y += 0.25; n.normalize(); const l = light(q) * br;
+        row.push(vert(q, u0 + 0.5 * i / 2, v0 + 0.25 + (flip ? -s : s) * 0.244, n, [l * (1.06 + warm), l, l * (0.86 - warm * 1.5)]));
+      }
+      rows.push(row); p.addScaledVector(d, L / 2); d.y -= hang; d.normalize();
     }
-    for (let k = 0; k < SEG; k++) { const a0 = b0 + k * 2; idx.push(a0, a0 + 2, a0 + 3, a0, a0 + 3, a0 + 1); }
+    for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) { const a = rows[i][k], b = rows[i][k + 1], c = rows[i + 1][k], e = rows[i + 1][k + 1]; idx.push(a, c, e, a, e, b); }
+  };
+  for (let i = 0; i < K.n; i++) {
+    const mid = i >= K.n - 3, az = i * 2.4 + rr(-0.25, 0.25), H = V(Math.sin(az), 0, Math.cos(az)), LEN = mid ? rr(0.45, 0.62) : rr(0.5, 0.86); // the last three stand up in the middle
+    let el = mid ? rr(1.0, 1.35) : rr(0.15, 1.0) * K.up; const sagK = rr(0.1, 0.22), pts = [], p = V(rr(-0.09, 0.09), -0.02, rr(-0.09, 0.09)), S = 4, dirs = [];
+    for (let k = 0; k <= S; k++) { pts.push(p.clone()); const d = H.clone().multiplyScalar(Math.cos(el)).addScaledVector(Y, Math.sin(el)); dirs.push(d); p.addScaledVector(d, LEN / S); el -= sagK * (mid ? 0.6 : 1); }
+    stem(pts, rr(0.009, 0.014));
+    for (let k = 1; k <= S; k++) for (const s of k === S ? [0] : [-1, 1]) { // sprays left and right, and one at the tip
+      const d = dirs[k].clone().applyAxisAngle(Y, s * rr(0.6, 1.3)); d.y += rr(-0.1, 0.45); spray(pts[k], d, rr(0.36, 0.55) * (k === 1 ? 0.85 : 1));
+    }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.Float32BufferAttribute(a, n);
+  g.setAttribute('position', F(pos, 3)); g.setAttribute('uv', F(uv, 2)); g.setAttribute('normal', F(nor, 3)); g.setAttribute('color', F(col, 3));
   g.setIndex(idx); g.computeBoundingSphere(); GEOS[v] = g; return g;
 }
 
