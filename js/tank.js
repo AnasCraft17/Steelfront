@@ -760,13 +760,13 @@ if (uGrime > 0.5) { bool whl = uWheel.z > 0.0; float wr = whl ? length(vCamoP.yz
 // camouflage bushes (uBush: place, size; negative = on the turret): the plate under them lies in their shade and carries fallen
 // leaves and dirt, so the branches look laid on the tank and not hung in front of it
 if (uBushN > 0 && uWheel.z <= 0.0) { vec3 fn = normalize(cross(dFdx(vCamoP), dFdy(vCamoP))); float sd = 0.0, near = 0.0, bn = cN(vCamoP * 5.0) - 0.5;
-  for (int i = 0; i < 24; i++) { if (i >= uBushN) break; vec4 b = uBush[i]; if ((b.w < 0.0) != (uPart > 0.5)) continue; vec3 e = vCamoP - b.xyz; float q = dot(e, e) / (b.w * b.w) * (1.0 + bn * 0.9); sd += exp(-q * 2.4); near = max(near, 1.0 - smoothstep(0.15, 1.5, q)); }
+  for (int i = 0; i < 24; i++) { if (i >= uBushN) break; vec4 b = uBush[i]; if ((b.w < 0.0) != (uPart > 0.5)) continue; vec3 e = vCamoP - b.xyz; float q = dot(e, e) / (b.w * b.w) * (1.0 + bn * 0.9); sd += 1.25 * exp(-q * 1.7); near = max(near, 1.0 - smoothstep(0.3, 2.0, q)); }
   if (near > 0.0) { float litter = 0.0, tone = 0.0;
-    if (abs(fn.y) > 0.75) for (int k = 0; k < 2; k++) { vec2 g = vCamoP.xz * (k == 0 ? 11.0 : 17.0) + float(k) * 5.3, id = floor(g), f = fract(g) - 0.5; float h = cH(vec3(id, float(k))), a = h * 40.0; if (h > near * near * 0.5) continue;
+    if (abs(fn.y) > 0.75) for (int k = 0; k < 2; k++) { vec2 g = vCamoP.xz * (k == 0 ? 11.0 : 17.0) + float(k) * 5.3, id = floor(g), f = fract(g) - 0.5; float h = cH(vec3(id, float(k))), a = h * 40.0; if (h > near * near * 0.22) continue;
       f += (vec2(cH(vec3(id, 3.0)), cH(vec3(id, 7.0))) - 0.5) * 0.4; f = vec2(f.x * cos(a) - f.y * sin(a), f.x * sin(a) + f.y * cos(a)); if (abs(f.x) < 0.3 && abs(f.y) < 0.13 * (1.0 - f.x * f.x * 11.0)) { litter = 1.0; tone = cH(vec3(id, 11.0)); } }
-    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.115, 0.075), near * 0.22 * smoothstep(0.35, 0.8, cN(vCamoP * 7.0)));
-    diffuseColor.rgb = mix(diffuseColor.rgb, tone < 0.6 ? vec3(0.085, 0.1, 0.04) : vec3(0.17, 0.115, 0.05), litter * 0.9);
-    diffuseColor.rgb *= 1.0 - 0.72 * min(1.0, sd); gRough += 0.15 * near; } }
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.115, 0.075), near * (0.16 + 0.3 * smoothstep(0.3, 0.75, cN(vCamoP * 7.0))));
+    diffuseColor.rgb = mix(diffuseColor.rgb, tone < 0.6 ? vec3(0.06, 0.07, 0.022) : vec3(0.12, 0.075, 0.03), litter * 0.85);
+    diffuseColor.rgb *= 1.0 - min(1.0, sd) * (0.6 + 0.32 * smoothstep(0.3, 0.65, cN(vCamoP * 15.0) * 0.6 + cN(vCamoP * 31.0) * 0.4)); gRough += 0.15 * near; } }
 #ifdef USE_FOG
 if (uLux > 0.0 && vFogWorld.y < ${WATER_LEVEL.toFixed(2)}) diffuseColor.rgb *= 0.75 + 0.9 * uSunK * caustic(vFogWorld.xz * 0.6);
 #endif`)

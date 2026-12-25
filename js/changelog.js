@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 127, title: 'Semak direbahkan mengikuti bentuk tank', items: [
+    'Semak kamuflase kini berupa ranting potong yang direbahkan mengikuti pelat, diikat tali, naik di atas kotak, dan menjuntai di tepi bodi. Di sisi tegak, ranting tergantung ke bawah. Berlaku di semua kendaraan, dan letak semak yang sudah Anda pasang tetap sama.',
+    'Bayangan di bawah ranting lebih pekat dan berpola daun, dan daun di dekat pelat ikut berdebu.',
+  ] },
   { id: 126, title: 'Pohon lebih realistis dan semak yang menyatu dengan tank', items: [
     'Pohon di peta dibuat ulang: cemara dan pohon berdaun lebar dengan daun, jarum, dan kulit kayu dari foto asli. Pohon tetap bergoyang tertiup angin dan bisa ditumbangkan.',
     'Semak kamuflase kini menyatu dengan tank: ranting bawahnya rebah di atas pelat, pelat di bawahnya teduh dan berdebu dengan daun yang jatuh, dan ujung daunnya bergerak tertiup angin.',

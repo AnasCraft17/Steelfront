@@ -47,7 +47,7 @@ import { CHANGES, unseen } from './changelog.js';
 import { LANGS, setLang } from './i18n.js';
 import { readNotes } from './relnotes.js';
 setLang(CFG.lang); // before anything is shown
-import { attachBushes, makeBush, placeBush, MAX_BUSHES } from './bush.js';
+import { attachBushes, MAX_BUSHES } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
 import { Battle10, TIME as TIME10 } from './battle10.js';
 import { builderModel, sanitizeBP, newBlueprint, PRESETS as BP_PRESETS } from './builder.js';
