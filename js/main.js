@@ -51,6 +51,7 @@ import { attachBushes, MAX_BUSHES } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
 import { Battle10, TIME as TIME10, SIZE as SIZE10, LIVES as LIVES10 } from './battle10.js';
 import { builderModel, sanitizeBP, newBlueprint, isLorry, LORRIES, PRESETS as BP_PRESETS } from './builder.js';
+import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
 import { ContactShadows } from './contact.js';
@@ -87,6 +88,7 @@ const MODES = [
 // combat mode team bases: [player, enemy] at the road entries of the map, on dry open ground
 const COMBAT_BASES = [[[430, 12], [-480, -24]], [[-480, -24], [430, 12]], [[12, -440], [-14, 440]], [[-14, 440], [12, -440]],
   [[480, 12], [1290, -14]], [[1290, -14], [480, 12]], [[-1300, 14], [-560, -12]], [[12, 640], [-14, 1330]], [[-14, -1330], [12, -640]]]; // round the outer towns and villages
+const bpSlot = id => ({ arty: 'bpArty', katyusha: 'bpKat', bm8: 'bpBm8', bm31: 'bpBm31' })[id] || 'bpOwn'; // where each lorry's (or the workshop's own) design is kept while another is driven
 class Game {
   constructor() {
     this.view = 'third'; this.zoom = 1; this.camYaw = 0; this.camPitch = 0.05; this.camDist = 13; this.camShake = 0;
@@ -972,7 +974,7 @@ class Game {
   artySolve(dt, P, T = this.artyT, near = false) {
     if ((this.artySolT = (this.artySolT || 0) - dt) > 0) return; this.artySolT = 0.12;
     const o = P.gun.getWorldPosition(new THREE.Vector3()), dx = T.x - o.x, dz = T.z - o.z, R = Math.hypot(dx, dz), Lb = P.M.muzzle.clone().sub(P.M.gunPivot).length() * 0.92;
-    const B = this.ballistics, rk = !!P.M.rocket, high = () => B.indirect(R, T.y - o.y, Lb, rk), flat = () => B.flat(R, T.y - o.y, Lb, this.minLay(P, Math.atan2(dx, dz)), rk);
+    const B = this.ballistics, rk = P.M.rocket ? P.M.rk || true : false, high = () => B.indirect(R, T.y - o.y, Lb, rk), flat = () => B.flat(R, T.y - o.y, Lb, this.minLay(P, Math.atan2(dx, dz)), rk);
     let s = near ? flat() : high(); if (near ? s.why === 'Di luar jangkauan' : s.why === 'Terlalu dekat') s = near ? high() : flat();
     this.artySol = s; this.artyR = R;
     if (s.why) { P.artyAim = null; P.artyWhy = s.why; return; }
@@ -1226,8 +1228,8 @@ class Game {
   // the vehicles the player owns, and choosing one: the M1, the artillery lorry, or the workshop design (kept when the lorry is chosen)
   artyChosen() { return !!CFG.useBp && isLorry(CFG.bp); } // one of the lorries (they start far behind)
   ownTanks() {
-    const isA = this.artyChosen(), own = CFG.bp && !isLorry(CFG.bp) ? CFG.bp : CFG.bpOwn, now = k => CFG.bp && CFG.bp.base === k, lorry = (id, name) => ({ id, name, far: true, on: isA && now(id), bp: now(id) ? CFG.bp : (id === 'arty' ? CFG.bpArty : CFG.bpKat) || newBlueprint(id) });
-    return [{ id: 'm1', name: 'M1 Abrams', on: !CFG.useBp, bp: null }, lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && !isA }] : [])];
+    const isA = this.artyChosen(), own = CFG.bp && !isLorry(CFG.bp) ? CFG.bp : CFG.bpOwn, now = k => CFG.bp && CFG.bp.base === k, lorry = (id, name) => ({ id, name, far: true, on: isA && now(id), bp: now(id) ? CFG.bp : CFG[bpSlot(id)] || newBlueprint(id) });
+    return [{ id: 'm1', name: 'M1 Abrams', on: !CFG.useBp, bp: null }, lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), lorry('bm8', 'Katyusha BM-8-48'), lorry('bm31', 'Katyusha BM-31-12'), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && !isA }] : [])];
   }
   // a picture (canvas) of a vehicle in the player's paint, drawn in a corner of the game's own canvas just before the frame
   // that covers it again; kept until the design or the paint changes
@@ -1266,7 +1268,7 @@ class Game {
     for (const [v, e] of this.gPicL) { const o = this._pics && this._pics.get(v.id); if (o) { if (o.cv.parentNode !== e) e.replaceChildren(o.cv); this.gPicT = 0.6; } }
   }
   pickVehicle(k) {
-    const was = isLorry(CFG.bp) ? CFG.bp.base : null, slot = id => id === 'arty' ? 'bpArty' : id === 'katyusha' ? 'bpKat' : 'bpOwn'; // each has its own place to be kept in
+    const was = isLorry(CFG.bp) ? CFG.bp.base : null, slot = bpSlot;
     if (k === 'm1') CFG.useBp = false;
     else { const id = LORRIES.includes(k) ? k : null; if (id !== was) { if (CFG.bp) CFG[slot(was)] = CFG.bp; CFG.bp = CFG[slot(id)] || newBlueprint(id || undefined); } CFG.useBp = true; }
   }
@@ -1319,6 +1321,14 @@ class Game {
   // the battle ended (online) while the player was still building
   leaveWorkshop() { if (!this.wsInGame) return; this.workshop.open = false; this.wsOpen = false; $('wsPanel').classList.add('hidden'); $('garagePanel').classList.remove('hidden'); $('wsBtn').classList.remove('hidden'); this.closeWorkshopInGame(true); }
   closeGarage() { if (this.wsOpen) { this.wsOpen = false; this.workshop.open = false; $('wsPanel').classList.add('hidden'); $('garagePanel').classList.remove('hidden'); $('wsBtn').classList.remove('hidden'); } this.gBushMode = this.gBushAdd = false; this.gBushSel = null; this.audio.bgm('menu'); this.inGarage = false; this.setInspect('normal'); $('garageUI').classList.add('hidden'); this.showScreen('scrMain'); }
+  // the kinds of rocket the chosen Katyusha's launcher takes (one kind: just what it fires)
+  drawRockets() {
+    let e = $('rkChips'); if (!e) { e = document.createElement('div'); e.id = 'rkChips'; $('modelChips').after(e); }
+    const bp = CFG.useBp && CFG.bp, g = bp && GUNS[bp.gun.id], on = !!(g && g.rocket); e.classList.toggle('hidden', !on); if (!on) { e.replaceChildren(); return; }
+    const el = (t, c, x) => { const q = document.createElement(t); if (c) q.className = c; q.textContent = x; return q; }, row = el('div', 'chips', ''), same = Object.keys(GUNS).filter(k => GUNS[k].rocket && GUNS[k].rk.lay === g.rk.lay);
+    for (const k of same) { const b = el('button', 'chip' + (k === bp.gun.id ? ' on' : ''), `${GUNS[k].short} · ${GUNS[k].rocket} roket`); b.dataset.k = k; b.onclick = () => { if (k === CFG.bp.gun.id) return; CFG.bp.gun.id = k; save(); this.setInspect('normal'); this.gBushSel = null; this.makeGTank(); this.bushRebuild(); this.drawGarage(); }; row.append(b); }
+    e.replaceChildren(el('small', '', 'Jenis roket'), row, el('p', 'note', g.note));
+  }
   drawGarage() {
     this.drawGarageTitle();
     const insp = [['normal', 'Eksterior'], ['armor', 'Armor'], ['modules', 'Modul & kru'], ['interior', 'Interior (x-ray)']];
@@ -1330,7 +1340,7 @@ class Game {
       b.onclick = () => { if (on) return; this.pickVehicle(k);
         save(); const insp = this.gInspect; this.setInspect('normal'); this.gBushSel = null; this.makeGTank(); this.bushRebuild(); if (insp && insp !== 'normal') this.setInspect(insp); this.drawGarage(); };
       return b; }));
-    this.garagePics();
+    this.garagePics(); this.drawRockets();
     $('camoChips').innerHTML = Object.entries(CAMOS).filter(([k]) => k !== 'enemy').map(([k, c]) => `<button class="chip ${CFG.camo === k ? 'on' : ''}" data-c="${k}">${c.name}</button>`).join('');
     $('camoChips').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { CFG.camo = b.dataset.c; save(); this.gTank.applyCamo(CFG.camo); this.drawGarage(); });
     this.drawBushUI();
@@ -1615,7 +1625,7 @@ class Game {
         if (Math.abs(P.v) > 2.5) s = { t: 'BASE · pelankan untuk isi amunisi', f: 1 - short / full };
         else {
           if (!this.supOn) { this.supOn = true; if (short > 0) this.msg('Di base: amunisi diisi ulang', 2.5); }
-          this.supT = (this.supT || 0) - dt; if (this.supT <= 0) { this.supT = P.M.howitzer ? 1.2 : 0.5; if (P.resupply()) this.audio.sfx('thump', null, { vol: 0.25, rate: 1.3, own: true }); }
+          this.supT = (this.supT || 0) - dt; if (this.supT <= 0) { this.supT = P.M.rocket ? 19 / P.M.rocket : P.M.howitzer ? 1.2 : 0.5; if (P.resupply()) this.audio.sfx('thump', null, { vol: 0.25, rate: 1.3, own: true }); }
           const n = P.ammoShort(); s = { t: `ISI ULANG AMUNISI ${full - n}/${full}`, f: 1 - n / full, on: true };
           if (!n && this.supOn && short > 0) { this.msg('Amunisi penuh', 2.5); this.crewVoice('restock', 300); }
         }

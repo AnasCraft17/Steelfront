@@ -70,6 +70,14 @@ export const ARMOR_MATS = { rha: 'Baja RHA', comp: 'Komposit' };
 
 // ------------------------------------------------------------------------------------------------- presets
 const T = (o) => o;
+// the 6x6 lorry of the Studebaker US6 / ZIS-151 kind under the Katyusha launchers
+const KATY = () => ({ drive: 'wheel',
+    hull: { L: 6.6, W: 1.3, H: 0.7, clr: 0.55, nose: 0.15, rnose: 0.6, ufA: 60, lfA: 20, urA: 0, lrA: 20, sideA: 0, spon: false, mat: 'rha', t: { uf: 5, lf: 5, side: 5, roof: 5, floor: 5, rear: 5 }, skirt: 0, engFront: true, cab: 'bonnet' },
+    run: { n: 3, D: 0.94, tw: 0.34, susp: 'coil', steerAx: 1, halfLen: 0.6, kit: 'none', fender: 'none' },
+    eng: 'white160', trans: 'sync5', vmax: 72,
+    tur: { type: 'open', ring: 1.0, W: 1.3, Lf: 0.6, Lr: 0.7, H: 0.95, fA: 0, sA: 0, rA: 0, z: -1.5, bustle: 0, mat: 'rha', t: { f: 5, s: 5, r: 5, u: 5 } },
+    crew: { auto: false },
+    add: { era: 'none', slat: false, app: 0, spare: false, mg: false, det: false, smoke: false } });
 export const PRESETS = {
   ww2med: T({ name: 'Medium PD II (lereng tajam)', drive: 'track',
     hull: { L: 5.95, W: 1.85, H: 1.2, clr: 0.4, nose: 0.45, rnose: 0.5, ufA: 60, lfA: 53, urA: 47, lrA: 45, sideA: 40, spon: true, mat: 'rha', t: { uf: 45, lf: 45, side: 45, roof: 20, floor: 15, rear: 45 }, skirt: 0, engFront: false },
@@ -121,18 +129,15 @@ export const PRESETS = {
     gun: { id: 'how155', L: 52, brake: 'multi', evac: 'none', sleeve: false, mrs: false }, crew: { auto: false },
     add: { era: 'none', slat: false, app: 0, spare: false, mg: false, det: false, smoke: false } }),
   // the Soviet BM-13: sixteen 132 mm M-13 rockets on eight rails, here on a 6x6 lorry of the Studebaker US6 / ZIS-151 kind
-  katyusha: T({ name: 'Katyusha BM-13 (roket 132 mm)', drive: 'wheel',
-    hull: { L: 6.6, W: 1.3, H: 0.7, clr: 0.55, nose: 0.15, rnose: 0.6, ufA: 60, lfA: 20, urA: 0, lrA: 20, sideA: 0, spon: false, mat: 'rha', t: { uf: 5, lf: 5, side: 5, roof: 5, floor: 5, rear: 5 }, skirt: 0, engFront: true, cab: 'bonnet' },
-    run: { n: 3, D: 0.94, tw: 0.34, susp: 'coil', steerAx: 1, halfLen: 0.6, kit: 'none', fender: 'none' },
-    eng: 'white160', trans: 'sync5', vmax: 72,
-    tur: { type: 'open', ring: 1.0, W: 1.3, Lf: 0.6, Lr: 0.7, H: 0.95, fA: 0, sA: 0, rA: 0, z: -1.5, bustle: 0, mat: 'rha', t: { f: 5, s: 5, r: 5, u: 5 } },
-    gun: { id: 'm13', L: 36.7, brake: 'none', evac: 'none', sleeve: false, mrs: false }, crew: { auto: false },
-    add: { era: 'none', slat: false, app: 0, spare: false, mg: false, det: false, smoke: false } }),
+  katyusha: T({ name: 'Katyusha BM-13 (roket 132 mm)', ...KATY(), gun: { id: 'm13', L: 36.7, brake: 'none', evac: 'none', sleeve: false, mrs: false } }),
+  // its sisters on the same lorry: the BM-8-48 with small 82 mm rockets and the BM-31-12 with big 300 mm ones
+  bm8: T({ name: 'Katyusha BM-8-48 (roket 82 mm)', ...KATY(), gun: { id: 'm8', L: 36.7, brake: 'none', evac: 'none', sleeve: false, mrs: false } }),
+  bm31: T({ name: 'Katyusha BM-31-12 (roket 300 mm)', ...KATY(), gun: { id: 'm31', L: 36.7, brake: 'none', evac: 'none', sleeve: false, mrs: false } }),
 };
 export const newBlueprint = (id = 'mbt') => Object.assign(JSON.parse(JSON.stringify(PRESETS[id] || PRESETS.mbt)), { base: PRESETS[id] ? id : 'mbt' }); // base: the template it started from (Reset)
 
 // rocket and gun lorries fight from far behind the line: they start there, and the AI does not use them
-export const LORRIES = ['arty', 'katyusha'], isLorry = bp => !!bp && LORRIES.includes(bp.base);
+export const LORRIES = ['arty', 'katyusha', 'bm8', 'bm31'], isLorry = bp => !!bp && LORRIES.includes(bp.base);
 
 // limits for the editor's sliders and for blueprints from old saves / other players
 export const LIMITS = {
@@ -813,16 +818,39 @@ function solidTris(faces) { // a convex solid's faces as outward triangles
 // rails lie RAIL_Y over the trunnions, from RAIL_Z0 behind them, joined by cross spars. pos: where each rocket sits
 // (the tail end of its rail), in the order they are launched: the lower row last
 const RAIL_Y = 0.42, RAIL_Z0 = -1.55, RAIL_L = 4.85, RAIL_DX = 0.262, RAIL_SPARS = [-0.8, 0.86, 1.7];
-function railGeo(gy, pz, n) {
-  const o = [], y = gy + RAIL_Y, z = pz + RAIL_Z0 + RAIL_L / 2, nr = n / 2, pos = [], x = i => (i - (nr - 1) / 2) * RAIL_DX;
+function railGeo(gy, pz, g) {
+  if (g.rk.lay === 'twin') return twinGeo(gy, pz, g); if (g.rk.lay === 'cell') return cellGeo(gy, pz, g);
+  const o = [], y = gy + RAIL_Y, z = pz + RAIL_Z0 + RAIL_L / 2, nr = 8, pos = [], x = i => (i - (nr - 1) / 2) * RAIL_DX;
   for (let i = 0; i < nr; i++) {
     o.push(boxM(0.075, 0.014, RAIL_L, x(i), y + 0.063, z, PAINT), boxM(0.075, 0.014, RAIL_L, x(i), y - 0.063, z, PAINT), boxM(0.014, 0.12, RAIL_L, x(i), y, z, PAINT));
     for (const s of [1, -1]) o.push(boxM(0.05, 0.05, 0.05, x(i), y + s * 0.09, pz + RAIL_Z0 + 0.03, METAL)); // rear stop with its contact
     for (let k = 0; k < 7; k++) o.push(cylX(0.028, 0.018, x(i), y, pz + RAIL_Z0 + 2.3 + k * 0.38, DARK, 10)); // lightening holes
   }
   for (const zs of [...RAIL_SPARS, 3.1]) o.push(boxM(RAIL_DX * (nr - 1) + 0.12, 0.05, 0.07, 0, y, pz + zs, PAINT)); o.push(cylX(0.02, RAIL_DX * (nr - 1) + 0.1, 0, y, pz + RAIL_Z0 + 0.02, METAL, 8));
-  for (const s of [1, -1]) for (let i = 0; i < nr; i++) pos.push(V(x(s > 0 ? i : nr - 1 - i) * K, (y + s * 0.142) * K, (pz + RAIL_Z0 + 0.06) * K));
-  return { geo: toModel(merge(o)), rOut: 0.1 * K, muzzleZ: (pz + RAIL_Z0 + RAIL_L) * K, pos, x: x(nr - 1) + 0.1 };
+  for (const s of g.rocket > nr ? [1, -1] : [1]) for (let i = 0; i < nr; i++) pos.push(V(x(s > 0 ? i : nr - 1 - i) * K, (y + s * 0.142) * K, (pz + RAIL_Z0 + 0.06) * K)); // (heavy rockets: the upper row only)
+  return { geo: toModel(merge(o)), rOut: 0.1 * K, muzzleZ: (pz + RAIL_Z0 + RAIL_L) * K, pos, x: x(nr - 1) + 0.1, z0: pz + RAIL_Z0, y, lo: y - 0.24, hi: y + 0.24, post: RAIL_Y, zl: 1.5 };
+}
+// the BM-8-48's launcher: two tiers of twelve short light rails, a small rocket on top of and one under each
+function twinGeo(gy, pz, g) {
+  const o = [], nr = 12, Lr = 2.6, z0 = pz - 1.0, z = z0 + Lr / 2, x = i => (i - (nr - 1) / 2) * 0.196, tiers = [gy + 0.74, gy + 0.32], w = x(nr - 1), pos = [];
+  for (const y of tiers) {
+    for (let i = 0; i < nr; i++) { o.push(boxM(0.045, 0.012, Lr, x(i), y + 0.036, z, PAINT), boxM(0.045, 0.012, Lr, x(i), y - 0.036, z, PAINT), boxM(0.012, 0.07, Lr, x(i), y, z, PAINT)); for (const s of [1, -1]) o.push(boxM(0.03, 0.035, 0.035, x(i), y + s * 0.055, z0 + 0.02, METAL)); }
+    for (const dz of [0.2, 1.05, 1.9, Lr - 0.08]) o.push(boxM(2 * w + 0.1, 0.04, 0.05, 0, y, z0 + dz, PAINT)); o.push(cylX(0.014, 2 * w + 0.08, 0, y - 0.06, z0 + 0.03, METAL, 8));
+    for (const s of [1, -1]) for (let i = 0; i < nr; i++) pos.push(V(x(s > 0 ? i : nr - 1 - i) * K, (y + s * 0.086) * K, (z0 + 0.05) * K));
+  }
+  for (const s of [1, -1]) for (const dz of [0.2, 1.05, 1.9]) o.push(boxM(0.05, 0.46, 0.05, s * (w + 0.07), (tiers[0] + tiers[1]) / 2, z0 + dz, PAINT)); // side posts between the tiers
+  for (const s of [1, -1]) { const q = boxM(0.03, 0.03, 0.95, 0, 0, 0, PAINT); q.rotateX(-0.46 * s); q.translate(s * (w + 0.07), (tiers[0] + tiers[1]) / 2, z0 + 0.62); o.push(q); }
+  return { geo: toModel(merge(o)), rOut: 0.1 * K, muzzleZ: (z0 + Lr) * K, pos, x: w + 0.1, z0, y: (tiers[0] + tiers[1]) / 2, lo: tiers[1] - 0.14, hi: tiers[0] + 0.14, post: 0.32, zl: 0.9 };
+}
+// the BM-31-12's launcher: a welded frame of two tiers of six cells, a big rocket lying in each
+function cellGeo(gy, pz, g) {
+  const o = [], nc = 6, C = 0.365, Lr = 2.7, z0 = pz - 1.15, z = z0 + Lr / 2, y0 = gy + 0.16, gx = i => (i - nc / 2) * C, pos = [], w = nc * C;
+  for (let i = 0; i <= nc; i++) for (let j = 0; j <= 2; j++) o.push(boxM(0.032, 0.032, Lr, gx(i), y0 + j * C, z, PAINT)); // the long members the rockets slide between
+  for (const dz of [0.02, 0.68, 1.35, 2.02, Lr - 0.02]) { for (let j = 0; j <= 2; j++) o.push(boxM(w + 0.032, 0.036, 0.036, 0, y0 + j * C, z0 + dz, PAINT)); for (let i = 0; i <= nc; i++) o.push(boxM(0.03, 2 * C, 0.036, gx(i), y0 + C, z0 + dz, PAINT)); }
+  for (const s of [1, -1]) for (let k = 0; k < 4; k++) { const q = boxM(0.022, 0.022, 0.98, 0, 0, 0, PAINT); q.rotateX((k % 2 ? 1 : -1) * 0.83); q.translate(s * (w / 2 + 0.01), y0 + C, z0 + 0.35 + k * 0.67); o.push(q); } // side bracing
+  for (let i = 0; i < nc; i++) for (let j = 0; j < 2; j++) for (const s of [1, -1]) o.push(boxM(0.024, 0.024, Lr, gx(i) + C / 2 + s * 0.09, y0 + j * C + 0.05, z, METAL)); // guide bars under each rocket
+  for (const j of [1, 0]) for (let i = 0; i < nc; i++) pos.push(V((gx(i) + C / 2) * K, (y0 + (j + 0.5) * C + 0.012) * K, (z0 + 0.1) * K));
+  return { geo: toModel(merge(o)), rOut: 0.1 * K, muzzleZ: (z0 + Lr) * K, pos, x: w / 2 + 0.03, z0, y: y0 + C, lo: y0, hi: y0 + 2 * C, post: 0.16, zl: 1.9 };
 }
 const HULL_NAMES = { floor: 'Lantai lambung', lf: 'Pelat depan bawah', uf: 'Glacis (depan atas)', roof: 'Atap lambung', deck: 'Atap lambung', ur: 'Pelat belakang atas', lr: 'Pelat belakang bawah', side: 'Samping lambung', sfloor: 'Lantai sponson' };
 const TUR_NAMES = { f: 'Depan', fc: 'Pipi', s: 'Samping', rc: 'Belakang', r: 'Belakang', u: 'Atap', d: 'Lantai' };
@@ -1373,8 +1401,9 @@ export function buildVehicle(bp0, opts = {}) {
     for (const [P1, P2] of [[A, B], [B, C]]) for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; faces.push({ pts: [P1[i], P1[j], P2[j], P2[i]], lab: 's' }); }
     if (!rkt) mant.push(solidGeo(faces, PAINT)); }
   if (!open) mant.push(cylZ(0.05, 0.16, gX - mw / 2 + 0.08, gy - 0.05, mz1 + 0.02, DARK, 8)); // coax port
+  const LN = rkt ? railGeo(gy, pivZ, g) : null; // the launcher
   if (rkt) { // the tilting frame under the rails
-    for (const s of [1, -1]) { mant.push(boxM(0.07, 0.11, 2.7, s * 0.54, gy, pivZ + 0.45, PAINT)); for (const z of RAIL_SPARS) mant.push(boxM(0.05, 0.36, 0.06, s * 0.54, gy + RAIL_Y / 2, pivZ + z, PAINT)); }
+    for (const s of [1, -1]) { mant.push(boxM(0.07, 0.11, 2.7, s * 0.54, gy, pivZ + 0.45, PAINT)); for (const z of g.rk.lay === 'rail' ? RAIL_SPARS : [-0.8, 0.05, 0.9]) mant.push(boxM(0.05, LN.post, 0.06, s * 0.54, gy + LN.post / 2, pivZ + z, PAINT)); }
     for (const z of [-0.8, 0, 0.86, 1.7]) mant.push(boxM(1.1, 0.07, 0.07, 0, gy, pivZ + z, PAINT)); mant.push(cylX(0.05, 1.3, 0, gy, pivZ, METAL, 14));
     mant.push(boxM(0.26, 0.2, 0.12, -0.7, gy + 0.08, pivZ - 0.72, DARK)); // the firing distributor box
   } else if (open) { // cradle, recoil and counter-recoil cylinders, breech block, loading tray (short enough to clear the bed at 70 degrees)
@@ -1384,7 +1413,7 @@ export function buildVehicle(bp0, opts = {}) {
   }
   const tubeL = gs.lengthM, muzzleAhead = (open ? 0.86 : 0.68) * tubeL, visL = Math.max(0.6, pivZ + muzzleAhead - mz1);
   const gunPivot = V(gX * K, gy * K, pivZ * K), Pm = { gunPivot };
-  const br = rkt ? railGeo(gy, pivZ, g.rocket) : buildBarrel(d, Pm, mz1 * K - 0.02, visL);
+  const br = rkt ? LN : buildBarrel(d, Pm, mz1 * K - 0.02, visL);
   // ---------------- crew & modules (hull frame, metres)
   const xin = W / 2 - 0.1, y0i = yb + 0.08, y1i = yt - 0.08;
   // crew seats can be moved (stage 2): bp.crew.pos[id] = [left, forward] offset in metres
@@ -1438,7 +1467,7 @@ export function buildVehicle(bp0, opts = {}) {
   else box3('loader', 'Pengisi', cp, Math.min(0.25 + gX, tx - 0.35), tx, cy0, cy1, pivZ - 1.5, pivZ - 0.3, { crew: true });
   const brL = Math.max(0.8, 1.0 + cal * (open ? 0 : 7));
   box3('breech', 'Sungsang meriam', 'turret', gX - Math.max(0.2, cal * 2.4), gX + Math.max(0.2, cal * 2.4), gy - 0.22, gy + 0.22, pivZ - brL, pivZ + 0.3);
-  if (rkt) box3('ammoRack', 'Roket di rel', 'gun', br.x, -br.x, gy + RAIL_Y - 0.24, gy + RAIL_Y + 0.24, pivZ + RAIL_Z0, pivZ + RAIL_Z0 + 1.5, { rack: 'ready' });
+  if (rkt) box3('ammoRack', 'Roket di rel', 'gun', br.x, -br.x, br.lo, br.hi, br.z0, br.z0 + br.zl, { rack: 'ready' });
   else if (bl > 0.15) box3('ammoRack', 'Rak amunisi bustle', 'turret', -Wt * 0.38, Wt * 0.38, ty0 + H * 0.25, ty0 + H * 0.85, tz - tu.Lr + 0.05 - bl, tz - tu.Lr + 0.05, { rack: 'ready' });
   else if (open && lockers) box3('ammoRack', 'Peti amunisi', 'hull', Wu / 2 - 0.15, -Wu / 2 + 0.15, lockers[2] + 0.05, lockers[2] + lockers[3] - 0.05, lockers[0] + 0.05, lockers[1] - 0.05, { rack: 'ready' });
   else if (casemate) box3('ammoRack', 'Rak amunisi siap pakai', 'hull', 0.25, xin, cy0, cy1, pivZ - 2.3, pivZ - 1.6, { rack: 'ready' });
@@ -1456,7 +1485,7 @@ export function buildVehicle(bp0, opts = {}) {
   if (Math.abs(gX) > 0.02) { const B = modules.find(m => m.id === 'breech'); // a gun set to one side narrows that side's seat
     for (const [id, l] of [['gunner', 'penembak'], ['loader', 'pengisi']]) { const m = modules.find(q => q.id === id); if (m && m.crew && !(id === 'gunner' && Math.hypot(...mv.gunner.v) > 0.05) && [0, 1, 2].every(i => Math.min(B.max[i], m.max[i]) - Math.max(B.min[i], m.min[i]) > 0.12)) warn.push(`Meriam terlalu ke samping: ruang ${l} terjepit.`); } }
   // ---------------- other plates
-  if (rkt) { const q = (gy + RAIL_Y) * K, x = br.x * K; plates.push({ id: 'mantlet', part: 'gun', min: [-0.6 * K, (gy - 0.06) * K, (pivZ - 0.9) * K], max: [0.6 * K, (gy + 0.06) * K, (pivZ + 1.8) * K], t: { f: 8, b: 8, s: 8, u: 8, d: 8 }, type: 'ext', module: 'breech', zone: 'Rangka peluncur' }, { id: 'barrel', part: 'barrel', min: [-x, q - 0.24 * K, (pivZ + RAIL_Z0) * K], max: [x, q + 0.24 * K, br.muzzleZ], t: { f: 6, b: 6, s: 6, u: 6, d: 6 }, type: 'ext', module: 'barrel', zone: 'Rel peluncur' }); }
+  if (rkt) { const x = br.x * K; plates.push({ id: 'mantlet', part: 'gun', min: [-0.6 * K, (gy - 0.06) * K, (pivZ - 0.9) * K], max: [0.6 * K, (gy + 0.06) * K, (pivZ + 1.8) * K], t: { f: 8, b: 8, s: 8, u: 8, d: 8 }, type: 'ext', module: 'breech', zone: 'Rangka peluncur' }, { id: 'barrel', part: 'barrel', min: [-x, br.lo * K, br.z0 * K], max: [x, br.hi * K, br.muzzleZ], t: { f: 6, b: 6, s: 6, u: 6, d: 6 }, type: 'ext', module: 'barrel', zone: 'Rel peluncur' }); }
   else plates.push({ id: 'mantlet', part: 'gun', min: [(gX - mw / 2) * K, (gy - mh / 2) * K, mz0 * K], max: [(gX + mw / 2) * K, (gy + mh / 2) * K, mz1 * K], t: { f: Math.round(tf.f * 0.8), b: 150, s: Math.round(tf.f * 0.4), u: Math.round(tf.f * 0.4), d: Math.round(tf.f * 0.4) }, type: 'main', module: 'breech', zone: 'Mantlet', ceMul: tcMul });
   if (!rkt) plates.push({ id: 'barrel', part: 'barrel', min: [gX * K - br.rOut, gy * K - br.rOut, mz1 * K], max: [gX * K + br.rOut, gy * K + br.rOut, br.muzzleZ], t: { f: 50, b: 50, s: 50, u: 50, d: 50 }, type: 'ext', module: 'barrel', zone: 'Laras meriam' });
   if (!casemate) plates.push({ id: 'ring', part: 'turret', min: [-ringR * K, (ty0 - 0.02) * K, (tz - ringR) * K], max: [ringR * K, (ty0 + 0.12) * K, (tz + ringR) * K], t: { f: Math.round(tf.f * 0.25), b: 40, s: Math.round(tf.s * 0.4), u: 60, d: 60 }, type: 'main', weak: true, zone: 'Celah turret ring' });
@@ -1538,7 +1567,7 @@ export function buildVehicle(bp0, opts = {}) {
   parts.turret = { geos: [{ geo: toModel(merge(turG.length ? turG : [boxM(0.2, 0.2, 0.2, 0, ty0 + 0.2, tz, DARK)])), mat, mi: 0 }] };
   parts.mantlet = { geos: [{ geo: toModel(merge(mant)), mat, mi: 0 }] };
   parts.barrel = { geos: [{ geo: br.geo, mat, mi: 0 }] };
-  if (rkt) { const q = rocketGeo(); q.scale(K, K, K); parts.rocket = { geos: [{ geo: q, mat, mi: 0 }], pos: br.pos }; }
+  if (rkt) { const q = rocketGeo(g.rk); q.scale(K, K, K); parts.rocket = { geos: [{ geo: q, mat, mi: 0 }], pos: br.pos }; }
   if (spade) parts.spade = { geos: [{ geo: toModel(merge(spade.g)), mat, mi: 0 }], pivot: spade.pivot, down: -(Math.PI - Math.acos(Math.min(1, (spade.y + 0.06) / spade.len))) }; // angle that puts its edge 6 cm into the ground
   if (belt) {
     const tm = new THREE.MeshStandardMaterial({ map: trackTexture(), roughness: 0.92, metalness: 0.35, color: 0xffffff, side: THREE.DoubleSide });
@@ -1562,7 +1591,7 @@ export function buildVehicle(bp0, opts = {}) {
   // ---------------- masses & mobility
   mass.gun = gs.mass; mass.turret = casemate ? 0.3 : 0.2 + tu.ring * tu.ring * 0.35;
   mass.ammo = 60 * (0.004 + Math.pow(cal * 10, 3) * 0.012); // a 120 mm round ~ 21 kg, 75 mm ~ 6 kg
-  if (rkt) { mass.ammo = g.rocket * 0.0425; mass.fuel = 0.2; mass.misc -= 0.7; }
+  if (rkt) { mass.ammo = g.rocket * g.rk.kg / 1000; mass.fuel = 0.2; mass.misc -= 0.7; }
   const total = Object.values(mass).reduce((a, b) => a + b, 0);
   const kW = E.kW, hpT = kW * 1.36 / total;
   const vmaxGear = bp.vmax / 3.6;
@@ -1611,12 +1640,12 @@ export function buildVehicle(bp0, opts = {}) {
     id: 'c', name: bp.name, custom: true, drive,
     // in model units like the drawn wheels (they were left in metres: the ground was read up to 20 cm away from the end wheels)
     stations: stations.map(q => { const o = { ...q }; for (const c of ['z', 'y', 'r', 'rr']) if (o[c] !== undefined) o[c] *= K; return o; }), trackX: trackX * K, trackTop: trackT * K, turretPivot: V(0, ty0 * K, tz * K), gunPivot,
-    muzzle: V(gX * K, (gy + (rkt ? RAIL_Y : 0)) * K, br.muzzleZ), sight: sightP, coax: V((gX - mw / 2 + 0.08) * K, (gy - 0.05) * K, (mz1 + 0.1) * K), bustle: V(0, roofY * K, (tz - tu.Lr - bl / 2) * K),
+    muzzle: V(gX * K, (rkt ? br.y : gy) * K, br.muzzleZ), sight: sightP, coax: V((gX - mw / 2 + 0.08) * K, (gy - 0.05) * K, (mz1 + 0.1) * K), bustle: V(0, roofY * K, (tz - tu.Lr - bl / 2) * K),
     plates, modules, links: null, fenders: false, grime: true,
     gears, gearN: nR, gearNames, eng: { kW, type: E.type }, tcStall: TR.tc, eff: TR.eff, pivot: TR.pivot,
     massKg: total * 1000, cgZ: cgZ * K, cgY, Ip, Ir, gunH: gy, susp: { name: SU.name, f: SU.f, z: SU.z, bump: SU.bump, droop: SU.droop }, groundY: 0,
     hl: Math.max(L / 2, zN, -zR0) * K, hw: (drive === 'wheel' ? trackX + tw / 2 : trackX + tw / 2) * K, hh: (yt + H + 0.3) * K,
-    trav, travLim: casemate ? 12 * D2R : rkt ? 110 * D2R : null, elev: rkt ? [-6, 45] : [g.era === 'ww2' ? -8 : -10, casemate ? 15 : g.howitzer ? 70 : 20], howitzer: !!g.howitzer, rocket: rkt ? g.rocket : 0, rails: rkt ? br.pos : null, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
+    trav, travLim: casemate ? 12 * D2R : rkt ? 110 * D2R : null, elev: rkt ? [-6, 45] : [g.era === 'ww2' ? -8 : -10, casemate ? 15 : g.howitzer ? 70 : 20], howitzer: !!g.howitzer, rocket: rkt ? g.rocket : 0, rk: rkt ? g.rk : null, rails: rkt ? br.pos : null, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
     wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.steer), fixed = st.filter(q => !q.steer); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr) * K; })(),
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan', ...(rkt ? { barrel: 'Rel roket', optics: 'Panorama bidik' } : {}) } : null,
     rollers: rollerZ.map(q => q.map(v => v * K)), slack: drive === 'half' ? 0.005 : g.era === 'ww2' ? 0.01 : 0.007, // spare length of the tracks

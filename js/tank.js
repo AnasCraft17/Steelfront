@@ -65,7 +65,14 @@ export const HW = { fx: 3, area: 1.6, pow: 1.7, near: 23, reach: 17, shock: 11, 
 // an M-13 rocket (4.9 kg of explosive): a little less than a 155 mm shell each, but sixteen of them come down together
 // (measured: a salvo on five tanks standing within 17 m destroys about three)
 export const HR = { fx: 2.3, area: 1.5, pow: 1.6, near: 22, reach: 14, shock: 10, crew: 125, ex: 10, exP: 820, snd: 1.4 };
-export const bigShell = t => t && t.M.rocket ? HR : t && t.M.howitzer ? HW : null; // which of the two a vehicle fires
+// the other rockets of the family: the 82 mm M-8 (0.6 kg of explosive), the heavy M-20 (18 kg) and the 300 mm M-31 (29 kg)
+export const BOOM = { m13: HR,
+  m8: { fx: 1.3, area: 1.0, pow: 0.9, near: 13, reach: 7, shock: 5, crew: 62, ex: 5.5, exP: 400, snd: 0.95 },
+  m20: { fx: 2.9, area: 1.6, pow: 1.8, near: 26, reach: 17, shock: 12, crew: 140, ex: 12, exP: 980, snd: 1.7 },
+  m31: { fx: 3.7, area: 1.9, pow: 2.1, near: 32, reach: 21, shock: 15, crew: 170, ex: 14, exP: 1200, snd: 2.1 } };
+export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31]; // as sent over the network (number + 1)
+export const rocketSig = M => M.rk ? M.rk.sig : ROCKET_SIG;
+export const bigShell = t => t && t.M.rocket ? (t.M.rk && BOOM[t.M.rk.boom]) || HR : t && t.M.howitzer ? HW : null; // which of the two a vehicle fires
 export const RIPPLE = 0.42; // seconds between two rockets of a salvo
 // War Thunder-like ricochet: none below ricT[0], certain above ricT[1], linear chance in between; a plate much
 // thinner than the round (overmatch) cannot deflect a long-rod penetrator
@@ -1616,10 +1623,10 @@ export class Tank {
   }
   ripUpdate(dt) {
     if (!this.ripple) return; if (!this.canFire() || this.rails <= 0) { this.ripple = false; return; }
-    if (this.artyAim) this.ripAim = this.artyAim; if ((this.ripT -= dt) > 0) return; this.ripT += RIPPLE; if (this.ripT < 0) this.ripT = 0;
-    const S0 = this.ripAim, v = this.M.rails[this.M.rocket - this.rails], pos = this.barrelRecoil.localToWorld(new THREE.Vector3(v.x, v.y, this.M.muzzle.z)), dir = this.gunDirWorld();
+    if (this.artyAim) this.ripAim = this.artyAim; if ((this.ripT -= dt) > 0) return; this.ripT += this.M.rk ? this.M.rk.ripple : RIPPLE; if (this.ripT < 0) this.ripT = 0;
+    const S0 = this.ripAim, SG = rocketSig(this.M), v = this.M.rails[this.M.rocket - this.rails], pos = this.barrelRecoil.localToWorld(new THREE.Vector3(v.x, v.y, this.M.muzzle.z)), dir = this.gunDirWorld();
     const gs = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2, k = this.deploy >= 1 ? 1 : 1.35, right = new THREE.Vector3(dir.z, 0, -dir.x).normalize();
-    const vel = dir.clone().addScaledVector(right, gs() * ROCKET_SIG.az * k * Math.hypot(dir.x, dir.z)).normalize().multiplyScalar(S0.v * (1 + gs() * ROCKET_SIG.v * k));
+    const vel = dir.clone().addScaledVector(right, gs() * SG.az * k * Math.hypot(dir.x, dir.z)).normalize().multiplyScalar(S0.v * (1 + gs() * SG.v * k));
     const pr = this.game.ballistics.spawn(this, 'HE', pos, vel); if (pr) { pr.tof = S0.tof; pr.aim = S0.at; }
     this.rocketAway(pos, dir); this.lastShotT = performance.now() / 1000;
     if (this.isPlayer) this.game.stats.shots++; this.game.onShot && this.game.onShot(this);
@@ -1629,8 +1636,8 @@ export class Tank {
   rocketAway(pos, dir) {
     const own = this.isPlayer && this.game.isOwnView();
     this.rails = Math.max(0, this.rails - 1); this.railIdle = 0;
-    this.game.fx.launch(pos, dir, this.barrelRecoil.localToWorld(new THREE.Vector3(0, this.M.muzzle.y, this.M.rails[0].z)));
-    this.game.audio.rocket(pos, own); if (!this.puppet) { const k = this.deploy > 0.9 ? 0.5 : 1; this.pv += 0.05 * k * Math.cos(this.turretYaw); this.rv += 0.1 * k * Math.sin(this.turretYaw); } /* a light nudge away from the rails: nose up firing ahead, a lean firing abeam */ if (this.isPlayer) this.shake(0.22);
+    this.game.fx.launch(pos, dir, this.barrelRecoil.localToWorld(new THREE.Vector3(0, this.M.muzzle.y, this.M.rails[0].z)), this.M.rk ? this.M.rk.fx : 1);
+    this.game.audio.rocket(pos, own, this.M.rk ? this.M.rk.fx : 1); if (!this.puppet) { const k = (this.deploy > 0.9 ? 0.5 : 1) * (this.M.rk ? this.M.rk.kick : 1); this.pv += 0.05 * k * Math.cos(this.turretYaw); this.rv += 0.1 * k * Math.sin(this.turretYaw); } /* a light nudge away from the rails: nose up firing ahead, a lean firing abeam */ if (this.isPlayer) this.shake(0.22 * (this.M.rk ? Math.sqrt(this.M.rk.fx) : 1));
   }
   fireMain() {
     if (this.M.rocket) return this.fireRockets();
@@ -1691,7 +1698,7 @@ export class Tank {
   }
   // barrel run-out & counter-recoil and the lingering bore smoke; also used for network puppets
   gunFx(dt) {
-    if (this.puppet && this.rails < this.M.rocket) { this.railIdle = (this.railIdle || 0) + dt; if (this.railIdle > 6) { this.railIdle -= 2.2; this.rails++; } } // another player's lorry: about when its rails fill again
+    if (this.puppet && this.rails < this.M.rocket) { this.railIdle = (this.railIdle || 0) + dt; if (this.railIdle > 6) { this.railIdle -= this.M.reload || 2.2; this.rails++; } } // another player's lorry: about when its rails fill again
     if (this.recoilT !== undefined && this.recoilT < 1.2) {
       this.recoilT += dt; const t = this.recoilT, L = this.M.howitzer ? 0.8 : 0.36; // model units (~0.33 m stroke)
       if (t < 0.03) this.recoil = L * t / 0.03; // run back in ~30 ms

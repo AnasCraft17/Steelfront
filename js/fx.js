@@ -250,25 +250,27 @@ export class FX {
   }
   removeTracer(m) { this.scene.remove(m); if (m.material) m.material.dispose(); }
   // a rocket in flight: its body and the flame behind it (shared geometry and materials)
-  rocket() {
-    if (!this.rkGeo) { this.rkGeo = rocketGeo(); this.rkMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.2 });
+  rocket(rk) {
+    if (!this.rkMat) { this.rkGeo = new Map(); this.rkMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.2 });
       const f = this.rkFl = new THREE.ConeGeometry(0.16, 1, 10, 1, true); f.translate(0, -0.5, 0); f.rotateX(Math.PI / 2); f.scale(1, 1, 1); this.rkFm = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 1.7, 0.6), transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }); }
-    const g = new THREE.Group(), b = new THREE.Mesh(this.rkGeo, this.rkMat), f = new THREE.Mesh(this.rkFl, this.rkFm); b.castShadow = true; g.add(b, f); g.userData.f = f; this.scene.add(g); return g;
+    if (!this.rkGeo.has(rk)) this.rkGeo.set(rk, rocketGeo(rk || undefined)); const g = new THREE.Group(); g.userData.s = rk ? rk.fx : 1;
+    const b = new THREE.Mesh(this.rkGeo.get(rk), this.rkMat), f = new THREE.Mesh(this.rkFl, this.rkFm); b.castShadow = true; g.add(b, f); g.userData.f = f; this.scene.add(g); return g;
   }
   // the motor burns for a second and a half, then only a glow is left; its smoke stays along the path
   rocketFly(p) {
-    const burn = p.life < 1.5, f = p.tracer.userData.f, cam = this.camAt, d = cam ? cam.distanceTo(p.pos) : 100, k = Math.max(1, d / 160); // (kept visible from afar)
+    const burn = p.life < 1.5, f = p.tracer.userData.f, cam = this.camAt, d = cam ? cam.distanceTo(p.pos) : 100, Q = p.tracer.userData.s || 1, z1 = Math.sqrt(Q), k = Math.max(1, d / 160) * Q; // (kept visible from afar)
     f.scale.set(k * (burn ? 1 + Math.random() * 0.3 : 0.6), k * (burn ? 1 + Math.random() * 0.3 : 0.6), k * (burn ? 3.2 + Math.random() * 1.6 : 0.9));
-    const step = (burn ? 2.6 : 11) / this.q, sp = Math.max(1, p.vel.length()); p.smk = p.smk === undefined ? step : p.smk; let u = p.traveled - p.smk;
+    const step = (burn ? 2.6 : 11) / this.q * (Q < 1 ? 2 : 1), // (48 small ones in the air: half as many puffs)
+      sp = Math.max(1, p.vel.length()); p.smk = p.smk === undefined ? step : p.smk; let u = p.traveled - p.smk;
     for (let i = 0; u >= 0 && i < 6; i++, u -= step) { p.smk += step; const q = u / sp, x = p.pos.x - p.vel.x * q, y = p.pos.y - p.vel.y * q, z = p.pos.z - p.vel.z * q, c = 0.62 + Math.random() * 0.12, j = () => (Math.random() - 0.5) * 1.2;
-      this.smoke.emit(x, y, z, p.vel.x * 0.03 + j(), p.vel.y * 0.03 + j(), p.vel.z * 0.03 + j(), burn ? 0.7 + Math.random() * 0.5 : 0.45, c, c * 0.98, c * 0.95, burn ? 0.5 : 0.2, burn ? 2.6 + Math.random() * 1.6 : 1.4, burn ? 1.5 : 1, 1.2, -0.08, 0.04);
+      this.smoke.emit(x, y, z, p.vel.x * 0.03 + j(), p.vel.y * 0.03 + j(), p.vel.z * 0.03 + j(), (burn ? 0.7 + Math.random() * 0.5 : 0.45) * z1, c, c * 0.98, c * 0.95, burn ? 0.5 : 0.2, burn ? 2.6 + Math.random() * 1.6 : 1.4, burn ? 1.5 : 1, 1.2, -0.08, 0.04);
       if (burn && Math.random() < 0.6) this.glow.emit(x, y, z, j(), j(), j(), 0.8, 1, 0.6, 0.25, 0.8, 0.12, 2, 2); }
   }
   // one rocket leaves the rail: fire and smoke blown out behind the launcher, dust from the ground under it
-  launch(pos, dir, tail) {
-    for (let i = 0; i < this.n(12); i++) { const sp = 6 + Math.random() * 22; this.glow.emit(tail.x, tail.y, tail.z, -dir.x * sp + (Math.random() - .5) * 5, -dir.y * sp + (Math.random() - .5) * 5, -dir.z * sp + (Math.random() - .5) * 5, 1 + Math.random() * 1.6, 1, 0.62, 0.25, 1, 0.12 + Math.random() * 0.12, 5, 5); }
-    for (let i = 0; i < this.n(11); i++) { const sp = 3 + Math.random() * 13, c = 0.6 + Math.random() * 0.14; this.smoke.emit(tail.x, tail.y, tail.z, -dir.x * sp + (Math.random() - .5) * 5, -dir.y * sp * 0.5 + Math.random() * 1.6, -dir.z * sp + (Math.random() - .5) * 5, 1.2 + Math.random() * 1.2, c, c * 0.96, c * 0.9, 0.5, 3 + Math.random() * 3, 2, 1.6, -0.1, 0.05); }
-    this.flash(tail, 45, 0.14, 0xffa050);
+  launch(pos, dir, tail, s = 1) {
+    for (let i = 0; i < this.n(12 * s); i++) { const sp = 6 + Math.random() * 22; this.glow.emit(tail.x, tail.y, tail.z, -dir.x * sp + (Math.random() - .5) * 5, -dir.y * sp + (Math.random() - .5) * 5, -dir.z * sp + (Math.random() - .5) * 5, 1 + Math.random() * 1.6, 1, 0.62, 0.25, 1, 0.12 + Math.random() * 0.12, 5, 5); }
+    for (let i = 0; i < this.n(11 * s); i++) { const sp = 3 + Math.random() * 13, c = 0.6 + Math.random() * 0.14; this.smoke.emit(tail.x, tail.y, tail.z, -dir.x * sp + (Math.random() - .5) * 5, -dir.y * sp * 0.5 + Math.random() * 1.6, -dir.z * sp + (Math.random() - .5) * 5, 1.2 + Math.random() * 1.2, c, c * 0.96, c * 0.9, 0.5, 3 + Math.random() * 3, 2, 1.6, -0.1, 0.05); }
+    this.flash(tail, 45 * s, 0.14, 0xffa050);
   }
   // glowing trail behind a main-gun round: a line through its last ~40 positions, brightest at the head, that
   // fades out after impact (the arc of the bullet drop stays visible for a moment)

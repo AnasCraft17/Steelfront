@@ -17,6 +17,16 @@ const U = m => m / S; // metres -> model units
 // cal mm, L calibres (nominal), v: APFSDS / HEAT / HE muzzle velocity at the nominal length (m/s); keP: APFSDS
 // penetration relative to the game's 120 mm M829A2 at the same velocity; heatP / heP: HEAT penetration and HE
 // blast relative to 120 mm; mass: gun with breech and mount (t); reload: seconds with a human loader
+// the Katyusha family's rockets. geo: motor radius, warhead radius, motor length, whole length, fin tip radius (m); kg: one rocket;
+// sig: scatter (speed, bearing; one sigma); ripple: seconds between two; vmax: fastest entry of the map-scaled speed table, in
+// proportion to the root of the real range (8.5 / 7.9 / 5 / 5.5 / 4.3 km); boom: its effect (BOOM in tank.js); kick: nudge on the lorry
+const RK = {
+  m13: { lay: 'rail', geo: [0.056, 0.066, 0.86, 1.43, 0.15], kg: 42.5, sig: { v: 0.012, az: 0.011 }, ripple: 0.42, vmax: 206, boom: 'm13', kick: 1, fx: 1 },
+  m13uk: { lay: 'rail', geo: [0.056, 0.066, 0.86, 1.43, 0.15], kg: 42.5, sig: { v: 0.006, az: 0.0045 }, ripple: 0.42, vmax: 186, boom: 'm13', kick: 1, fx: 1, band: [0.5, 0.42, 0.06] },
+  m20: { lay: 'rail', geo: [0.058, 0.068, 0.95, 2.09, 0.16], kg: 57.6, sig: { v: 0.013, az: 0.013 }, ripple: 0.5, vmax: 148, boom: 'm20', kick: 1.3, fx: 1.2, band: [0.35, 0.05, 0.03] },
+  m8: { lay: 'twin', geo: [0.036, 0.041, 0.42, 0.714, 0.095], kg: 8, sig: { v: 0.017, az: 0.017 }, ripple: 0.17, vmax: 166, boom: 'm8', kick: 0.3, fx: 0.6 },
+  m31: { lay: 'cell', geo: [0.109, 0.15, 0.95, 1.76, 0.165], kg: 92.4, sig: { v: 0.014, az: 0.014 }, ripple: 0.6, vmax: 148, boom: 'm31', kick: 2, fx: 1.9 },
+};
 export const GUNS = {
   l7: { name: '105 mm L7 (beralur)', short: 'L7 105', cal: 105, L: 52, Lmin: 40, Lmax: 62, v: [1475, 1173, 732], keP: 0.64, heatP: 0.7, heP: 0.7, mass: 2.6, reload: 5.0, evac: 'eccentric', evacPos: 0.5, sleeve: true, mrs: false, note: 'Meriam beralur L/52 (5,5 m) seperti di Leopard 1, M60, Centurion. Bore evacuator eksentrik di tengah laras.' },
   rh120: { name: '120 mm Rh-120 L/44', short: 'Rh-120', cal: 120, L: 44, Lmin: 38, Lmax: 60, v: [1650, 1140, 900], keP: 1, heatP: 1, heP: 1, mass: 3.3, reload: 6.0, evac: 'concentric', evacPos: 0.4, sleeve: true, mrs: true, note: 'Smoothbore L/44 (5,28 m) seperti M256 di M1A1/M1A2 dan Leopard 2A4.' },
@@ -40,7 +50,11 @@ export const GUNS = {
   how155: { name: '155 mm L/52 (howitzer)', short: '155 mm', cal: 155, L: 52, Lmin: 39, Lmax: 52, v: [827, 700, 827], ap: 120, heatP: 1, heP: 2.2, mass: 3.5, reload: 9.0, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, note: 'Meriam artileri 155 mm laras 8 m (CAESAR, Archer, PzH 2000). Hanya HE dan asap; bisa menembak tidak langsung dengan lintasan tinggi.' },
   // rockets on rails (BM-13). Real: 132 mm, 1.41 m, 42.5 kg with 4.9 kg of explosive, 355 m/s at burn-out, 8.5 km; here the speed
   // is scaled to the map like the howitzer's charges (Ballistics.indirect). reload: seconds per rocket (a crew needs minutes for all 16)
-  m13: { name: '132 mm M-13 (roket BM-13)', short: 'M-13', cal: 132, L: 36.7, Lmin: 36.7, Lmax: 36.7, v: [355, 355, 355], ap: 30, heatP: 1, heP: 1.0, mass: 2.1, reload: 2.2, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, rocket: 16, era: 'ww2', note: 'Peluncur Katyusha: 16 roket di 8 rel sepanjang 5 m, ditembakkan beruntun. Sebaran luas, isi ulang lama. Hanya bisa dipasang di dudukan terbuka.' },
+  m13: { name: '132 mm M-13 (roket BM-13)', short: 'M-13', cal: 132, L: 36.7, Lmin: 36.7, Lmax: 36.7, v: [355, 355, 355], ap: 30, heatP: 1, heP: 1.0, mass: 2.1, reload: 2.2, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, rocket: 16, rk: RK.m13, era: 'ww2', note: 'Peluncur Katyusha: 16 roket di 8 rel sepanjang 5 m, ditembakkan beruntun. Sebaran luas, isi ulang lama. Hanya bisa dipasang di dudukan terbuka.' },
+  m13uk: { name: '132 mm M-13UK (roket BM-13)', short: 'M-13UK', cal: 132, L: 36.7, Lmin: 36.7, Lmax: 36.7, v: [355, 355, 355], ap: 30, heatP: 1, heP: 1.0, mass: 2.1, reload: 2.4, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, rocket: 16, rk: RK.m13uk, era: 'ww2', note: 'M-13 yang berputar di udara: sebagian gas motor keluar menyamping. Sebaran jauh lebih rapat, jangkauan sedikit lebih pendek.' },
+  m20: { name: '132 mm M-20 (roket BM-13)', short: 'M-20', cal: 132, L: 36.7, Lmin: 36.7, Lmax: 36.7, v: [355, 355, 355], ap: 30, heatP: 1, heP: 1.5, mass: 2.0, reload: 3.8, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, rocket: 8, rk: RK.m20, era: 'ww2', note: 'Bahan peledak hampir empat kali M-13, roket lebih panjang dan lambat: hanya 8 di atas rel, jangkauan pendek.' },
+  m8: { name: '82 mm M-8 (roket BM-8-48)', short: 'M-8', cal: 82, L: 36.7, Lmin: 36.7, Lmax: 36.7, v: [355, 355, 355], ap: 30, heatP: 1, heP: 0.5, mass: 1.7, reload: 0.9, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, rocket: 48, rk: RK.m8, era: 'ww2', note: '48 roket kecil di dua tingkat rel, ditembakkan sangat rapat. Lemah satu per satu, menutup daerah luas: bagus untuk target ringan.' },
+  m31: { name: '300 mm M-31 (roket BM-31-12)', short: 'M-31', cal: 300, L: 36.7, Lmin: 36.7, Lmax: 36.7, v: [355, 355, 355], ap: 30, heatP: 1, heP: 1.8, mass: 1.9, reload: 4.6, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, rocket: 12, rk: RK.m31, era: 'ww2', note: '12 roket besar dalam rangka dua tingkat, 29 kg bahan peledak per roket. Sangat merusak, tetapi lambat, jarak pendek, dan isi ulang lama.' },
   rh130: { name: '130 mm Rh-130 L/51', short: 'Rh-130', cal: 130, L: 51, Lmin: 44, Lmax: 58, v: [1750, 1150, 900], keP: 1.32, heatP: 1.25, heP: 1.45, mass: 4.4, reload: 8.0, evac: 'concentric', evacPos: 0.42, sleeve: true, mrs: true, note: 'Meriam generasi baru (6,6 m). Kecepatan & penetrasi: estimasi (+~50% performa vs 120 mm menurut Rheinmetall).' },
 };
 export const gunOf = id => {
@@ -172,14 +186,15 @@ function portRow(r0, r1, za, zb, nH, turn, rh, x, y, z0) {
 const SOOT = [0.045, 0.04, 0.034]; // powder-blackened steel inside the bore and the brake
 
 // barrel in the gun frame (model units): from z0 (mantlet face) forward along +z on the gun line (x, y)
-// one M-13 rocket, metres, tail at z = 0, nose forward: motor tube, thicker warhead with its fuze, four fins, nozzle
+// one rocket, metres, tail at z = 0, nose forward: motor tube, thicker warhead with its fuze, four fins, nozzle (rk: RK entry)
 export const ROCKET_COL = [0.075, 0.085, 0.045];
-export function rocketGeo() {
-  const o = [], R = 0.066, body = new THREE.LatheGeometry([[0.001, 0.02], [0.035, 0.02], [0.05, 0], [0.056, 0.02], [0.056, 0.86], [R, 0.89], [R, 1.12], [0.058, 1.22], [0.042, 1.31], [0.024, 1.375]].map(q => new THREE.Vector2(...q)), 16); body.rotateX(Math.PI / 2); o.push(prep(body, ROCKET_COL));
-  const fz = new THREE.LatheGeometry([[0.024, 1.375], [0.02, 1.4], [0.012, 1.425], [0.001, 1.43]].map(q => new THREE.Vector2(...q)), 12); fz.rotateX(Math.PI / 2); o.push(prep(fz, [0.32, 0.27, 0.12]));
-  const band = new THREE.CylinderGeometry(R + 0.002, R + 0.002, 0.025, 16, 1, true); band.rotateX(Math.PI / 2); band.translate(0, 0, 0.93); o.push(prep(band, METAL));
-  const noz = new THREE.CircleGeometry(0.036, 12); noz.rotateY(Math.PI); noz.translate(0, 0, 0.012); o.push(prep(noz, DARK));
-  for (let i = 0; i < 4; i++) { const sh = new THREE.Shape([[0.05, 0.0], [0.15, 0.0], [0.15, 0.12], [0.05, 0.3]].map(q => new THREE.Vector2(...q))), f = new THREE.ExtrudeGeometry(sh, { depth: 0.005, bevelEnabled: false }); f.translate(0, 0, -0.0025); f.rotateX(Math.PI / 2); f.rotateZ(Math.PI / 4 + i * Math.PI / 2); o.push(prep(f, ROCKET_COL)); }
+export function rocketGeo(rk = RK.m13) {
+  const [r, R, Lm, L, F] = rk.geo, k = R / 0.066, o = [], V2 = a => a.map(q => new THREE.Vector2(...q)), nose = Math.min(3.9 * R, (L - Lm) * 0.6), z1 = L - nose;
+  const body = new THREE.LatheGeometry(V2([[0.001, 0.02], [r * 0.62, 0.02], [r * 0.9, 0], [r, 0.02], [r, Lm], [R, Lm + 0.03 * k], [R, z1], [R * 0.88, z1 + nose * 0.32], [R * 0.64, z1 + nose * 0.61], [R * 0.36, L - 0.055 * k]]), 16); body.rotateX(Math.PI / 2); o.push(prep(body, ROCKET_COL));
+  const fz = new THREE.LatheGeometry(V2([[R * 0.36, L - 0.055 * k], [R * 0.3, L - 0.03 * k], [R * 0.18, L - 0.005 * k], [0.001, L]]), 12); fz.rotateX(Math.PI / 2); o.push(prep(fz, [0.32, 0.27, 0.12]));
+  const band = new THREE.CylinderGeometry(R + 0.002, R + 0.002, 0.025 * (rk.band ? 2.4 : 1), 16, 1, true); band.rotateX(Math.PI / 2); band.translate(0, 0, Lm + 0.07 * k); o.push(prep(band, rk.band || METAL));
+  const noz = new THREE.CircleGeometry(r * 0.64, 12); noz.rotateY(Math.PI); noz.translate(0, 0, 0.012); o.push(prep(noz, DARK));
+  for (let i = 0; i < 4; i++) { const sh = new THREE.Shape(V2([[r * 0.9, 0], [F, 0], [F, F * 0.8], [r * 0.9, F * 2]])), f = new THREE.ExtrudeGeometry(sh, { depth: 0.005, bevelEnabled: false }); f.translate(0, 0, -0.0025); f.rotateX(Math.PI / 2); f.rotateZ(Math.PI / 4 + i * Math.PI / 2); o.push(prep(f, ROCKET_COL)); }
   return mergeGeometries(o, false);
 }
 

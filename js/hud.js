@@ -3,7 +3,7 @@
 import { pick } from './i18n.js';
 import { TankIcon, drawSprite } from './tankicon.js';
 import * as THREE from 'three';
-import { ARTY_SIG, ROCKET_SIG, GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
+import { ARTY_SIG, rocketSig, GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
 import { SURF, N, HALF, CELL, WORLD, AREAS } from './terrain.js';
 import { S as CFG_S } from './config.js';
 const DIRS = { id: { 0: 'U', 45: 'TL', 90: 'T', 135: 'TG', 180: 'S', 225: 'BD', 270: 'B', 315: 'BL' }, en: { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' }, ru: { 0: 'С', 45: 'СВ', 90: 'В', 135: 'ЮВ', 180: 'Ю', 225: 'ЮЗ', 270: 'З', 315: 'СЗ' } };
@@ -320,7 +320,7 @@ export class HUD {
     const path = (pts, close) => { c.beginPath(); let n = 0; for (const q of pts) if (q) { n++ ? c.lineTo(q[0], q[1]) : c.moveTo(q[0], q[1]); } if (close) c.closePath(); };
     const both = (w, f, cl = col) => { for (const [s, x] of [['rgba(0,0,0,.55)', w + 1.8], [cl, w]]) { c.strokeStyle = s; c.lineWidth = x * r; f(); c.stroke(); } };
     if (ok) { // range / bearing spread at this distance -> ellipse on the ground (1.18 sigma: half of the rounds)
-      const b = Math.atan2(T.x - P.pos.x, T.z - P.pos.z), G2 = P.M.rocket ? ROCKET_SIG : ARTY_SIG, sR = Math.max(1.5, 2 * G2.v * g.artyR * 1.18), sA = Math.max(1.5, G2.az * g.artyR * 1.18), s = Math.sin(b), k = Math.cos(b);
+      const b = Math.atan2(T.x - P.pos.x, T.z - P.pos.z), G2 = P.M.rocket ? rocketSig(P.M) : ARTY_SIG, sR = Math.max(1.5, 2 * G2.v * g.artyR * 1.18), sA = Math.max(1.5, G2.az * g.artyR * 1.18), s = Math.sin(b), k = Math.cos(b);
       const ring = m => Array.from({ length: 41 }, (_, i) => { const a = i / 40 * 2 * Math.PI, u = Math.cos(a) * sR * m, v = Math.sin(a) * sA * m; return scr(T.x + s * u + k * v, T.y + 0.3, T.z + k * u - s * v); });
       both(1.6, () => path(ring(1), true)); c.globalAlpha = 0.6; both(1, () => path(ring(2.1), true)); c.globalAlpha = 1;
     }
@@ -408,7 +408,7 @@ export class HUD {
     c.font = `600 ${11 * r}px "Barlow Condensed",monospace`;
     if (!rv) c.fillText('BS ' + set, cx, yR + 16 * r);
     // round + ready / reload on the left, magnification + channel on the right (inside the eyepiece)
-    const lbl = P.loaded ? AMMO[P.loaded].name : P.loading ? AMMO[P.loading].name : '---';
+    const lbl = P.M.rocket && P.M.design ? P.M.design.stats.g.short : P.loaded ? AMMO[P.loaded].name : P.loading ? AMMO[P.loading].name : '---';
     const yD = cy + R * 0.3, xl = cx - R * 0.58, xr = cx + R * 0.58;
     c.font = `600 ${13 * r}px "Barlow Condensed",monospace`; c.textAlign = 'center';
     c.fillText(lbl, xl, yD);

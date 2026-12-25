@@ -10,6 +10,7 @@ const G = 9.81;
 export const ARTY_CHARGES = [58, 67, 77, 88, 101, 116, 134, 154, 177, 204]; // each 15% faster than the last, so that their ranges overlap
 const ARTY_VMAX = 240, ARTY_DRAG = 4e-5, ARTY_LO = 46 * Math.PI / 180, ARTY_HI = 69.5 * Math.PI / 180;
 const ROCKET_V = [48, 54, 60, 67, 75, 84, 94, 105, 118, 132, 148, 166, 186, 206], ROCKET_FAR = 30 * Math.PI / 180, ROCKET_NEAR = 20 * Math.PI / 180;
+const speeds = rk => rk.vmax ? ROCKET_V.filter(v => v <= rk.vmax) : ROCKET_V;
 const tmp = new THREE.Vector3(), p1 = new THREE.Vector3(), dir = new THREE.Vector3();
 
 export class Ballistics {
@@ -20,7 +21,7 @@ export class Ballistics {
     const DS = type !== 'MG' && owner && owner.M && owner.M.design && owner.M.design.stats; // a workshop gun: its own muzzle velocity / penetration / HE blast
     if (DS) { p.vMul = DS.vMul[type] || 1; p.penMul = DS.penMul[type] || 1; p.blastMul = DS.blastMul || 1; }
     p.hw = DS ? bigShell(owner) : null; p.rocket = !!(p.hw && owner.M.rocket); p.arty = p.rocket || !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
-    if (p.rocket) p.tracer = this.game.fx.rocket();
+    if (p.rocket) p.tracer = this.game.fx.rocket(owner.M.rk);
     else if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? 6 : p.arty ? 2 : 16, type === 'MG' ? 0.6 : p.arty ? 0.7 : 1.6);
     // main-gun rounds leave a glowing trail of where they have been: the arc of the drop is plain to see
     if (tracer && type !== 'MG' && !p.arty) p.trail = this.game.fx.trail(A.col);
@@ -264,8 +265,9 @@ export class Ballistics {
   // high-angle fire on a point at horizontal distance R and height dh from the trunnions; Lb: trunnion to muzzle.
   // -> { v, charge, elev, tof } with the smallest charge that gets there, or { why } when it cannot
   // rockets: a flatter arc (20-30 degrees), the speed taken from a finer table so that every distance is covered
+  // rocket: true, or the rocket's data (vmax: the fastest it flies)
   indirect(R, dh, Lb = 6, rocket = false) {
-    const CH = rocket ? ROCKET_V : ARTY_CHARGES, LO = rocket ? ROCKET_FAR : ARTY_LO, HI = rocket ? ROCKET_NEAR : ARTY_HI; // LO throws farthest, HI nearest
+    const CH = rocket ? speeds(rocket) : ARTY_CHARGES, LO = rocket ? ROCKET_FAR : ARTY_LO, HI = rocket ? ROCKET_NEAR : ARTY_HI; // LO throws farthest, HI nearest
     const fly = (v, a) => { // horizontal distance and time where the round comes down through the height dh
       let x = Lb * Math.cos(a), y = Lb * Math.sin(a), vx = v * Math.cos(a), vy = v * Math.sin(a), t = 0; const dt = 0.05;
       for (let i = 0; i < 1200; i++) { const sp = Math.hypot(vx, vy), k = 1 - ARTY_DRAG * sp * dt, nx = vx * k, ny = vy * k - G * dt, y1 = y + (vy + ny) / 2 * dt, x1 = x + (vx + nx) / 2 * dt;
@@ -284,7 +286,7 @@ export class Ballistics {
   // the flattest shot at a point near by: the highest speed whose low arc still clears minE (the lorry's own cab lies in front
   // of the gun, so close targets ahead need a slower round and those abeam get a flat one). -> as indirect(), with direct: true
   flat(R, dh, Lb, minE, rocket) {
-    const CH = [34, 41, ...(rocket ? ROCKET_V : ARTY_CHARGES)], lo0 = Math.max(-0.4, minE), HI = 0.55;
+    const CH = [34, 41, ...(rocket ? speeds(rocket) : ARTY_CHARGES)], lo0 = Math.max(-0.4, minE), HI = 0.55;
     const at = (v, a) => { let x = Lb * Math.cos(a), y = Lb * Math.sin(a), vx = v * Math.cos(a), vy = v * Math.sin(a), t = 0; const dt = 0.04; // height over R, and when
       for (let i = 0; i < 900; i++) { const k = 1 - ARTY_DRAG * Math.hypot(vx, vy) * dt, nx = vx * k, ny = vy * k - G * dt, x1 = x + (vx + nx) / 2 * dt, y1 = y + (vy + ny) / 2 * dt;
         if (x1 >= R) { const u = Math.max(0, (R - x) / (x1 - x)); return [y + (y1 - y) * u, t + dt * u]; } x = x1; y = y1; vx = nx; vy = ny; t += dt; }

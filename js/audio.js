@@ -221,10 +221,12 @@ export class Audio {
     if (own) this.noise(null, { dur: 1.4, f0: 220, f1: 30, vol: 0.9, own: true }); // recoil rumble in hull
   }
   // a rocket leaving its rail: a recorded launch (CC0) with a howl that slides down as it flies away
-  rocket(pos, own) {
-    this.sfx('rocket', pos, { vol: own ? 0.75 : 1.5, ref: 55, own });
-    this.noise(pos, { dur: 1.3, f0: 1500, f1: 420, q: 9, type: 'bandpass', vol: own ? 0.5 : 0.9, own, ref: 55, attack: 0.05 });
-    if (own) this.noise(null, { dur: 0.7, f0: 260, f1: 40, vol: 0.45, own: true });
+  // s: size of the rocket (1 = M-13): small ones hiss higher and softer, big ones roar deeper
+  rocket(pos, own, s = 1) {
+    const r = Math.pow(s, -0.35), v = Math.min(1.25, Math.pow(s, 0.45));
+    this.sfx('rocket', pos, { vol: (own ? 0.75 : 1.5) * v, rate: r, ref: 55, own });
+    this.noise(pos, { dur: 1.3 * (s < 1 ? 0.7 : 1), f0: 1500 * r, f1: 420 * r, q: 9, type: 'bandpass', vol: (own ? 0.5 : 0.9) * v, own, ref: 55, attack: 0.05 });
+    if (own) this.noise(null, { dur: 0.7, f0: 260, f1: 40, vol: 0.45 * v, own: true });
   }
   // one recorded M240 shot (0.38 s with its short echo) per round: the sound stops as soon as the gun stops firing
   mg(pos, own) { this.play('mg', pos, { vol: (own ? 0.45 : 0.7) * (0.9 + Math.random() * 0.2), rate: 0.94 + Math.random() * 0.12, ref: 25, own }); }

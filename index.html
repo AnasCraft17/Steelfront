@@ -238,7 +238,8 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 #garageUI>*{pointer-events:auto}
 #garageTop{position:absolute;left:16px;top:max(14px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center}
 #garagePanel{position:absolute;right:12px;top:max(14px,env(safe-area-inset-top));bottom:14px;width:min(330px,46vw);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
-#modelChips{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+#modelChips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#rkChips{margin-top:8px}#rkChips small{color:var(--dim)}#rkChips.hidden{display:none}
 #modelChips.hidden{display:none}
 #modelChips .chip{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 4px 7px;text-align:center}
 #modelChips .pic{width:100%;aspect-ratio:1/.52;border-radius:4px;background:#26302a;overflow:hidden}

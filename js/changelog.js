@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 135, title: 'Keluarga Katyusha: peluncur dan roket baru', items: [
+    'Dua truk baru: Katyusha BM-8-48 (48 roket kecil 82 mm, salvo sangat cepat) dan BM-31-12 (12 roket besar 300 mm, daya ledak terkuat).',
+    'BM-13 kini punya tiga jenis roket: M-13 biasa, M-13UK yang jauh lebih akurat, dan M-20 yang lebih berat (8 roket). Pilih di garasi, bagian Jenis roket.',
+    'Setiap roket punya model, suara, asap, sebaran, jangkauan, dan waktu isi ulang sendiri.',
+  ] },
   { id: 134, title: 'Bidikan jarak dekat untuk truk artileri, kamera drone lebih ringan', items: [
     'Kamera drone analog tidak lagi tersendat: efek gambarnya kini jauh lebih ringan, dan garis robek serta bintik kasar yang terlihat seperti lag dihapus.',
     'Suara kru langsung berhenti saat garasi atau mode build dibuka, juga di tengah pertempuran, dan kembali setelah Anda keluar.',
