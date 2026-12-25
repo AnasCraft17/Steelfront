@@ -57,6 +57,9 @@ export const AMMO = {
   MG:     { name: 'MG', full: 'Coax 7,62 mm', v0: 850, drag: 4e-4, pen: (d, v = 850 * Math.exp(-4e-4 * d)) => 14 * Math.pow(Math.min(1, v / 850), 1.43), // AP-ball: ~14 mm RHA at short range
             ric: 55, ricT: [45, 65], kind: 'MG', spall: 0, cone: 0, blast: 0, bpow: 6, col: 0xffe066 },
 };
+// the 155 mm shell: fx = size of the explosion, area / pow = times the 120 mm's radius and force against buildings,
+// near = how close (m) to a tank's centre it matters, reach / shock = how far (m) it breaks tracks / hurts the crew
+export const HW = { fx: 3, area: 1.6, pow: 1.7, near: 23, reach: 17, shock: 11 };
 // War Thunder-like ricochet: none below ricT[0], certain above ricT[1], linear chance in between; a plate much
 // thinner than the round (overmatch) cannot deflect a long-rod penetrator
 export function ricochets(A, angle, thick) {
@@ -66,20 +69,34 @@ export function ricochets(A, angle, thick) {
   return Math.random() < (angle - a0) / (a1 - a0);
 }
 // Tank-to-tank contact (used by the game loop and the test harness)
+// a hull = a row of circles as wide as the vehicle, along its real length (a lorry is longer than a tank)
+function hullRow(t) {
+  const hl = (t.M.hl || 4.0) * S, r = Math.min((t.M.hw || 1.95) * S, hl), n = Math.max(2, Math.ceil((hl - r) / r) + 1), o = [];
+  for (let i = 0; i < n; i++) o.push(-(hl - r) + 2 * (hl - r) * i / (n - 1));
+  return { hl, r, o };
+}
+export const RAM_MIN = 4.5; // closing speed (m/s, 16 km/h) from which a collision does damage
+// damage to a tank of mass m hit by one of mass mo at closing speed rel; share: how much of that speed was the other's
+export function ramDamage(rel, m, mo, share) {
+  if (rel <= RAM_MIN) return 0;
+  return Math.min(170, 10 * (rel - RAM_MIN) * Math.min(1.7, Math.max(0.3, 2 * mo / (m + mo))) * (0.3 + 0.7 * share));
+}
+const _hullLen = t => (t._row || (t._row = hullRow(t))).hl;
 export function collideTanks(T, audio) {
   for (let i = 0; i < T.length; i++) for (let j = i + 1; j < T.length; j++) {
-    // each hull = 3 circles along its length; momentum exchange by mass (a fast heavy tank shoves a stopped
-    // one aside, two equal tanks meeting head-on both stop), positions separated by inverse mass
+    // momentum exchange by mass (a fast heavy tank shoves a stopped one aside, two equal tanks meeting head-on both
+    // stop), positions separated by inverse mass
     const a = T[i], b = T[j]; if (a.puppet && b.puppet) continue;
-    if (Math.abs(b.pos.x - a.pos.x) > 12 || Math.abs(b.pos.z - a.pos.z) > 12) continue;
-    const fa = a.forward, fb = b.forward, hl = 4.0 * 0.92, r = 1.95 * 0.92;
+    if (Math.abs(b.pos.x - a.pos.x) > 16 || Math.abs(b.pos.z - a.pos.z) > 16) continue;
+    const fa = a.forward, fb = b.forward, A = a._row || (a._row = hullRow(a)), B = b._row || (b._row = hullRow(b)), rr = A.r + B.r;
+    if (Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z) > A.hl + B.hl) continue;
     let best = null;
-    for (const oa of [-(hl - r), 0, hl - r]) for (const ob of [-(hl - r), 0, hl - r]) {
+    for (const oa of A.o) for (const ob of B.o) {
       const dx = b.pos.x + fb.x * ob - a.pos.x - fa.x * oa, dz = b.pos.z + fb.z * ob - a.pos.z - fa.z * oa, d = Math.hypot(dx, dz);
-      if (d < 2 * r && (!best || d < best.d)) best = { d, dx, dz };
+      if (d < rr && (!best || d < best.d)) best = { d, dx, dz, oa };
     }
     if (!best) continue;
-    const d = Math.max(0.01, best.d), nx = best.dx / d, nz = best.dz / d, pen = 2 * r - d;
+    const d = Math.max(0.01, best.d), nx = best.dx / d, nz = best.dz / d, pen = rr - d;
     const ia = a.puppet ? 0 : 1 / a.mass, ib = b.puppet ? 0 : 1 / b.mass, is = ia + ib; if (!is) continue;
     a.pos.x -= nx * pen * ia / is; a.pos.z -= nz * pen * ia / is; b.pos.x += nx * pen * ib / is; b.pos.z += nz * pen * ib / is;
     const ra = a.right, rb = b.right;
@@ -91,6 +108,11 @@ export function collideTanks(T, audio) {
       t.vL += dvf; t.vR += dvf; t.v += dvf; t.vs += dvs;
     }
     const rel = -vn; if (rel > 2.5) { a.shake(Math.min(0.8, rel / 10)); b.shake(Math.min(0.8, rel / 10)); audio.impact(a.pos.clone().add(b.pos).multiplyScalar(0.5).setY(a.y + 1), false, Math.min(1, rel / 12)); }
+    if (rel > RAM_MIN && a.alive && b.alive && a.game.onRam) { // hard enough to hurt: the one that drove into the other takes less
+      const sa = Math.max(0, vax * nx + vaz * nz), sb = Math.max(0, -vbx * nx - vbz * nz), sh = sa + sb > 0 ? sa / (sa + sb) : 0.5;
+      const at = new THREE.Vector3(a.pos.x + fa.x * best.oa + nx * A.r, a.y + 0.9, a.pos.z + fa.z * best.oa + nz * A.r);
+      a.game.onRam(a, b, at, ramDamage(rel, a.mass, b.mass, 1 - sh), ramDamage(rel, b.mass, a.mass, sh), sh);
+    }
   }
 }
 
@@ -879,6 +901,7 @@ export class Tank {
     const L = opts.load || { APFSDS: 30, HEAT: 14, HE: 10, SMOKE: 6 };
     if (this.M.howitzer) { this.howitzerLoad(L); }
     const rk = this.M.howitzer ? { ready: { APFSDS: 0, HEAT: 0, HE: this.hLoad.HE, SMOKE: this.hLoad.SMOKE }, hull: { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } } : splitRack(L, opts.rack); this.ammo = rk.ready; this.hullAmmo = rk.hull; this.mgAmmo = 2400; this.xferT = 0;
+    this.fullLoad = {}; for (const k of AMMO_ORDER) this.fullLoad[k] = (rk.ready[k] || 0) + (rk.hull[k] || 0); // what the base fills it up to
     // bought equipment brought into this battle (player only)
     const X = opts.extra || {};
     this.extinguishers += X.ext || 0; this.repairKits += X.repair || 0; this.medkits = X.med || 0; this.halonSpare = X.halon || 0; this.mgBelts = X.belt || 0; this.healing = 0;
@@ -1663,6 +1686,17 @@ export class Tank {
     }
     if (this.input.fire) { this.input.fire = false; this.fireMain(); }
   }
+  // resupply at the base: one round of what is missing from the load it set out with, null when full
+  ammoShort() { let n = 0; for (const k of AMMO_ORDER) n += Math.max(0, this.short(k)); return n; }
+  short(k) { return (this.fullLoad[k] || 0) - (this.ammo[k] || 0) - (this.hullAmmo[k] || 0) - (this.loaded === k || this.loading === k ? 1 : 0); }
+  resupply() {
+    const k = this.short(this.selAmmo) > 0 ? this.selAmmo : AMMO_ORDER.reduce((a, b) => this.short(b) > (a ? this.short(a) : 0) ? b : a, null);
+    if (this.mgAmmo < 2400) this.mgAmmo = Math.min(2400, this.mgAmmo + 120);
+    if (!k) return null;
+    if (this.M.howitzer) this.ammo[k]++; else this.stowRound(k);
+    this._lowSaid = false; if (!this.loaded && !this.loading) this.startReload();
+    return k;
+  }
   // ---------------- damage model ----------------
   // world-space raycast against armour plates: returns sorted list of plate hits
   raycastPlates(p0, dir, maxT) {
@@ -1840,9 +1874,9 @@ export class Tank {
     if (report) report.modules.push('Panel armor terlepas');
   }
   detonateOutside(proj, point, A, report) {
-    this.game.fx.explosion(point, proj.hw ? 2 : A.kind === 'HE' ? 1.2 : 0.6); this.game.audio.explosion(point, A.kind === 'HE' ? 1 : 0.6);
+    this.game.fx.explosion(point, proj.hw ? HW.fx : A.kind === 'HE' ? 1.2 : 0.6); this.game.audio.explosion(point, proj.hw ? 1.8 : A.kind === 'HE' ? 1 : 0.6);
     // blast damages external modules near the impact. A 155 mm shell (about 7 kg of explosive, twice the 120 mm's) breaks
-    // tracks from 3 m away, and its shock reaches the crew: game values, set by feel
+    // tracks from 9 m away, and its shock reaches the crew: game values, set by feel
     const hw = proj.hw && A.kind === 'HE'; let near = 99;
     for (const pl of this.M.plates) {
       if (pl.type !== 'ext' && !pl.skirt) continue;
@@ -1851,16 +1885,17 @@ export class Tank {
       const fr = this.frames[pl.part]; const lp = fr.worldToLocal(point.clone());
       const c = new THREE.Vector3(THREE.MathUtils.clamp(lp.x, pl.min[0], pl.max[0]), THREE.MathUtils.clamp(lp.y, pl.min[1], pl.max[1]), THREE.MathUtils.clamp(lp.z, pl.min[2], pl.max[2]));
       fr.localToWorld(c);
-      const d = c.distanceTo(point), r = hw ? 9 : A.kind === 'HE' ? 3.5 : 2; near = Math.min(near, d); if (d >= r) continue;
-      const k = hw ? Math.min(1.2, 1.35 * (1 - d / r)) : 1 - d / r, trk = pl.module === 'trackL' || pl.module === 'trackR';
+      const d = c.distanceTo(point), r = hw ? HW.reach : A.kind === 'HE' ? 3.5 : 2; near = Math.min(near, d); if (d >= r) continue;
+      const k = hw ? Math.min(1.7, 2.3 * (1 - d / r)) : 1 - d / r, trk = pl.module === 'trackL' || pl.module === 'trackR';
       if (pl.skirt) this.damageSkirt(pl.id, (A.kind === 'HE' ? 130 : 60) * k, report, null, point);
       else this.damageModule(pl.module, (A.kind === 'HE' ? (trk ? 110 : 70) : (trk ? 60 : 35)) * k, report);
     }
-    if (hw) { const q = Math.max(0, 1 - near / 5), thin = this.mass < 32000 ? 1.6 : 1; for (const id of this.crewIds()) this.damageModule(id, 62 * q * q * thin * (0.4 + Math.random()), report); }
+    if (hw) { const q = Math.max(0, 1 - near / HW.shock), thin = this.mass < 32000 ? 1.6 : 1; for (const id of this.crewIds()) this.damageModule(id, 130 * q * q * thin * (0.4 + Math.random()), report);
+      if (near < 4) for (const id of ['engine', 'trans']) this.damageModule(id, 70 * (1 - near / 4) * thin * (0.5 + Math.random()), report); }
     else if (A.kind === 'HE') { // concussion of crew through thin roof/rear armour
       for (const id of this.crewIds()) if (Math.random() < 0.25) this.damageModule(id, 8, report);
     }
-    this.game.world.explode(point, A.kind === 'HE' ? 5 : 2, A.kind === 'HE' ? 300 : 120);
+    this.game.world.explode(point, hw ? 11 : A.kind === 'HE' ? 5 : 2, hw ? 900 : A.kind === 'HE' ? 300 : 120);
   }
   penetrate(proj, A, point, dir, residual, report, weak = false) {
     // the penetrator / jet continues and fragments (spall) spray into the interior
@@ -1889,11 +1924,26 @@ export class Tank {
       hits.sort((a, b) => a.t - b.t);
       for (let i = 0; i < Math.min(f.pierce, hits.length); i++) this.damageModule(hits[i].id, f.dmg * (i ? 0.6 : 1), report);
     }
-    if (A.kind === 'HE') for (const id of this.crewIds()) this.damageModule(id, proj.hw ? 60 + 70 * Math.random() : 30 * Math.random(), report);
+    if (A.kind === 'HE') for (const id of this.crewIds()) this.damageModule(id, proj.hw ? 90 + 90 * Math.random() : 30 * Math.random(), report);
     // internal flash
     const inside = point.clone().addScaledVector(dir, 0.8);
     this.game.fx.flash(inside, 40, 0.15, 0xff8030);
     this.shake(0.8);
+  }
+  // struck by another tank at `at`: the tracks, skirts and outside gear there, whatever is behind that wall, and the crew
+  ramHit(at, dmg, report) {
+    if (!this.alive || !(dmg > 0)) return;
+    const l = at.clone().sub(this.pos), f = this.forward, R = _hullLen(this), lz = l.x * f.x + l.z * f.z; at = at.clone().setY(this.y + 0.9);
+    for (const pl of this.M.plates) {
+      if ((pl.type !== 'ext' && !pl.skirt) || (pl.skirt && this.skirts[pl.id].gone)) continue;
+      const fr = this.frames[pl.part], c = fr.worldToLocal(at.clone()); c.set(THREE.MathUtils.clamp(c.x, pl.min[0], pl.max[0]), THREE.MathUtils.clamp(c.y, pl.min[1], pl.max[1]), THREE.MathUtils.clamp(c.z, pl.min[2], pl.max[2])); fr.localToWorld(c);
+      const k = 1 - c.distanceTo(at) / 1.7; if (k <= 0) continue;
+      if (pl.skirt) this.damageSkirt(pl.id, dmg * 1.3 * k, report, null, at);
+      else this.damageModule(pl.module, dmg * (pl.module === 'trackL' || pl.module === 'trackR' ? 1.15 : 0.8) * k, report);
+    }
+    if (lz < -0.55 * R) for (const id of ['engine', 'trans']) this.damageModule(id, dmg * 0.55, report); // rammed in the engine bay
+    if (dmg > 25) for (const id of this.crewIds()) this.damageModule(id, (dmg - 25) * (0.2 + 0.5 * Math.random()) * (this.mass < 32000 ? 1.5 : 1), report); // thrown about inside
+    this.game.fx.sparks(at, 14, new THREE.Vector3(0, 1, 0));
   }
   damageModule(id, dmg, report) {
     const m = this.modules[id]; if (!m || dmg <= 0) return;
@@ -1956,6 +2006,8 @@ export class Tank {
     this.fire = { t: 0, src, fx: this.game.fx.fire(this.body, pos, 999, 1.4) };
     if (this.isPlayer) { this.game.msg('KEBAKARAN! Tekan pemadam (X)', 3); this.game.crewVoice && this.game.crewVoice('fireon'); }
   }
+  // seen by the infrared camera (artillery view): the whole vehicle glows by its heat, 0 = ordinary look
+  setHeat(h) { if (h === (this.heat || 0)) return; this.heat = h; for (const e of this.mats) { const m = e.m; if (!m.emissive) continue; if (!e.em) e.em = m.emissive.clone(); if (h) m.emissive.setScalar(h * (e.track ? 0.6 : this.game.night ? 0.8 : 1.15)); else m.emissive.copy(e.em); } }
   // ---- repair kit: the crew fixes every damaged (non-crew) module and re-fits broken tracks. Needs ~8 s standing still.
   isCrew(id) { const d = this.M.modules.find(m => m.id === id) || MODULE_DEF[id]; return !!(d && d.crew); }
   crewIds() { return this.M.modules.filter(m => m.crew).map(m => m.id); }

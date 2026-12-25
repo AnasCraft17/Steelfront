@@ -108,6 +108,10 @@ Game 3D tank berbasis web (Three.js r160, JavaScript modular tanpa build step) y
 | Undo / redo bengkel | Selesai (diuji di browser, belum di HP) | Tombol di kiri atas bengkel; riwayat 100 langkah di memori (`hist`, `note`, `step` di `js/workshop.js`), hilang saat aplikasi ditutup. |
 | Pilihan bahasa (Indonesia, Inggris, Rusia) | Selesai (diuji di browser, belum di HP) | Menu utama dan Pengaturan (`S.lang`). Teks di kode tetap bahasa Indonesia; `js/i18n.js` menerjemahkannya saat tampil (halaman lewat MutationObserver, kanvas lewat `fillText`). Teks baru: tambah baris di `js/i18n-dict.js` (`#` = angka, `{}` = teks apa saja). Huruf Kiril: Roboto Condensed (OFL) di `assets/fonts`. Terjemahan catatan update: `js/changelog-i18n.js`; CI menulisnya dalam tiga bahasa ke catatan rilis (`js/relnotes.js`). Suara kru tidak diterjemahkan. |
 | 10 vs 10 | Selesai (diuji di browser) | `js/battle10.js`: 20 kursi, kursi kosong diisi AI, 3 tank per kursi, pilihan tank bergambar setelah hancur (`tankPic` di `js/main.js`, juga dipakai di pilihan kendaraan Garasi), menonton rekan. Sendiri lewat Pilih mode, atau bersama lewat Multiplayer. Artileri mulai paling belakang (`teamBase` di `js/main.js`), juga di PvP. |
+| Tabrakan | Selesai (diuji di browser) | `collideTanks` / `ramDamage` di `js/tank.js`, `onRam` / `ramTake` di `js/main.js`: di atas 16 km/jam menabrak merusak rantai, skirt, mesin, dan kru menurut kecepatan dan berat; penabrak kena lebih sedikit; rekan setim tidak terluka. Panjang badan mengikuti kendaraan. Mabar: pesan `ram`. |
+| Isi amunisi di base | Selesai (diuji di browser) | `updateSupply` di `js/main.js`: radius 50 m dari base tim (artileri: base belakangnya) atau titik awal di mode lain, saat tank pelan. Ditandai di minimap dan peta. |
+| Papan skor tim | Selesai (diuji di browser) | `scoreboard` di `js/main.js`, `#score` di `index.html`: biru kiri, merah kanan, waktu, sisa tank, kesempatan. |
+| Bidikan artileri inframerah | Selesai (diuji di browser) | `sightLook` di `js/main.js`, `setHeat` di `js/tank.js`: putih = panas. |
 | Rantai besi | Selesai (diuji di browser) | `steelFrag` dan `pinJoints` di `js/tank.js` (M1), `trackTexture` di `js/builder.js` (Bengkel). |
 | Posisi laras | Selesai (diuji di browser, belum di HP) | Bengkel, tab Posisi: `off.gun` = [kiri, maju, atas] dibatasi pelat depan turret (`frontRay` di `js/builder.js`); koreksi arah bidik `Tank.gunSide`; momen rekoil dari letak meriam di `recoilImpulse`. |
 | Efek cahaya dan bahan | Selesai (diuji di browser pada kelima preset, belum di HP) | `js/lux.js`, setelan `lux`: bayangan PCSS (`installLux`), peta normal/kekasaran/rongga dari foto tekstur (`reliefPixels`), cahaya tembus daun (`translucent`), rim Fresnel (`RIM`), kaustik (`CAUSTICS`), cermin air (`PlanarReflection`, reflection 2), oklusi ambien + kabut volumetrik setengah resolusi (`LightPass`). Air: `waterMaterial` di `js/gfx.js`. |
@@ -305,14 +309,15 @@ Di sight penembak, laras diarahkan dari moncongnya ke titik di tengah reticle (k
 
 ## Kredit musik (BGM)
 
-- `bgm_menu.ogg` — *Military March* oleh **Bogart VGM**, lisensi CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/) — https://opengameart.org/content/military-march
-- `bgm_battle.ogg` — *The Enemy Marches* oleh **Peter Eastman**, lisensi CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://opengameart.org/content/the-enemy-marches
-- `bgm_menu2.ogg` — *Laments of the War* oleh **Cethiel**, CC0 — https://opengameart.org/content/laments-of-the-war
-- `bgm_battle2.ogg` — *War Theme* oleh **Spring Spring**, CC0 — https://opengameart.org/content/war-theme
-- `bgm_battle3.ogg` — *Wasteland Showdown* oleh **Matthew Pablo** (http://www.matthewpablo.com), lisensi CC-BY 3.0 — https://opengameart.org/content/wasteland-showdown-battle-music
-- `bgm_battle4.ogg` — *The Tread of War*, composed by **Jonathan Shaw** (www.jshaw.co.uk), lisensi CC-BY 3.0 — https://opengameart.org/content/the-tread-of-war-rpg-orchestral-essentials-military-music
+- `bgm_strike.ogg` (menu) — *Tropic Strike (Live Orchestra)* oleh **Matthew Pablo** (http://www.matthewpablo.com), lisensi CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://opengameart.org/content/tropic-strike-live-orchestra
+- `bgm_brother.ogg` (menu) — *You Were My Brother (Live Orchestra)* oleh **Matthew Pablo** (http://www.matthewpablo.com), lisensi CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://opengameart.org/content/you-were-my-brother-live-orchestra
+- `bgm_raid.ogg` (pertempuran) — *Dream Raid (Full Version)* oleh **Matthew Pablo** (http://www.matthewpablo.com), lisensi CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://opengameart.org/content/dream-raid-cinematic-action-soundtrack
+- `bgm_howitzer.ogg` (pertempuran) — *Howitzer* oleh **joeBaxterWebb**, lisensi CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/) — https://opengameart.org/content/howitzer
+- `bgm_conflict.ogg` (pertempuran) — *Conflict* oleh **Alexandr Zhelanov**, lisensi CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/) — https://opengameart.org/content/conflict
+- `bgm_spotted.ogg` (pertempuran) — *Enemy spotted* oleh **Alexandr Zhelanov**, lisensi CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://opengameart.org/content/enemy-spotted
+- `bgm_ourbattle.ogg` (pertempuran) — *It's Our Battle* oleh **Alexandr Zhelanov**, lisensi CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/) — https://opengameart.org/content/its-our-battle
 
-Keduanya dikonversi/dikompres ke OGG.
+Perubahan: jeda hening di awal dipotong, volume diratakan ke −16 LUFS, dikompres ke OGG.
 
 ## Kredit suara mesin & track (CC-BY 3.0)
 

@@ -353,7 +353,35 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 #tbMode.gone{opacity:0}
 #tbMode.hide{display:none}
 #tbObj{font-weight:700}
-#tbObj:empty{display:none}
+#tbObj:empty,#tbObj.hidden{display:none}
+/* team battles: blue left, red right, the clock between them, tanks left as bars, own chances as small tanks */
+#topbar:has(#score:not(.hidden)){flex-direction:column;align-items:center;gap:0;max-width:none;overflow:visible}
+#topbar:has(#score:not(.hidden)) #tbMode{display:none}
+#score{--a:#2f8bff;--b:#ff4136;display:flex;flex-direction:column;align-items:center;line-height:1}
+#score .sbRow{display:flex;align-items:stretch;height:26px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.55))}
+#score .sbT{display:flex;align-items:center;gap:8px;width:132px;padding:0 10px;color:#fff}
+#score .sbT.a{justify-content:flex-end;padding-right:14px;background:linear-gradient(90deg,rgba(22,72,150,.35),#1f6fe0);clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%)}
+#score .sbT.b{padding-left:14px;background:linear-gradient(270deg,rgba(140,26,22,.35),#d8322a);clip-path:polygon(0 0,calc(100% - 9px) 0,100% 100%,9px 100%)}
+#score .nm{font-size:12px;font-weight:700;letter-spacing:.07em}
+#score .sbT b{font-size:21px;font-weight:800;min-width:14px;text-align:center}
+#score .you{display:none;font-size:9px;font-weight:800;letter-spacing:.06em;padding:2px 4px;border-radius:2px;background:#fff;text-shadow:none}
+#score.me0 .a .you{display:block;color:#1657b8}#score.me1 .b .you{display:block;color:#b3231c}
+#score .sbC{margin:0 -5px;min-width:62px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:700;background:rgba(10,14,18,.82);clip-path:polygon(9px 0,calc(100% - 9px) 0,100% 100%,0 100%);clip-path:polygon(9px 0,100% 0,calc(100% - 9px) 100%,0 100%);font-variant-numeric:tabular-nums}
+#score .sbC.last{color:#ffb347}
+#score .sbBars{display:flex;align-items:center;gap:5px;margin-top:4px;font-size:12px;font-weight:700}
+#score .sbBars i{font-style:normal;min-width:15px;text-align:center}#score #sbNA{color:#8cc2ff}#score #sbNB{color:#ff9c94}
+#score .sbBars u{display:block;width:92px;height:4px;border-radius:2px;background:rgba(0,0,0,.5);overflow:hidden;text-decoration:none}
+#score .sbBars s{display:block;height:100%;transition:transform .5s}
+#score .sbBars .a s{background:var(--a);transform-origin:right}#score .sbBars .b s{background:var(--b);transform-origin:left}
+#score .sbBars em{font-style:normal;font-size:10px;letter-spacing:.08em;color:rgba(255,255,255,.8);min-width:52px;text-align:center}
+#score .sbL{display:none;align-items:center;gap:6px;margin-top:3px;font-size:10px;font-weight:700;letter-spacing:.08em;color:rgba(255,255,255,.8)}
+#score.ten .sbL{display:flex}
+#score #sbL{display:flex;gap:4px}#score svg{width:19px;height:10px;fill:#7db8ff;filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))}#score.me1 svg{fill:#ff8d84}#score svg.off{fill:rgba(255,255,255,.22)}
+#hud:has(#score:not(.hidden)) #hitlog{top:calc(max(4px,env(safe-area-inset-top)) + 98px)}
+#hud:has(#score:not(.hidden)) #msg{top:calc(max(4px,env(safe-area-inset-top)) + 132px)}
+#supply{position:absolute;left:50%;bottom:27%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:4px;font-size:14px;font-weight:700;letter-spacing:.04em;white-space:nowrap;text-shadow:var(--sh);pointer-events:none}
+#supply.hidden{display:none}#supply div{width:150px;height:4px;border-radius:2px;background:rgba(0,0,0,.55);overflow:hidden}
+#supply i{display:block;height:100%;background:#e8ece4;transform-origin:left}#supply.on{color:#8dffb8}#supply.on i{background:#4fd388}#supply.low{color:#ffb347}#supply.low i{background:#ffb347}
 #msg{position:absolute;top:13%;left:50%;transform:translateX(-50%);font-size:clamp(11px,1.6vw,14px);font-weight:500;color:rgba(255,255,255,.85);text-shadow:0 1px 2px rgba(0,0,0,.7);text-align:center;white-space:nowrap;letter-spacing:.03em;pointer-events:none}
 #hitlog{position:absolute;left:50%;top:calc(max(4px,env(safe-area-inset-top)) + 56px);transform:translateX(-50%);text-align:center;font-size:12px;font-weight:600;text-shadow:var(--sh);white-space:nowrap;line-height:1.3;pointer-events:none;opacity:.9}
 #hitlog div{animation:fade 2.6s forwards}
@@ -410,7 +438,17 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
   <canvas id="sight"></canvas>
   <canvas id="crack"></canvas>
   <canvas id="compass" width="600" height="64"></canvas>
-  <div id="topbar"><span id="tbMode"></span><span id="tbObj"></span></div>
+  <div id="topbar"><span id="tbMode"></span><span id="tbObj"></span>
+    <div id="score" class="hidden">
+      <div class="sbRow">
+        <div class="sbT a"><span class="you">ANDA</span><span class="nm">TIM BIRU</span><b id="sbA">0</b></div>
+        <div class="sbC" id="sbT">0:00</div>
+        <div class="sbT b"><b id="sbB">0</b><span class="nm">TIM MERAH</span><span class="you">ANDA</span></div>
+      </div>
+      <div class="sbBars"><i id="sbNA"></i><u class="a"><s id="sbFA"></s></u><em id="sbM"></em><u class="b"><s id="sbFB"></s></u><i id="sbNB"></i></div>
+      <div class="sbL"><span>KESEMPATAN</span><span id="sbL"><svg viewBox="0 0 22 12"><path d="M0 7h18l2 2-2 3H2L0 9zM5 3h8l1 1h8v1.4h-8V6H4z"/></svg><svg viewBox="0 0 22 12"><path d="M0 7h18l2 2-2 3H2L0 9zM5 3h8l1 1h8v1.4h-8V6H4z"/></svg><svg viewBox="0 0 22 12"><path d="M0 7h18l2 2-2 3H2L0 9zM5 3h8l1 1h8v1.4h-8V6H4z"/></svg></span></div>
+    </div></div>
+  <div id="supply" class="hidden"><span></span><div><i></i></div></div>
   <div id="tele"></div>
   <canvas id="minimap" width="236" height="236"></canvas>
   <canvas id="dmg" width="240" height="240"></canvas>

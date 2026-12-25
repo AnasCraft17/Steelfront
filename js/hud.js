@@ -182,9 +182,14 @@ export class HUD {
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '600 19px "Barlow Condensed"'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.7)'; c.fillStyle = '#fff';
     for (const a of AREAS) { const [x, y] = at(a.x, a.z), w = c.measureText(a.name).width / 2 + 5, X = Math.max(w, Math.min(S - w, x)), Y = y - a.r * k - 6; c.strokeText(a.name, X, Y); c.fillText(a.name, X, Y); }
     for (const t of this.g.tanks) { if (t === P || (t.team !== P.team && (!this.g.spotted.has(t) || CFG_REAL()))) continue; const [x, y] = at(t.root.position.x, t.root.position.z); c.fillStyle = !t.alive ? '#555' : t.team === P.team ? '#5fb7ff' : '#ff4a3a'; c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); }
+    if (this.g.base) { const [x, y] = at(this.g.base.x, this.g.base.z); c.save(); c.translate(x, y); this.baseMark(c, 12); c.restore(); }
     const [px, py] = at(P.root.position.x, P.root.position.z);
     if (this.g.view === 'arty' && this.g.artyT) { const [x, y] = at(this.g.artyT.x, this.g.artyT.z); c.strokeStyle = '#ffb040'; c.lineWidth = 2.5; c.setLineDash([6, 5]); c.beginPath(); c.moveTo(px, py); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.beginPath(); c.arc(x, y, 8, 0, 7); c.moveTo(x - 13, y); c.lineTo(x + 13, y); c.moveTo(x, y - 13); c.lineTo(x, y + 13); c.stroke(); }
     c.save(); c.translate(px, py); c.rotate(Math.PI - P.yaw); c.fillStyle = '#d9f26a'; c.strokeStyle = '#000'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, -13); c.lineTo(9, 10); c.lineTo(0, 5); c.lineTo(-9, 10); c.closePath(); c.fill(); c.stroke(); c.restore();
+  }
+  baseMark(c, s) { // a green tag with an ammunition box on it
+    c.fillStyle = '#1f7a45'; c.strokeStyle = '#d8ffe6'; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, s, 0, 7); c.fill(); c.stroke();
+    c.fillStyle = '#fff'; for (const q of [-1, 0, 1]) { const x = q * s * 0.42, w = s * 0.13; c.beginPath(); c.moveTo(x - w, s * 0.45); c.lineTo(x - w, -s * 0.15); c.lineTo(x, -s * 0.55); c.lineTo(x + w, -s * 0.15); c.lineTo(x + w, s * 0.45); c.fill(); }
   }
   drawMinimap(dt = 0) {
     const c = this.mm, P = this.g.player; if (!this.mapImg) return;
@@ -201,6 +206,11 @@ export class HUD {
     c.translate(H, H); c.rotate(yaw + Math.PI);
     const px = (P.root.position.x + HALF) / CELL, pz = (P.root.position.z + HALF) / CELL, k = scale * CELL; // render position (sub-metre, interpolated)
     c.globalAlpha = 0.85; c.imageSmoothingEnabled = true; c.drawImage(this.mapImg, -px * k, -pz * k, N * k, N * k); c.globalAlpha = 1;
+    if (this.g.base) { // the base (ammunition): its circle, or a mark on the edge when it is off the map
+      let x = (this.g.base.x - P.root.position.x) * scale, z = (this.g.base.z - P.root.position.z) * scale; const d = Math.hypot(x, z), m = H - 18;
+      if (d > m) { x *= m / d; z *= m / d; } else { c.strokeStyle = 'rgba(95,220,140,.9)'; c.lineWidth = 2; c.setLineDash([5, 4]); c.beginPath(); c.arc(x, z, 50 * scale, 0, 7); c.stroke(); c.setLineDash([]); }
+      c.save(); c.translate(x, z); c.rotate(-yaw - Math.PI); this.baseMark(c, 11); c.restore();
+    }
     for (const t of this.g.tanks) {
       if (t === P) continue; if (t.team !== P.team && (!this.g.spotted.has(t) || CFG_REAL())) continue; // realistic: enemies never on the map, only the commander's calls
       const x = (t.root.position.x - P.root.position.x) * scale, z = (t.root.position.z - P.root.position.z) * scale;
@@ -311,6 +321,11 @@ export class HUD {
       const b = Math.atan2(T.x - P.pos.x, T.z - P.pos.z), sR = Math.max(1.5, 2 * ARTY_SIG.v * g.artyR * 1.18), sA = Math.max(1.5, ARTY_SIG.az * g.artyR * 1.18), s = Math.sin(b), k = Math.cos(b);
       const ring = m => Array.from({ length: 41 }, (_, i) => { const a = i / 40 * 2 * Math.PI, u = Math.cos(a) * sR * m, v = Math.sin(a) * sA * m; return scr(T.x + s * u + k * v, T.y + 0.3, T.z + k * u - s * v); });
       both(1.6, () => path(ring(1), true)); c.globalAlpha = 0.6; both(1, () => path(ring(2.1), true)); c.globalAlpha = 1;
+    }
+    { // frame of the infrared camera
+      const m = 0.36 * H, w = 0.62 * H, q = 26 * r; c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.5 * r;
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) { c.beginPath(); c.moveTo(cx + sx * (w - q), cy + sy * m); c.lineTo(cx + sx * w, cy + sy * m); c.lineTo(cx + sx * w, cy + sy * (m - q)); c.stroke(); }
+      c.font = `600 ${11 * r}px "Barlow Condensed"`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText('IR · WHT HOT', cx - w + 6 * r, cy - m + 10 * r);
     }
     both(1.5, () => { c.beginPath(); for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(cx + x * 9 * r, cy + y * 9 * r); c.lineTo(cx + x * 26 * r, cy + y * 26 * r); } });
     c.fillStyle = col; c.beginPath(); c.arc(cx, cy, 1.8 * r, 0, 7); c.fill();

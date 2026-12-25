@@ -122,6 +122,8 @@ export class Coop {
         if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false); } else if (m.tr) g.audio.mg(pos, false);
         break; }
       case 'w': this.hostWorldReq(m); break;
+      case 'ram': { // a player drove into a tank: ours or an AI's here, or passed on to the player who has it
+        const tk = g.tanks.find(o => o.id === m.id); if (P.tank && tk && tk.alive && tk !== P.tank) g.ramTake(tk, P.tank, new THREE.Vector3(...m.p), Math.min(170, +m.d || 0)); break; }
       case 'respawn': { if (g.b10) { const s = g.b10.peerSlot(peer); if (!s || s.lives <= 0) break; } if (P.tank) this.removeTank(P.tank); if (P.hello) { if (m.model) { P.hello.model = m.model; P.hello.bp = m.bp || undefined; } else if (m.bp) P.hello.bp = m.bp; } /* a player may come back with an edited design */ this.spawnPuppet(peer, m.x, m.z, m.yaw); /* client picked its spawn (team base in PvP) */ this.send(peer, { t: 'you', id: P.tank.id }); this.sendRoster(); break; }
       case 'bye': this.dropPeer(peer); break;
     }
@@ -181,6 +183,8 @@ export class Coop {
     const P = this.peers.get(tk.remote); if (!P) return;
     this.send(tk.remote, { t: 'hit', type: proj.type, pen: proj.pen, p: [r2(pos.x), r2(pos.y), r2(pos.z)], d: [r3(dir.x), r3(dir.y), r3(dir.z)], o: proj.owner ? proj.owner.id : 0, pl: first && first.plate ? first.plate.id : null });
   }
+  // our tank (or, on the host, an AI's) drove into somebody else's: tell the machine it runs on
+  sendRam(tk, by, at, dmg) { const m = { t: 'ram', id: tk.id, o: by.id, d: Math.round(dmg), p: [r2(at.x), r2(at.y), r2(at.z)] }; if (this.host && tk.remote) this.send(tk.remote, m); else if (this.client) this.send(0, m); }
   forwardBlast(tk, proj, pt) { this.send(tk.remote, { t: 'blast', type: proj.type, p: [r2(pt.x), r2(pt.y), r2(pt.z)], o: proj.owner ? proj.owner.id : 0, hw: proj.hw ? 1 : undefined }); }
   sendReport(owner, rep) {
     const r = { ...rep }; delete r.target; delete r.point; delete r.dir;
@@ -226,6 +230,7 @@ export class Coop {
       case 'blast': { const P = g.player; if (!P || !P.alive) return; const A = AMMO[m.type]; const pt = new THREE.Vector3(...m.p);
         const rep = { target: P, type: m.type, zone: 'Ledakan dekat', result: 'Kerusakan ledakan', modules: [] };
         const own = this.byId.get(m.o) || null, by = P.lastHitBy; P.lastHitBy = own || by; P.detonateOutside({ type: m.type, hw: !!m.hw, pen: A.pen || 0, owner: own }, pt, A, rep); if (P.alive && !rep.modules.length) P.lastHitBy = by; if (rep.modules.length) g.playerHit(rep, null); break; }
+      case 'ram': { const P = g.player; if (P && P.alive) g.ramTake(P, this.byId.get(m.o) || null, new THREE.Vector3(...m.p), m.d); break; }
       case 'rep': { const r = { ...m.r, target: (m.r.tid != null && this.byId && this.byId.get(m.r.tid)) || true };
         if (m.r.p && m.r.d) { r.point = new THREE.Vector3().fromArray(m.r.p); r.dir = new THREE.Vector3().fromArray(m.r.d); }
         g.hitReport(r); break; }

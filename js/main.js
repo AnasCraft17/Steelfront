@@ -49,7 +49,7 @@ import { readNotes } from './relnotes.js';
 setLang(CFG.lang); // before anything is shown
 import { attachBushes, MAX_BUSHES } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
-import { Battle10, TIME as TIME10 } from './battle10.js';
+import { Battle10, TIME as TIME10, SIZE as SIZE10, LIVES as LIVES10 } from './battle10.js';
 import { builderModel, sanitizeBP, newBlueprint, PRESETS as BP_PRESETS } from './builder.js';
 import { askConfirm } from './confirm.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
@@ -593,6 +593,7 @@ class Game {
     if (CI) ps = [CI.x, CI.z, CI.yaw];
     if (mode === 'campaign') ps = MISSIONS[missionIdx].player;
     else if (!CI && mode !== 'pvp') { const p = this.spawnSpot(ps[0], ps[1]); ps = [p.x, p.z, ps[2]]; } // clear of water, slopes and buildings
+    this.home = { x: ps[0], z: ps[1] }; this.homes = null; this.supOn = false; // the base of the modes without teams: where the player started
     const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
     P.manual = CFG.gearMode === 'manual'; this.player = P; this.stress = 0; this.audio.mood = 'c'; this.crewVoice('ready', 1200);
     this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1;
@@ -669,6 +670,26 @@ class Game {
   }
   joinCoop(T, ...args) { this.audio.resume(); this.coop.startClient(T, ...args); }
   get clock() { return performance.now() / 1000; }
+  // the line at the top: plain text, or in team battles a board with both teams in their colours
+  scoreboard() {
+    const c = this.coop, S = this.pvpState, sc = c.score; let q = null, me = 0, L = 0;
+    if (this.b10) { me = this.b10.client ? c.myTeam : 0; q = this.b10.client ? sc : this.b10.score(); if (q && q.length < 6) q = null; L = Math.max(0, this.b10.lives); }
+    else if (this.mode === 'pvp' && S) q = [S.score[0], S.score[1], S.target, Math.max(0, Math.round(S.end - this.clock))];
+    else if (this.mode === 'coopc' && c.pvp && sc) { q = sc; me = c.myTeam; }
+    const el = $('score'), key = q ? [me, L, ...q].join() : ''; if (key !== this.sbKey) {
+      this.sbKey = key; el.classList.toggle('hidden', !q); $('tbObj').classList.toggle('hidden', !!q);
+      if (q) {
+        const ten = !!this.b10, sec = Math.round(q[3]), put = (id, t) => { const e = $(id); if (this['_' + id] !== t) { e.textContent = this['_' + id] = t; } };
+        put('sbA', String(q[0])); put('sbB', String(q[1])); put('sbT', `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`); $('sbT').classList.toggle('last', sec <= 60);
+        el.classList.toggle('me0', me === 0); el.classList.toggle('me1', me === 1); el.classList.toggle('ten', ten);
+        const max = ten ? SIZE10 * LIVES10 : q[2] || 1, v = ten ? [q[4], q[5]] : [q[0], q[1]]; // 10 vs 10: tanks left; otherwise: the way to the target
+        $('sbFA').style.transform = `scaleX(${Math.min(1, v[0] / max)})`; $('sbFB').style.transform = `scaleX(${Math.min(1, v[1] / max)})`;
+        put('sbNA', ten ? String(q[4]) : ''); put('sbNB', ten ? String(q[5]) : ''); put('sbM', ten ? 'SISA TANK' : `TARGET ${q[2]}`);
+        if (ten) [...$('sbL').children].forEach((e, i) => e.classList.toggle('off', i >= L));
+      }
+    }
+    if (!q) { const t = this.objective ? this.objective() : ''; if (t !== this.objTxt) $('tbObj').textContent = this.objTxt = t; }
+  }
   pvpText(mine, theirs, target, left, team) {
     const L = Math.max(0, Math.round(left)); return `Tim ${team === 0 ? 'Biru' : 'Merah'} (Anda) ${mine} – ${theirs} · target ${target} · ${Math.floor(L / 60)}:${String(L % 60).padStart(2, '0')}`;
   }
@@ -967,6 +988,7 @@ class Game {
     const P = this.player || this.menuTank; const cam = this.camera;
     let fov = 60;
     const shake = this.camShake; this.camShake = Math.max(0, this.camShake - dt * 2.5);
+    if (!this.running || !this.player || (this.b10 && this.b10.specT)) this.sightLook('');
     if (!this.running || !this.player) {
       this.menuT += dt * 0.08;
       const c = P.root.position; cam.position.set(c.x + Math.sin(this.menuT) * 12, c.y + 3.2, c.z + Math.cos(this.menuT) * 12);
@@ -1066,9 +1088,18 @@ class Game {
       const w = mz.addScaledVector(md, D); w.y -= 0.5 * 9.81 * tf * tf;
       this.mgPointScreen = P.mgAmmo > 0 ? toScreen(w) : null; this.mgPointRange = D; }
     // thermal sight at night
-    const th = this.night && v === 'gunner'; if (th !== this.thermal) { this.thermal = th; this.renderer.domElement.style.filter = th ? 'grayscale(1) brightness(2.4) contrast(1.5) sepia(1) hue-rotate(55deg) saturate(2.2)' : ''; /* green phosphor thermal */ }
+    this.sightLook(v);
     const hideTank = v === 'gunner' || v === 'loader';
     P.root.visible = !hideTank;
+  }
+  // the picture of the thermal sight (night, gunner) and of the artillery's infrared camera
+  sightLook(v) {
+    const th = this.night && v === 'gunner', ir = v === 'arty', mode = ir ? (this.night ? 'irN' : 'ir') : th ? 'green' : '';
+    if (mode !== this.sightMode) { this.sightMode = mode; this.thermal = th;
+      this.renderer.domElement.style.filter = th ? 'grayscale(1) brightness(2.4) contrast(1.5) sepia(1) hue-rotate(55deg) saturate(2.2)' /* green phosphor thermal */ : ir ? `grayscale(1) brightness(0.8) contrast(1.4)` : ''; /* the drone's infrared camera, white = hot */
+      if (!ir && this.irLit) { this.irLit = false; this.setTime(this.hour); } if (!ir) for (const t of this.tanks) t.setHeat(0); }
+    if (ir && this.night) { this.irLit = true; this.hemi.intensity = 2.4; this.hemi.color.setHex(0xffffff); } // warmth of the ground: the camera sees it at night too
+    if (ir) for (const t of this.tanks) t.setHeat(t.alive ? (t.engineOn ? 1 : 0.6) : t.fire ? 0.9 : 0.3);
   }
   // ---------------------------------------------------------------- audio per frame
   updateAudio() {
@@ -1076,16 +1107,19 @@ class Game {
     A.setListener(this.camera);
     const P = this.player;
     if (P && this.running) {
-      const inside = A.interior;
-      A.setEngine('own-engine', P.engineOn || P.startT > 0 ? (0.3 + P.rpm * 0.4) * (inside ? 1.3 : 1) : 0, P.rpm);
-      A.setTrack('own-track', Math.abs(P.v), Math.abs(P.input.throttle || 0), hardOf(P.surfIdx), Math.min(1, Math.abs(P.yawRate) * 1.5 + P.slip), inside ? 0.75 : 0.6);
+      const inside = A.interior; this.audF = !this.audF;
+      if (this.audF) A.setEngine('own-engine', P.engineOn || P.startT > 0 ? (0.3 + P.rpm * 0.4) * (inside ? 1.3 : 1) : 0, P.rpm);
+      if (!this.audF) A.setTrack('own-track', Math.abs(P.v), Math.abs(P.input.throttle || 0), hardOf(P.surfIdx), Math.min(1, Math.abs(P.yawRate) * 1.5 + P.slip), inside ? 0.75 : 0.6);
       A.setMotor('own-motor', Math.min(1, Math.abs(P.turretRate) * 2.5 + Math.abs(P.elevRate) * 3));
     }
-    for (const t of this.tanks) {
-      if (t === P) continue;
-      const d = t.root.position.distanceTo(this.camera.position);
+    // the other tanks: only the nearest few are heard (each costs an engine and a track loop), checked 12 times a second.
+    // One already heard keeps its place until another is clearly nearer
+    const now = performance.now(); if (now - (this.audT || 0) < 80) return; this.audT = now;
+    const near = this.tanks.filter(t => t !== P).map(t => ({ t, d: t.root.position.distanceTo(this.camera.position) * (A.loops.has('eng' + t.id) ? 0.8 : 1) })).sort((a, b) => a.d - b.d);
+    let left = 4;
+    for (const { t, d } of near) {
       const ide = 'eng' + t.id, idt = 'trk' + t.id;
-      if (this.running && d < 380 && (t.engineOn || Math.abs(t.v) > 0.3)) { // battle only: the menu / garage tank stays quiet
+      if (this.running && d < 260 && (t.engineOn || Math.abs(t.v) > 0.3) && left-- > 0) { // battle only: the menu / garage tank stays quiet
         if (!A.loops.has(ide)) { A.loop(ide, 'engine', t.root.position); A.loop(idt, 'track', t.root.position); }
         A.setEngine(ide, 0.6 + t.rpm * 0.5, t.rpm, t.root.position);
         A.setTrack(idt, Math.abs(t.v), Math.abs(t.input.throttle || 0), hardOf(t.surfIdx), Math.min(1, Math.abs(t.yawRate) * 1.5 + t.slip), 0.9, t.root.position);
@@ -1457,8 +1491,8 @@ class Game {
     this.updateEnv();
     try { this.updateAudio(); } catch (e) { if (!this.audioErr) { this.audioErr = true; console.warn('audio update', e); } } // sound must never stop the game
     if (this.test) this.test.update(this.paused ? 0 : dt);
-    if (this.running) { this.hud.update(dt); $('tbObj').textContent = this.objective ? this.objective() : ''; }
-    if (this.grass) { const off = !!this.terrain.zone; if (this.grass.group || this.grass.mesh) (this.grass.group || this.grass.mesh).visible = !off; if (!off) this.grass.update(dt, this.camera, this.vcull); } // no tufts on the test maps
+    if (this.running) { this.hud.update(dt); this.updateSupply(this.paused ? 0 : dt); this.scoreboard(); }
+    if (this.grass) { const off = !!this.terrain.zone || this.view === 'arty'; /* (nor in the infrared picture from above) */ if (this.grass.group || this.grass.mesh) (this.grass.group || this.grass.mesh).visible = !off; if (!off) this.grass.update(dt, this.camera, this.vcull); } // no tufts on the test maps
     this.updateLight(this.paused ? 0 : dt);
     const viz = this.cviz || (this.cviz = new CullViz(this)); const vOn = CFG.gfx.cullviz >= 1 && this.running && !this.paused; if (vOn !== viz.on) viz.setOn(vOn); viz.mode = CFG.gfx.cullviz | 0;
     viz.begin(this.renderer);
@@ -1504,6 +1538,51 @@ class Game {
     pos.needsUpdate = true;
   }
   tankCollisions() { collideTanks(this.tanks, this.audio); }
+  // two tanks met at speed (collideTanks): a took da, b took db; sh = a's share of the closing speed. Team mates only
+  // get a bump. In co-op each machine works out the damage of the tanks it runs and tells the other one
+  onRam(a, b, at, da, db, sh) {
+    if (a.team === b.team && !this.sandboxNet) return;
+    for (const [t, by, d, mine] of [[a, b, da, sh >= 0.5], [b, a, db, sh < 0.5]]) {
+      if (!t.puppet) this.ramTake(t, by, at, d, mine);
+      else if (sh === 0.5 || !mine) { if (this.coop.active && !this.ramSoon(t, by)) this.coop.sendRam(t, by, at, d); if (by === this.player && d > 8) this.hud.hit('Tabrakan', '#ffb347'); }
+    }
+  }
+  ramSoon(t, by) { // the same pair again at once (contact lasts several steps; both machines may see it)
+    const M = t._ram || (t._ram = new Map()), k = by ? by.id : -1, now = performance.now(); if (now - (M.get(k) || -9e9) < 900) return true; M.set(k, now); return false;
+  }
+  ramTake(t, by, at, dmg, attacker) {
+    if (t.puppet) { if (this.coop.host && t.remote && !(this.sandboxNet ? false : by && by.team === t.team) && !this.ramSoon(t, by)) this.coop.sendRam(t, by, at, dmg); return; }
+    if (by && by.team === t.team && !this.sandboxNet) return;
+    if (!t.alive || this.ramSoon(t, by)) return;
+    const rep = { target: t, type: 'RAM', zone: 'Tabrakan', result: 'Tabrakan', modules: [] }, was = t.lastHitBy;
+    if (by) t.lastHitBy = by; t.ramHit(at, dmg, rep); if (t.alive && !rep.modules.length) t.lastHitBy = was;
+    if (by === this.player && !attacker) this.hud.hit('Tabrakan' + (rep.modules.length ? ' · ' + rep.modules.slice(0, 2).join(', ') + (rep.modules.length > 2 ? ' +' + (rep.modules.length - 2) : '') : ''), '#ffb347');
+    if (t === this.player && rep.modules.length) this.playerHit(rep, attacker ? null : by);
+  }
+  // ---- the base: ammunition is filled up by itself while the player's tank stands (or crawls) there
+  basePoint() {
+    if (['training', 'test', 'range'].includes(this.mode) || !this.running) return null; // (ammunition never runs out there)
+    const pv = this.mode === 'pvp' || (this.mode === 'coopc' && this.coop.pvp); if (!pv) return this.home || null;
+    const ar = !!(this.player && this.player.M.howitzer), k = 'b' + ar; // an artillery lorry's base is its own, far behind
+    return (this.homes = this.homes || {})[k] || (this.homes[k] = this.basePlace(this.mode === 'pvp' ? 0 : this.coop.myTeam, 2, ar));
+  }
+  updateSupply(dt) {
+    const P = this.player, B = this.base = this.basePoint(); let s = null;
+    if (B && P && P.alive && !this.ended) {
+      const d = this.baseDist = Math.hypot(P.pos.x - B.x, P.pos.z - B.z), short = P.ammoShort(), full = AMMO_ORDER.reduce((a, k) => a + P.fullLoad[k], 0);
+      if (d < BASE_R && (short > 0 || P.mgAmmo < 2400)) {
+        if (Math.abs(P.v) > 2.5) s = { t: 'BASE · pelankan untuk isi amunisi', f: 1 - short / full };
+        else {
+          if (!this.supOn) { this.supOn = true; if (short > 0) this.msg('Di base: amunisi diisi ulang', 2.5); }
+          this.supT = (this.supT || 0) - dt; if (this.supT <= 0) { this.supT = P.M.howitzer ? 1.2 : 0.5; if (P.resupply()) this.audio.sfx('thump', null, { vol: 0.25, rate: 1.3, own: true }); }
+          const n = P.ammoShort(); s = { t: `ISI ULANG AMUNISI ${full - n}/${full}`, f: 1 - n / full, on: true };
+          if (!n && this.supOn && short > 0) { this.msg('Amunisi penuh', 2.5); this.crewVoice('restock', 300); }
+        }
+      } else { this.supOn = false; if (d >= BASE_R && full > 0 && short >= full * 0.85) s = { t: short >= full ? `Amunisi habis · kembali ke base ${Math.round(d / 10) * 10} m` : `Amunisi menipis · base ${Math.round(d / 10) * 10} m`, f: 1 - short / full, low: true }; }
+    }
+    const el = $('supply'); el.classList.toggle('hidden', !s); if (!s) return;
+    el.classList.toggle('on', !!s.on); el.classList.toggle('low', !!s.low); if (el.firstElementChild.textContent !== s.t && this.supTxt !== s.t) el.firstElementChild.textContent = this.supTxt = s.t; el.lastElementChild.firstElementChild.style.transform = `scaleX(${Math.max(0, Math.min(1, s.f)).toFixed(3)})`;
+  }
   updateSpotting(dt) {
     this.cmdClock = (this.cmdClock || 0) + dt; // game time for the commander's calls (pauses with the game)
     this.spotT = (this.spotT || 0) - dt; if (this.spotT > 0) return; this.spotT = 0.5; this.updateStress(0.5);
@@ -1654,6 +1733,7 @@ class Game {
 }
 
 // bush camouflage is placed per tank model (the surfaces differ)
+const BASE_R = 50; // metres round the base where ammunition is filled up
 const d1500 = (t, P) => t.pos.distanceTo(P.pos) < 1500; // a threat behind us close enough to matter
 function bushesFor(m) { return m === 'b' ? CFG.bushesB : m === 'c' ? (CFG.bushesC || (CFG.bushesC = [])) : CFG.bushes; }
 // ---- armour colouring for the garage x-ray (geometry is in model coordinates, same frame as PLATES)

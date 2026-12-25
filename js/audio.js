@@ -37,14 +37,13 @@ for (const m of 'ctp') for (const [k, n] of Object.entries(MOODS[m])) for (let i
 for (const [k, n] of Object.entries(SFX)) { if (!n) FILES[k] = `assets/audio/sfx/${k}.ogg`; else for (let i = 1; i <= n; i++) FILES[k + '_' + i] = `assets/audio/sfx/${k}_${i}.ogg`; }
 const rnd = (a, b) => a + Math.random() * (b - a);
 // background music (OpenGameArt, credits in README): a playlist per screen, shuffled, the next track starting
-// when one ends. Menu: "Military March" (Bogart VGM, CC-BY 4.0), "Laments of the War" (Cethiel, CC0).
-// Battle: "The Enemy Marches" (Peter Eastman, CC-BY 3.0), "War Theme" (Spring Spring, CC0), "Wasteland Showdown"
-// (Matthew Pablo, CC-BY 3.0), "The Tread of War" (Jonathan Shaw, CC-BY 3.0). Streamed, not decoded up front.
-// The new tracks are loudness-normalised to -16 LUFS; levels even them out with the older two.
+// when one ends. Cinematic war music, all loudness-normalised to -16 LUFS and streamed, not decoded up front.
+// Menu: "Tropic Strike" and "You Were My Brother" (live orchestra, Matthew Pablo, CC-BY 3.0).
+// Battle: "Dream Raid" (Matthew Pablo, CC-BY 3.0), "Howitzer" (joeBaxterWebb, CC-BY 4.0), "Conflict" (CC-BY 4.0),
+// "Enemy spotted" and "It's Our Battle" (CC-BY 3.0), these three by Alexandr Zhelanov.
 const BGM = {
-  menu: [{ url: 'assets/audio/bgm_menu.ogg', level: 0.9 }, { url: 'assets/audio/bgm_menu2.ogg', level: 0.7 }],
-  battle: [{ url: 'assets/audio/bgm_battle.ogg', level: 0.5 }, { url: 'assets/audio/bgm_battle2.ogg', level: 0.4 },
-    { url: 'assets/audio/bgm_battle3.ogg', level: 0.38 }, { url: 'assets/audio/bgm_battle4.ogg', level: 0.42 }],
+  menu: ['strike', 'brother'].map(n => ({ url: `assets/audio/bgm_${n}.ogg`, level: 0.62 })),
+  battle: [['raid', 0.42], ['howitzer', 0.34], ['conflict', 0.41], ['spotted', 0.4], ['ourbattle', 0.41]].map(([n, level]) => ({ url: `assets/audio/bgm_${n}.ogg`, level })),
 };
 
 export class Audio {
@@ -52,7 +51,10 @@ export class Audio {
   async init(onProgress) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    this.ctx = new AC();
+    // a larger output buffer than the default "interactive" one: on a phone a busy battle left holes in the sound
+    // (crew voices stuttered); 90 ms is not noticed in a game with sound travelling at 343 m/s
+    try { this.ctx = new AC({ latencyHint: 0.09 }); } catch (e) { this.ctx = new AC(); }
+    this.live = 0; // one-shot sounds playing now (see room)
     const c = this.ctx;
     // output limiter: effects and music sum here, so many sounds at once (or loud music + a cannon) never clip,
     // which on phones is heard as crackle / distortion
@@ -165,8 +167,11 @@ export class Audio {
   setListener(cam) {
     if (!this.ctx) return; const L = this.ctx.listener; const p = cam.position;
     const f = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), u = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
-    const t = this.ctx.currentTime;
-    if (L.positionX) { L.positionX.setTargetAtTime(p.x, t, 0.02); L.positionY.setTargetAtTime(p.y, t, 0.02); L.positionZ.setTargetAtTime(p.z, t, 0.02); L.forwardX.setTargetAtTime(f.x, t, 0.02); L.forwardY.setTargetAtTime(f.y, t, 0.02); L.forwardZ.setTargetAtTime(f.z, t, 0.02); L.upX.setTargetAtTime(u.x, t, 0.02); L.upY.setTargetAtTime(u.y, t, 0.02); L.upZ.setTargetAtTime(u.z, t, 0.02); }
+    // Set directly, about 30 times a second and only when the camera moved: a ramp running on the listener makes every
+    // sound in the world work out its direction and distance per sample
+    const w = performance.now(), Q = this.lq || (this.lq = { t: 0, p: new THREE.Vector3(1e9, 0, 0), f: new THREE.Vector3() }); if (w - Q.t < 30) return;
+    if (Q.p.distanceToSquared(p) < 0.0025 && Q.f.distanceToSquared(f) < 1e-5) return; Q.t = w; Q.p.copy(p); Q.f.copy(f);
+    if (L.positionX) { L.positionX.value = p.x; L.positionY.value = p.y; L.positionZ.value = p.z; L.forwardX.value = f.x; L.forwardY.value = f.y; L.forwardZ.value = f.z; L.upX.value = u.x; L.upY.value = u.y; L.upZ.value = u.z; }
     else { L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z); }
     this.listenerPos = p.clone();
   }
@@ -177,17 +182,25 @@ export class Audio {
   }
   delayFor(pos) { return this.listenerPos ? this.listenerPos.distanceTo(pos) / 343 : 0; }
   // ---------- one-shots ----------
+  // is there room for another sound? In a 20-tank battle dozens overlap; the ones nobody would hear (far away or
+  // drowned by nearer ones) are left out so the sound thread keeps up. Crew voices do not go through here.
+  room(pos, vol, ref, own) {
+    if (own || !pos || !this.listenerPos) return this.live < 60;
+    const d = this.listenerPos.distanceTo(pos), loud = vol * ref / (ref + Math.max(0, d - ref));
+    return loud > (this.live < 14 ? 0.015 : this.live < 24 ? 0.06 : this.live < 36 ? 0.2 : 0.6);
+  }
+  count(s) { this.live++; s.onended = () => { this.live--; }; }
   play(name, pos, { vol = 1, rate = 1, ref = 15, own = false, delay = true } = {}) {
-    if (!this.ready || !this.buf[name]) return;
-    const c = this.ctx, s = c.createBufferSource(); s.buffer = this.buf[name]; s.playbackRate.value = rate;
+    if (!this.ready || !this.buf[name] || !this.room(pos, vol, ref, own)) return;
+    const c = this.ctx, s = c.createBufferSource(); this.count(s); s.buffer = this.buf[name]; s.playbackRate.value = rate;
     const g = c.createGain(); g.gain.value = vol; s.connect(g);
     if (pos && !own) { const p = this.panner(pos, ref); g.connect(p); p.connect(this.world); } else g.connect(own ? this.own : this.world);
     s.start(c.currentTime + (delay && pos && !own ? this.delayFor(pos) : 0));
     return s;
   }
   noise(pos, { dur = 1, f0 = 800, f1 = 100, q = 0.7, vol = 1, attack = 0.005, type = 'lowpass', own = false, ref = 20 } = {}) {
-    if (!this.ctx) return; const c = this.ctx, t = c.currentTime + (pos && !own ? this.delayFor(pos) : 0);
-    const s = c.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true;
+    if (!this.ctx || !this.room(pos, vol, ref, own)) return; const c = this.ctx, t = c.currentTime + (pos && !own ? this.delayFor(pos) : 0);
+    const s = c.createBufferSource(); this.count(s); s.buffer = this.noiseBuf; s.loop = true;
     const f = c.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f); f.connect(g);
@@ -377,7 +390,8 @@ export class Audio {
       src = { stop: () => { for (const q of extra) try { q.stop ? q.stop() : q.disconnect(); } catch (e) { /* stopped */ } } };
       var extra = [], rec = null, syn = null;
       if (this.buf.trackRec) { const s = c.createBufferSource(); s.buffer = this.buf.trackRec; s.loop = true; const gg = c.createGain(); gg.gain.value = 0; s.connect(gg); gg.connect(g); s.start(0, Math.random() * 8); extra.push(s); rec = { src: s, g: gg }; }
-      if (this.synth) { const n = new AudioWorkletNode(c, 'track-synth', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { seed: 1 + this.loops.size * 7 + Math.floor(Math.random() * 1000) } }); const gg = c.createGain(); gg.gain.value = rec ? 0.4 : 1; n.connect(gg); gg.connect(g); extra.push(n); syn = n; }
+      // (the synth costs far more than a recording: only for the player's own tank)
+      if (this.synth && (!rec || id.startsWith('own'))) { const n = new AudioWorkletNode(c, 'track-synth', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1], processorOptions: { seed: 1 + this.loops.size * 7 + Math.floor(Math.random() * 1000) } }); const gg = c.createGain(); gg.gain.value = rec ? 0.4 : 1; n.connect(gg); gg.connect(g); extra.push(n); syn = n; }
       g.gain.value = 0; src.parts = { rec, syn };
     }
     else if (name === 'engine' && this.buf.engine) {
@@ -397,7 +411,7 @@ export class Audio {
     const L = this.loops.get(id); if (!L) return; const t = this.ctx.currentTime;
     L.g.gain.setTargetAtTime(vol, t, 0.05);
     if (rate != null && !L.synth) { if (L.src.playbackRate) L.src.playbackRate.setTargetAtTime(rate, t, 0.05); else L.src.frequency.setTargetAtTime(rate, t, 0.05); }
-    if (pos && L.p) { if (L.p.positionX) { L.p.positionX.setTargetAtTime(pos.x, t, 0.03); L.p.positionY.setTargetAtTime(pos.y, t, 0.03); L.p.positionZ.setTargetAtTime(pos.z, t, 0.03); } else L.p.setPosition(pos.x, pos.y, pos.z); }
+    if (pos && L.p) { if (L.p.positionX) { L.p.positionX.value = pos.x; L.p.positionY.value = pos.y; L.p.positionZ.value = pos.z; } else L.p.setPosition(pos.x, pos.y, pos.z); }
   }
   // engine: vol 0..1, rpm 0..1 (idle .. governed max). Low RPM = idle recording, high = running recording
   setEngine(id, vol, rpm, pos) {

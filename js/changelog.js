@@ -3,6 +3,15 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 128, title: 'Tabrak musuh, isi amunisi di base, dan artileri lebih kuat', items: [
+    'Menabrak tank musuh dalam kecepatan tinggi kini merusaknya: rantai, skirt, mesin, dan kru. Makin cepat dan makin berat tank Anda, makin besar kerusakannya; tank Anda sendiri juga kena sedikit.',
+    'Kembali ke base dan pelankan tank: amunisi terisi otomatis sampai penuh. Letak base ditandai di minimap dan peta.',
+    'Peluru artileri 155 mm jauh lebih merusak dan jangkauan ledakannya lebih luas, terhadap tank maupun bangunan.',
+    'Bidikan artileri memakai kamera inframerah: kendaraan yang panas tampak putih menyala.',
+    'Papan skor baru untuk pertempuran tim: biru dan merah, sisa tank, waktu, dan kesempatan Anda.',
+    'Suara kru yang putus-putus saat pertempuran ramai diperbaiki.',
+    'Musik latar diganti dengan tema perang sinematik: 2 lagu menu dan 5 lagu pertempuran.',
+  ] },
   { id: 127, title: 'Semak direbahkan mengikuti bentuk tank', items: [
     'Semak kamuflase kini berupa ranting potong yang direbahkan mengikuti pelat, diikat tali, naik di atas kotak, dan menjuntai di tepi bodi. Di sisi tegak, ranting tergantung ke bawah. Berlaku di semua kendaraan, dan letak semak yang sudah Anda pasang tetap sama.',
     'Bayangan di bawah ranting lebih pekat dan berpola daun, dan daun di dekat pelat ikut berdebu.',
