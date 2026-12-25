@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 131, title: 'Perbaikan suara "Fire!" saat menembak', items: [
+    'Kru kini meneriakkan "Fire!" di setiap tembakan. Sebelumnya teriakan itu sering hilang karena kalah oleh arahan bidik komandan.',
+    'Dentuman meriam kini berbunyi tepat saat menembak (sebelumnya terlambat 0,4 detik) dan tidak lagi mengecil karena suara kru.',
+  ] },
   { id: 130, title: 'Kamera bebas, suara kru tegas, dan roket Katyusha lebih mematikan', items: [
     'Damage dan jangkauan ledakan roket Katyusha dinaikkan: satu salvo yang jatuh di kelompok tank kini menghancurkan lebih dari dua kali lebih banyak tank, dan lebih merusak bangunan.',
     'Semua suara kru direkam ulang dengan nada komando: perintah pendek, suara lebih lantang, dan nada turun di akhir kalimat. Saat keadaan tenang pun kru tidak lagi terdengar datar.',

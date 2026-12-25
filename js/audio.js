@@ -27,11 +27,11 @@ export const MOODS = {
 const VPRI = {'relocate': 4, 'drv_move': 4, 'rng_200': 3, 'rng_400': 3, 'rng_600': 3, 'rng_800': 3, 'rng_1000': 3, 'rng_1500': 3, 'rng_2000': 3, 'dir_back': 4, 'dir_l2': 1, 'dir_r2': 1, 'dir_u2': 1, 'dir_d2': 1, 'dir_st': 2, 'dir_l': 1, 'dir_r': 1, 'dir_u': 1, 'dir_d': 1, 'dir_on': 1, 'ack': 1, 'ammo': 5, 'back': 2, 'barrel': 4, 'blowoff': 5, 'bounce': 4, 'breech': 4, 'clk0': 3, 'clk1': 3, 'clk10': 3, 'clk11': 3, 'clk2': 3, 'clk3': 3, 'clk4': 3, 'clk5': 3, 'clk6': 3, 'clk7': 3, 'clk8': 3, 'clk9': 3, 'd_commander': 5, 'd_driver': 5, 'd_gunner': 5, 'd_loader': 5, 'd_radio': 5, 'enemy': 3, 'engine': 4, 'engineX': 5, 'fc_AP': 3, 'fc_APFSDS': 3, 'fc_HE': 3, 'fc_HEAT': 3, 'fire': 2, 'fireon': 5, 'fireout': 3, 'fuel': 4, 'hit': 5, 'ident': 2, 'kill': 6, 'loading': 1, 'low': 3, 'med': 2, 'nopen': 3, 'optics': 4, 'out': 4, 'radio': 1, 'ready': 2, 'repair': 2, 'repaired': 3, 'restock': 1, 'ric': 3, 'sel_AP': 2, 'sel_APFSDS': 2, 'sel_HE': 2, 'sel_HEAT': 2, 'sel_SMOKE': 2, 'target': 3, 'thit': 5, 'tdrive': 4, 'trackL': 4, 'trackR': 4, 'trans': 4, 'up': 2, 'upA': 2, 'wheel': 4};
 const VGAP = {'relocate': 60, 'drv_move': 60, 'dir_back': 20, 'dir_l2': 2, 'dir_r2': 2, 'dir_u2': 2, 'dir_d2': 2, 'dir_st': 4, 'dir_l': 2.2, 'dir_r': 2.2, 'dir_u': 2.2, 'dir_d': 2.2, 'dir_on': 8, 'enemy': 12,
   'fc_APFSDS': 20, 'fc_HEAT': 20, 'fc_HE': 20, 'fc_AP': 20, 'ident': 20, 'bounce': 6, 'hit': 5, 'ric': 6, 'nopen': 6, 'target': 5, 'thit': 2.5, 'loading': 20,
-  'fire': 6, 'up': 10, 'upA': 10, 'ack': 3, 'low': 60, 'radio': 60, 'restock': 30, 'fireout': 8, 'repaired': 8}; // seconds before the same kind again (default 2)
+  'fire': 2, 'up': 10, 'upA': 10, 'ack': 3, 'low': 60, 'radio': 60, 'restock': 30, 'fireout': 8, 'repaired': 8}; // seconds before the same kind again (default 2)
 // chatter: lines nobody asked for and nothing urgent (sightings, fire drill, laying, reports, results). They are
 // dropped, not queued, while the intercom is busy or was used in the last few seconds, so the crew talks when
 // something happens instead of all the time. Warnings (hit, fire, KO...) and answers to the player always speak.
-const CHATTER = k => /^(clk|rng_|dir_|fc_)/.test(k) || ['enemy', 'ident', 'radio', 'loading', 'restock', 'target', 'nopen', 'ric', 'fire', 'up', 'upA', 'low', 'fireout', 'repaired', 'relocate', 'drv_move'].includes(k);
+const CHATTER = k => /^(clk|rng_|dir_|fc_)/.test(k) || ['enemy', 'ident', 'radio', 'loading', 'restock', 'target', 'nopen', 'ric', 'up', 'upA', 'low', 'fireout', 'repaired', 'relocate', 'drv_move'].includes(k);
 const QUIET = 3.5; // seconds before the same kind again (default 2)
 for (const [k, n] of Object.entries(VOICE)) if (!(MOODS.c[k] && MOODS.t[k] && MOODS.p[k])) for (let i = 1; i <= n; i++) FILES['v_' + k + '_' + i] = `assets/audio/crew/${k}_${i}.ogg`; // (never heard when all moods exist: not loaded, saves memory)
 for (const m of 'ctp') for (const [k, n] of Object.entries(MOODS[m])) for (let i = 1; i <= n; i++) FILES['v_' + m + '_' + k + '_' + i] = `assets/audio/crew/${m}_${k}_${i}.ogg`;
@@ -191,12 +191,12 @@ export class Audio {
     return loud > (this.live < 14 ? 0.015 : this.live < 24 ? 0.06 : this.live < 36 ? 0.2 : 0.6);
   }
   count(s) { this.live++; s.onended = () => { this.live--; }; }
-  play(name, pos, { vol = 1, rate = 1, ref = 15, own = false, delay = true } = {}) {
+  play(name, pos, { vol = 1, rate = 1, ref = 15, own = false, delay = true, from = 0 } = {}) {
     if (!this.ready || !this.buf[name] || !this.room(pos, vol, ref, own)) return;
     const c = this.ctx, s = c.createBufferSource(); this.count(s); s.buffer = this.buf[name]; s.playbackRate.value = rate;
     const g = c.createGain(); g.gain.value = vol; s.connect(g);
     if (pos && !own) { const p = this.panner(pos, ref); g.connect(p); p.connect(this.world); } else g.connect(own ? this.own : this.world);
-    s.start(c.currentTime + (delay && pos && !own ? this.delayFor(pos) : 0));
+    s.start(c.currentTime + (delay && pos && !own ? this.delayFor(pos) : 0), from);
     return s;
   }
   noise(pos, { dur = 1, f0 = 800, f1 = 100, q = 0.7, vol = 1, attack = 0.005, type = 'lowpass', own = false, ref = 20 } = {}) {
@@ -216,7 +216,7 @@ export class Audio {
   }
   // ---------- game sounds ----------
   cannon(pos, own) {
-    this.play('cannon', pos, { vol: own ? 1.0 : 1.6, ref: 60, own });
+    this.play('cannon', pos, { vol: own ? 1.0 : 1.6, ref: 60, own, from: 0.385 }); // (the recording has 0.4 s of breech clicks before the bang: the bang came long after the flash)
     this.noise(pos, { dur: 0.6, f0: 3000, f1: 60, vol: own ? 0.6 : 0.8, own, ref: 60 });
     if (own) this.noise(null, { dur: 1.4, f0: 220, f1: 30, vol: 0.9, own: true }); // recoil rumble in hull
   }
@@ -323,9 +323,15 @@ export class Audio {
     const n = VOICE[kind]; if (!n) return false;
     const t = this.ctx.currentTime, V = this.vState || (this.vState = { last: {}, cur: null, pri: 0, end: 0, q: [] });
     const grp = kind.startsWith('clk') ? 'enemy' : kind;
+    if (kind === 'fire') { // the call that goes with our own shot: at once or not at all. It breaks into chatter and laying
+      // calls (which used to keep it silent), and only gives way to a damage report or a result being spoken
+      if (t - (V.last.fire ?? -99) < VGAP.fire || (t < V.end && V.pri >= 4)) return false;
+      V.last.fire = t; V.seq = null; V.q = V.q.filter(e => VPRI[e.k] >= 4); return this.sayNow('fire', 0.3); // (after the crack of the gun)
+    }
     if (t - (V.last[grp] ?? -99) < (VGAP[grp] ?? 2)) return false;
     if (CHATTER(kind) && t < V.end + (kind.startsWith('dir_') ? 0.6 : QUIET)) return false; // the intercom was busy just now: let it go (laying calls follow each other closely)
     V.last[grp] = t;
+    if (kind === 'kill') V.q = V.q.filter(e => e.k !== 'thit'); // (no "Target hit!" after "Target destroyed!")
     if (t < V.end && VPRI[kind] <= V.pri) { // busy: wait for the current line
       V.q = V.q.filter(e => e.k !== kind && t - e.t < 2.5); V.q.push({ k: kind, t }); V.q.sort((a, b) => VPRI[b.k] - VPRI[a.k]); V.q.length = Math.min(V.q.length, 3);
       return true;
@@ -353,18 +359,18 @@ export class Audio {
     mk(at - 0.07, end - at + 0.2, 0.035, 1700, 0);  // carrier
     mk(end + 0.1, 0.18, 0.28, 2600, 0.05);          // squelch tail
   }
-  sayNow(kind) {
+  sayNow(kind, lead = 0.08) {
     const md = MOODS[this.mood || 't'][kind] ? (this.mood || 't') + '_' : '', id = md + kind, n = md ? MOODS[md[0]][kind] : VOICE[kind], t = this.ctx.currentTime, V = this.vState;
     let i = 1 + Math.floor(Math.random() * n); if (n > 1 && i === V.lastI?.[id]) i = i % n + 1; if (kind === 'thit' && V.seq && V.seq.length) i = md === 'p_' ? 2 : 1; // a result follows: just "Target hit!"
     const b = this.buf['v_' + id + '_' + i]; if (!b) return false;
     if (V.cur && t < V.end) { try { V.cur.g.gain.setTargetAtTime(0, t, 0.02); V.cur.s.stop(t + 0.1); } catch (e) { /* ended */ } }
     const c = this.ctx, s = c.createBufferSource(); s.buffer = b; const g = c.createGain(); g.gain.value = 1.0 * S.voice;
-    s.connect(g); g.connect(this.voiceIn || this.master); const at = t + 0.08; s.start(at);
+    s.connect(g); g.connect(this.voiceIn || this.master); const at = t + lead; s.start(at);
     if (this.radio && this.noiseBuf) try { this.radioNoise(at, at + b.duration); } catch (e) { /* no noise */ }
     // duck the battle (-6 dB) and the music (-9 dB) while the line plays, then bring them back smoothly
     const end = at + b.duration;
-    for (const [node, lv] of [[this.duck, 0.5], [this.musicDuck, 0.35]]) if (node) { node.gain.cancelScheduledValues(t); node.gain.setTargetAtTime(lv, t, 0.04); node.gain.setTargetAtTime(1, end + 0.05, 0.25); }
-    V.cur = { s, g }; V.pri = VPRI[kind]; V.end = end; (V.lastI = V.lastI || {})[id] = i;
+    for (const [node, lv] of [[this.duck, 0.5], [this.musicDuck, 0.35]]) if (node) { node.gain.cancelScheduledValues(t); node.gain.setTargetAtTime(lv, at - 0.05, 0.04); node.gain.setTargetAtTime(1, end + 0.05, 0.25); }
+    V.cur = { s, g }; V.pri = kind === 'fire' ? 6 : VPRI[kind]; /* (what follows a shot waits for the short call to end) */ V.end = end; (V.lastI = V.lastI || {})[id] = i;
     s.onended = () => { // the next queued line, after a short breath
       if (V.cur?.s !== s || this.vState !== V) return;
       const now = c.currentTime;
