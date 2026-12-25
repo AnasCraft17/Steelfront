@@ -3,6 +3,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 121, title: 'Pemberitahuan update dalam bahasa Anda', items: [
+    'Daftar "Yang baru" sebelum mengunduh update kini tampil dalam bahasa pilihan Anda: Indonesia, Inggris, atau Rusia.',
+  ] },
   { id: 120, title: 'Catatan update lama diterjemahkan', items: [
     'Semua catatan update sejak rilis pertama kini tersedia dalam bahasa Inggris dan Rusia, mengikuti pilihan bahasa Anda.',
   ] },

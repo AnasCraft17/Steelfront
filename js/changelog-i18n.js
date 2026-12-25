@@ -1,5 +1,7 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Pemberitahuan update dalam bahasa Anda", "Update notice in your language", "Уведомление об обновлении на вашем языке"],
+  ["Daftar \"Yang baru\" sebelum mengunduh update kini tampil dalam bahasa pilihan Anda: Indonesia, Inggris, atau Rusia.", "The \"What's new\" list shown before downloading an update now appears in your chosen language: Indonesian, English or Russian.", "Список «Что нового» перед загрузкой обновления теперь показан на выбранном языке: индонезийском, английском или русском."],
   ["Catatan update lama diterjemahkan", "Older update notes translated", "Старые списки изменений переведены"],
   ["Semua catatan update sejak rilis pertama kini tersedia dalam bahasa Inggris dan Rusia, mengikuti pilihan bahasa Anda.", "All update notes since the first release are now available in English and Russian, following your choice of language.", "Все списки изменений с первого выпуска теперь доступны на английском и русском, по выбранному языку."],
   ["Suara kru tetap memakai rekaman yang sama.", "Crew voices keep the same recordings.", "Голоса экипажа остаются прежними."],

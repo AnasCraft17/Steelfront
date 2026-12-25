@@ -45,6 +45,7 @@ import { CullViz } from './cullviz.js';
 import { N as TN, CELL } from './terrain.js';
 import { CHANGES, unseen } from './changelog.js';
 import { LANGS, setLang } from './i18n.js';
+import { readNotes } from './relnotes.js';
 setLang(CFG.lang); // before anything is shown
 import { attachBushes, makeBush, placeBush, MAX_BUSHES } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
@@ -284,7 +285,7 @@ class Game {
     bindRange('sVol', 'vol', () => this.audio.setVolumes()); bindRange('sMus', 'music', () => this.audio.setVolumes());
     $('chkInvert').checked = CFG.invert; $('chkInvert').onchange = e => { CFG.invert = e.target.checked; save(); };
     $('selGear').value = CFG.gearMode; $('selGear').onchange = e => { CFG.gearMode = e.target.value; save(); if (this.player) this.player.manual = CFG.gearMode === 'manual'; this.input.setGearButtons(CFG.gearMode === 'manual'); };
-    for (const id of ['selLang', 'mainLang']) { const el = $(id); el.innerHTML = LANGS.map(([k, n]) => `<option value="${k}">${n}</option>`).join(''); el.value = CFG.lang; el.onchange = () => { setLang(el.value, true); $('selLang').value = $('mainLang').value = CFG.lang; }; }
+    for (const id of ['selLang', 'mainLang']) { const el = $(id); el.innerHTML = LANGS.map(([k, n]) => `<option value="${k}">${n}</option>`).join(''); el.value = CFG.lang; el.onchange = () => { setLang(el.value, true); $('selLang').value = $('mainLang').value = CFG.lang; this.showNotes && this.showNotes(); }; }
     $('selVoice').value = String(CFG.voice ?? 1); $('selVoice').onchange = e => { CFG.voice = +e.target.value; save(); this.audio.resume(); this.audio.voice('ack'); };
     $('selReal').value = CFG.realistic === 1 ? '1' : '0'; $('selReal').onchange = e => { CFG.realistic = +e.target.value; if (CFG.realistic) CFG.cmdDir = 1; $('selCmdDir').value = '1'; save(); };
     $('selRadio').value = CFG.radio === 0 ? '0' : '1'; $('selRadio').onchange = e => { CFG.radio = +e.target.value; save(); this.audio.setRadio(CFG.radio !== 0); };
@@ -358,9 +359,9 @@ class Game {
         if (!latest || latest <= mine) return;
         const vn = (/versionName=([\w.]+)/.exec(j.body || '') || [])[1] || '';
         $('updTxt').textContent = `Versi baru tersedia${vn ? ' (' + vn + ')' : ''}. Progres Anda tidak hilang saat update.`;
-        // the CI puts the newest changelog entry into the release notes, one "- item" per line after "Yang baru:"
-        const notes = (j.body || '').split('Yang baru:')[1], items = notes ? notes.split('\n').map(l => l.trim()).filter(l => l.startsWith('- ')).map(l => l.slice(2)) : [];
-        if (items.length) { $('updList').innerHTML = ''; for (const t of items) { const li = document.createElement('li'); li.textContent = t; $('updList').appendChild(li); } $('updList').classList.remove('hidden'); }
+        // the CI puts the newest changelog entry into the release notes, in each language (relnotes.js)
+        this.showNotes = () => { const items = readNotes(j.body, CFG.lang); $('updList').innerHTML = ''; for (const t of items) { const li = document.createElement('li'); li.textContent = t; $('updList').appendChild(li); } $('updList').classList.toggle('hidden', !items.length); };
+        this.showNotes();
         $('updBox').classList.remove('hidden');
       }).catch(() => {});
     let poll = 0;

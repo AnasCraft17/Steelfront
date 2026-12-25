@@ -23,4 +23,10 @@ assert.equal(t('120 mm'), '120 мм');
 setLang('id'); assert.equal(t('Gelombang 2'), 'Gelombang 2');
 const { CHANGES } = await import('../js/changelog.js');
 for (const l of ['en', 'ru']) { setLang(l); for (const c of CHANGES) for (const x of [c.title, ...c.items]) { const y = t(x); assert(y !== x || /^(Culling|Logo)/.test(x), l + ': ' + x); if (l === 'ru') assert(/[а-я]/i.test(y), y); } }
+// release text: every language is read back, and versions up to 0.1.135 still get the Indonesian list only
+const { execFileSync } = await import('node:child_process'), { readNotes } = await import('../js/relnotes.js');
+const body = 'APK x. versionCode=1 versionName=0.1.1\n\n' + execFileSync('node', [new URL('../tools/changelog_notes.mjs', import.meta.url).pathname], { encoding: 'utf8' }), top = CHANGES[0].items;
+for (const l of ['id', 'en', 'ru']) { setLang(l); assert.deepEqual(readNotes(body.replace(/\n/g, '\r\n'), l), top.map(t)); }
+assert.deepEqual(body.split('Yang baru:')[1].split('\n').map(l => l.trim()).filter(l => l.startsWith('- ')).map(l => l.slice(2)), top);
+assert.deepEqual(readNotes('Yang baru: a\n- satu\n- dua\n', 'ru'), ['satu', 'dua']); assert.deepEqual(readNotes('', 'en'), []);
 console.log('i18n ok', DICT.length);
