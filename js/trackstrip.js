@@ -80,7 +80,7 @@ export function unrollTrack(group, root, world, breakZ, opts = {}) {
     }
     anim.push({ g, A0, A1, N0, N1, U, n });
     const mat = m.material.clone(); // the clone drops the belt-bending shader
-    mat.side = THREE.DoubleSide;
+    mat.side = THREE.DoubleSide; if (mat.vertexColors) { mat.color.multiplyScalar(3); mat.roughness = 0.6; mat.metalness = 0.4; } // (bare steel, as the belt shader shows it)
     const mesh = new THREE.Mesh(g, mat); mesh.castShadow = true; mesh.receiveShadow = true; mesh.frustumCulled = false;
     out.add(mesh);
   }

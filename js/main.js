@@ -49,6 +49,7 @@ import { readNotes } from './relnotes.js';
 setLang(CFG.lang); // before anything is shown
 import { attachBushes, makeBush, placeBush, MAX_BUSHES } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
+import { Battle10, TIME as TIME10 } from './battle10.js';
 import { builderModel, sanitizeBP, newBlueprint, PRESETS as BP_PRESETS } from './builder.js';
 import { askConfirm } from './confirm.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
@@ -72,6 +73,7 @@ const MODES = [
   { id: 'training', name: 'Latihan', desc: 'Lapangan tembak dengan target statis di 150, 300, 500 dan 800 m. Amunisi tak terbatas.' },
   { id: 'free', name: 'Jelajah bebas', desc: 'Tanpa musuh. Kendarai ke mana saja, uji fisika dan hancurkan lingkungan.' },
   { id: 'combat', name: 'Misi tempur', desc: 'Pertempuran cepat: empat tank musuh menyerang dari arah acak.' },
+  { id: 'b10', name: '10 vs 10', desc: 'Pertempuran dua tim. Kursi kosong diisi AI. Setiap peserta punya 3 kesempatan, dan Anda memilih tank untuk tiap kesempatan.' },
   { id: 'survival', name: 'Bertahan hidup', desc: 'Gelombang musuh tanpa akhir, makin banyak tiap gelombang.' },
   { id: 'test', name: 'Tes suspensi', desc: 'Peta khusus lintasan uji suspensi: gelombang, gundukan, tangga, batang kayu, lompatan, tanjakan 20–40°.' },
   { id: 'range', name: 'Lapangan tembak', desc: 'Peta khusus uji tembak armor: semua jenis tank sebagai target, jarak 100–2000 m, sudut 0–180°.' },
@@ -319,7 +321,7 @@ class Game {
     this.bindCoopUI();
     $('pResume').onclick = () => this.setPaused(false);
     $('pWs').onclick = () => this.openWorkshopInGame();
-    $('pRestart').onclick = () => { this.setPaused(false); this.startMode(this.mode, this.missionIdx); };
+    $('pRestart').onclick = () => { this.setPaused(false); this.startMode(this.modeKey, this.missionIdx); };
     $('pQuit').onclick = () => { this.setPaused(false); this.endGame(); };
     $('pSettings').onclick = () => { $('pause').classList.add('hidden'); this.settingsFromPause = true; this.showScreen('scrSettings'); };
     $('setBack').addEventListener('click', e => { if (this.settingsFromPause) { e.stopImmediatePropagation(); this.settingsFromPause = false; this.hideScreens(); $('pause').classList.remove('hidden'); } }, true);
@@ -560,8 +562,11 @@ class Game {
     return t;
   }
   // ---------------------------------------------------------------- modes
+  // what to start again: 10 vs 10 is PvP with every place filled
+  get modeKey() { return this.b10 && !this.b10.client ? 'b10' : this.mode; }
   startMode(mode, missionIdx = 0) {
     if (this.hitCam) this.hitCam.hide();
+    const ten = mode === 'b10'; if (ten) mode = 'pvp'; if (this.b10) { this.b10.hide(); this.b10 = null; }
     this.audio.resume(); this.audio.bgm('battle');
     if (this.test) { this.test.dispose(); this.test = null; }
     this.mode = mode; this.missionIdx = missionIdx;
@@ -583,7 +588,8 @@ class Game {
     let foe = null;
     if (mode === 'combat') { const [a, b] = COMBAT_BASES[Math.floor(Math.random() * COMBAT_BASES.length)]; const p = this.spawnSpot(a[0], a[1]); ps = [p.x, p.z, Math.atan2(b[0] - p.x, b[1] - p.z)]; foe = b; }
     if (mode === 'survival' || mode === 'coop') ps = [-40, 260, Math.PI];
-    if (mode === 'pvp') { const b = this.teamBase(0, 0); ps = [b.x, b.z, b.yaw]; }
+    if (ten || (CI && CI.b10)) this.b10 = new Battle10(this, !!CI);
+    if (mode === 'pvp') { const b = this.teamBase(0, 0, this.artyChosen()); ps = [b.x, b.z, b.yaw]; }
     if (CI) ps = [CI.x, CI.z, CI.yaw];
     if (mode === 'campaign') ps = MISSIONS[missionIdx].player;
     else if (!CI && mode !== 'pvp') { const p = this.spawnSpot(ps[0], ps[1]); ps = [p.x, p.z, ps[2]]; } // clear of water, slopes and buildings
@@ -602,8 +608,8 @@ class Game {
       for (let i = 0; i < 4; i++) { const p = this.spawnSpot(fx + sx * (i - 1.5) * 22, fz + sz * (i - 1.5) * 22); this.addEnemy(p.x, p.z, Math.atan2(ps[0] - p.x, ps[1] - p.z)); }
       this.objective = () => `Musuh tersisa: ${this.enemiesAlive()}`;
     } else if (mode === 'coop') { this.waveT = 6; this.objective = () => `Co-op · gelombang ${this.wave} · musuh ${this.enemiesAlive()} · pemain ${1 + this.coop.peers.size}`; }
-    else if (mode === 'pvp') { this.pvpState = { score: [0, 0], target: this.coop.target || 20, end: this.clock + 600 }; this.objective = () => this.pvpText(this.pvpState.score[0], this.pvpState.score[1], this.pvpState.target, this.pvpState.end - this.clock, 0); }
-    else if (mode === 'coopc') { this.wave = CI.wave || 0; this.objective = () => { const c = this.coop, sc = c.score; return c.pvp ? (sc ? this.pvpText(sc[c.myTeam], sc[1 - c.myTeam], sc[2], sc[3], c.myTeam) : 'PvP') : (c.objective || 'Co-op'); }; }
+    else if (mode === 'pvp') { this.pvpState = { score: [0, 0], target: this.coop.target || 20, end: this.clock + (ten ? TIME10 : 600) }; if (ten) this.b10.start(); this.objective = () => ten && this.b10 ? this.b10.text() : this.pvpText(this.pvpState.score[0], this.pvpState.score[1], this.pvpState.target, this.pvpState.end - this.clock, 0); }
+    else if (mode === 'coopc') { this.wave = CI.wave || 0; this.objective = () => { const c = this.coop, sc = c.score; if (this.b10) return this.b10.text(); return c.pvp ? (sc ? this.pvpText(sc[c.myTeam], sc[1 - c.myTeam], sc[2], sc[3], c.myTeam) : 'PvP') : (c.objective || 'Co-op'); }; }
     else if (mode === 'survival') { this.waveT = 3; this.objective = () => `Gelombang ${this.wave} · musuh ${this.enemiesAlive()} · kill ${this.stats.kills}`; }
     else if (mode === 'campaign') {
       const M = MISSIONS[missionIdx];
@@ -611,7 +617,7 @@ class Game {
       if (M.waves) { this.waveDefs = M.waves; this.wave = 0; this.waveT = 4; }
       this.objective = () => M.waves ? `Gelombang ${this.wave}/${M.waves.length} · musuh ${this.enemiesAlive()}` : `Musuh tersisa: ${this.enemiesAlive()}`;
     }
-    $('tbMode').textContent = MODES.find(m => m.id === mode).name + (mode === 'campaign' ? ' · ' + MISSIONS[missionIdx].name : '');
+    $('tbMode').textContent = (this.b10 ? '10 vs 10' : MODES.find(m => m.id === mode).name) + (mode === 'campaign' ? ' · ' + MISSIONS[missionIdx].name : '');
     this.hideScreens(); $('hud').classList.remove('hidden'); $('ctl').classList.remove('hidden'); $('garageUI').classList.add('hidden');
     this.input.setTouchVisible(this.coarse); this.input.enabled = true;
     this.running = true; this.paused = false; this.inGarage = false;
@@ -631,26 +637,26 @@ class Game {
     $('mpRelay').value = localStorage.getItem('steelfront.relay') || (location.hostname && location.hostname !== 'appassets.androidplatform.net' ? location.hostname + ':47800' : '');
     const kindSel = $('mpKind'), maxSel = $('mpMax'), saved = JSON.parse(localStorage.getItem('steelfront.room') || '{}');
     const fillMax = () => {
-      const pv = kindSel.value === 'pvp', sb = kindSel.value === 'sandbox', hi = pv ? 20 : 10, want = saved[kindSel.value] || (pv ? 8 : 4);
+      const ten = kindSel.value === 'pvp10', pv = ten || kindSel.value === 'pvp', sb = kindSel.value === 'sandbox', hi = pv ? 20 : 10, want = saved[kindSel.value] || (ten ? 20 : pv ? 8 : 4);
       maxSel.innerHTML = ''; for (let n = 2; n <= hi; n++) maxSel.add(new Option(n + ' pemain', n, false, n === want));
-      $('mpTargetRow').style.display = pv ? '' : 'none';
-      $('mpKindNote').textContent = sb ? 'Jelajah bebas bersama, tanpa AI. Setiap pemain mengendarai rancangan dari Bengkel tank-nya sendiri (bentuk, armor, ERA, kru ikut terkirim) dan bebas saling uji tembak. Rancangan bisa diubah di tengah sesi: Jeda › Bengkel tank.' : pv ? 'Dua tim (Biru vs Merah), pemain baru masuk ke tim yang lebih sedikit. Tim yang lebih dulu mencapai target kill, atau unggul setelah 10 menit, menang. Tembakan ke kawan satu tim tidak berpengaruh.'
+      $('mpTargetRow').style.display = pv && !ten ? '' : 'none';
+      $('mpKindNote').textContent = sb ? 'Jelajah bebas bersama, tanpa AI. Setiap pemain mengendarai rancangan dari Bengkel tank-nya sendiri (bentuk, armor, ERA, kru ikut terkirim) dan bebas saling uji tembak. Rancangan bisa diubah di tengah sesi: Jeda › Bengkel tank.' : ten ? 'Dua tim berisi 10 tank. Kursi yang tidak diisi pemain dikemudikan AI, dan pemain yang masuk menggantikan satu AI. Setiap peserta punya 3 kesempatan; setelah hancur, pilih tank berikutnya. Artileri mulai paling belakang. Tim yang kehabisan tank kalah; setelah 15 menit, sisa tank terbanyak menang.' : pv ? 'Dua tim (Biru vs Merah), pemain baru masuk ke tim yang lebih sedikit. Tim yang lebih dulu mencapai target kill, atau unggul setelah 10 menit, menang. Tembakan ke kawan satu tim tidak berpengaruh.'
         : 'Semua pemain satu tim melawan gelombang tank AI. Host menjalankan AI dan kehancuran dunia; pemain lain bisa bergabung kapan saja.';
     };
     if (saved.kind) kindSel.value = saved.kind; fillMax();
     kindSel.onchange = fillMax;
     maxSel.onchange = () => { saved[kindSel.value] = +maxSel.value; saved.kind = kindSel.value; localStorage.setItem('steelfront.room', JSON.stringify(saved)); };
     const room = () => ({ kind: kindSel.value, max: +maxSel.value, target: +$('mpTarget').value });
-    const hostGame = () => { const R = room(); Object.assign(this.coop, R); saved.kind = R.kind; saved[R.kind] = R.max; localStorage.setItem('steelfront.room', JSON.stringify(saved)); this.audio.resume(); this.startMode(R.kind === 'sandbox' ? 'sbox' : R.kind); return R; };
+    const hostGame = () => { const R = room(); Object.assign(this.coop, R); if (R.kind === 'pvp10') this.coop.kind = 'pvp'; saved.kind = R.kind; saved[R.kind] = R.max; localStorage.setItem('steelfront.room', JSON.stringify(saved)); this.audio.resume(); this.startMode(R.kind === 'sandbox' ? 'sbox' : R.kind === 'pvp10' ? 'b10' : R.kind); return R; };
     $('mpLanHost').onclick = () => {
       const T = new AndroidLan(), R = hostGame();
-      this.coop.onHostOpen = ip => this.msg(`Room ${R.kind === 'pvp' ? 'PvP' : R.kind === 'sandbox' ? 'mabar sandbox' : 'co-op'} (maks ${R.max}) dibuka · IP ` + (ip || T.ip()), 6);
+      this.coop.onHostOpen = ip => this.msg(`Room ${R.kind === 'pvp10' ? '10 vs 10' : R.kind === 'pvp' ? 'PvP' : R.kind === 'sandbox' ? 'mabar sandbox' : 'co-op'} (maks ${R.max}) dibuka · IP ` + (ip || T.ip()), 6);
       this.coop.startHost(T, CFG.profile.name, R.max, R.kind);
     };
     $('mpLanFind').onclick = () => {
       const T = new AndroidLan(); $('mpFound').innerHTML = ''; st('Mencari room…');
       T.on = (k, p, d) => {
-        if (k === 'found') { const [ip, name, md, mx] = d.split('|'); const b = document.createElement('button'); b.className = 'mbtn'; b.textContent = `Gabung ${name}${md ? ' · ' + (md === 'pvp' ? 'PvP' : md === 'sandbox' ? 'Sandbox' : 'Co-op') : ''}${mx ? ' · maks ' + mx : ''} (${ip})`; b.onclick = () => this.joinCoop(new AndroidLan(), ip); $('mpFound').appendChild(b); }
+        if (k === 'found') { const [ip, name, md, mx] = d.split('|'); const b = document.createElement('button'); b.className = 'mbtn'; b.textContent = `Gabung ${name}${md ? ' · ' + (md === 'pvp10' ? '10 vs 10' : md === 'pvp' ? 'PvP' : md === 'sandbox' ? 'Sandbox' : 'Co-op') : ''}${mx ? ' · maks ' + mx : ''} (${ip})`; b.onclick = () => this.joinCoop(new AndroidLan(), ip); $('mpFound').appendChild(b); }
         if (k === 'discoverDone') st($('mpFound').children.length ? 'Pilih room' : 'Tidak ada room ditemukan. Pastikan host sudah membuat room, atau masukkan IP.');
         if (k === 'error') st(d);
       };
@@ -658,7 +664,7 @@ class Game {
     };
     $('mpLanJoin').onclick = () => { const ip = $('mpLanIp').value.trim(); if (ip) this.joinCoop(new AndroidLan(), ip); };
     const relay = () => { const a = $('mpRelay').value.trim(); localStorage.setItem('steelfront.relay', a); return a; };
-    $('mpRelayHost').onclick = () => { const a = relay(); if (!a) return st('Isi alamat relay'); const R = hostGame(); this.coop.onHostOpen = () => this.msg(`Room ${R.kind === 'pvp' ? 'PvP' : R.kind === 'sandbox' ? 'mabar sandbox' : 'co-op'} (maks ${R.max}) dibuka di relay ` + a, 5); this.coop.startHost(new WsRelay(), a, $('mpRoom').value.trim(), R.max); };
+    $('mpRelayHost').onclick = () => { const a = relay(); if (!a) return st('Isi alamat relay'); const R = hostGame(); this.coop.onHostOpen = () => this.msg(`Room ${R.kind === 'pvp10' ? '10 vs 10' : R.kind === 'pvp' ? 'PvP' : R.kind === 'sandbox' ? 'mabar sandbox' : 'co-op'} (maks ${R.max}) dibuka di relay ` + a, 5); this.coop.startHost(new WsRelay(), a, $('mpRoom').value.trim(), R.max); };
     $('mpRelayJoin').onclick = () => { const a = relay(); if (!a) return st('Isi alamat relay'); this.joinCoop(new WsRelay(), a, $('mpRoom').value.trim()); };
   }
   joinCoop(T, ...args) { this.audio.resume(); this.coop.startClient(T, ...args); }
@@ -667,8 +673,13 @@ class Game {
     const L = Math.max(0, Math.round(left)); return `Tim ${team === 0 ? 'Biru' : 'Merah'} (Anda) ${mine} – ${theirs} · target ${target} · ${Math.floor(L / 60)}:${String(L % 60).padStart(2, '0')}`;
   }
   // PvP bases at opposite ends of the map; i-th player of a team is placed in rows facing the enemy base
-  teamBase(team, i) {
-    const A = [-380, 300], B = [380, -300], me = team === 0 ? A : B, en = team === 0 ? B : A;
+  // (an artillery lorry far behind everyone else; the places that another tank stands on are passed over)
+  teamBase(team, i, arty) {
+    let p = null; for (let k = 0; k < 40; k++) { p = this.basePlace(team, i + k, arty); if (!this.tanks.some(t => (t !== this.player || t.alive) && !t.netHidden && Math.hypot(t.pos.x - p.x, t.pos.z - p.z) < 9)) break; }
+    return p;
+  }
+  basePlace(team, i, arty) {
+    const k = (this.b10 ? 1.7 : 1) + (arty ? 1.1 : 0), A = [-380 * k, 300 * k], B = [380 * k, -300 * k], me = team === 0 ? A : B, en = team === 0 ? B : A;
     const yaw = Math.atan2(en[0] - me[0], en[1] - me[1]), rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
     const col = (i % 5) - 2, row = Math.floor(i / 5);
     const p = this.findLand(me[0] + rx * col * 13 - fx * row * 15, me[1] + rz * col * 13 - fz * row * 15);
@@ -678,9 +689,11 @@ class Game {
     const S = this.pvpState; if (!S || this.ended) return;
     const k = t.lastHitBy && t.lastHitBy !== t ? t.lastHitBy : null;
     if (k && k.team !== t.team) S.score[k.team]++;
+    if (this.b10) { this.coop.send(-1, { t: 'feed', k: k ? k.name : '', v: t.name, q: [k ? k.team : 0, t.team] }); this.b10.down(t); return; }
     this.coop.send(-1, { t: 'feed', k: k ? k.name : '', v: t.name }); this.msg(k ? `${k.name} ⟶ ${t.name}` : `${t.name} hancur`, 2.5);
     if (S.score[0] >= S.target || S.score[1] >= S.target) this.pvpEnd(S.score[0] >= S.target ? 0 : 1);
   }
+  netFeed(m) { const e = x => String(x).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]), c = i => m.q[i] === this.coop.myTeam ? 'a' : 'k'; this.hud.feed(m.k ? `<span class="${c(0)}">${e(m.k)}</span> ▸ <span class="${c(1)}">${e(m.v)}</span>` : `<span class="${c(1)}">${e(m.v)}</span> hancur`); }
   pvpEnd(w) { this.ended = true; this.coop.send(-1, { t: 'end', w }); this.msg(w < 0 ? 'Seri' : `Tim ${w === 0 ? 'Biru' : 'Merah'} menang`, 3); setTimeout(() => this.finish(w === 0, w < 0), 2500); }
   startCoopClient(m) { this._coopInit = m; this.startMode('coopc'); this._coopInit = null; }
   selectShell(k) {
@@ -710,11 +723,12 @@ class Game {
       const esc = x => String(x).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]);
       this.hud.feed(killer && killer !== t ? `<span class="${cls(killer)}">${esc(nm(killer))}</span> ▸ <span class="${cls(t)}">${esc(nm(t))}</span>` : `<span class="${cls(t)}">${esc(nm(t))}</span> hancur · ${esc(reason)}`);
     }
-    if (this.mode === 'pvp' && (t.isPlayer || t.remote)) this.pvpKill(t);
+    if (this.mode === 'pvp' && (t.isPlayer || t.remote || this.b10)) this.pvpKill(t);
     if (t === this.player) {
       this.msg('Tank Anda hancur — ' + reason, 4);
       CFG.profile.deaths++; save();
       if (this.mode === 'training' || this.mode === 'free' || this.mode === 'sbox' || this.mode === 'test' || this.mode === 'range') this.respawnT = 5;
+      else if (this.b10) this.b10.playerDown();
       else if (this.mode === 'coop' || this.mode === 'coopc' || this.mode === 'pvp') { const pv = this.mode === 'pvp' || this.coop.pvp; this.respawnT = pv ? 6 : this.coop.kind === 'sandbox' ? 5 : 10; setTimeout(() => this.running && this.msg(`Tank baru dalam ${this.respawnT | 0} detik`, 3), 2600); }
       else setTimeout(() => this.finish(false), 3500);
     } else {
@@ -725,6 +739,7 @@ class Game {
   }
   checkObjectives(dt) {
     if (this.ended || this.mode === 'coopc') return;
+    if (this.b10) return;
     if (this.mode === 'pvp') { const S = this.pvpState; if (this.clock >= S.end) this.pvpEnd(S.score[0] > S.score[1] ? 0 : S.score[1] > S.score[0] ? 1 : -1); return; }
     const P = this.player;
     if (this.mode === 'combat' || (this.mode === 'campaign' && !this.waveDefs)) {
@@ -757,18 +772,20 @@ class Game {
     if (this.mode === 'survival') p.best = Math.max(p.best, this.wave);
     save();
     const acc = s.shots ? Math.round(s.hits / s.shots * 100) : 0;
-    $('endTitle').textContent = draw ? 'Seri' : net && (this.mode === 'pvp' || this.coop.pvp) ? (win ? 'Tim Anda menang' : 'Tim Anda kalah') : win ? 'Misi berhasil' : 'Misi gagal';
+    $('endTitle').textContent = draw ? 'Seri' : (net || this.b10) && (this.mode === 'pvp' || this.coop.pvp) ? (win ? 'Tim Anda menang' : 'Tim Anda kalah') : win ? 'Misi berhasil' : 'Misi gagal';
     $('endText').textContent = `Tank musuh dihancurkan ${s.kills} · Tembakan ${s.shots} · Kena ${s.hits} (${acc}%) · Tembus ${s.pens}${this.mode === 'survival' ? ' · Gelombang ' + this.wave : ''} · +${xp} XP · +${cr} Kr`;
     const btns = [];
     if (win && this.mode === 'campaign' && this.missionIdx < MISSIONS.length - 1) btns.push(['Misi berikutnya', () => this.startMode('campaign', this.missionIdx + 1), true]);
-    if (!net) btns.push(['Ulangi', () => this.startMode(this.mode, this.missionIdx), !btns.length]);
+    if (!net) btns.push(['Ulangi', () => this.startMode(this.modeKey, this.missionIdx), !btns.length]);
     btns.push(['Menu utama', () => this.endGame()]);
     $('endBtns').innerHTML = ''; for (const [l, f, pri] of btns) { const b = document.createElement('button'); b.className = 'mbtn' + (pri ? ' pri' : ''); b.textContent = l; b.onclick = f; $('endBtns').appendChild(b); }
+    if (this.b10) this.b10.hide();
     this.running = false; this.input.setTouchVisible(false); $('hud').classList.add('hidden'); $('ctl').classList.add('hidden');
     document.exitPointerLock && document.exitPointerLock();
     this.showScreen('scrEnd');
   }
   endGame() {
+    if (this.b10) { this.b10.hide(); this.b10 = null; }
     this.leaveWorkshop();
     if (this.coop.active) { this.coop.stop(); this.clearTanks(); }
     this.running = false; this.paused = false; $('hud').classList.add('hidden'); $('ctl').classList.add('hidden'); this.input.setTouchVisible(false); this.input.enabled = false;
@@ -957,6 +974,8 @@ class Game {
     }
     const v = this.view;
     const dir = new THREE.Vector3(Math.sin(this.camYaw) * Math.cos(this.camPitch), Math.sin(this.camPitch), Math.cos(this.camYaw) * Math.cos(this.camPitch));
+    const sp = this.b10 && this.b10.specT; // every tank lost: the camera goes round a team mate
+    if (sp) { const q = sp.root.position; cam.position.set(q.x, q.y + 4.4, q.z).addScaledVector(dir, -this.camDist); cam.position.y = Math.max(cam.position.y, this.world.groundAt(cam.position.x, cam.position.z, cam.position.y) + 0.8); cam.lookAt(q.x, q.y + 3, q.z); cam.fov = 60; cam.updateProjectionMatrix(); return; }
     if (v === 'third') {
       const pivot = P.turret.getWorldPosition(new THREE.Vector3()); pivot.y += 2.2;
       const back = dir.clone().multiplyScalar(-this.camDist);
@@ -1131,6 +1150,18 @@ class Game {
   }
   // the player drives the workshop design (when it is chosen) in every mode; the garage's M1 otherwise
   get sandboxNet() { return this.mode === 'sbox' || (this.mode === 'coopc' && this.coop.kind === 'sandbox'); }
+  // the vehicles the player owns, and choosing one: the M1, the artillery lorry, or the workshop design (kept when the lorry is chosen)
+  artyChosen() { return !!(CFG.useBp && CFG.bp && CFG.bp.base === 'arty'); }
+  ownTanks() {
+    const isA = this.artyChosen(), own = CFG.bp && CFG.bp.base !== 'arty' ? CFG.bp : CFG.bpOwn;
+    return [{ id: 'm1', name: 'M1 Abrams', on: !CFG.useBp }, { id: 'arty', name: 'Truk artileri 155 mm', on: isA }, ...(own ? [{ id: 'own', name: 'Bengkel: ' + own.name, on: !!CFG.useBp && !isA }] : [])];
+  }
+  pickVehicle(k) {
+    const wasA = CFG.bp && CFG.bp.base === 'arty';
+    if (k === 'm1') CFG.useBp = false;
+    else if (k === 'arty') { if (!wasA) { CFG.bpOwn = CFG.bp; CFG.bp = CFG.bpArty || newBlueprint('arty'); } CFG.useBp = true; }
+    else { if (wasA) { CFG.bpArty = CFG.bp; CFG.bp = CFG.bpOwn; } CFG.useBp = true; }
+  }
   playerModel(mode) {
     return CFG.useBp && CFG.bp ? 'c' : CFG.tankModel;
   }
@@ -1186,12 +1217,9 @@ class Game {
     $('inspChips').innerHTML = insp.map(([k, l]) => `<button class="chip ${this.gInspect === k || (!this.gInspect && k === 'normal') ? 'on' : ''}" data-i="${k}">${l}</button>`).join('');
     $('inspChips').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { this.setInspect(b.dataset.i); this.drawGarage(); });
     // the vehicle to drive: the M1, the artillery lorry, or the player's own workshop design (kept when the lorry is chosen)
-    const isA = CFG.useBp && CFG.bp && CFG.bp.base === 'arty', own = CFG.bp && CFG.bp.base !== 'arty' ? CFG.bp : CFG.bpOwn, VC = [['m1', 'M1 Abrams', !CFG.useBp], ['arty', 'Truk artileri 155 mm', isA], ...(own ? [['own', 'Bengkel: ' + own.name, CFG.useBp && !isA]] : [])];
+    const VC = this.ownTanks().map(v => [v.id, v.name, v.on]);
     $('modelChips').classList.remove('hidden'); $('modelChips').replaceChildren(...VC.map(([k, n, on]) => { const b = document.createElement('button'); b.className = 'chip' + (on ? ' on' : ''); b.textContent = n; b.dataset.m = k;
-      b.onclick = () => { if (on) return; const wasA = CFG.bp && CFG.bp.base === 'arty';
-        if (k === 'm1') CFG.useBp = false;
-        else if (k === 'arty') { if (!wasA) { CFG.bpOwn = CFG.bp; CFG.bp = CFG.bpArty || newBlueprint('arty'); } CFG.useBp = true; }
-        else { if (wasA) { CFG.bpArty = CFG.bp; CFG.bp = CFG.bpOwn; } CFG.useBp = true; }
+      b.onclick = () => { if (on) return; this.pickVehicle(k);
         save(); const insp = this.gInspect; this.setInspect('normal'); this.gBushSel = null; this.makeGTank(); this.bushRebuild(); if (insp && insp !== 'normal') this.setInspect(insp); this.drawGarage(); };
       return b; }));
     $('camoChips').innerHTML = Object.entries(CAMOS).filter(([k]) => k !== 'enemy').map(([k, c]) => `<button class="chip ${CFG.camo === k ? 'on' : ''}" data-c="${k}">${c.name}</button>`).join('');
@@ -1374,7 +1402,7 @@ class Game {
       if (this.trackMarks) this.trackMarks.update(this.tanks, simDt);
       this.coop.update(simDt);
       this.fx.update(simDt, this.camera.position); this.fx.updateTrails(simDt); this.parts.update(simDt);
-      if (this.running) { this.checkObjectives(simDt); this.updateSpotting(simDt); this.updateLaying(simDt); if (this.respawnT > 0) { this.respawnT -= simDt; if (this.respawnT <= 0) this.respawnPlayer(); } }
+      if (this.running) { if (this.b10) this.b10.update(simDt); this.checkObjectives(simDt); this.updateSpotting(simDt); this.updateLaying(simDt); if (this.respawnT > 0) { this.respawnT -= simDt; if (this.respawnT <= 0) this.respawnPlayer(); } }
       if (!this.running && this.menuTank) { this.menuTank.input.throttle = 0; }
     }
     if (this.inGarage) { if (this.skyfx) { this.skyfx.vis = 0; this.skyfx.box.style.opacity = '0'; } this.renderGarage(dt); return; }
@@ -1383,7 +1411,7 @@ class Game {
     if (this.skyfx) this.skyfx.update(dt, this.camera, !this.paused);
     this.cullView();
     // shadow camera follows the view
-    const focus = this.player && this.view === 'arty' ? this.artyT : this.player ? this.player.root.position : this.menuTank.root.position;
+    const focus = this.b10 && this.b10.specT ? this.b10.specT.root.position : this.player && this.view === 'arty' ? this.artyT : this.player ? this.player.root.position : this.menuTank.root.position;
     this.sun.position.copy(focus).addScaledVector(this.lightDir, 400); this.sun.target.position.copy(focus);
     if (this.rain.visible) this.updateRain(dt);
     this.water.position.x = 0;
@@ -1570,7 +1598,7 @@ class Game {
   // (rebuilding is no free repair)
   respawnPlayer(here, from = null) {
     const P = this.player; let x = P.pos.x + (here ? 0 : 20), z = P.pos.z + (here ? 0 : 20), yaw = P.yaw;
-    if (this.mode === 'pvp' || (this.mode === 'coopc' && this.coop.pvp)) { const b = this.teamBase(this.mode === 'pvp' ? 0 : this.coop.myTeam, Math.floor(Math.random() * 6)); x = b.x; z = b.z; yaw = b.yaw; }
+    if (this.mode === 'pvp' || (this.mode === 'coopc' && this.coop.pvp)) { const b = this.teamBase(this.mode === 'pvp' ? 0 : this.coop.myTeam, this.b10 ? 0 : Math.floor(Math.random() * 6), this.artyChosen()); x = b.x; z = b.z; yaw = b.yaw; }
     P.dispose(); this.tanks.splice(this.tanks.indexOf(P), 1); const bought = this.extra;
     const np = this.spawnTank({ team: 0, x, z, yaw, player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(this.mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
     if (from) { this.extra = bought;
@@ -1582,7 +1610,7 @@ class Game {
     }
     for (const a of this.ais) if (a.target === P) a.target = np;
     for (const id of ['eng' + P.id, 'trk' + P.id]) this.audio.stopLoop(id);
-    np.manual = CFG.gearMode === 'manual'; this.player = np; this.view = 'third'; this.stress = 0; this.crewVoice('ready', 800); this.audio.setInterior(false); this.msg('Tank baru siap', 2);
+    np.manual = CFG.gearMode === 'manual'; this.player = np; if (this.b10 && !this.b10.client) this.b10.bind('me', np); this.view = 'third'; this.stress = 0; this.crewVoice('ready', 800); this.audio.setInterior(false); this.msg('Tank baru siap', 2);
     if (this.coop.client) this.coop.send(0, { t: 'respawn', x: np.pos.x, z: np.pos.z, yaw: np.yaw, model: np.modelId || CFG.tankModel, bp: np.netBp || null });
   }
 }

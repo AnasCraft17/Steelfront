@@ -62,7 +62,8 @@ export class AI {
       // without a sighting the crew only knows where it last saw the target; a camouflaged target it has never
       // seen is searched for around a rough guess instead of its real position
       if (!this.searchPt || this.searchT-- <= 0) { this.searchT = 600; const a = Math.random() * 6.28, r = 150 + Math.random() * 200; this.searchPt = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r); }
-      let goal = this.los ? null : (this.lastSeen || (this.hiddenBy ? tgt.pos.clone().add(this.searchPt) : tgt.pos));
+      if (g.b10) this.keepGoing(dt);
+      let goal = this.los ? null : this.detourT > 0 ? this.detour : (this.lastSeen || (this.hiddenBy ? tgt.pos.clone().add(this.searchPt) : tgt.pos));
       if (this.los && dist > 1100) goal = tgt.pos;
       const backOff = this.los && dist < 180;
       if (backOff) goal = t.pos.clone().addScaledVector(tmpA.subVectors(t.pos, tgt.pos).normalize(), 60); // back off
@@ -130,6 +131,7 @@ export class AI {
       // keep inside the map
       if (Math.abs(t.pos.x) > HALF - 120 || Math.abs(t.pos.z) > HALF - 120) { const e = wrap(Math.atan2(-t.pos.x, -t.pos.z) - t.yaw); steer = THREE.MathUtils.clamp(-e * 2, -1, 1); throttle = 0.6; }
     }
+    if (t.repairing > 0) throttle = steer = 0; // (the crew works outside)
     inp.throttle = throttle; inp.steer = steer; inp.brake = throttle === 0 && !steer;
     // ---------------- gunnery ----------------
     if (!tgt || this.passive) { t.aimYaw = t.yaw + t.turretYaw; return; }
@@ -157,13 +159,26 @@ export class AI {
       const sigma = (0.0032 + dist * 2.2e-6) / this.skill + Math.abs(t.v) * 0.0008 + Math.abs(tgt.v) * 0.0005;
       // first shot at a newly seen target: the gunner has not yet laid on it precisely (no perfect first-round hits)
       if (this.firstShot) { this.firstShot = false; this.err.set(gauss() * sigma * 1.6, gauss() * sigma * 1.1); }
-      if (this.reactT <= 0 && t.loaded && aligned && dist < 2300) {
+      if (this.reactT <= 0 && t.loaded && aligned && dist < 2300 && this.friendAhead(t.aimYaw, hd)) { this.reactT = 0.6; this.creep = true; } // a team mate in the line of fire: hold, and move on
+      else if (this.reactT <= 0 && t.loaded && aligned && dist < 2300) {
         t.input.fire = true;
         this.err.set(gauss() * sigma, gauss() * sigma * 0.7); // the next shot is corrected, but not perfectly
         this.reactT = 1.0 + Math.random() * 1.5;
       }
     }
   }
+  // 10 vs 10 (long battles): repair an engine or track that stopped the tank, and leave a corner it has been caught in
+  // for 15 s by way of another place nearby
+  keepGoing(dt) {
+    const t = this.t, M = t.modules, out = M.engine.hp <= 0 || M.trackL.hp <= 0 || M.trackR.hp <= 0; this.detourT = (this.detourT || 0) - dt;
+    if ((this.goT = (this.goT || 15) - dt) > 0) return;
+    this.goT = 15;
+    if (out) { if (!t.repairing) t.startRepair(); return; }
+    const p = this.goPos; this.goPos = t.pos.clone(); if (this.los || !p || p.distanceTo(t.pos) > 12) return;
+    for (let i = 0; i < 12; i++) { const a = Math.random() * 6.283, r = 60 + Math.random() * 60, x = t.pos.x + Math.sin(a) * r, z = t.pos.z + Math.cos(a) * r; if (this.blocked(x, z)) continue; this.detour = new THREE.Vector3(x, 0, z); this.detourT = 14; this.strafe = -this.strafe; break; }
+  }
+  friendAhead(yaw, far) { const t = this.t, s = Math.sin(yaw), c = Math.cos(yaw); if (!this.g.b10) return false;
+    return this.g.tanks.some(o => { if (o === t || o.team !== t.team || !o.alive) return false; const x = o.pos.x - t.pos.x, z = o.pos.z - t.pos.z, d = x * s + z * c; return d > 0 && d < far && Math.abs(x * c - z * s) < 3.5; }); }
   // water a tank must not drive into: deeper than 0.8 m (the ford is ~0.5 m; a tank drowns past 1.2 m)
   wet(x, z) { return this.g.world.groundAt(x, z, 50) < WATER_Y - 0.8; }
   // the nearest dry heading from here (8 directions, 6..30 m out); null if none
@@ -180,6 +195,7 @@ export class AI {
   blocked(x, z) {
     const g = this.g;
     if (this.wet(x, z)) return true;
+    if (g.b10 && !this.crossing) for (const o of g.tanks) if (o !== this.t && o.alive && o.team === this.t.team && Math.abs(o.v) < 2 && Math.hypot(o.pos.x - x, o.pos.z - z) < 5.5) return true; // go round a standing team mate instead of shoving it along
     const h0 = g.world.groundAt(this.t.pos.x, this.t.pos.z, this.t.y + 1), h1 = g.world.groundAt(x, z, this.t.y + 1);
     if (h1 - h0 > 6) return true;
     for (const b of g.world.queryBlocks(x, z, 3)) if (!b.deck && b.y + b.hy > h1 + 0.8 && Math.abs(b.x - x) < b.hx + 2.2 && Math.abs(b.z - z) < b.hz + 2.2 && b.mat !== 'sandbag') return true;

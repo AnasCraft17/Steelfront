@@ -98,15 +98,19 @@ export class Coop {
         const inGame = [...this.peers.values()].filter(q => q.tank).length + 1;
         if (inGame >= this.max) { this.send(peer, { t: 'deny', why: `Room penuh (${this.max} pemain)` }); return; }
         let sp, yaw;
-        if (this.pvp) { // join the smaller team, spawn at its base
+        const arty = !!(m.bp && m.bp.base === 'arty'); let lives;
+        if (g.b10) { // 10 vs 10: takes over the place of an AI crew
+          const s = g.b10.join(peer, P.name); if (!s) { this.send(peer, { t: 'deny', why: 'Kesempatan Anda di pertempuran ini sudah habis' }); return; }
+          P.team = s.team; lives = s.lives; sp = g.teamBase(P.team, 0, arty); yaw = sp.yaw;
+        } else if (this.pvp) { // join the smaller team, spawn at its base
           const n = [0, 0]; for (const t of g.tanks) if (t.isPlayer || t.remote) n[t.team]++;
-          P.team = n[1] < n[0] ? 1 : 0; const b = g.teamBase(P.team, n[P.team]); sp = b; yaw = b.yaw;
+          P.team = n[1] < n[0] ? 1 : 0; const b = g.teamBase(P.team, n[P.team], arty); sp = b; yaw = b.yaw;
         } else {
           P.team = 0; const base = g.player ? g.player.pos : new THREE.Vector3(60, 0, 40);
           sp = g.findLand(base.x + 14 * Math.cos(peer), base.z + 14 * Math.sin(peer)); yaw = g.player ? g.player.yaw : 0;
         }
         this.spawnPuppet(peer, sp.x, sp.z, yaw);
-        this.send(peer, { t: 'welcome', ver: VER, you: P.tank.id, kind: this.kind, team: P.team, x: sp.x, z: sp.z, yaw, hour: g.hour, weather: g.weather, diff: g.diff, wave: g.wave, log: this.log });
+        this.send(peer, { t: 'welcome', ver: VER, you: P.tank.id, kind: this.kind, team: P.team, x: sp.x, z: sp.z, yaw, hour: g.hour, weather: g.weather, diff: g.diff, wave: g.wave, log: this.log, b10: lives ? { lives } : undefined });
         this.sendRoster(); g.msg(P.name + ' bergabung', 3);
         break;
       }
@@ -118,7 +122,7 @@ export class Coop {
         if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false); } else if (m.tr) g.audio.mg(pos, false);
         break; }
       case 'w': this.hostWorldReq(m); break;
-      case 'respawn': { if (P.tank) this.removeTank(P.tank); if (P.hello) { if (m.model) { P.hello.model = m.model; P.hello.bp = m.bp || undefined; } else if (m.bp) P.hello.bp = m.bp; } /* a player may come back with an edited design */ this.spawnPuppet(peer, m.x, m.z, m.yaw); /* client picked its spawn (team base in PvP) */ this.send(peer, { t: 'you', id: P.tank.id }); this.sendRoster(); break; }
+      case 'respawn': { if (g.b10) { const s = g.b10.peerSlot(peer); if (!s || s.lives <= 0) break; } if (P.tank) this.removeTank(P.tank); if (P.hello) { if (m.model) { P.hello.model = m.model; P.hello.bp = m.bp || undefined; } else if (m.bp) P.hello.bp = m.bp; } /* a player may come back with an edited design */ this.spawnPuppet(peer, m.x, m.z, m.yaw); /* client picked its spawn (team base in PvP) */ this.send(peer, { t: 'you', id: P.tank.id }); this.sendRoster(); break; }
       case 'bye': this.dropPeer(peer); break;
     }
   }
@@ -126,14 +130,16 @@ export class Coop {
     const g = this.g, P = this.peers.get(peer), h = P.hello || {};
     const own = h.bp; // the player's own design, rebuilt here from its blueprint
     const t = g.spawnTank({ team: P.team || 0, x, z, yaw, camo: h.camo || 'nato', model: own ? 'c' : h.model === 'c' ? 'b' : h.model, bp: own ? h.bp : undefined, upg: h.upg, load: h.load, name: P.name, paint: h.paint || undefined, bushSet: h.bush || undefined });
-    t.puppet = true; t.remote = peer; t.manual = true; t.engineOn = true; P.tank = t;
+    t.puppet = true; t.remote = peer; t.manual = true; t.engineOn = true; P.tank = t; if (g.b10) g.b10.bind(peer, t);
     t.net = { x, y: t.y, z, yaw, pitch: 0, roll: 0, ty: 0, ge: 0, at: performance.now() };
     return t;
   }
   removeTank(t) { const g = this.g; const i = g.tanks.indexOf(t); if (i >= 0) g.tanks.splice(i, 1); t.dispose(); for (const id of ['eng' + t.id, 'trk' + t.id]) g.audio.stopLoop(id); }
   dropPeer(peer) {
     const P = this.peers.get(peer); if (!P) return; this.peers.delete(peer);
+    const s10 = this.g.b10 && this.g.b10.peerSlot(peer);
     if (P.tank) { this.removeTank(P.tank); this.sendRoster(); }
+    if (s10) this.g.b10.leave(peer);
     this.g.msg((P.name || 'Pemain') + ' keluar', 3);
   }
   sendRoster() {
@@ -184,7 +190,7 @@ export class Coop {
   }
   sendKill(owner, reason) { this.send(owner.remote, { t: 'kill', reason }); }
   // pvp: no friendly fire
-  friendly(owner, tk) { return this.host && this.pvp && owner && owner !== tk && owner.team === tk.team; }
+  friendly(owner, tk) { return ((this.host && this.pvp) || !!this.g.b10) && owner && owner !== tk && owner.team === tk.team; }
   onSpawnProjectile(owner, type, pos, vel, tracer) {
     if (this.host) { if (owner) this.events.push(['s', owner.id, type, r2(pos.x), r2(pos.y), r2(pos.z), r2(vel.x), r2(vel.y), r2(vel.z), tracer ? 1 : 0]); }
     else if (this.client && owner && owner === this.g.player) this.send(0, { t: 'fire', type, p: [r2(pos.x), r2(pos.y), r2(pos.z)], v: [r2(vel.x), r2(vel.y), r2(vel.z)], tr: tracer ? 1 : 0 });
@@ -197,7 +203,7 @@ export class Coop {
       case 'deny': this.status(m.why); g.msg && g.msg(m.why, 3); this.stop(); break;
       case 'welcome': {
         this.myId = m.you; this.kind = m.kind || 'coop'; this.myTeam = m.team || 0; this.status('Bergabung');
-        g.startCoopClient(m);
+        g.startCoopClient(m); if (g.b10) g.b10.lives = m.b10.lives;
         if (m.ver !== VER) setTimeout(() => g.msg(`⚠ Host memakai versi game ${m.ver ? 'berbeda' : 'lama'} — perbarui kedua HP ke versi terbaru agar kamuflase & bush saling terlihat`, 7), 1500);
         this.hookClientWorld();
         this.applyEvents(m.log || [], true);
@@ -213,17 +219,18 @@ export class Coop {
         // resolve against our own armour; start the ray slightly before the impact point
         const p0 = pos.clone().addScaledVector(dir, -1.5), hits = P.raycastPlates(p0, dir, 6);
         if (!hits.length) return;
-        const res = P.shellHit(proj, p0, dir, hits[0]); if (res.report.result !== 'Meleset') P.lastHitBy = proj.owner;
+        const by = P.lastHitBy; P.lastHitBy = proj.owner; const res = P.shellHit(proj, p0, dir, hits[0]); if (res.report.result === 'Meleset' && P.alive) P.lastHitBy = by;
         if (m.type !== 'MG' || !res.silent) g.playerHit(res.report, proj.owner);
         break;
       }
       case 'blast': { const P = g.player; if (!P || !P.alive) return; const A = AMMO[m.type]; const pt = new THREE.Vector3(...m.p);
         const rep = { target: P, type: m.type, zone: 'Ledakan dekat', result: 'Kerusakan ledakan', modules: [] };
-        P.detonateOutside({ type: m.type, hw: !!m.hw, pen: A.pen || 0, owner: this.byId.get(m.o) || null }, pt, A, rep); if (rep.modules.length) g.playerHit(rep, null); break; }
+        const own = this.byId.get(m.o) || null, by = P.lastHitBy; P.lastHitBy = own || by; P.detonateOutside({ type: m.type, hw: !!m.hw, pen: A.pen || 0, owner: own }, pt, A, rep); if (P.alive && !rep.modules.length) P.lastHitBy = by; if (rep.modules.length) g.playerHit(rep, null); break; }
       case 'rep': { const r = { ...m.r, target: (m.r.tid != null && this.byId && this.byId.get(m.r.tid)) || true };
         if (m.r.p && m.r.d) { r.point = new THREE.Vector3().fromArray(m.r.p); r.dir = new THREE.Vector3().fromArray(m.r.d); }
         g.hitReport(r); break; }
-      case 'feed': g.msg(m.k ? `${m.k} ⟶ ${m.v}` : `${m.v} hancur`, 2.5); break;
+      case 'lives': if (g.b10) g.b10.lives = m.n; break;
+      case 'feed': if (m.q) { g.netFeed(m); break; } g.msg(m.k ? `${m.k} ⟶ ${m.v}` : `${m.v} hancur`, 2.5); break;
       case 'end': g.finish(m.w === this.myTeam, m.w < 0); break;
       case 'kill': g.stats.kills++; g.hud.hit(`MUSUH DIHANCURKAN · ${m.reason}`, '#c8e64a'); break;
       case 'wave': { const P = g.player; if (P && P.alive) { for (const k in P.ammo) P.addAmmo(k, 4); P.extinguishers = Math.max(P.extinguishers, 1); P.repairKits = Math.min(3, P.repairKits + 1); } g.msg(`Gelombang ${m.n}`, 3); break; }
@@ -354,7 +361,7 @@ export class Coop {
       if (!this.peers.size) { this.events.length = 0; return; }
       const sig = g.tanks.map(t => t.id).join(','); if (sig !== this.sig) { this.sig = sig; this.sendRoster(); } // new waves, respawns
       const k = g.tanks.map(t => [t.id, ...this.poseOf(t)]);
-      const msg = { t: 'snap', k, e: this.events, wv: g.wave, o: g.objective ? g.objective() : '', sc: g.pvpState ? [g.pvpState.score[0], g.pvpState.score[1], g.pvpState.target, Math.max(0, Math.round(g.pvpState.end - g.clock))] : undefined };
+      const msg = { t: 'snap', k, e: this.events, wv: g.wave, o: g.objective ? g.objective() : '', sc: g.b10 ? g.b10.score() : g.pvpState ? [g.pvpState.score[0], g.pvpState.score[1], g.pvpState.target, Math.max(0, Math.round(g.pvpState.end - g.clock))] : undefined };
       this.events = [];
       this.send(-1, msg);
     } else if (this.client && g.player && g.running) {

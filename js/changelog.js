@@ -3,6 +3,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 122, title: 'Mode 10 vs 10 dan rantai besi', items: [
+    'Mode baru 10 vs 10: dua tim berisi 10 tank. Bisa dimainkan sendiri (Pilih mode) atau bersama lewat Multiplayer. Kursi yang tidak diisi pemain otomatis dikemudikan AI.',
+    'Setiap peserta punya 3 kesempatan. Setelah tank hancur, pilih tank berikutnya: M1 Abrams, truk artileri, atau rancangan Bengkel Anda. Jika kesempatan habis, Anda menonton rekan satu tim.',
+    'Di 10 vs 10 dan PvP, truk artileri otomatis mulai paling belakang, jauh di belakang tank lain.',
+    'Tank yang hancur oleh tembakan pertama kini tercatat sebagai kill penembaknya, di semua mode.',
+    'Rantai semua tank kini tampak seperti besi tuang: permukaan yang menyentuh tanah mengilap karena aus, sela-selanya berkarat dan kotor. Rantai rancangan Bengkel juga bergambar baru.',
+    'Garis terang yang melintang di depan dan belakang rantai M1 sudah hilang, di dalam game, di logo, dan di ikon aplikasi.',
+  ] },
   { id: 121, title: 'Pemberitahuan update dalam bahasa Anda', items: [
     'Daftar "Yang baru" sebelum mengunduh update kini tampil dalam bahasa pilihan Anda: Indonesia, Inggris, atau Rusia.',
   ] },

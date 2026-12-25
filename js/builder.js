@@ -571,12 +571,19 @@ function beltGeo(circles, x, w, th, pitch) {
 let trackTex = null;
 function trackTexture() {
   if (trackTex || typeof document === 'undefined') return trackTex;
-  const c = document.createElement('canvas'); c.width = 64; c.height = 64; const x = c.getContext('2d');
-  x.fillStyle = '#1b1a18'; x.fillRect(0, 0, 64, 64);
-  x.fillStyle = '#2d2b27'; x.fillRect(4, 4, 56, 56);                 // link plate
-  x.fillStyle = '#3a3731'; x.fillRect(22, 2, 20, 60);                // centre guide / grouser
-  x.fillStyle = '#0d0d0c'; x.fillRect(0, 0, 64, 4); x.fillRect(0, 60, 64, 4); // gaps between links (pins)
-  x.fillStyle = '#4a4640'; for (const yy of [8, 52]) for (const xx of [8, 52]) x.fillRect(xx - 3, yy - 3, 6, 6); // end connectors
+  // one cast steel link: rusty hollows, a worn grouser bar across, the guide in the middle, end connectors and pins
+  const S = 128, c = document.createElement('canvas'); c.width = c.height = S; const x = c.getContext('2d'); let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  x.setTransform(0, 1, 1, 0, 0, 0); // (the texture's x runs along the belt)
+  const box = (X, Y, W, H, col, hi, lo) => { x.fillStyle = col; x.fillRect(X, Y, W, H); x.fillStyle = hi; x.fillRect(X, Y, W, 2); x.fillRect(X, Y, 2, H); x.fillStyle = lo; x.fillRect(X, Y + H - 2, W, 2); x.fillRect(X + W - 2, Y, 2, H); };
+  x.fillStyle = '#1d1916'; x.fillRect(0, 0, S, S);
+  box(6, 9, S - 12, S - 18, '#4a4038', '#6a5f55', '#241e19');                      // link body
+  for (const X of [14, 74]) { box(X, 18, 40, 30, '#2d251f', '#1a1512', '#594d42'); box(X, 80, 40, 30, '#2d251f', '#1a1512', '#594d42'); } // hollows
+  box(8, 52, S - 16, 24, '#6c6761', '#99938a', '#38332d');                         // grouser, polished by the ground
+  box(56, 12, 16, S - 24, '#5d5852', '#87817a', '#332d28');                        // guide
+  for (const X of [2, S - 14]) for (const Y of [6, S - 30]) box(X, Y, 12, 24, '#57514b', '#7f7971', '#2e2823'); // end connectors
+  x.fillStyle = '#0c0b0a'; x.fillRect(0, 0, S, 5); x.fillRect(0, S - 5, S, 5); // gap between links
+  x.fillStyle = '#5d5750'; x.fillRect(0, 2, S, 2); // the hinge pin in it
+  for (let i = 0; i < 900; i++) { const q = rnd(); x.fillStyle = q < 0.45 ? 'rgba(96,54,28,0.22)' : q < 0.75 ? 'rgba(12,10,8,0.25)' : 'rgba(205,200,190,0.16)'; x.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 4, 1 + rnd() * 3); } // rust, dirt, scratches
   trackTex = new THREE.CanvasTexture(c); trackTex.wrapS = trackTex.wrapT = THREE.RepeatWrapping; trackTex.colorSpace = THREE.SRGBColorSpace; trackTex.anisotropy = 4;
   return trackTex;
 }

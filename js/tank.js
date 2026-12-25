@@ -417,10 +417,44 @@ export function prepareModelB(gltf) {
     const st = P.stations[+k.slice(6)], bb = new THREE.Box3(); for (const g of part.geos) bb.union(g.geo.boundingBox);
     const c = bb.getCenter(new THREE.Vector3()); part.pivot = c; part.rad = st.r || st.rr; part.minY = c.y - part.rad;
   }
+  for (const k of ['trackL', 'trackR']) if (parts[k]) for (const g of parts[k].geos) g.geo = pinJoints(g.geo);
   smoothRoadWheels(parts, P.stations, P.trackTop);
   const tm = panelTemplate(parts);
   if (tm) addTurretRing(parts, tm, P);
   return { parts, trackUV: null, prof: P };
+}
+// Where the belt bends sharply round the idler and the sprocket, two neighbouring links open a slit between them
+// through which the pale wheel behind showed as a bright line across the track. A steel hinge pin fills every such
+// joint and runs round with the belt.
+function pinJoints(g) {
+  const A = g.attributes, P = A.position, L0 = A._lc0, L1 = A._lc1, C = A.color; if (!L0 || !L1 || !C) return g;
+  const links = new Map(), key = (a, i) => a.getX(i).toFixed(3) + ',' + a.getY(i).toFixed(3);
+  for (let i = 0; i < P.count; i++) { const k = key(L0, i); let l = links.get(k); if (!l) links.set(k, l = { i, next: key(L1, i), v: [] }); l.v.push(i); }
+  // the joint after each link: the middle between the facing ends of the two links (the mean of each one's vertices
+  // nearest to the other's centre)
+  for (const l of links.values()) {
+    const n = links.get(l.next); if (!n) continue;
+    const end = (a, b) => { const z = L0.getX(b.i), y = L0.getY(b.i), d = i => Math.hypot(P.getZ(i) - z, P.getY(i) - y), m = Math.min(...a.v.map(d)); let sz = 0, sy = 0, c = 0; for (const i of a.v) if (d(i) < m + 0.03) { sz += P.getZ(i); sy += P.getY(i); c++; } return [sz / c, sy / c]; };
+    const a = end(l, n), b = end(n, l); l.z = (a[0] + b[0]) / 2; l.y = (a[1] + b[1]) / 2; l.gap = Math.hypot(a[0] - b[0], a[1] - b[1]) / 2; l.bend = Math.abs(wrap(L1.getZ(l.i) - L0.getZ(l.i)));
+  }
+  const add = [];
+  for (const l of links.values()) { // a pin travels from its joint to the next one, as the links do
+    const n = links.get(l.next); if (!n || !n.gap || !l.gap || Math.max(l.bend, n.bend) < 0.3) continue;
+    let x0 = 9, x1 = -9; for (const i of l.v) { x0 = Math.min(x0, P.getX(i)); x1 = Math.max(x1, P.getX(i)); }
+    const r = l.bend < 0.3 ? 0.03 : 0.037 + l.gap, c = new THREE.CylinderGeometry(r, r, (x1 - x0) * 0.97, 8).toNonIndexed(); c.rotateZ(Math.PI / 2); c.translate((x0 + x1) / 2, l.y, l.z);
+    add.push({ c, i: l.i, _lc0: [l.z, l.y, 0], _lc1: [n.z, n.y, 0] });
+  }
+  if (!add.length) return g;
+  const out = new THREE.BufferGeometry(), extra = add.reduce((s, a) => s + a.c.attributes.position.count, 0);
+  for (const [name, a] of Object.entries(A)) {
+    const s = a.itemSize, arr = new Float32Array((a.count + extra) * s), get = [a.getX, a.getY, a.getZ, a.getW]; let o = 0;
+    for (let i = 0; i < a.count; i++) for (let k = 0; k < s; k++) arr[o++] = get[k].call(a, i);
+    for (const { c, i, ...lc } of add) for (let v = 0, n = c.attributes.position.count; v < n; v++) for (let k = 0; k < s; k++) {
+      const own = name === 'position' || name === 'normal' ? c.attributes[name] : null; arr[o++] = own ? own.array[v * 3 + k] : lc[name] ? lc[name][k] : get[k].call(a, i) * (a === C ? 0.5 : 1);
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, s));
+  }
+  out.computeBoundingBox(); return out;
 }
 const REPAIR_TIME = 8;
 // M1A1-style stowage: ready rack in the turret bustle behind blast doors (fast loading, vents upward through
@@ -442,6 +476,25 @@ export function splitRack(L, R) {
 // belt travel modulo one link pitch, which looks exactly like the belt running.
 // the lower run is drawn from a dense profile (3 points per gap between stations), not only from the wheels: between
 // two wheels it also rides over the top of a bump or a step edge instead of cutting through it
+// Cast steel tracks: the raised faces that run on the ground are ground bright, the hollows keep rust and dried mud.
+// Link tracks (lk) take the wear from the height within the link (vSt: across, outward, along; the same for every
+// link, so nothing jumps as the belt runs), the workshop's belt from its texture (bright = worn).
+function steelFrag(src, lk) {
+  return src.replace('#include <common>', `#include <common>
+float stW = 0.0; ${lk ? 'varying vec3 vSt;' : ''}
+float sH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float sN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(sH(i), sH(i + vec3(1,0,0)), f.x), mix(sH(i + vec3(0,1,0)), sH(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(sH(i + vec3(0,0,1)), sH(i + vec3(1,0,1)), f.x), mix(sH(i + vec3(0,1,1)), sH(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+${lk ? `{ float n = sN(vSt * 16.0), m = sN(vSt * 70.0 + 5.0), k = clamp(vColor.g / 0.05, 0.55, 1.0);
+  stW = smoothstep(${LINK_Y[0]}, ${LINK_Y[1]}, vSt.y + (n - 0.5) * 0.03) * (0.72 + 0.28 * m);
+  vec3 low = mix(vec3(0.075, 0.066, 0.058), vec3(0.105, 0.066, 0.042), smoothstep(0.45, 0.8, n) * 0.8) * (0.75 + 0.5 * m);
+  diffuseColor.rgb = diffuse * k * mix(low, vec3(0.2, 0.19, 0.178), stW); }` : `stW = smoothstep(0.05, 0.3, diffuseColor.g);`}`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(0.88, 0.42, stW);')
+    .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(0.25, 0.6, stW);');
+}
+const LINK_Y = ['0.015', '0.085'];
 const beltK = M => (M.stations.length - 1) * 3 + 1;
 function beltShader(mat, U, M) {
   const ST = M.stations, n = ST.length, stZ = ST.map(s => s.z.toFixed(3)).join(', '), lk = !!M.links;
@@ -451,14 +504,14 @@ function beltShader(mat, U, M) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 uniform float uTrD[${KD}];
 ${SAG_PARS}${lk ? `
-uniform float uF; attribute vec3 _lc0; attribute vec3 _lc1;` : ''}`).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>${lk ? `
+uniform float uF; varying vec3 vSt; attribute vec3 _lc0; attribute vec3 _lc1;` : ''}`).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>${lk ? `
 { float da = (_lc1.z - _lc0.z) * uF, c = cos(da), s = sin(da); objectNormal.zy = vec2(objectNormal.z * c - objectNormal.y * s, objectNormal.z * s + objectNormal.y * c); }` : ''}
 { float sl = sagAt(position.z, position.y).y; objectNormal.zy = vec2(objectNormal.z - sl * objectNormal.y, objectNormal.y + sl * objectNormal.z); }`).replace('#include <begin_vertex>', `#include <begin_vertex>
 ${lk ? `{
   vec2 q = position.zy - _lc0.xy; float a0 = -_lc0.z, a1 = mix(_lc0.z, _lc1.z, uF);
   vec2 l = vec2(q.x * cos(a0) - q.y * sin(a0), q.x * sin(a0) + q.y * cos(a0));
   vec2 c = mix(_lc0.xy, _lc1.xy, uF);
-  transformed.zy = c + vec2(l.x * cos(a1) - l.y * sin(a1), l.x * sin(a1) + l.y * cos(a1));
+  transformed.zy = c + vec2(l.x * cos(a1) - l.y * sin(a1), l.x * sin(a1) + l.y * cos(a1)); vSt = vec3(position.x, l.y, l.x);
 }` : ''}
 {
   float sag = sagAt(transformed.z, transformed.y).x; // the slack top run
@@ -466,8 +519,9 @@ ${lk ? `{
   if (u >= 0.0 && u <= ${(KD - 1).toFixed(1)}) { int i = int(min(floor(u), ${(KD - 2).toFixed(1)})); tr = mix(uTrD[i], uTrD[i + 1], u - float(i)); }
   transformed.y += tr * (1.0 - smoothstep(${(M.beltFade ? M.beltFade[0] : M.trackTop + 0.1).toFixed(3)}, ${(M.beltFade ? M.beltFade[1] : M.trackTop + 0.53).toFixed(3)}, transformed.y)) + sag;
 }`);
+    sh.fragmentShader = steelFrag(sh.fragmentShader, lk);
   };
-  mat.customProgramCacheKey = () => 'belt' + M.id + (M.custom ? stZ + (M.beltFade || '') : '');
+  mat.customProgramCacheKey = () => 'belt2' + M.id + (M.custom ? stZ + (M.beltFade || '') : '');
 }
 // fragments of a skirt panel's geometry: triangles grouped into a 3 (along) x 2 (high) grid by their centre
 const fragCache = new WeakMap();

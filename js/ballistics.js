@@ -202,9 +202,10 @@ export class Ballistics {
         if (co && co.client) { g.fx.sparks(pt, p.type === 'MG' ? 2 : 6, d.clone().negate()); p.alive = false; return null; } // the host resolves hits
         if (co && co.friendly(p.owner, tk)) { g.fx.sparks(pt, 3, d.clone().negate()); p.alive = false; return null; }
         if (co && co.host && tk.remote) { co.forwardHit(tk, p, pt, d, hit.first); g.fx.sparks(pt, p.type === 'MG' ? 2 : 6, d.clone().negate()); p.alive = false; return null; }
+        const by = tk.lastHitBy; tk.lastHitBy = p.owner; // (known before the hit is worked out: it may destroy the tank there and then)
         const pb = p.pen; const res = tk.shellHit(p, p.pos.clone(), d.clone(), hit.first); p.penLoss = (p.penLoss || 0) + Math.max(0, pb - p.pen);
         res.report.point = (res.point || pt).clone(); res.report.dir = d.clone(); if (res.ricochet) res.report.rdir = res.ricochet.dir.clone(); // for the hit camera
-        if (res.report.result !== 'Meleset') tk.lastHitBy = p.owner;
+        if (res.report.result === 'Meleset' && tk.alive) tk.lastHitBy = by;
         if (res.report.result === 'Meleset' && !res.stop && !res.ricochet) return { continueFrom: pt.clone().addScaledVector(d, 0.3) };
         if (p.type !== 'MG' || !res.silent) {
           if (shooterIsPlayer && (p.type !== 'MG' || res.report.mgTrack)) g.hitReport(res.report);
@@ -230,7 +231,7 @@ export class Ballistics {
       const c = tk.root.position; const d = c.distanceTo(pt);
       if (d < A.blast + (p.hw ? 6 : 3)) {
         const rep = { target: tk, type: p.type, zone: 'Ledakan dekat', result: 'Kerusakan ledakan', modules: [] };
-        tk.detonateOutside(p, pt, A, rep);
+        const by = tk.lastHitBy; tk.lastHitBy = p.owner; tk.detonateOutside(p, pt, A, rep); if (tk.alive && !rep.modules.length) tk.lastHitBy = by;
         if (rep.modules.length) { if (p.owner && p.owner.isPlayer) this.game.hitReport(rep); if (tk.isPlayer) this.game.playerHit(rep, p.owner); if (p.owner && p.owner.remote && co) co.sendReport(p.owner, rep); }
       }
     }

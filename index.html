@@ -123,7 +123,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
   <button class="back" data-go="scrMain">← Kembali</button>
   <h2>Multiplayer</h2>
   <div class="card" style="max-width:640px;margin-bottom:10px"><h3>Pengaturan room (untuk host)</h3>
-    <div class="row"><label for="mpKind">Mode</label><select id="mpKind" style="flex:1"><option value="coop">Co-op vs AI (2–10 pemain)</option><option value="pvp">PvP tim Biru vs Merah (2–20 pemain)</option><option value="sandbox">Mabar sandbox: rancangan tank sendiri (2–10 pemain)</option></select></div>
+    <div class="row"><label for="mpKind">Mode</label><select id="mpKind" style="flex:1"><option value="coop">Co-op vs AI (2–10 pemain)</option><option value="pvp">PvP tim Biru vs Merah (2–20 pemain)</option><option value="pvp10">10 vs 10, kursi kosong diisi AI (1–20 pemain)</option><option value="sandbox">Mabar sandbox: rancangan tank sendiri (2–10 pemain)</option></select></div>
     <div class="row"><label for="mpMax">Jumlah pemain maks</label><select id="mpMax" style="flex:1"></select></div>
     <div class="row" id="mpTargetRow"><label for="mpTarget">Target kill tim</label><select id="mpTarget" style="flex:1"><option>10</option><option selected>20</option><option>30</option><option>50</option></select></div>
     <p class="note" id="mpKindNote"></p>
@@ -475,10 +475,15 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 #wnList h4{margin:12px 0 4px;font:700 16px "Barlow Condensed",sans-serif;color:var(--warn)}
 #wnList ul{margin:0;padding-left:20px}#wnList li{margin:2px 0;line-height:1.35}
 #updList{margin:4px 0 0;padding-left:18px;font-size:13px;max-height:30vh;overflow-y:auto}
+#pick10{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:24;max-width:min(94vw,820px);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 16px;display:grid;gap:8px;justify-items:center;text-align:center}
+#pick10 .chips{justify-content:center}
+#pick10 small{color:var(--dim)}
+#pick10 small:empty{display:none}
 #pause{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.6);display:grid;place-items:center}
 #pause .menu{background:var(--panel);padding:18px;border-radius:8px;border:1px solid var(--line)}
 #help{font-size:13px;color:var(--dim);max-width:320px}
 </style>
+<div id="pick10" class="hidden"><b id="pick10T"></b><div class="chips" id="pick10B"></div><small id="pick10N"></small></div>
 <div id="pause" class="hidden"><div class="menu">
   <h2 style="margin:0 0 6px;font:700 30px 'Barlow Condensed'">Jeda</h2>
   <button class="mbtn pri" id="pResume">Lanjut</button>

@@ -1,5 +1,6 @@
 // Renders the menu M1 alone (scene hidden) on black and on white for tools/build_logo.py.
 // Usage (game served on localhost:8080): node render_logo_tank.mjs <outBase> <angle> <camY> <lookY> <dist> <turretYaw> <fov>
+// The current logo: node render_logo_tank.mjs t 0.304 0.606 1.476 15.257 -0.002 29.46
 import { createRequire } from 'module'; const { chromium } = createRequire(import.meta.url)('playwright');
 const [,, outBase, ax, ay, az, dist, ty, fov] = process.argv;
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
