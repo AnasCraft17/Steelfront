@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 114, title: 'Bogie Sherman bergerak', items: [
+    'Lengan bogie kini ikut naik turun bersama tiap roda saat melewati gundukan, dan pegas volutnya ikut tertekan.',
+    'Kalau sebuah roda copot, lengannya menggantung.',
+  ] },
   { id: 113, title: 'Laras bisa digeser', items: [
     'Bengkel, tab Posisi: pilih Laras + mantlet untuk menggeser meriam ke kiri, kanan, atas, bawah, maju atau mundur, lewat slider atau dengan menyeret titiknya.',
     'Bidikan ikut menyesuaikan: peluru dari laras yang tidak di tengah tetap mengarah ke titik bidik.',

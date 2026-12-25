@@ -653,6 +653,13 @@ export const PAINT_PALETTES = [
 ];
 const PATTERN_ID = { none: 0, blotch: 1, digital: 2, stripe: 3, splinter: 4 };
 const NO_ROOM = new Float32Array(17).fill(9);
+// bogie arms and springs (builder.js bogieGeo): each vertex takes its share of its own wheel's movement. uArm = [up, forward] per wheel
+function armShader(mat, uArm) {
+  const f = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => { f.call(mat, sh, r); sh.uniforms.uArm = uArm;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aArm; uniform vec2 uArm[20];').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.yz += uArm[int(aArm.x + 0.5)] * aArm.y;'); };
+  mat.customProgramCacheKey = () => 'tankcamoArm';
+}
 function camoShader(mat, U, wheel, tyre) { // wheel: its axle (y, z) in model space, radius and centre x, or none; tyre: see flexTyre
   const uWheel = { value: wheel || new THREE.Vector4() }, uTyre = { value: tyre ? tyre.v : new THREE.Vector4() }, uRoom = { value: tyre ? tyre.room : NO_ROOM };
   mat.onBeforeCompile = sh => {
@@ -745,6 +752,8 @@ export class Tank {
       parent.add(grp); return grp;
     };
     this.hullMesh = mk('hull', this.body);
+    this.armU = null; const arms = mk('arms', this.body);
+    if (arms) { this.armU = { value: Array.from({ length: 20 }, () => new THREE.Vector2()) }; arms.traverse(o => { if (o.isMesh) { armShader(o.material, this.armU); o.frustumCulled = false; } }); }
     // tracks with independently scrolling textures
     this.trackUV = model.trackUV;
     this.tracks = {};
@@ -764,7 +773,7 @@ export class Tank {
     this.skirts = {};
     for (const id of SKIRT_IDS) this.skirts[id] = { g: mk(id, this.body), hp: 100, gone: false };
     // road wheels, sprocket & idler: individual pivots for rotation and per-wheel suspension travel
-    this.wheels = [];
+    this.wheels = []; const roadS = this.M.stations.map((q, i) => q.kind === 'road' ? i : -1).filter(i => i >= 0);
     for (const side of ['L', 'R']) for (let s = 0; s < this.M.stations.length; s++) {
       const key = 'wheel' + side + s; const P = model.parts[key]; if (!P) continue;
       const pivot = new THREE.Group(); pivot.position.copy(P.pivot); this.body.add(pivot);
@@ -773,7 +782,7 @@ export class Tank {
       // road wheels are lowered onto the inner face of the track pads (the model leaves a ~4 cm gap) and spin
       // with their real radius; sprocket / idler spin at their pitch radius
       const road = this.M.stations[s].road;
-      this.wheels.push({ key, inner, hp: 100, gone: false, side, s, pivot, rest: P.pivot.clone(), r: this.M.stations[s].r || this.M.stations[s].rr, spinR: road ? Math.max(0.3, P.rad) : this.M.stations[s].rr, seat: road ? Math.min(0, this.M.trackTop - P.minY) : 0, road, travel: 0, ang: 0 });
+      this.wheels.push({ key, inner, hp: 100, gone: false, side, s, pivot, rest: P.pivot.clone(), r: this.M.stations[s].r || this.M.stations[s].rr, spinR: road ? Math.max(0.3, P.rad) : this.M.stations[s].rr, seat: road ? Math.min(0, this.M.trackTop - P.minY) : 0, road, travel: 0, ang: 0, arm: this.armU && roadS.includes(s) ? this.armU.value[2 * roadS.indexOf(s) + (side === 'L' ? 0 : 1)] : null });
     }
     // an artillery lorry's rear spade: folded up on the move, let down on the ground to fire (deploy 0..1)
     this.deploy = 0; this.deployWant = false; this.artyAim = null;
@@ -1253,7 +1262,7 @@ export class Tank {
     // per-wheel suspension travel & rotation
     const inv = this.body.matrixWorld.clone().invert(), p = new THREE.Vector3();
     for (const wh of this.wheels) {
-      if (wh.gone) { if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = 0; } continue; }
+      if (wh.gone) { if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = 0; } if (wh.arm) wh.arm.set(-(this.M.susp ? this.M.susp.droop : 0.1) / S, 0); continue; } // (a bogie arm without its wheel hangs down)
       wh.ang += (wh.side === 'L' ? this.vL : this.vR) * (1 / 60) / (wh.spinR * S) * (this.game.dtLast ? this.game.dtLast * 60 : 1);
       let travel = 0, want = 0;
       if (wh.road) {
@@ -1270,6 +1279,7 @@ export class Tank {
       wh.pivot.position.y = wh.rest.y + wh.travel + wh.seat;
       // trailing arm (~0.5 m, pivot ahead of the wheel): the wheel swings on an arc, moving forward as it travels
       if (wh.road) { const arm = 0.5 / S, t = Math.min(Math.abs(wh.travel), arm * 0.95); wh.pivot.position.z = wh.rest.z + (arm - Math.sqrt(arm * arm - t * t)); }
+      if (wh.arm) wh.arm.set(wh.pivot.position.y - wh.rest.y, wh.pivot.position.z - wh.rest.z);
       wh.pivot.rotation.x = wh.ang;
       const stw = this.M.stations[wh.s]; if (stw.steer) wh.pivot.rotation.y = -(this.steerAng || 0) * stw.steer; // +steer turns right: the wheel toward the hull's right (-x)
       if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = wh.travel; }

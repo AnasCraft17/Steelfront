@@ -392,18 +392,23 @@ function wheelDisc(out, wm, r, ww, xc, y, z) {
   if (wm === 'holes') { at(10, 0.62, (yy, zz) => out.push(cylX(r * 0.1, ww + 0.016, xc, yy, zz, DARK, 12))); out.push(cylX(r * 0.42, ww + 0.026, xc, y, z, PAINT, 20)); }
   at(6, 0.2, (yy, zz) => out.push(cylX(0.022, ww + 0.05, xc, yy, zz, DARK, 6)));
 }
-// Sherman-type bogie: a bracket on the hull side, two volute springs in it and an arm to each wheel, on both sides of the wheels
-function bogieGeo(out, s, trackX, tw, hullX, y, z, pair, D, top) {
+// Sherman-type bogie: a bracket on the hull side, two volute springs in it and an arm to each wheel, on both sides of the wheels.
+// arms + springs go to their own part, whose vertices follow the wheels' travel (armShader in tank.js): aArm = [wheel, how much of
+// its travel], wheel = 2 * (road wheel from the rear) + (0 left, 1 right). j = the bogie's number from the rear
+function bogieGeo(out, arms, j, s, trackX, tw, hullX, y, z, pair, D, top) {
   const R = D / 2, hw = tw * 0.3, a = Math.max(0.02, Math.min(0.045, tw * 0.09)), y0 = y + R * 0.2, y1 = Math.max(y0 + 0.12, top), h = y1 - y0;
-  for (const q of [-1, 1]) { const x = s * trackX + q * (hw + a / 2 + 0.012);
+  const moving = (g, e, f) => { const P = g.attributes.position, w = new Float32Array(P.count * 2), i = 2 * (2 * j + (e > 0 ? 1 : 0)) + (s > 0 ? 0 : 1);
+    for (let k = 0; k < P.count; k++) { w[k * 2] = i; w[k * 2 + 1] = typeof f === 'number' ? f : f(P.getZ(k)); } g.setAttribute('aArm', new THREE.BufferAttribute(w, 2)); arms.push(g); };
+  for (const q of [-1, 1]) { const x = s * trackX + q * (hw + a / 2 + 0.012), xa = x + q * a * 0.75; // the arms run outside the bracket's plates
     const sh = new THREE.Shape(); sh.moveTo(-pair * 0.2, 0); sh.lineTo(pair * 0.2, 0); sh.lineTo(pair * 0.36, h * 0.5); sh.lineTo(pair * 0.3, h); sh.lineTo(-pair * 0.3, h); sh.lineTo(-pair * 0.36, h * 0.5); sh.closePath();
     const hole = new THREE.Path(); hole.moveTo(-pair * 0.17, h * 0.3); hole.lineTo(-pair * 0.17, h * 0.84); hole.lineTo(pair * 0.17, h * 0.84); hole.lineTo(pair * 0.17, h * 0.3); hole.closePath(); sh.holes.push(hole);
     const g = new THREE.ExtrudeGeometry(sh, { depth: a, bevelEnabled: false }); g.translate(0, 0, -a / 2); g.rotateY(Math.PI / 2); g.translate(x, y0, z); out.push(paint(g, PAINT));
     for (const e of [-1, 1]) { const dz = pair / 2, dy = R * 0.34, l = Math.hypot(dz, dy); // arm from the bracket's foot down to the axle
-      out.push(boxM(a * 0.8, Math.max(0.05, R * 0.24), l, x, y + dy / 2, z + e * dz / 2, PAINT, 0, e * Math.atan2(dy, dz)), cylX(R * 0.22, a * 1.15, x, y, z + e * dz, METAL, 14)); }
-    out.push(cylX(R * 0.2, a * 1.3, x, y + R * 0.34, z, METAL, 12)); }
+      moving(boxM(a * 0.7, Math.max(0.05, R * 0.24), l, xa, y + dy / 2, z + e * dz / 2, PAINT, 0, e * Math.atan2(dy, dz)), e, zz => Math.max(0, Math.min(1, (zz - z) * e / dz)));
+      moving(cylX(R * 0.22, a * 1.6, x + q * a * 0.45, y, z + e * dz, METAL, 14), e, 1); }
+    out.push(cylX(R * 0.2, a * 2.2, x + q * a * 0.45, y + R * 0.34, z, METAL, 12)); }
   const cylY = (r, hh, yy, zz, col) => { const g = new THREE.CylinderGeometry(r, r * 0.8, hh, 14); g.translate(s * trackX, yy, zz); return paint(g, col); };
-  for (const e of [-1, 1]) for (let i = 0; i < 4; i++) out.push(cylY(pair * 0.075 * (1 - i * 0.06), h * 0.12, y0 + h * (0.38 + i * 0.13), z + e * pair * 0.085, i % 2 ? DARK : METAL)); // volute springs
+  for (const e of [-1, 1]) for (let i = 0; i < 4; i++) moving(cylY(pair * 0.075 * (1 - i * 0.06), h * 0.12, y0 + h * (0.38 + i * 0.13), z + e * pair * 0.085, i % 2 ? DARK : METAL), e, 0.4 * (3 - i) / 3); // volute springs, squeezed from below
   out.push(boxM(hw * 2 + 0.03, h * 0.12, pair * 0.56, s * trackX, y1 - h * 0.06, z, PAINT)); // cap
   const xo = trackX - hw; out.push(boxM(xo - hullX + 0.06, h * 0.7, pair * 0.4, s * (xo + hullX - 0.06) / 2, y0 + h * 0.6, z, PAINT)); // to the hull
 }
@@ -793,7 +798,7 @@ export function buildVehicle(bp0, opts = {}) {
   // wheeled: run.side pushes the wheels out from the hull (a wider track: steadier against rolling over)
   const trackX = W / 2 + gap + tw / 2 + (drive === 'wheel' ? r.side || 0 : 0);
   let FC = 0.1; // clear height between a tyre and its fender (m)
-  let planesOf = null; const mvRol = {}; let runTop = 0, rollerZ = [], belt = null, beltLen = 0, roadZ = [];
+  let planesOf = null; const mvRol = {}, armG = []; let runTop = 0, rollerZ = [], belt = null, beltLen = 0, roadZ = [];
   const wheelR = r.D / 2;
   if (drive === 'track' || drive === 'half') {
     const { zF, zR, circ: ends, sprFront, road, rollers, stag, pitch, each, bogies, pair } = rollerLayout(bp);
@@ -810,9 +815,9 @@ export function buildVehicle(bp0, opts = {}) {
     for (const ro of rollers) for (const s of [1, -1]) { // rubber-tyred double roller on a stub axle from the hull side
       for (const q of [-1, 1]) hullG.push(cylX(ro.r, tw * 0.17, s * trackX + q * tw * 0.17, ro.y, ro.z, RUBBER, 20), cylX(ro.r * 0.74, tw * 0.17 + 0.02, s * trackX + q * tw * 0.17, ro.y, ro.z, METAL, 18), cylX(ro.r * 0.34, tw * 0.17 + 0.06, s * trackX + q * tw * 0.17, ro.y, ro.z, PAINT, 12));
       const xi = W / 2 - 0.06, xo = trackX + tw * 0.27; hullG.push(cylX(ro.r * 0.3, xo - xi, s * (xi + xo) / 2, ro.y, ro.z, METAL, 10), cylX(ro.r * 0.62, 0.05, s * (W / 2 + 0.01), ro.y, ro.z, METAL, 12)); }
-    for (const zc of bogies) for (const s of [1, -1]) { // its head stays under the belt's top run and its own roller
+    for (const [j, zc] of bogies.entries()) for (const s of [1, -1]) { // its head stays under the belt's top run and its own roller
       const under = Math.min(...ends.map(q => q.y + q.r)) - 0.1, top = rollers.reduce((v, q) => Math.abs(q.z - zc) < q.r + pair * 0.3 ? Math.min(v, q.y - q.r - 0.015) : v, under);
-      bogieGeo(hullG, s, trackX, tw, W / 2, trackT + wheelR, zc, pair, r.D, Math.min(top, trackT + r.D + 0.3)); }
+      bogieGeo(hullG, armG, j, s, trackX, tw, W / 2, trackT + wheelR, zc, pair, r.D, Math.min(top, trackT + r.D + 0.3)); }
     const bL = beltGeo(belt.circ, trackX, tw, trackT, 0.17); runTop = bL.top; beltLen = bL.len;
     mass.tracks = 2 * beltLen * tw * 0.3; mass.wheels = 2 * (r.n * (0.06 + 0.25 * r.D * r.D) + 0.2 + 0.6 * r.D * r.D);
     mass.susp = 2 * r.n * SU.kg / 1000;
@@ -1376,6 +1381,7 @@ export function buildVehicle(bp0, opts = {}) {
   }
   // ---------------- parts (model units)
   parts.hull = { geos: [{ geo: toModel(merge(hullG)), mat, mi: 0 }] };
+  if (armG.length) parts.arms = { geos: [{ geo: toModel(merge(armG)), mat, mi: 0 }] };
   parts.turret = { geos: [{ geo: toModel(merge(turG.length ? turG : [boxM(0.2, 0.2, 0.2, 0, ty0 + 0.2, tz, DARK)])), mat, mi: 0 }] };
   parts.mantlet = { geos: [{ geo: toModel(merge(mant)), mat, mi: 0 }] };
   parts.barrel = { geos: [{ geo: br.geo, mat, mi: 0 }] };
