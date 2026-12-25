@@ -20,15 +20,34 @@ export function blueprint() { return CFG.bp ? sanitizeBP(CFG.bp) : newBlueprint(
 export function customModel(game) { return builderModel(blueprint(), game.models.b.parts.hull.geos[0].mat); }
 
 export class Workshop {
-  constructor(game) { this.g = game; this.tab = 'hull'; this.open = false; this.t = 0; this.part = 'hull'; this.si = 0; this.pi = 1; this.crewSel = 'driver'; this.mvSel = 'tur'; this.rolSel = 0; }
+  constructor(game) { this.g = game; this.tab = 'hull'; this.open = false; this.t = 0; this.part = 'hull'; this.si = 0; this.pi = 1; this.crewSel = 'driver'; this.mvSel = 'tur'; this.rolSel = 0;
+    this.hist = []; this.hi = -1; this.settle = false; this.down = 0; // undo / redo: the designs of this session, and the one shown
+    addEventListener('pointerdown', () => { this.down = 1; }, true); for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, () => { this.down = 0; }, true);
+    $('wsUndo').onclick = () => this.step(-1); $('wsRedo').onclick = () => this.step(1);
+    addEventListener('keydown', e => { if (!this.open || !(e.ctrlKey || e.metaKey) || /^(text|search)$/.test(e.target.type || '')) return; const k = e.key.toLowerCase(), d = k === 'z' ? (e.shiftKey ? 1 : -1) : k === 'y' ? 1 : 0; if (d) { e.preventDefault(); this.step(d); } });
+  }
+  // ---- undo / redo. One step = one finished change: a slider or dot is recorded when it has been let go
+  snap() { return JSON.stringify(CFG.bp, (k, v) => typeof v === 'number' ? Math.round(v * 1e4) / 1e4 || 0 : v); }
+  note() {
+    clearTimeout(this.ht); this.ht = 0; const s = this.snap(); if (s === this.hist[this.hi]) return;
+    this.hist.length = this.hi + 1; this.hist.push(s); if (this.hist.length > 100) this.hist.shift(); this.hi = this.hist.length - 1; this.histUI();
+  }
+  noteSoon() { clearTimeout(this.ht); this.ht = setTimeout(() => { if (!this.open) return; if (this.down) this.noteSoon(); else this.note(); }, 300); }
+  step(d) {
+    if (this.down && this.dg) return; if (!this.settle) this.note(); // (a change made just now counts as a step first)
+    const i = this.hi + d; if (i < 0 || i >= this.hist.length) return;
+    this.hi = i; CFG.bp = JSON.parse(this.hist[i]); this.edge = null; this.settle = true; save(); this.histUI(); this.changed(true);
+  }
+  histUI() { const u = $('wsUndo'), r = $('wsRedo'); for (const b of [u, r]) b.classList.toggle('hidden', !this.open); u.disabled = this.hi < 1; r.disabled = this.hi >= this.hist.length - 1; }
   show() {
     if (!CFG.bp) { CFG.bp = newBlueprint('mbt'); save(); }
     this.open = true; this.g.wsOpen = true;
     $('garagePanel').classList.add('hidden'); $('wsPanel').classList.remove('hidden'); $('wsBtn').classList.add('hidden');
     this.g.setInspect('normal'); this.g.gBushSel = null; this.g.makeGTank(); this.g.bushRebuild(); this.g.drawGarageTitle(); this.draw();
+    clearTimeout(this.ht); if (this.snap() !== this.hist[this.hi]) { this.hist = [this.snap()]; this.hi = 0; } this.histUI(); // another design than the one left here: a new history
   }
   hide() {
-    this.open = false; this.g.wsOpen = false; this.highlight();
+    this.note(); this.open = false; this.g.wsOpen = false; this.histUI(); this.highlight();
     if (this.g.wsInGame) { $('wsPanel').classList.add('hidden'); $('garagePanel').classList.remove('hidden'); $('wsBtn').classList.remove('hidden'); this.g.closeWorkshopInGame(); return; }
     $('garagePanel').classList.remove('hidden'); $('wsPanel').classList.add('hidden'); $('wsBtn').classList.remove('hidden');
     this.g.setInspect('normal'); this.g.makeGTank(); this.g.bushRebuild(); this.g.drawGarage();
@@ -42,6 +61,7 @@ export class Workshop {
       const insp = this.g.gInspect; this.g.setInspect('normal'); this.g.makeGTank(); this.g.bushRebuild(); if (insp && insp !== 'normal') this.g.setInspect(insp);
       this.g.drawGarageTitle(); if (full) this.draw(); else this.drawStats();
       this.highlight();
+      if (this.settle) { this.settle = false; clearTimeout(this.ht); this.hist[this.hi] = this.snap(); this.histUI(); } else this.noteSoon();
     }, 90);
   }
   // ---- moving parts: sliders and dragging the dots on the model
@@ -111,7 +131,7 @@ export class Workshop {
   drop() { if (!this.dg) return; this.dg = null; save(); this.changed(true); }
   draw() {
     const bp = CFG.bp = sanitizeBP(CFG.bp);
-    $('wsName').value = bp.name; $('wsName').onchange = () => { CFG.bp.name = $('wsName').value.slice(0, 32) || 'Rancangan'; save(); this.g.drawGarageTitle && this.g.drawGarageTitle(); };
+    $('wsName').value = bp.name; $('wsName').onchange = () => { CFG.bp.name = $('wsName').value.slice(0, 32) || 'Rancangan'; save(); this.noteSoon(); this.g.drawGarageTitle && this.g.drawGarageTitle(); };
     // which vehicle the player drives (in every mode)
     $('wsDrive').querySelectorAll('[data-d]').forEach(b => { b.classList.toggle('on', +b.dataset.d === (CFG.useBp ? 1 : 0)); b.onclick = () => { CFG.useBp = b.dataset.d === '1'; save(); this.draw(); }; });
     $('wsReset').onclick = async () => { const base = PRESETS[CFG.bp.base] ? CFG.bp.base : 'mbt';
@@ -334,7 +354,7 @@ export class Workshop {
       let on = false;
       cv.onpointerdown = ev => { on = true; cv.setPointerCapture(ev.pointerId); down(this.cvPos(cv, ev)); };
       cv.onpointermove = ev => { if (on) move(this.cvPos(cv, ev)); };
-      cv.onpointerup = cv.onpointercancel = () => { if (on) { on = false; save(); this.draw(); } };
+      cv.onpointerup = cv.onpointercancel = () => { if (on) { on = false; save(); this.draw(); this.noteSoon(); } };
     };
     drag(side, q => { const m = this.sideMap; if (!m) return; let bi = this.si, bd = 1e9; S().forEach((s2, i) => { const d = Math.abs(m.X(s2.z) - q.x); if (d < bd) { bd = d; bi = i; } }); if (bi !== this.si) { this.si = bi; this.pi = Math.min(this.pi, S()[bi].p.length - 1); } this.dragZ = bd < 18; redraw(); },
       q => { if (!this.dragZ) return; const m = this.sideMap, [a, b] = zr(this.si); S()[this.si].z = Math.min(b, Math.max(a, m.iX(q.x))); bump(); });

@@ -236,6 +236,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 .upg button{min-height:40px;padding:4px 10px;background:#141c17;border:1px solid var(--line);border-radius:5px}
 #modLegend{position:absolute;left:16px;bottom:16px;background:var(--panel);border-radius:6px;padding:8px 10px;font-size:13px;max-width:52vw}
 #wsPanel{position:absolute;right:12px;top:max(14px,env(safe-area-inset-top));bottom:14px;width:min(380px,50vw);overflow:auto;background:rgba(11,16,13,.9);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(200,230,74,.22);border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px #0009;scrollbar-width:thin}
+#wsUndo:disabled,#wsRedo:disabled{opacity:.35}
 #wsPanel .wsHead{display:flex;gap:6px;align-items:center}
 #wsPanel .wsHead .back{min-height:40px;padding:0 14px;border-radius:999px;white-space:nowrap;font:600 15px "Barlow Condensed",sans-serif}
 #wsPanel .wsHead input[type=text]{flex:1;min-width:0;min-height:40px;background:rgba(255,255,255,.05);border:1px solid transparent;border-radius:999px;color:inherit;padding:4px 14px;font:700 17px "Barlow Condensed",sans-serif;letter-spacing:.02em}
@@ -285,7 +286,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 </style>
 <div id="garageUI" class="hidden">
   <div id="garageTop"><button class="back" id="garageBack" style="margin:0;background:var(--panel)">← Menu</button><b style="font:700 22px 'Barlow Condensed'" id="garageTitle">GARASI · M1 ABRAMS</b><button class="back" id="wsBtn" style="margin:0;background:var(--panel)">🔧 Bengkel tank</button></div>
-  <div id="gCamCtl" style="position:fixed;left:16px;top:74px;display:flex;gap:6px;z-index:5"><button class="chip" id="gPanBtn" title="Geser kamera dengan satu jari (dua jari juga bisa)">✥ Geser</button><button class="chip" id="gCtrBtn" title="Kembalikan kamera">⟲ Pusat</button></div>
+  <div id="gCamCtl" style="position:fixed;left:16px;top:74px;display:flex;gap:6px;z-index:5"><button class="chip" id="gPanBtn" title="Geser kamera dengan satu jari (dua jari juga bisa)">✥ Geser</button><button class="chip" id="gCtrBtn" title="Kembalikan kamera">⟲ Pusat</button><button class="chip hidden" id="wsUndo" title="Batalkan perubahan terakhir (Ctrl+Z)" disabled>↶ Undo</button><button class="chip hidden" id="wsRedo" title="Ulangi perubahan yang dibatalkan (Ctrl+Y)" disabled>↷ Redo</button></div>
   <div id="garagePanel">
     <div class="chips hidden" id="modelChips"></div>
     <h3>Inspeksi</h3>
