@@ -2,6 +2,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 113, title: 'Laras bisa digeser', items: [
+    'Bengkel, tab Posisi: pilih Laras + mantlet untuk menggeser meriam ke kiri, kanan, atas, bawah, maju atau mundur, lewat slider atau dengan menyeret titiknya.',
+    'Bidikan ikut menyesuaikan: peluru dari laras yang tidak di tengah tetap mengarah ke titik bidik.',
+    'Rekoil mengikuti posisi meriam: makin tinggi makin mengangguk, dan meriam yang tidak di tengah ikut memuntir badan kendaraan saat menembak.',
+  ] },
   { id: 112, title: 'Roda Sherman dan geser rol satu per satu', items: [
     'Bengkel, tab Gerak: model roda jalan bisa diganti: pelat datar, jari-jari (Sherman awal), cekung pres (Sherman akhir) atau berlubang (T-34).',
     'Susunan baru Bogie berpasangan seperti Sherman, lengkap dengan pegas volut. Tombol Pasang set Sherman memasang semuanya sekaligus, juga di half-track.',

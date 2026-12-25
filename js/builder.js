@@ -215,6 +215,7 @@ export function sanitizeBP(bp0) {
   if (!CABS[bp.hull.cab]) bp.hull.cab = 'hatch';
   const O = bp.off && typeof bp.off === 'object' ? bp.off : {}; bp.off = {}; // moved fittings: [left, forward] in metres from their usual place
   for (const k of ['cup', 'hat', 'sgt', 'box', 'exh']) { const q = O[k]; if (Array.isArray(q) && q.length === 2) bp.off[k] = q.map(v => Math.min(6, Math.max(-6, +v || 0))); }
+  if (Array.isArray(O.gun) && O.gun.length === 3) bp.off.gun = O.gun.map(v => Math.min(3, Math.max(-3, +v || 0))); // gun and mantlet: [left, forward, up]
   if (Array.isArray(O.cam) && O.cam.length === 3) bp.off.cam = O.cam.map((v, i) => Math.min(i === 2 ? 2 : 6, Math.max(i === 2 ? -2 : -6, +v || 0))); // aim camera: [left, forward, up] from the sight
   const pos = {}; for (const id of ['driver', 'radio', 'gunner', 'commander', 'loader']) { const q = bp.crew.pos && bp.crew.pos[id]; if (Array.isArray(q) && q.length === 2) pos[id] = [Math.min(1, Math.max(-1, +q[0] || 0)), Math.min(id === 'driver' ? 7 : 1.5, Math.max(id === 'driver' ? -7 : -1.5, +q[1] || 0))]; if (id === 'driver' && pos[id]) pos[id][0] = Math.min(2.5, Math.max(-2.5, +q[0] || 0)); if (id === 'gunner' && pos[id]) pos[id] = q.map(v => Math.min(4, Math.max(-4, +v || 0))); } bp.crew.pos = pos;
   for (const [o, N, lim] of [[bp.hull, 4, [6, 3, 2.5]], [bp.tur, 3, [3, 1.6, 2.2]]]) { // free shapes: 2..16 sections of N points
@@ -1200,24 +1201,41 @@ export function buildVehicle(bp0, opts = {}) {
   if (!open) for (const s of [1, -1]) eqG.push(cylY(0.012, 1.6, s * Wt * 0.36, roofY + 0.8, tz - tu.Lr + 0.3, DARK, 6));
   if (g.era === 'ww2' && !casemate) eqG.push(cylY(0.06, 0.08, 0, roofY + 0.03, tz - tu.Lr * 0.55, METAL, 10)); // ventilator
   // ---------------- gun mount
-  const gy = ty0 + H * (casemate ? 0.5 : open ? 0.95 : 0.46);
+  const gy0 = ty0 + H * (casemate ? 0.5 : open ? 0.95 : 0.46);
+  const mw = 0.36 + cal * 2.6, mh = 0.32 + cal * 1.6;
+  // the gun can be moved over the turret's front (bp.off.gun), as far as its mantlet still has armour behind it
+  let gy = gy0, gX = 0, gZ = 0, fzG = null;
+  if (!open) {
+    const frontRay = (x, y) => { let best = null; for (const { a, b, c } of turTris) { const d = (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y); if (Math.abs(d) < 1e-9) continue;
+      const l1 = ((b.y - c.y) * (x - c.x) + (c.x - b.x) * (y - c.y)) / d, l2 = ((c.y - a.y) * (x - c.x) + (a.x - c.x) * (y - c.y)) / d, l3 = 1 - l1 - l2; if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue;
+      const z = l1 * a.z + l2 * b.z + l3 * c.z; if (best === null || z > best) best = z; } return best; };
+    const f0 = frontRay(0.003, gy0), z00 = f0 === null ? frontAt(gy0) : f0, room = Math.max(0.5, cal * 5), hx = mw * 0.42, hy = mh * 0.42;
+    const ok = (x, y) => [[-hx, -hy], [hx, -hy], [-hx, hy], [hx, hy]].every(([a, b]) => { const z = frontRay(x + a + 0.003, y + b); return z !== null && z > z00 - room; });
+    const scan = f => { let v = 0; while (v < 2.5 && f(v + 0.02)) v += 0.02; return v; }, q = bp.off.gun || [0, 0, 0];
+    const ly = [-scan(v => ok(0, gy0 - v)), scan(v => ok(0, gy0 + v))], oy = clampR(q[2], ...ly), lx = [-scan(v => ok(-v, gy0 + oy)), scan(v => ok(v, gy0 + oy))], lz = [-(0.09 + cal * 1.2), 0.4];
+    gX = clampR(q[0], ...lx); gy = gy0 + oy; gZ = clampR(q[1], ...lz);
+    if (gX || oy) { const z = frontRay(gX + 0.003, gy); if (z !== null) fzG = z + frontAt(gy0) - z00; }
+    if (bp.off.gun) bp.off.gun = [gX, gZ, oy];
+    mv.gun = { v: [gX, gZ, oy], x: lx, z: lz, y: ly };
+  }
   // the turret's front face at the gun's height (the frustum leans in)
-  const fz = open ? tz + 0.35 : frontAt(gy);
-  const pivZ = open ? tz : fz - Math.max(0.25, cal * 3.2);
-  const mw = 0.36 + cal * 2.6, mh = 0.32 + cal * 1.6, mz0 = pivZ - 0.2, mz1 = fz + 0.12 + cal * 1.2;
+  const fz = open ? tz + 0.35 : fzG !== null ? fzG : frontAt(gy);
+  const pivZ = open ? tz : fz - Math.max(0.25, cal * 3.2) + gZ;
+  const mz0 = pivZ - 0.2 - Math.max(0, gZ), mz1 = fz + 0.12 + cal * 1.2 + gZ;
+  if (mv.gun) mv.gun.p = [gX, gy, mz1 + 0.25];
   const mant = [];
-  { const rr = (z, s) => [V(-mw / 2 * s, gy - mh / 2 * s, z), V(mw / 2 * s, gy - mh / 2 * s, z), V(mw / 2 * s, gy + mh / 2 * s, z), V(-mw / 2 * s, gy + mh / 2 * s, z)];
+  { const rr = (z, s) => [V(gX - mw / 2 * s, gy - mh / 2 * s, z), V(gX + mw / 2 * s, gy - mh / 2 * s, z), V(gX + mw / 2 * s, gy + mh / 2 * s, z), V(gX - mw / 2 * s, gy + mh / 2 * s, z)];
     const A = rr(mz0, 1), B = rr(mz1 - 0.06, 1), C = rr(mz1, 0.85), faces = [{ pts: A, lab: 'b' }, { pts: C, lab: 'f' }];
     for (const [P1, P2] of [[A, B], [B, C]]) for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; faces.push({ pts: [P1[i], P1[j], P2[j], P2[i]], lab: 's' }); }
     mant.push(solidGeo(faces, PAINT)); }
-  if (!open) mant.push(cylZ(0.05, 0.16, -mw / 2 + 0.08, gy - 0.05, mz1 + 0.02, DARK, 8)); // coax port
+  if (!open) mant.push(cylZ(0.05, 0.16, gX - mw / 2 + 0.08, gy - 0.05, mz1 + 0.02, DARK, 8)); // coax port
   if (open) { // cradle, recoil and counter-recoil cylinders, breech block, loading tray (short enough to clear the bed at 70 degrees)
     mant.push(boxM(0.44, 0.16, 2.0, 0, gy - 0.3, pivZ + 0.95, PAINT), boxM(0.52, 0.52, 0.5, 0, gy, pivZ - 0.42, METAL), boxM(0.3, 0.3, 0.06, 0, gy, pivZ - 0.69, DARK), boxM(0.3, 0.05, 0.42, 0.02, gy - 0.27, pivZ - 0.62, METAL));
     for (const s of [1, -1]) mant.push(cylZ(0.085, 1.9, s * 0.17, gy + 0.27, pivZ + 0.72, PAINT, 16), cylZ(0.055, 0.3, s * 0.17, gy + 0.27, pivZ + 1.8, METAL, 14));
     for (const z of [0.55, 1.15, 1.75]) mant.push(boxM(0.54, 0.66, 0.07, 0, gy - 0.02, pivZ + z, PAINT));
   }
   const tubeL = gs.lengthM, muzzleAhead = (open ? 0.86 : 0.68) * tubeL, visL = Math.max(0.6, pivZ + muzzleAhead - mz1);
-  const gunPivot = V(0, gy * K, pivZ * K), Pm = { gunPivot };
+  const gunPivot = V(gX * K, gy * K, pivZ * K), Pm = { gunPivot };
   const br = buildBarrel(d, Pm, mz1 * K - 0.02, visL);
   // ---------------- crew & modules (hull frame, metres)
   const xin = W / 2 - 0.1, y0i = yb + 0.08, y1i = yt - 0.08;
@@ -1261,13 +1279,13 @@ export function buildVehicle(bp0, opts = {}) {
   // the gunner's seat moves inside the turret (bp.crew.pos.gunner), to either side of the gun
   { const Z = turTris.flatMap(t => [t.a.z, t.b.z, t.c.z]), z0 = Math.min(...Z) + 0.05, z1 = Math.max(...Z) - 0.05, xm = Math.max(tx, Wt / 2 - 0.1), q = bp.crew.pos.gunner || [0, 0];
     const lx = [tx - xm, xm + 0.25], lz = [Math.min(0, z0 - (pivZ - 1.0)), Math.max(0, z1 - (pivZ - 0.1))], v = [clampR(q[0], ...lx), clampR(q[1], ...lz)]; if (bp.crew.pos.gunner) bp.crew.pos.gunner = v;
-    mv.gunner = { p: [-(tx + 0.25) / 2 + v[0], cy1, pivZ - 0.55 + v[1]], v, x: lx, z: lz }; }
-  box3('gunner', 'Penembak', cp, -0.25, -tx, cy0, cy1, pivZ - 1.0, pivZ - 0.1, { crew: true });
-  box3('commander', 'Komandan', cp, -0.3, -tx, cy0 + 0.1, Math.min(ty0 + H + 0.05, cy1 + 0.1), pivZ - 2.0, pivZ - 1.05, { crew: true });
+    mv.gunner = { p: [(Math.max(-0.25 + gX, 0.35 - tx) - tx) / 2 + v[0], cy1, pivZ - 0.55 + v[1]], v, x: lx, z: lz }; }
+  box3('gunner', 'Penembak', cp, Math.max(-0.25 + gX, 0.35 - tx), -tx, cy0, cy1, pivZ - 1.0, pivZ - 0.1, { crew: true });
+  box3('commander', 'Komandan', cp, Math.max(-0.3 + gX, 0.35 - tx), -tx, cy0 + 0.1, Math.min(ty0 + H + 0.05, cy1 + 0.1), pivZ - 2.0, pivZ - 1.05, { crew: true });
   if (bp.crew.auto) box3('loader', 'Pengisi otomatis (autoloader)', 'hull', ringR * 0.8, -ringR * 0.8, y0i, y0i + 0.35, tz - ringR * 0.8, tz + ringR * 0.8, { crew: false });
-  else box3('loader', 'Pengisi', cp, 0.25, tx, cy0, cy1, pivZ - 1.5, pivZ - 0.3, { crew: true });
+  else box3('loader', 'Pengisi', cp, Math.min(0.25 + gX, tx - 0.35), tx, cy0, cy1, pivZ - 1.5, pivZ - 0.3, { crew: true });
   const brL = Math.max(0.8, 1.0 + cal * (open ? 0 : 7));
-  box3('breech', 'Sungsang meriam', 'turret', -Math.max(0.2, cal * 2.4), Math.max(0.2, cal * 2.4), gy - 0.22, gy + 0.22, pivZ - brL, pivZ + 0.3);
+  box3('breech', 'Sungsang meriam', 'turret', gX - Math.max(0.2, cal * 2.4), gX + Math.max(0.2, cal * 2.4), gy - 0.22, gy + 0.22, pivZ - brL, pivZ + 0.3);
   if (bl > 0.15) box3('ammoRack', 'Rak amunisi bustle', 'turret', -Wt * 0.38, Wt * 0.38, ty0 + H * 0.25, ty0 + H * 0.85, tz - tu.Lr + 0.05 - bl, tz - tu.Lr + 0.05, { rack: 'ready' });
   else if (open && lockers) box3('ammoRack', 'Peti amunisi', 'hull', Wu / 2 - 0.15, -Wu / 2 + 0.15, lockers[2] + 0.05, lockers[2] + lockers[3] - 0.05, lockers[0] + 0.05, lockers[1] - 0.05, { rack: 'ready' });
   else if (casemate) box3('ammoRack', 'Rak amunisi siap pakai', 'hull', 0.25, xin, cy0, cy1, pivZ - 2.3, pivZ - 1.6, { rack: 'ready' });
@@ -1278,9 +1296,11 @@ export function buildVehicle(bp0, opts = {}) {
   }
   if (!open && Math.hypot(...mv.gunner.v) > 0.05) { const G = modules.find(m => m.id === 'gunner'), hit = m => m && m.part !== undefined && [0, 1, 2].every(i => Math.min(G.max[i], m.max[i]) - Math.max(G.min[i], m.min[i]) > 0.1);
     for (const [id, l] of [['breech', 'sungsang meriam'], ['commander', 'komandan'], ['loader', 'pengisi']]) if (!(id === 'loader' && bp.crew.auto) && hit(modules.find(m => m.id === id))) warn.push(`Kursi penembak bertabrakan dengan ${l}: geser salah satunya.`); }
+  if (Math.abs(gX) > 0.02) { const B = modules.find(m => m.id === 'breech'); // a gun set to one side narrows that side's seat
+    for (const [id, l] of [['gunner', 'penembak'], ['loader', 'pengisi']]) { const m = modules.find(q => q.id === id); if (m && m.crew && !(id === 'gunner' && Math.hypot(...mv.gunner.v) > 0.05) && [0, 1, 2].every(i => Math.min(B.max[i], m.max[i]) - Math.max(B.min[i], m.min[i]) > 0.12)) warn.push(`Meriam terlalu ke samping: ruang ${l} terjepit.`); } }
   // ---------------- other plates
-  plates.push({ id: 'mantlet', part: 'gun', min: [-mw / 2 * K, (gy - mh / 2) * K, mz0 * K], max: [mw / 2 * K, (gy + mh / 2) * K, mz1 * K], t: { f: Math.round(tf.f * 0.8), b: 150, s: Math.round(tf.f * 0.4), u: Math.round(tf.f * 0.4), d: Math.round(tf.f * 0.4) }, type: 'main', module: 'breech', zone: 'Mantlet', ceMul: tcMul });
-  plates.push({ id: 'barrel', part: 'barrel', min: [-br.rOut, gy * K - br.rOut, mz1 * K], max: [br.rOut, gy * K + br.rOut, br.muzzleZ], t: { f: 50, b: 50, s: 50, u: 50, d: 50 }, type: 'ext', module: 'barrel', zone: 'Laras meriam' });
+  plates.push({ id: 'mantlet', part: 'gun', min: [(gX - mw / 2) * K, (gy - mh / 2) * K, mz0 * K], max: [(gX + mw / 2) * K, (gy + mh / 2) * K, mz1 * K], t: { f: Math.round(tf.f * 0.8), b: 150, s: Math.round(tf.f * 0.4), u: Math.round(tf.f * 0.4), d: Math.round(tf.f * 0.4) }, type: 'main', module: 'breech', zone: 'Mantlet', ceMul: tcMul });
+  plates.push({ id: 'barrel', part: 'barrel', min: [gX * K - br.rOut, gy * K - br.rOut, mz1 * K], max: [gX * K + br.rOut, gy * K + br.rOut, br.muzzleZ], t: { f: 50, b: 50, s: 50, u: 50, d: 50 }, type: 'ext', module: 'barrel', zone: 'Laras meriam' });
   if (!casemate) plates.push({ id: 'ring', part: 'turret', min: [-ringR * K, (ty0 - 0.02) * K, (tz - ringR) * K], max: [ringR * K, (ty0 + 0.12) * K, (tz + ringR) * K], t: { f: Math.round(tf.f * 0.25), b: 40, s: Math.round(tf.s * 0.4), u: 60, d: 60 }, type: 'main', weak: true, zone: 'Celah turret ring' });
   plates.push({ id: 'gps', part: casemate ? 'hull' : 'turret', min: [(sgt.x - 0.18) * K, sgt.y * K, (sightZ - 0.2) * K], max: [(sgt.x + 0.18) * K, (sgt.y + 0.24) * K, (sightZ + 0.2) * K], t: { f: 20, b: 20, s: 20, u: 20, d: 20 }, type: 'ext', module: 'optics', zone: 'Optik penembak' });
   const rgName = drive === 'wheel' ? 'Roda' : 'Track';
@@ -1430,7 +1450,7 @@ export function buildVehicle(bp0, opts = {}) {
     id: 'c', name: bp.name, custom: true, drive,
     // in model units like the drawn wheels (they were left in metres: the ground was read up to 20 cm away from the end wheels)
     stations: stations.map(q => { const o = { ...q }; for (const c of ['z', 'y', 'r', 'rr']) if (o[c] !== undefined) o[c] *= K; return o; }), trackX: trackX * K, trackTop: trackT * K, turretPivot: V(0, ty0 * K, tz * K), gunPivot,
-    muzzle: V(0, gy * K, br.muzzleZ), sight: sightP, coax: V((-mw / 2 + 0.08) * K, (gy - 0.05) * K, (mz1 + 0.1) * K), bustle: V(0, roofY * K, (tz - tu.Lr - bl / 2) * K),
+    muzzle: V(gX * K, gy * K, br.muzzleZ), sight: sightP, coax: V((gX - mw / 2 + 0.08) * K, (gy - 0.05) * K, (mz1 + 0.1) * K), bustle: V(0, roofY * K, (tz - tu.Lr - bl / 2) * K),
     plates, modules, links: null, fenders: false, grime: true,
     gears, gearN: nR, gearNames, eng: { kW, type: E.type }, tcStall: TR.tc, eff: TR.eff, pivot: TR.pivot,
     massKg: total * 1000, cgZ: cgZ * K, cgY, Ip, Ir, gunH: gy, susp: { name: SU.name, f: SU.f, z: SU.z, bump: SU.bump, droop: SU.droop }, groundY: 0,

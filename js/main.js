@@ -973,7 +973,7 @@ class Game {
       // muzzle, a target close under the gun shifts with every bit of traverse and the turret hunts back and forth
       const tp = P.turret.getWorldPosition(new THREE.Vector3()), dt0 = target.clone().sub(tp), hp = Math.hypot(dt0.x, dt0.z);
       const yawP = Math.atan2(dt0.x, dt0.z), camY = Math.atan2(rayDir.x, rayDir.z);
-      P.aimYaw = hp > 4 ? yawP : camY; // right under the turret: follow the camera heading
+      P.aimYaw = hp > 4 ? yawP - P.gunSide(hp) : camY; // right under the turret: follow the camera heading
       // bullet drop: the gun is raised for the range measured by the automatic rangefinder (autoRange)
       P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, this.lasedRange || 0), P.vMul(P.loaded || P.selAmmo));
     } else if (v === 'arty') {
@@ -993,7 +993,7 @@ class Game {
       const R = this.sightRange || this.lasedRange || ((P.loaded || P.selAmmo) === 'APFSDS' ? 1200 : 800);
       const tgt = cam.position.clone().addScaledVector(dir, R); this.aimPoint = tgt;
       const mz = P.muzzleWorld(), tp = P.turret.getWorldPosition(new THREE.Vector3()), dd = tgt.clone().sub(mz), dt0 = tgt.clone().sub(tp), hd = Math.hypot(dd.x, dd.z);
-      P.aimYaw = Math.hypot(dt0.x, dt0.z) > 4 ? Math.atan2(dt0.x, dt0.z) : this.camYaw;
+      P.aimYaw = Math.hypot(dt0.x, dt0.z) > 4 ? Math.atan2(dt0.x, dt0.z) - P.gunSide(Math.hypot(dt0.x, dt0.z)) : this.camYaw;
       const typ = P.loaded || P.selAmmo, bs = this.lasedRange || (typ === 'APFSDS' ? 1200 : 800);
       this.aimSuper = this.ballistics.superelevation(typ, Math.min(3000, bs), this.player ? this.player.vMul(typ) : 1);
       P.aimPitch = Math.atan2(dd.y, hd) + this.aimSuper; this.aimRange = hd;

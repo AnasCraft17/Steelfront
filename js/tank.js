@@ -840,6 +840,8 @@ export class Tank {
   get right() { return new THREE.Vector3(-Math.cos(this.yaw), 0, Math.sin(this.yaw)); }
   crewAlive() { return this.M.modules.filter(m => m.crew && this.modules[m.id] && this.modules[m.id].hp > 0).length; }
   mod(id) { return this.modules[id]; }
+  // a gun set to one side of the turret shoots parallel to the turret's axis: how far the turret turns so that the line meets a point d away
+  gunSide(d) { const x = (this.M.muzzle.x - this.M.turretPivot.x) * S; return Math.abs(x) < 0.02 ? 0 : Math.asin(Math.max(-0.3, Math.min(0.3, x / Math.max(4, d)))); }
   muzzleWorld(out = new THREE.Vector3()) { return this.gunFrame.localToWorld(out.copy(this.M.muzzle)); }
   gunDirWorld(out = new THREE.Vector3()) { const a = this.gunFrame.localToWorld(new THREE.Vector3().copy(this.M.muzzle)); const b = this.gunFrame.localToWorld(new THREE.Vector3(this.M.muzzle.x, this.M.muzzle.y, this.M.muzzle.z - 1)); return out.subVectors(a, b).normalize(); }
   coaxWorld(out = new THREE.Vector3()) { return this.turretMesh.localToWorld(out.copy(this.M.coax)); }
@@ -1176,6 +1178,9 @@ export class Tank {
         this.pv += (this.recoilKick || 0) * 70 * h;
       } else { this.airborne = true; this.yv -= G * h; }
       this.y += this.yv * h; this.pitch += this.pv * h; this.roll += this.rv * h;
+      if (this.twv) { // recoil twist: the hull swings on its suspension and gripping tracks, and comes back (1.4 Hz, damped)
+        const d = this.twv * h; this.tw = (this.tw || 0) + d; this.yaw += d; this.twv -= (this.tw * 77 + this.twv * 6) * h;
+        if (Math.abs(this.twv) < 1e-4 && Math.abs(this.tw) < 1e-4) { this.yaw -= this.tw; this.tw = this.twv = 0; } }
     }
     this.recoilKick = (this.recoilKick || 0) * Math.max(0, 1 - dt * 8);
     // landing thump; never sink through the ground
@@ -1497,8 +1502,14 @@ export class Tank {
     const J = 25000 * (this.M.recoil !== undefined ? this.M.recoil : 1), Ip = this.M.Ip || 5.5, Ir = this.M.Ir || 1.6;
     const arm = Math.max(0.2, this.M.gunH !== undefined ? this.M.gunH - (this.M.cgY || 1.1) : 0.9), FEEL = 7.5;
     const w = J * arm / this.mass * FEEL * ce, wp = Math.min(6, w / Ip), wr = Math.min(6, w / Ir * 0.3);
+    // where the gun sits: a line of fire that passes beside the centre of gravity (gun off-centre in the turret, or a turret far
+    // forward / back firing sideways) also twists the hull round, and an elevated gun presses its own corner of the hull down
+    const cz = (this.M.cgZ || 0) * S, gx = (this.M.gunPivot.x - this.M.turretPivot.x) * S, gz = (this.M.gunPivot.z - this.M.turretPivot.z) * S, tz = this.M.turretPivot.z * S - cz;
+    const px = gx * c + gz * s, pz = tz + gz * c - gx * s, se = Math.sin(this.gunElev), side = gx - tz * s, vj = J / this.mass, lim = (v, m) => Math.max(-m, Math.min(m, v));
     if (this.deploy > 0.9) { this.pv += wp * c * 0.35; this.rv += wr * s * 0.35; this.recoilKick = 0; if (this.isPlayer) this.game.camShake = Math.max(this.game.camShake || 0, 0.9); return; } // the spade takes the recoil into the ground
     this.pv += wp * c; this.rv += wr * s;
+    this.pv -= lim(vj * pz * se * FEEL * 0.35 / Ip, 1.5); this.rv -= lim(vj * px * se * FEEL * 0.35 / Ir * 0.3, 1.5);
+    this.twv = lim((this.twv || 0) + vj * side * ce * FEEL / Ip, 0.6); // a twist that springs back (physics step)
     this.yv += 0.35 * Math.abs(c) * Math.min(3, J / this.mass / 0.4); // the front/back pair of road wheels compresses
     const back = -J / this.mass * c; this.vL += back; this.vR += back; // shoved back (momentum)
     this.recoilKick = 0;
