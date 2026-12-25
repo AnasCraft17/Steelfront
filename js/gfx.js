@@ -2,7 +2,6 @@
 // animated water, smoke sprite and an optional post-processing chain. Everything is generated at boot,
 // so the APK needs no extra image files.
 import * as THREE from 'three';
-import { TREES } from './treegeo.js';
 import { LUX, LUX_PARS, CAUSTICS, WATER_LEVEL, translucent, reliefPixels, reliefTexture, LightPass } from './lux.js';
 
 // ---------------------------------------------------------------- tileable noise
@@ -272,7 +271,7 @@ vH = h; vTint = fract(ofs.z * 7.31);`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying float vTint;\n' + LUX_PARS).replace('#include <lights_fragment_end>', translucent(0.55, 0.05))
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);') // blades lit the same from both sides
-        .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4(mix(vec3(0.10,0.13,0.04), mix(vec3(0.14,0.21,0.06), vec3(0.2,0.24,0.08), vTint), sqrt(vH)), 1.0);');
+        .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4(mix(vec3(0.10,0.13,0.04), mix(vec3(0.14,0.21,0.06), vec3(0.2,0.24,0.08), vTint), sqrt(max(vH, 0.0))), 1.0);');
     };
     mat.customProgramCacheKey = () => 'grassTufts';
     this.mesh = new THREE.Group(); this.mesh.name = 'grass'; this.mat = mat;
@@ -309,71 +308,6 @@ vH = h; vTint = fract(ofs.z * 7.31);`)
     }
   }
   dispose() { this.mesh.parent && this.mesh.parent.remove(this.mesh); for (const t of this.tiles) t.geo.dispose(); this.mat.dispose(); }
-}
-
-// ---------------------------------------------------------------- trees (unit size; world.js scales per instance)
-function displace(g, amt, seed) {
-  const p = g.attributes.position; const v = new THREE.Vector3();
-  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = tnoise(v.x * 3 + seed, v.z * 3 + v.y * 2, 64) - 0.5; const r = Math.hypot(v.x, v.z); if (r > 1e-3) { v.x *= 1 + n * amt; v.z *= 1 + n * amt; } v.y += (tnoise(v.x * 5, v.z * 5 + seed, 64) - 0.5) * amt * 0.3; p.setXYZ(i, v.x, v.y, v.z); }
-  g.computeVertexNormals(); return g;
-}
-function colorize(g, fn) { const p = g.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const col = fn(p.getX(i), p.getY(i), p.getZ(i)); c.set(col, i * 3); } g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; }
-function merge(list) {
-  let n = 0; for (const g of list) n += g.index ? g.index.count : g.attributes.position.count;
-  const P = new Float32Array(n * 3), Nn = new Float32Array(n * 3), C = new Float32Array(n * 3); let o = 0;
-  for (const g0 of list) { const g = g0.index ? g0.toNonIndexed() : g0; const p = g.attributes.position, nn = g.attributes.normal, c = g.attributes.color;
-    for (let i = 0; i < p.count; i++, o++) { P[o * 3] = p.getX(i); P[o * 3 + 1] = p.getY(i); P[o * 3 + 2] = p.getZ(i); Nn[o * 3] = nn.getX(i); Nn[o * 3 + 1] = nn.getY(i); Nn[o * 3 + 2] = nn.getZ(i); if (c) { C[o * 3] = c.getX(i); C[o * 3 + 1] = c.getY(i); C[o * 3 + 2] = c.getZ(i); } else C.fill(1, o * 3, o * 3 + 3); } }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); return g;
-}
-// Low-poly trees from Kenney's Nature Kit (CC0, js/treegeo.js): flat-shaded facets in natural colours, each
-// facet a little lighter or darker so the crown reads as a real tree rather than a toy. Normalised to the unit
-// sizes world.js scales per instance (and the falling tree reuses): trunk y 0..1 radius ~0.3, pine crown y 0..1
-// radius 1, broadleaf crown centred with radius 1.
-function kenney(part) { // indexed part -> non-indexed (flat normals), only the triangles it uses
-  const P = new Float32Array(part.i.length * 3);
-  part.i.forEach((v, k) => { P[k * 3] = part.p[v * 3]; P[k * 3 + 1] = part.p[v * 3 + 1]; P[k * 3 + 2] = part.p[v * 3 + 2]; });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.computeBoundingBox(); return g;
-}
-function norm(g, fn) { const p = g.attributes.position, b = g.boundingBox; for (let i = 0; i < p.count; i++) { const v = fn(p.getX(i), p.getY(i), p.getZ(i), b); p.setXYZ(i, v[0], v[1], v[2]); } g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere(); return g; }
-function facetColors(g, base, seed, shade) { // one colour per triangle (flat low-poly look)
-  const p = g.attributes.position, c = new Float32Array(p.count * 3); rs = seed;
-  for (let t = 0; t < p.count; t += 3) {
-    const y = (p.getY(t) + p.getY(t + 1) + p.getY(t + 2)) / 3, k = (0.85 + rnd() * 0.3) * (shade ? shade(y) : 1);
-    for (let j = 0; j < 3; j++) c.set([base[0] * k, base[1] * k, base[2] * k], (t + j) * 3);
-  }
-  g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
-}
-export function pineGeometry() {
-  const g = norm(kenney(TREES.pine.leaf), (x, y, z, b) => { const r = Math.max(-b.min.x, b.max.x, -b.min.z, b.max.z); return [x / r, (y - b.min.y) / (b.max.y - b.min.y), z / r]; });
-  return facetColors(g, [0.05, 0.095, 0.04], 11, y => 0.6 + 0.45 * y);
-}
-export function leafGeometry() {
-  const g = norm(kenney(TREES.oak.leaf), (x, y, z, b) => { const cx = (b.min.x + b.max.x) / 2, cy = (b.min.y + b.max.y) / 2, cz = (b.min.z + b.max.z) / 2;
-    return [(x - cx) / ((b.max.x - b.min.x) / 2), (y - cy) / ((b.max.y - b.min.y) / 2), (z - cz) / ((b.max.z - b.min.z) / 2)]; });
-  return facetColors(g, [0.08, 0.125, 0.038], 23, y => 0.62 + 0.3 * (y + 1));
-}
-export function trunkGeometry() {
-  const g = norm(kenney(TREES.oak.wood), (x, y, z, b) => { const h = b.max.y - b.min.y; return [x * 0.3 / 0.09, (y - b.min.y) / h, z * 0.3 / 0.09]; });
-  // keep the trunk ~0.3 m thick whatever the source: measure it half way up and rescale x/z to match
-  const p = g.attributes.position; let r = 0; for (let i = 0; i < p.count; i++) if (p.getY(i) > 0.35 && p.getY(i) < 0.65) r = Math.max(r, Math.hypot(p.getX(i), p.getZ(i)));
-  if (r > 0) { const k = 0.24 / r; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k); g.computeVertexNormals(); g.computeBoundingSphere(); }
-  return facetColors(g, [0.13, 0.09, 0.065], 5);
-}
-// foliage sways in the wind (vertex shader), stronger at the top of the crown
-export function foliageMaterial(uTime) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
-  m.onBeforeCompile = sh => {
-    sh.uniforms.uTime = uTime; Object.assign(sh.uniforms, LUX);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LUX_PARS).replace('#include <lights_fragment_end>', translucent(0.6, 0.45));
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-#ifdef USE_INSTANCING
-  vec3 ip = instanceMatrix[3].xyz; float sw = (sin(uTime * 1.3 + ip.x * 0.11 + ip.z * 0.07) * 0.6 + sin(uTime * 2.3 + ip.z * 0.3) * 0.25) * max(0.0, position.y + 0.2);
-  transformed.x += sw * 0.06; transformed.z += sw * 0.04;
-#endif`);
-  };
-  m.customProgramCacheKey = () => 'foliage';
-  return m;
 }
 
 // ---------------------------------------------------------------- water with scrolling normal map
@@ -495,7 +429,8 @@ export class PostFX {
     c.addPass(new M.RenderPass(this.scene, this.camera));
     if (lit) { this.light = new LightPass(this.camera, this.sun, surfaceTextures(1).macro, this.lux, size.x, size.y); c.addPass(this.light); }
     else if (L >= 3) { const ao = new M.GTAOPass(this.scene, this.camera, size.x, size.y); ao.output = M.GTAOPass.OUTPUT.Default; ao.blendIntensity = 0.8; ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1, thickness: 1, scale: 1 }); c.addPass(ao); this.ao = ao; }
-    if (L >= 2) { const b = new M.UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.35, 0.55, 1); b.highPassUniforms.smoothWidth.value = 0.9; /* a wide knee: no visible edge where the sky passes the threshold */ c.addPass(b); this.bloom = b; }
+    if (L >= 2) { const b = new M.UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.35, 0.55, 1); b.highPassUniforms.smoothWidth.value = 0.9; /* a wide knee: no visible edge where the sky passes the threshold */ const hp = b.materialHighPassFilter; // one broken pixel must not be blurred into a black square over the screen
+      hp.fragmentShader = hp.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = texture2D( tDiffuse, vUv ); if (!(texel.r + texel.g + texel.b >= 0.0 && texel.r + texel.g + texel.b < 1e5)) texel = vec4(0.0, 0.0, 0.0, 1.0);'); c.addPass(b); this.bloom = b; }
     c.addPass(new M.OutputPass());
     // colour grade + vignette + subtle grain (after tone mapping, in display space)
     this.grade = new M.ShaderPass({

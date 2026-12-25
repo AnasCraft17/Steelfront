@@ -40,6 +40,8 @@ export function bushMaterial() {
   MAT = new THREE.MeshStandardMaterial({ map: leafTexture(), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.78, metalness: 0 });
   MAT.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, LUX);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uLTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
+{ float r = dot(position, position), t = uLTime * 2.4 + modelMatrix[3].x * 0.5; transformed += vec3(sin(t + position.z * 7.0), 0.6 * sin(t * 1.3 + position.x * 8.0), cos(t * 0.9 + position.x * 6.0)) * 0.014 * r; } // the wind stirs the tips`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LUX_PARS).replace('#include <lights_fragment_end>', translucent(0.4, 0.4))
       // far away the leaves melt together in the small mip levels: keep as much of the bush covered as close by, with crisp edges
       .replace('#include <alphatest_fragment>', `{ vec2 q = vMapUv * 1024.0; float lod = max(0.0, 0.5 * log2(max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q))))); diffuseColor.a *= 1.0 + lod * 0.22; }
@@ -96,6 +98,10 @@ function bushGeometry(v) {
       const d = dirs[k].clone().applyAxisAngle(Y, s * rr(0.6, 1.3)); d.y += rr(-0.1, 0.45); spray(pts[k], d, rr(0.36, 0.55) * (k === 1 ? 0.85 : 1));
     }
   }
+  // a skirt of short sprays round the foot, lying on the plate, so the stems do not stand on it bare
+  for (let i = 0; i < 6; i++) { const a = i * 1.05 + rr(-0.3, 0.3); spray(V(Math.sin(a) * 0.05, 0.06, Math.cos(a) * 0.05), V(Math.sin(a), rr(0.05, 0.3), Math.cos(a)), rr(0.34, 0.48)); }
+  // the plate it lies on: nothing dips into it near the foot, farther out the tips hang down over edges; dust on what lies low
+  for (let i = 0; i < pos.length; i += 3) { const r = Math.hypot(pos[i], pos[i + 2]), lo = 0.012 + (i % 7) * 0.002 - Math.max(0, r - 0.55) * 0.6, y = pos[i + 1]; if (nor[i + 1] > -2 && r > 0.03 && y < lo) pos[i + 1] = lo; const d = Math.max(0, 1 - Math.max(0, pos[i + 1]) / 0.22) * 0.5; col[i] *= 1 + 0.22 * d; col[i + 2] *= 1 - 0.22 * d; }
   const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.Float32BufferAttribute(a, n);
   g.setAttribute('position', F(pos, 3)); g.setAttribute('uv', F(uv, 2)); g.setAttribute('normal', F(nor, 3)); g.setAttribute('color', F(col, 3));
   g.setIndex(idx); g.computeBoundingSphere(); GEOS[v] = g; return g;
@@ -119,11 +125,13 @@ export function placeBush(m, b) {
 // attach the bush list to a tank (Tank instance with frames.hull / frames.turret); returns the meshes
 export function attachBushes(tank, list) {
   if (tank.bushMeshes) for (const m of tank.bushMeshes) m.parent && m.parent.remove(m);
-  tank.bushMeshes = [];
+  tank.bushMeshes = []; const U = tank.camoU; let n = 0; // (the paint shader darkens the plate under every bush)
   for (const b of (list || []).slice(0, MAX_BUSHES)) {
     const fr = tank.frames[b.p === 'turret' ? 'turret' : 'hull']; if (!fr) continue;
+    if (U && U.uBush && n < 24) U.uBush.value[n++].set(b.x, b.y, b.z, (b.p === 'turret' ? -1 : 1) * 0.85 * (b.s || 1));
     const m = makeBush(b); fr.add(m); tank.bushMeshes.push(m);
   }
+  if (U && U.uBushN) U.uBushN.value = n;
   return tank.bushMeshes;
 }
 

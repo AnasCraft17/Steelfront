@@ -1,12 +1,13 @@
 // Destructible world: block-built structures with structural support, trees, fences,
 // civilian vehicles, fuel tanks, a bridge, and a pooled rigid-body debris system.
 import * as THREE from 'three';
+import { Trees } from './trees.js';
 import { RubbleField } from './rubble.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuildings, BLD_TYPES, mergedClone } from './modelbld.js';
 import { asphaltTexture } from './roads.js';
 import { AREAS, BRIDGE, HALF, desertAt, riverX, roadDist, fbm, WATER_Y, DIRT_ROADS, dirtDist, ROADS } from './terrain.js';
-import { pineGeometry, leafGeometry, trunkGeometry, foliageMaterial, facadeTextures, worldMappedMaterial, wedgeGeometry, chunkGeometry, CellIM, TRAMPLE, TRAMPLE_N } from './gfx.js';
+import { facadeTextures, worldMappedMaterial, wedgeGeometry, chunkGeometry, CellIM, TRAMPLE, TRAMPLE_N } from './gfx.js';
 import { onBridge as onBridgeXZ } from './roads.js';
 
 export const MATS = {
@@ -677,23 +678,8 @@ export class World {
     }
     for (const im of Object.values(this.dIMs)) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); }
     // trees
-    const nt = this.trees.length;
-    this.windT = { value: 0 };
-    const fol = foliageMaterial(this.windT);
-    const tfar = () => Math.min(this.gfx.view, 700) + 40;
-    this.trunkIM = new CellIM(trunkGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), 96, () => Math.min(tfar(), 450));
-    this.pineIM = new CellIM(pineGeometry(), fol, 96, tfar);
-    this.leafIM = new CellIM(leafGeometry(), fol, 96, tfar);
-    // each crown mesh only holds its own kind of tree (no zero-scale placeholders being vertex-shaded)
-    for (const t of this.trees) { t.idx = this.trunkIM.alloc(t.x, t.z); t.cidx = (t.type === 'pine' ? this.pineIM : this.leafIM).alloc(t.x, t.z); }
-    for (const im of [this.trunkIM, this.pineIM, this.leafIM]) im.build();
-    // per-tree colour variation
-    const tc = new THREE.Color();
-    for (const t of this.trees) { const v = 0.8 + rnd() * 0.4, y = rnd() * 0.15; tc.setRGB(v * (1 + y), v * (1 + y * 0.6), v * (1 - y * 0.5)); (t.type === 'pine' ? this.pineIM : this.leafIM).setColorAt(t.cidx, tc); }
-    for (const im of [this.trunkIM, this.pineIM, this.leafIM]) { im.castShadow = true; im.receiveShadow = false; this.group.add(im); }
-    this.trunkIM.receiveShadow = true;
-    for (const t of this.trees) this.setTree(t, true);
-    for (const im of [this.trunkIM, this.pineIM, this.leafIM]) { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); }
+    for (const t of this.trees) { const v = 0.8 + rnd() * 0.4, y = rnd() * 0.15; t.tint = new THREE.Color().setRGB(v * (1 + y), v * (1 + y * 0.6), v * (1 - y * 0.5)); } // every tree has a colour of its own
+    this.treeIM = new Trees(this.trees, this.gfx, () => Math.min(this.gfx.view, 700) + 40); this.group.add(this.treeIM); this.windT = this.treeIM.time;
     // fences
     const fg = new THREE.BoxGeometry(1, 1, 1); fg.translate(0, 0.5, 0);
     this.fenceIM = new CellIM(fg, new THREE.MeshStandardMaterial({ color: 0x7a5a38, roughness: 1 }), 64, () => Math.min(this.gfx.view, 350));
@@ -703,8 +689,9 @@ export class World {
     this.fenceIM.instanceMatrix.needsUpdate = true; this.fenceIM.computeBoundingSphere();
   }
   // per-frame: hide instance cells past their draw distance (frustum culling of cells is done by three.js)
-  cull(cam, vc) {
-    for (const im of [...Object.values(this.im), ...Object.values(this.dIMs), this.trunkIM, this.pineIM, this.leafIM, this.fenceIM]) im && im.cull(cam, vc);
+  cull(cam, vc, fov) {
+    if (this.treeIM) this.treeIM.cull(cam, vc, fov);
+    for (const im of [...Object.values(this.im), ...Object.values(this.dIMs), this.fenceIM]) im && im.cull(cam, vc);
     if (!vc) return;
     if (this.mb) this.mb.cull(vc);
     for (const c of this.cars) if (c.kind === 'car') vc.object(c.g, 3);
@@ -714,15 +701,6 @@ export class World {
     if (this.dIM) this.dIM.visible = this.dLive > 0 && vc.sphere(this.dIM.boundingSphere.center, this.dIM.boundingSphere.radius);
     // trees falling / fallen
     for (const f of this.falling) vc.object(f.g, 9);
-  }
-  setTree(t, alive) {
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion().setFromAxisAngle(UP, t.rot), s = new THREE.Vector3(), p = new THREE.Vector3();
-    const k = alive ? 1 : 0;
-    const trunkH = t.type === 'pine' ? t.h * 0.35 : t.h * 0.45;
-    m4.compose(p.set(t.x, t.y - 0.2, t.z), q, s.set(k, trunkH * k + 1e-4, k)); this.trunkIM.setMatrixAt(t.idx, m4);
-    if (t.type === 'pine') { m4.compose(p.set(t.x, t.y + t.h * 0.22, t.z), q, s.set(t.h * 0.24 * k, t.h * 0.8 * k + 1e-4, t.h * 0.24 * k)); this.pineIM.setMatrixAt(t.cidx, m4); }
-    else { m4.compose(p.set(t.x, t.y + t.h * 0.62, t.z), q, s.set(t.h * 0.33 * k, t.h * 0.3 * k + 1e-4, t.h * 0.33 * k)); this.leafIM.setMatrixAt(t.cidx, m4); }
-    if (!alive) { this.trunkIM.instanceMatrix.needsUpdate = this.pineIM.instanceMatrix.needsUpdate = this.leafIM.instanceMatrix.needsUpdate = true; }
   }
   // ---------------- queries ----------------
   queryBlocks(x, z, r) {
@@ -953,14 +931,10 @@ export class World {
   }
   flush() { if (!this.dirty.size) return; const list = [...this.dirty]; this.dirty.clear(); for (const B of list) this.checkSupport(B); }
   fellTree(t, dir) {
-    if (!t.alive) return; t.alive = false; this.setTree(t, false);
+    if (!t.alive) return; t.alive = false; this.treeIM.fell(t);
     dir.y = 0; if (dir.lengthSq() < 1e-4) dir.set(1, 0, 0); dir.normalize();
     const g = new THREE.Group(); g.position.set(t.x, t.y - 0.2, t.z);
-    const trunkH = t.type === 'pine' ? t.h * 0.35 : t.h * 0.45;
-    const tr = new THREE.Mesh(this.trunkIM.geometry, this.trunkIM.material); tr.scale.set(1, trunkH, 1);
-    const cr = t.type === 'pine' ? new THREE.Mesh(this.pineIM.geometry, this.pineIM.material) : new THREE.Mesh(this.leafIM.geometry, this.leafIM.material);
-    if (t.type === 'pine') { cr.position.y = t.h * 0.42; cr.scale.set(t.h * 0.24, t.h * 0.8, t.h * 0.24); } else { cr.position.y = t.h * 0.82; cr.scale.set(t.h * 0.33, t.h * 0.3, t.h * 0.33); }
-    tr.castShadow = cr.castShadow = true; g.add(tr, cr); this.group.add(g);
+    g.add(this.treeIM.single(t)); this.group.add(g);
     const axis = new THREE.Vector3(dir.z, 0, -dir.x);
     this.falling.push({ g, axis, ang: 0, vel: 0.3, t: 0 });
     if (this.falling.length > 50) { const f = this.falling.shift(); this.group.remove(f.g); }

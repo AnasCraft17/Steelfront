@@ -29,7 +29,7 @@ export class CullViz {
     const g = this.g, W = g.world, U = [];
     const cells = (list, cat) => { for (const im of list) if (im && im.list) for (const cl of im.list) { if (!cl.n || !cl.im) continue; const s = cl.im.boundingSphere; U.push({ o: cl.im, x: s ? s.center.x : cl.x, z: s ? s.center.z : cl.z, r: s ? Math.min(s.radius, 40) : 20, cat }); } };
     cells(Object.values(W.im || {}), 'build');
-    cells([...Object.values(W.dIMs || {}), W.trunkIM, W.pineIM, W.leafIM, W.fenceIM], 'veg');
+    cells([...Object.values(W.dIMs || {}), W.treeIM && W.treeIM.far, W.fenceIM], 'veg');
     if (W.rCells) for (const cl of W.rCells.values()) if (cl.n) U.push({ o: cl.im, x: cl.bs.center.x, z: cl.bs.center.z, r: Math.min(cl.bs.radius, 25), cat: 'rubble', sq: true });
     if (W.dIM && W.dLive) U.push({ o: W.dIM, x: W.dIM.boundingSphere.center.x, z: W.dIM.boundingSphere.center.z, r: 4, cat: 'debris' });
     for (const fl of W.falling || []) U.push({ o: fl.g, x: fl.g.position.x, z: fl.g.position.z, r: 3, cat: 'veg' });

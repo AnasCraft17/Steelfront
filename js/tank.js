@@ -714,10 +714,10 @@ function armShader(mat, uArm) {
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 aArm; uniform vec2 uArm[20];').replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.yz += uArm[int(aArm.x + 0.5)] * aArm.y;'); };
   mat.customProgramCacheKey = () => 'tankcamoArm';
 }
-function camoShader(mat, U, wheel, tyre) { // wheel: its axle (y, z) in model space, radius and centre x, or none; tyre: see flexTyre
+function camoShader(mat, U, wheel, tyre, part = 0) { // wheel: its axle (y, z) in model space, radius and centre x, or none; tyre: see flexTyre
   const uWheel = { value: wheel || new THREE.Vector4() }, uTyre = { value: tyre ? tyre.v : new THREE.Vector4() }, uRoom = { value: tyre ? tyre.room : NO_ROOM };
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U, LUX, { uWheel, uTyre, uRoom });
+    Object.assign(sh.uniforms, U, LUX, { uWheel, uTyre, uRoom, uPart: { value: part } });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCamoP; uniform vec4 uWheel, uTyre; uniform float uRoom[17];\nfloat tyreRoom(float a) { if (a < 0.0 || a > 16.0) return 9.0; int i = int(min(a, 15.0)); return mix(uRoom[i], uRoom[i + 1], a - float(i)); }').replace('#include <begin_vertex>', `#include <begin_vertex>
 vCamoP = position;
 // a loaded tyre: the rubber outside the rim gives way to whatever it stands on (uRoom = distance from the axle to the
@@ -730,7 +730,7 @@ if (uTyre.z > 0.0) { vec2 q = position.yz - uWheel.xy; float rho = length(q), ri
     transformed.yz = uWheel.xy + q / rho * (rim + (rho - rim) * (1.0 - sq));
     transformed.x += (position.x - uWheel.w) * 0.75 * soft * sin(3.14159 * h) + uTyre.w * smoothstep(0.0, 0.12, soft) * h; } }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vCamoP; ${LUX_PARS}${CAUSTICS}float gRough = 0.0, gH = 0.0; uniform float uCamoMode, uCamoScale, uGrime; uniform vec4 uWheel; uniform vec3 uCamoA, uCamoB, uCamoC;
+varying vec3 vCamoP; ${LUX_PARS}${CAUSTICS}float gRough = 0.0, gH = 0.0; uniform float uCamoMode, uCamoScale, uGrime, uPart; uniform vec4 uWheel, uBush[24]; uniform int uBushN; uniform vec3 uCamoA, uCamoB, uCamoC;
 float cH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float cN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(cH(i), cH(i + vec3(1,0,0)), f.x), mix(cH(i + vec3(0,1,0)), cH(i + vec3(1,1,0)), f.x), f.y),
@@ -757,6 +757,16 @@ if (uGrime > 0.5) { bool whl = uWheel.z > 0.0; float wr = whl ? length(vCamoP.yz
   float dust = (whl ? 0.35 + 0.3 * smoothstep(0.55, 1.0, wr / uWheel.z) : 1.0 - smoothstep(0.1, 1.3, vCamoP.y)) * (0.5 + 0.5 * gn);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.30, 0.22), dust * 0.4); gRough = dust * 0.25 + (gm - 0.5) * 0.08 + (0.5 - gn) * 0.12;
   if (uLux > 0.0 && length(vViewPosition) < 22.0) gH = (cN(gp * 46.0) * 0.6 + cN(gp * 110.0) * 0.4) * 0.0008 * (1.0 - smoothstep(10.0, 22.0, length(vViewPosition))); } // cast / anti-slip texture of the armour
+// camouflage bushes (uBush: place, size; negative = on the turret): the plate under them lies in their shade and carries fallen
+// leaves and dirt, so the branches look laid on the tank and not hung in front of it
+if (uBushN > 0 && uWheel.z <= 0.0) { vec3 fn = normalize(cross(dFdx(vCamoP), dFdy(vCamoP))); float sd = 0.0, near = 0.0, bn = cN(vCamoP * 5.0) - 0.5;
+  for (int i = 0; i < 24; i++) { if (i >= uBushN) break; vec4 b = uBush[i]; if ((b.w < 0.0) != (uPart > 0.5)) continue; vec3 e = vCamoP - b.xyz; float q = dot(e, e) / (b.w * b.w) * (1.0 + bn * 0.9); sd += exp(-q * 2.4); near = max(near, 1.0 - smoothstep(0.15, 1.5, q)); }
+  if (near > 0.0) { float litter = 0.0, tone = 0.0;
+    if (abs(fn.y) > 0.75) for (int k = 0; k < 2; k++) { vec2 g = vCamoP.xz * (k == 0 ? 11.0 : 17.0) + float(k) * 5.3, id = floor(g), f = fract(g) - 0.5; float h = cH(vec3(id, float(k))), a = h * 40.0; if (h > near * near * 0.5) continue;
+      f += (vec2(cH(vec3(id, 3.0)), cH(vec3(id, 7.0))) - 0.5) * 0.4; f = vec2(f.x * cos(a) - f.y * sin(a), f.x * sin(a) + f.y * cos(a)); if (abs(f.x) < 0.3 && abs(f.y) < 0.13 * (1.0 - f.x * f.x * 11.0)) { litter = 1.0; tone = cH(vec3(id, 11.0)); } }
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.115, 0.075), near * 0.22 * smoothstep(0.35, 0.8, cN(vCamoP * 7.0)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, tone < 0.6 ? vec3(0.085, 0.1, 0.04) : vec3(0.17, 0.115, 0.05), litter * 0.9);
+    diffuseColor.rgb *= 1.0 - 0.72 * min(1.0, sd); gRough += 0.15 * near; } }
 #ifdef USE_FOG
 if (uLux > 0.0 && vFogWorld.y < ${WATER_LEVEL.toFixed(2)}) diffuseColor.rgb *= 0.75 + 0.9 * uSunK * caustic(vFogWorld.xz * 0.6);
 #endif`)
@@ -765,7 +775,7 @@ if (uLux > 0.0 && vFogWorld.y < ${WATER_LEVEL.toFixed(2)}) diffuseColor.rgb *= 0
 if (uLux > 0.0) { vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx); float det = dot(sx, R1) * faceDirection; vec3 gr = sign(det) * (dFdx(gH) * R1 + dFdy(gH) * R2); normal = normalize(abs(det) * normal + gr); }`)
       .replace('#include <lights_fragment_end>', RIM);
   };
-  mat.customProgramCacheKey = () => 'tankcamo';
+  mat.customProgramCacheKey = () => 'tankcamo2';
 }
 const CAMOS = {
   desert: { base: [1, 1, 1], name: 'Gurun (asli)' },
@@ -791,7 +801,7 @@ export class Tank {
     this.mats = [];
     this.M = model.prof || PROF_A; this.modelId = this.M.id;
     this.camo = opts.camo || 'desert';
-    this.camoU = { uGrime: { value: this.M.id === 'b' || this.M.grime ? 1 : 0 }, uCamoMode: { value: 0 }, uCamoScale: { value: 1 }, uCamoA: { value: new THREE.Color() }, uCamoB: { value: new THREE.Color() }, uCamoC: { value: new THREE.Color() } };
+    this.camoU = { uBush: { value: Array.from({ length: 24 }, () => new THREE.Vector4(0, 0, 0, 1)) }, uBushN: { value: 0 }, uGrime: { value: this.M.id === 'b' || this.M.grime ? 1 : 0 }, uCamoMode: { value: 0 }, uCamoScale: { value: 1 }, uCamoA: { value: new THREE.Color() }, uCamoB: { value: new THREE.Color() }, uCamoC: { value: new THREE.Color() } };
     this.paint = opts.paint || null;
     const mk = this._mk = (key, parent) => {
       const P = model.parts[key]; if (!P) return null;
@@ -799,7 +809,7 @@ export class Tank {
       for (const { geo, mat, mi, noShadow, plain } of P.geos) {
         let m = mat;
         if (plain) m = mat.clone(); // rubber tyres: not painted
-        else if (!m.transparent) { m = mat.clone(); const track = key.startsWith('track'); this.mats.push({ m, mi, base: mat.color.clone(), track }); if (!track) camoShader(m, this.camoU, key.startsWith('wheel') && P.pivot ? new THREE.Vector4(P.pivot.y, P.pivot.z, P.rad || 0.4, P.pivot.x) : null, P.tyre ? (grp.userData.tyre || (grp.userData.tyre = { v: new THREE.Vector4(), room: new Float32Array(17).fill(9) })) : null); } // paint everything but the track belts (wheels included)
+        else if (!m.transparent) { m = mat.clone(); const track = key.startsWith('track'); this.mats.push({ m, mi, base: mat.color.clone(), track }); if (!track) camoShader(m, this.camoU, key.startsWith('wheel') && P.pivot ? new THREE.Vector4(P.pivot.y, P.pivot.z, P.rad || 0.4, P.pivot.x) : null, P.tyre ? (grp.userData.tyre || (grp.userData.tyre = { v: new THREE.Vector4(), room: new Float32Array(17).fill(9) })) : null, /^(turret|mantlet|barrel|gun)/.test(key) ? 1 : 0); } // paint everything but the track belts (wheels included)
         const mesh = new THREE.Mesh(geo, m); mesh.castShadow = !m.transparent && !noShadow; mesh.receiveShadow = true;
         grp.add(mesh);
       }

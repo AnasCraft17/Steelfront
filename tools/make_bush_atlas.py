@@ -71,15 +71,23 @@ def conifer(tw, rnd, n):
         put(cv, tint(tw[0], .5, .8, .06), L * .8, MID, 0, C * .17, .7)
     return cv
 
+def clean(at, cut=90):
+    """premultiplied picture -> colour carried on under the clear parts (no dark or light fringes in the small mip levels), alpha"""
+    x = np.asarray(at).astype(float); a = x[..., 3]; rgb = np.where(a[..., None] > 8, x[..., :3] * 255 / np.maximum(a, 1)[..., None], 0)
+    idx = ndimage.distance_transform_edt(a < cut, return_distances=False, return_indices=True); near = rgb[idx[0], idx[1]]; near = np.stack([ndimage.gaussian_filter(near[..., k], 3) for k in range(3)], -1)
+    return np.where(a[..., None] < cut, near, rgb), a
+
+def small(c, size):
+    x = np.asarray(c).astype(float); x[..., :3] *= x[..., 3:] / 255; return Image.fromarray(x.astype('uint8'), 'RGBA').resize(size, Image.BOX)
+
 def main():
     rnd = random.Random(11); leaves = pieces(sys.argv[1], -90); tw = pieces(sys.argv[2], 0); tw = [t.transpose(Image.FLIP_LEFT_RIGHT) for t in tw if t.width > 200]
     cells = [beech(leaves, rnd, .95, .02), beech(leaves, rnd, .62, .12), conifer(tw, rnd, 13), conifer(tw, rnd, 9)]
     at = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
     for i, c in enumerate(cells):
-        x = np.asarray(c).astype(float); x[..., :3] *= x[..., 3:] / 255; c = Image.fromarray(x.astype('uint8'), 'RGBA').resize((512, 512), Image.BOX); at.paste(c, (i % 2 * 512, i // 2 * 512))
-    x = np.asarray(at).astype(float); a = x[..., 3]; rgb = np.where(a[..., None] > 8, x[..., :3] * 255 / np.maximum(a, 1)[..., None], 0)
-    idx = ndimage.distance_transform_edt(a < 90, return_distances=False, return_indices=True); near = rgb[idx[0], idx[1]]; near = np.stack([ndimage.gaussian_filter(near[..., k], 3) for k in range(3)], -1) # colour carried on under the clear parts: no dark or light fringes in the small mip levels
-    rgb = np.where(a[..., None] < 90, near, rgb); yy, xx = np.mgrid[0:44, 0:44]; n = np.random.default_rng(3).normal(0, 1, (44, 44)); n = ndimage.gaussian_filter(n, (.6, 4)) * 4
+        at.paste(small(c, (512, 512)), (i % 2 * 512, i // 2 * 512))
+    rgb, a = clean(at)
+    yy, xx = np.mgrid[0:44, 0:44]; n = np.random.default_rng(3).normal(0, 1, (44, 44)); n = ndimage.gaussian_filter(n, (.6, 4)) * 4
     rgb[490:534, 490:534] = np.array([84, 70, 54]) * (1 + .25 * np.clip(n, -1.6, 1.6))[..., None]; a[490:534, 490:534] = 255
     Image.fromarray(np.dstack([np.clip(rgb, 0, 255), a]).astype('uint8'), 'RGBA').save(sys.argv[3], quality=84, method=6, exact=True)
-main()
+if __name__ == "__main__": main()

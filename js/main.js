@@ -1320,7 +1320,7 @@ class Game {
   }
   bushRebuild() {
     if (!this.gTank) return; attachBushes(this.gTank, bushesFor(this.gKey()));
-    for (const m of this.gTank.bushMeshes) m.material = m.userData.bush === this.gBushSel ? (this.gBushHi || (this.gBushHi = (() => { const k = m.material.clone(); k.emissive = new THREE.Color(0x3a4a10); return k; })())) : m.material;
+    for (const m of this.gTank.bushMeshes) m.material = m.userData.bush === this.gBushSel ? (this.gBushHi || (this.gBushHi = (() => { const k = m.material.clone(); k.onBeforeCompile = m.material.onBeforeCompile; k.emissive = new THREE.Color(0x3a4a10); return k; })())) : m.material;
   }
   bushAdd(h) {
     if (bushesFor(this.gKey()).length >= MAX_BUSHES) { this.gBushAdd = false; this.drawBushUI(); return; }
@@ -1483,7 +1483,7 @@ class Game {
     const vc = this.vcull || (this.vcull = new ViewCull());
     vc.on = CFG.gfx.cull !== 0;
     vc.update(this.camera, this.night ? null : this.lightDir, this.sun.castShadow);
-    this.world.cull(this.camera.position, vc);
+    this.world.cull(this.camera.position, vc, this.camera.fov);
     terrainLod(this.terrainMesh, this.camera.position);
     const c = new THREE.Vector3();
     for (const t of this.tanks) {

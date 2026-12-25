@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 126, title: 'Pohon lebih realistis dan semak yang menyatu dengan tank', items: [
+    'Pohon di peta dibuat ulang: cemara dan pohon berdaun lebar dengan daun, jarum, dan kulit kayu dari foto asli. Pohon tetap bergoyang tertiup angin dan bisa ditumbangkan.',
+    'Semak kamuflase kini menyatu dengan tank: ranting bawahnya rebah di atas pelat, pelat di bawahnya teduh dan berdebu dengan daun yang jatuh, dan ujung daunnya bergerak tertiup angin.',
+    'Kotak hitam yang kadang muncul di layar saat melihat rumput sudah diperbaiki.',
+  ] },
   { id: 125, title: 'Semak kamuflase lebih realistis', items: [
     'Semak di tank dibuat ulang: ranting kayu bercabang dengan daun kecil dari foto asli, warna hijau alami, bagian dalam yang gelap, dan sedikit daun kering. Tombol Ganti bentuk memberi empat jenis: daun lebar rimbun, konifer, daun lebar dengan daun kering, dan campuran. Letak semak yang sudah Anda pasang tetap sama.',
   ] },
