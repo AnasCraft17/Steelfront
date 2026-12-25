@@ -938,6 +938,7 @@ class Game {
     if (v === 'arty' && P.M.howitzer && P.alive) { this.enterArty(P); return; }
     if (v === 'gunner' && P.M.rocket) v = 'third'; // (the launcher is laid by the artillery sight)
     P.deployWant = false; P.indirect = false; P.artyAim = null; this.artySolT = 0;
+    const held = this.view === 'arty' && P.M.rocket && this.artyOf === P && P.alive ? P.aimPitch : null;
     if (this.view === 'arty') { const T = this.artyT; this.camYaw = Math.atan2(T.x - P.pos.x, T.z - P.pos.z); this.camPitch = 0.05; }
     if (v !== 'gunner') v = 'third'; // camera modes: third person and aim only (and the howitzer's view from above)
     // into the sight: look from the sight at the very point the third-person reticle was on (no jump up/down)
@@ -948,6 +949,8 @@ class Game {
     if (v === 'third' && (this.view === 'gunner' || this.view === 'commander')) { this.camPitch = 0.05; }
     if (v === 'free') { this.freePos = this.camera.position.clone(); }
     this.view = v; this.zoom = v === 'gunner' ? 3 : 1;
+    // out of the artillery sight: the rocket rails stay laid on the target (free camera) until FREE is pressed
+    if (typeof held === 'number' && v === 'third') { this.look = { P, yaw: this.camYaw, pitch: this.camPitch, aimYaw: P.aimYaw, aimPitch: held, T: this.artyT.clone() }; this.msg('Roket tetap mengarah ke target · BEBAS untuk melepas', 2.5); }
     this.audio.setInterior(v === 'gunner' || v === 'driver' || v === 'loader' || v === 'commander');
   }
   // ---- artillery: the target area seen from above (an observation drone), the howitzer laid on the point in the middle
@@ -971,7 +974,7 @@ class Game {
     const o = P.gun.getWorldPosition(new THREE.Vector3()), dx = T.x - o.x, dz = T.z - o.z, R = Math.hypot(dx, dz), Lb = P.M.muzzle.clone().sub(P.M.gunPivot).length() * 0.92;
     const s = this.ballistics.indirect(R, T.y - o.y, Lb, !!P.M.rocket); this.artySol = s; this.artyR = R;
     if (s.why) { P.artyAim = null; P.artyWhy = s.why; return; }
-    const b = Math.atan2(dx, dz); s.dir = new THREE.Vector3(Math.sin(b) * Math.cos(s.elev), Math.sin(s.elev), Math.cos(b) * Math.cos(s.elev)); s.at = T.clone(); P.artyAim = s; P.aimYaw = b; P.aimPitch = s.elev;
+    const b = Math.atan2(dx, dz); s.dir = new THREE.Vector3(Math.sin(b) * Math.cos(s.elev), Math.sin(s.elev), Math.cos(b) * Math.cos(s.elev)); s.at = T.clone(); s.yaw = b; P.artyAim = s; P.aimYaw = b; P.aimPitch = s.elev;
   }
   superFor(P) { const type = P.loaded || P.loading || P.selAmmo; const r = this.lasedRange || (type === 'APFSDS' ? 1200 : 800); return this.ballistics.superelevation(type, r, P.vMul(type)); }
   // automatic laser rangefinder (replaces the LASE button): the fire-control computer ranges whatever is under
@@ -1019,7 +1022,7 @@ class Game {
       cam.lookAt(pivot.clone().addScaledVector(dir, 40));
       if (cam.fov !== 60) { cam.fov = 60; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
-      const L = this.look; if (L) { P.aimYaw = L.aimYaw; P.aimPitch = L.aimPitch; if (P.M.rocket) { P.indirect = true; this.artySolve(dt, P, L.T); if (!P.artyAim) P.aimPitch = 0.4; } }
+      const L = this.look; if (L) { P.aimYaw = L.aimYaw; P.aimPitch = L.aimPitch; if (P.M.rocket) { P.indirect = true; this.artySolve(dt, P, L.T); if (P.artyAim) { L.aimYaw = P.artyAim.yaw; L.aimPitch = P.artyAim.elev; } P.aimYaw = L.aimYaw; P.aimPitch = L.aimPitch; } }
       else {
       // aim: ray from camera through the reticle
       const ndcY = 1 - 2 * this.aimScreenY;
@@ -1035,7 +1038,7 @@ class Game {
       // bullet drop: the gun is raised for the range measured by the automatic rangefinder (autoRange)
       P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, this.lasedRange || 0), P.vMul(P.loaded || P.selAmmo));
       // rockets: laid for the point under the reticle in the same way as in the artillery view, without the jacks
-      if (P.M.rocket) { P.indirect = true; this.artySolve(dt, P, target); if (!P.artyAim) P.aimPitch = 0.4; }
+      if (P.M.rocket) { P.indirect = true; this.artySolve(dt, P, target); if (P.artyAim) this.rkElev = P.artyAim.elev; else P.aimPitch = this.rkElev || 0.4; } // (nothing in reach under the reticle: the rails stay up)
       }
     } else if (v === 'arty') {
       const T = this.artyT, H = this.artyH, s = Math.sin(this.artyYaw), c = Math.cos(this.artyYaw), k = this.artyHs = this.artyHs ? this.artyHs + (H - this.artyHs) * Math.min(1, dt * 8) : H;

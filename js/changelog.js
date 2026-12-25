@@ -3,6 +3,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 132, title: 'Peluncur Katyusha tetap mengarah ke target', items: [
+    'Saat kembali dari bidikan artileri ke kamera biasa, peluncur Katyusha tetap terangkat dan mengarah ke target terakhir, dan salvo bisa ditembakkan dari sana. Tekan BEBAS untuk melepasnya dan membidik dengan kamera lagi.',
+  ] },
   { id: 131, title: 'Perbaikan suara "Fire!" saat menembak', items: [
     'Kru kini meneriakkan "Fire!" di setiap tembakan. Sebelumnya teriakan itu sering hilang karena kalah oleh arahan bidik komandan.',
     'Dentuman meriam kini berbunyi tepat saat menembak (sebelumnya terlambat 0,4 detik) dan tidak lagi mengecil karena suara kru.',
