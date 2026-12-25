@@ -132,6 +132,7 @@ export class AI {
       if (Math.abs(t.pos.x) > HALF - 120 || Math.abs(t.pos.z) > HALF - 120) { const e = wrap(Math.atan2(-t.pos.x, -t.pos.z) - t.yaw); steer = THREE.MathUtils.clamp(-e * 2, -1, 1); throttle = 0.6; }
     }
     if (t.repairing > 0) throttle = steer = 0; // (the crew works outside)
+    if (t.v < -0.05 && t.M.drive && t.M.drive !== 'track') steer = -steer; // wheels: reversing, the nose goes the other way
     inp.throttle = throttle; inp.steer = steer; inp.brake = throttle === 0 && !steer;
     // ---------------- gunnery ----------------
     if (!tgt || this.passive) { t.aimYaw = t.yaw + t.turretYaw; return; }

@@ -42,6 +42,7 @@ export class HUD {
     const P = this.g.player;
     const hw = !!P.M.howitzer, mb = this.g.input.btnEls && this.g.input.btnEls.mg; if (mb) mb.style.visibility = hw ? 'hidden' : '';
     const sb = this.g.input.btnEls && this.g.input.btnEls.sight; if (sb) { const t = hw ? (this.g.view === 'arty' ? 'KEMBALI' : 'ARTILERI') : 'SIGHT'; if (sb._t !== t) { sb.textContent = sb._t = t; sb.style.fontSize = hw ? '10px' : ''; } }
+    const lb = this.g.input.btnEls && this.g.input.btnEls.look; if (lb) { lb.style.visibility = this.g.view === 'arty' ? 'hidden' : ''; lb.classList.toggle('on', !!this.g.look); }
     const cb = this.g.input.btnEls && this.g.input.btnEls.cam; if (cb) { const t = this.g.view === 'arty' ? (CFG_S.artyCam === 'drone' ? 'KAMERA\nINFRARED' : 'KAMERA\nDRONE') : 'KAMERA'; if (cb._t !== t) { cb.textContent = cb._t = t; cb.style.whiteSpace = 'pre'; cb.classList.toggle('camSw', t !== 'KAMERA'); } } // (names the picture it changes to)
     for (const k of AMMO_ORDER) {
       const b = this.shellEls[k]; b.style.display = hw && k !== 'HE' && (k !== 'SMOKE' || P.M.rocket) ? 'none' : '';
@@ -292,7 +293,7 @@ export class HUD {
     if (view === 'third' || view === 'free' || view === 'commander') {
       const cx = W / 2, cy = H * g.aimScreenY;
       // camera aim point: tiny dot
-      c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(cx, cy, 1.6 * r, 0, 7); c.fill();
+      if (!g.look) { c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(cx, cy, 1.6 * r, 0, 7); c.fill(); }
       if (gp) this.gunCircle(c, gp, r, ready, relF, true);
     }
     if ((view === 'third' || view === 'commander' || view === 'gunner') && g.mgPointScreen && P.alive) this.mgMark(c, g.mgPointScreen, r, gp);

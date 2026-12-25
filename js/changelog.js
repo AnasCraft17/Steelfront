@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 130, title: 'Kamera bebas, suara kru tegas, dan roket Katyusha lebih mematikan', items: [
+    'Damage dan jangkauan ledakan roket Katyusha dinaikkan: satu salvo yang jatuh di kelompok tank kini menghancurkan lebih dari dua kali lebih banyak tank, dan lebih merusak bangunan.',
+    'Semua suara kru direkam ulang dengan nada komando: perintah pendek, suara lebih lantang, dan nada turun di akhir kalimat. Saat keadaan tenang pun kru tidak lagi terdengar datar.',
+    'Tombol BEBAS (keyboard: B): kamera bisa diputar mengelilingi kendaraan tanpa turret ikut berputar. Tekan lagi untuk kembali ke arah meriam.',
+    'Kendaraan beroda kini berbelok seperti mobil asli saat mundur: setir ke kanan membawa bagian belakang ke kanan.',
+  ] },
   { id: 129, title: 'Truk Katyusha dan kamera drone untuk artileri', items: [
     'Kendaraan baru: truk Katyusha BM-13 dengan 16 roket 132 mm di atas rel. Pilih di garasi atau sebelum pertempuran; seperti artileri, mulainya paling belakang.',
     'Tekan TEMBAK sekali untuk meluncurkan roket beruntun, tekan lagi untuk berhenti. Roket di rel berkurang satu per satu dan diisi kembali satu per satu.',

@@ -16,7 +16,7 @@ export const PANELS = [
   { id: 'pauseBtn', sel: '#pauseBtn', label: 'Tombol jeda' },
 ];
 const JOY = { id: 'joy', label: 'Joystick' };
-const NAMES = { fire: 'Tembak', mg: 'Senapan mesin', sight: 'Sight', zoom: 'Zoom', gearDown: 'Gigi turun', gearUp: 'Gigi naik', cam: 'Kamera (orang ketiga / aim)', engine: 'Mesin' };
+const NAMES = { fire: 'Tembak', mg: 'Senapan mesin', sight: 'Sight', zoom: 'Zoom', gearDown: 'Gigi turun', gearUp: 'Gigi naik', cam: 'Kamera (orang ketiga / aim)', engine: 'Mesin', look: 'Kamera bebas' };
 
 const cfg = id => (S.hud[id] = S.hud[id] || {});
 export const hudScale = id => (S.hud && S.hud[id] && S.hud[id].s) || 1;

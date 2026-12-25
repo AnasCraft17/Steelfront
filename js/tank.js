@@ -62,8 +62,9 @@ export const AMMO = {
 // near = how close (m) to a tank's centre it matters, reach / shock = how far (m) it breaks tracks / hurts the crew
 // crew = harm to the crew right beside it, ex / exP = its crater's reach and force, snd = loudness
 export const HW = { fx: 3, area: 1.6, pow: 1.7, near: 23, reach: 17, shock: 11, crew: 130, ex: 11, exP: 900, snd: 1.8 };
-// an M-13 rocket (4.9 kg of explosive): less than a 155 mm shell each, but sixteen of them come down together
-export const HR = { fx: 2, area: 1.25, pow: 1.1, near: 16, reach: 9, shock: 6.5, crew: 85, ex: 8, exP: 520, snd: 1.35 };
+// an M-13 rocket (4.9 kg of explosive): a little less than a 155 mm shell each, but sixteen of them come down together
+// (measured: a salvo on five tanks standing within 17 m destroys about three)
+export const HR = { fx: 2.3, area: 1.5, pow: 1.6, near: 22, reach: 14, shock: 10, crew: 125, ex: 10, exP: 820, snd: 1.4 };
 export const bigShell = t => t && t.M.rocket ? HR : t && t.M.howitzer ? HW : null; // which of the two a vehicle fires
 export const RIPPLE = 0.42; // seconds between two rockets of a salvo
 // War Thunder-like ricochet: none below ricT[0], certain above ricT[1], linear chance in between; a plate much
@@ -1063,7 +1064,7 @@ export class Tank {
     const Fs = mut * W * Lc / 4 / B * skid; // Bekker turning resistance, as an equivalent track force
     const diff = this.vL - this.vR;
     if (P > 0 && this.engineOn && !brokenL && !brokenR && skid > 0) {
-      const want = skid * steer * maxDiff * (dir < 0 && drive > 0 ? 1 : 1);
+      const want = skid * steer * maxDiff * (dv0 === 'half' && vMean0 < -0.05 ? -1 : 1);
       const cap = Fs + 0.3 * W;
       const Fst = THREE.MathUtils.clamp((want - diff) * m * 12, -cap, cap);
       FL += Fst * 0.5; FR -= Fst * 0.5;
@@ -1113,13 +1114,13 @@ export class Tank {
     // wheels / half-track: the front wheels set the turn (Ackermann): yaw rate = v tan(steer angle) / wheelbase,
     // the steering lock closing up with speed; the half-track's tracks help a little by braking one side
     if (skid < 1 && !brokenL && !brokenR) {
-      // the nose follows the stick in reverse too, as on a tank (the controls are shared): reversing, the front
-      // wheels turn the other way, which is what swings the nose towards the stick
-      const vm = (this.vL + this.vR) * 0.5, lock = 0.6 / (1 + Math.abs(vm) / 9), ang = steer * lock * (vm < -0.05 ? -1 : 1);
+      // as in a car: the stick is the steering wheel. Reversing with it held right, the front wheels still point
+      // right and the tail goes right, so the nose swings left (a tank's nose follows the stick instead)
+      const vm = (this.vL + this.vR) * 0.5, lock = 0.6 / (1 + Math.abs(vm) / 9), ang = steer * lock;
       this.steerAng = ang;
       const yr = Math.abs(vm) > 0.05 ? vm * Math.tan(ang) / ((this.M.wb || 3) * S) : 0;
       const dvW = yr * B, cur = this.vL - this.vR, k = Math.min(1, dt * 6);
-      const nd = cur + (dvW + (skid ? steer * 0.15 * Math.min(1, Math.abs(vm) / 2) : 0) - cur) * k; this.vL = vm + nd / 2; this.vR = vm - nd / 2;
+      const nd = cur + (dvW + (skid ? Math.sign(vm) * steer * 0.15 * Math.min(1, Math.abs(vm) / 2) : 0) - cur) * k; this.vL = vm + nd / 2; this.vR = vm - nd / 2;
     } else if (skid < 1) this.steerAng = steer * 0.5;
     const prevV = this.v;
     this.v = (this.vL + this.vR) * 0.5;

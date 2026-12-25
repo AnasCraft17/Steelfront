@@ -596,7 +596,7 @@ class Game {
     this.home = { x: ps[0], z: ps[1] }; this.homes = null; this.supOn = false; // the base of the modes without teams: where the player started
     const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
     P.manual = CFG.gearMode === 'manual'; this.player = P; this.stress = 0; this.audio.mood = 'c'; this.crewVoice('ready', 1200);
-    this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1;
+    this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1; this.look = null;
     if (mode === 'training') {
       this.targets = [[180, 512], [30, 528], [-170, 515], [-470, 525]].map(([x, z]) => this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }));
       this.objective = () => `Target tersisa: ${this.tanks.filter(t => t.team === 1 && t.alive).length}/4 · amunisi tak terbatas`;
@@ -889,6 +889,7 @@ class Game {
         case 'fire': if (this.view !== 'free' && this.view !== 'loader') { if (P.fireMain()) { this.crewVoice('fire'); } else if (P.alive && !P.loaded) this.audio.click(); } break;
         case 'sight': if (P.M.howitzer) { this.setView(this.view === 'arty' ? 'third' : 'arty'); break; } this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break;
         case 'cam': case 'view': if (this.view === 'arty') { CFG.artyCam = CFG.artyCam === 'drone' ? 'ir' : 'drone'; save(); this.audio.click(); this.msg(CFG.artyCam === 'drone' ? 'Kamera drone analog' : 'Kamera inframerah', 1.5); break; } if (P.M.rocket) { this.setView('arty'); break; } this.setView(this.view === 'gunner' || this.view === 'arty' ? 'third' : 'gunner'); break; // only third person + aim (gunner sight)
+        case 'look': if (this.look) this.endLook(); else this.startLook(P); this.audio.click(); break;
         case 'zoom': if (this.view === 'arty') { this.artyH = this.artyH > 200 ? 130 : this.artyH > 100 ? 70 : 240; break; } if (this.view === 'gunner') { const max = P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2; this.zoom = this.zoom < 5 ? max : 3; } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.camDist = this.camDist > 10 ? 7 : 13; break;
         case 'zoomIn': if (this.view === 'arty') { this.artyH = Math.max(60, this.artyH * 0.88); break; } if (this.view === 'gunner') this.zoom = Math.min(P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2, this.zoom + 1); else this.camDist = Math.max(6, this.camDist - 1.2); break;
         case 'zoomOut': if (this.view === 'arty') { this.artyH = Math.min(260, this.artyH / 0.88); break; } if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(26, this.camDist + 1.2); break;
@@ -924,8 +925,16 @@ class Game {
     const minP = this.view === 'third' ? -1.45 : -0.45; // third person: down until the camera looks almost straight down; sight: past the gun's lowest depression
     this.camPitch = THREE.MathUtils.clamp(this.camPitch, minP, this.view === 'third' ? 0.7 : 0.5);
   }
+  // free camera (third person): the camera turns round the vehicle while the gun keeps the direction it was laid in;
+  // a second press brings the camera back behind the gun
+  startLook(P) {
+    if (this.view === 'arty' || !P.alive) return; if (this.view !== 'third') this.setView('third');
+    this.look = { P, yaw: this.camYaw, pitch: this.camPitch, aimYaw: P.aimYaw, aimPitch: P.aimPitch, T: (this.aimPoint || P.pos).clone() }; this.msg('Kamera bebas: turret diam', 1.6);
+  }
+  endLook() { const L = this.look; if (!L) return; this.look = null; this.camYaw = L.yaw; this.camPitch = L.pitch; this.aimPoint = L.T; }
   setView(v) {
     const P = this.player; if (!P) return;
+    this.endLook();
     if (v === 'arty' && P.M.howitzer && P.alive) { this.enterArty(P); return; }
     if (v === 'gunner' && P.M.rocket) v = 'third'; // (the launcher is laid by the artillery sight)
     P.deployWant = false; P.indirect = false; P.artyAim = null; this.artySolT = 0;
@@ -999,6 +1008,7 @@ class Game {
     const dir = new THREE.Vector3(Math.sin(this.camYaw) * Math.cos(this.camPitch), Math.sin(this.camPitch), Math.cos(this.camYaw) * Math.cos(this.camPitch));
     const sp = this.b10 && this.b10.specT; // every tank lost: the camera goes round a team mate
     if (sp) { const q = sp.root.position; cam.position.set(q.x, q.y + 4.4, q.z).addScaledVector(dir, -this.camDist); cam.position.y = Math.max(cam.position.y, this.world.groundAt(cam.position.x, cam.position.z, cam.position.y) + 0.8); cam.lookAt(q.x, q.y + 3, q.z); cam.fov = 60; cam.updateProjectionMatrix(); return; }
+    if (this.look && (this.look.P !== P || !P.alive)) this.look = null;
     if (v === 'third') {
       const pivot = P.turret.getWorldPosition(new THREE.Vector3()); pivot.y += 2.2;
       const back = dir.clone().multiplyScalar(-this.camDist);
@@ -1009,6 +1019,8 @@ class Game {
       cam.lookAt(pivot.clone().addScaledVector(dir, 40));
       if (cam.fov !== 60) { cam.fov = 60; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
+      const L = this.look; if (L) { P.aimYaw = L.aimYaw; P.aimPitch = L.aimPitch; if (P.M.rocket) { P.indirect = true; this.artySolve(dt, P, L.T); if (!P.artyAim) P.aimPitch = 0.4; } }
+      else {
       // aim: ray from camera through the reticle
       const ndcY = 1 - 2 * this.aimScreenY;
       const rayDir = new THREE.Vector3(0, ndcY, 0.5).unproject(cam).sub(cam.position).normalize();
@@ -1024,6 +1036,7 @@ class Game {
       P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, this.lasedRange || 0), P.vMul(P.loaded || P.selAmmo));
       // rockets: laid for the point under the reticle in the same way as in the artillery view, without the jacks
       if (P.M.rocket) { P.indirect = true; this.artySolve(dt, P, target); if (!P.artyAim) P.aimPitch = 0.4; }
+      }
     } else if (v === 'arty') {
       const T = this.artyT, H = this.artyH, s = Math.sin(this.artyYaw), c = Math.cos(this.artyYaw), k = this.artyHs = this.artyHs ? this.artyHs + (H - this.artyHs) * Math.min(1, dt * 8) : H;
       this.artySolve(dt, P); this.lasedRange = 0;
