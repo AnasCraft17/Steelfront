@@ -708,7 +708,7 @@ export function buildVehicle(bp0, opts = {}) {
   // wheeled: run.side pushes the wheels out from the hull (a wider track: steadier against rolling over)
   const trackX = W / 2 + gap + tw / 2 + (drive === 'wheel' ? r.side || 0 : 0);
   let FC = 0.1; // clear height between a tyre and its fender (m)
-  let runTop = 0, belt = null, beltLen = 0, roadZ = [];
+  let runTop = 0, rollerZ = [], belt = null, beltLen = 0, roadZ = [];
   const wheelR = r.D / 2;
   if (drive === 'track' || drive === 'half') {
     const rs = Math.max(0.26, Math.min(0.42, wheelR * 0.8)), ri = Math.max(0.24, Math.min(0.4, wheelR * 0.75));
@@ -723,7 +723,7 @@ export function buildVehicle(bp0, opts = {}) {
     // return rollers under the top run when the road wheels are small
     const topY = Math.max(circ[0].y + circ[0].r, circ[1].y + circ[1].r), rollers = [];
     if (topY - (trackT + 2 * wheelR) > 0.12) { const nR = Math.max(2, Math.min(4, Math.round((zF - zR) / 1.6))); for (let i = 1; i <= nR; i++) { const z = zR + (zF - zR) * i / (nR + 1); rollers.push({ z, y: topY - 0.11, r: 0.11 }); } }
-    belt = { circ: circ.concat(rollers), x: trackX };
+    rollerZ = rollers.map(q => q.z); belt = { circ: circ.concat(rollers), x: trackX };
     // stations (rear -> front): idler/sprocket, road wheels, front
     const st = [{ z: zR, y: circ[1].y, r: 0, rr: circ[1].r, road: false, kind: sprFront ? 'idler' : 'sprocket' }];
     for (const z of roadZ) st.push({ z, y: trackT + wheelR, r: wheelR, road: true, kind: 'road' });
@@ -1357,6 +1357,7 @@ export function buildVehicle(bp0, opts = {}) {
     trav, travLim: casemate ? 12 * D2R : null, elev: [g.era === 'ww2' ? -8 : -10, casemate ? 15 : g.howitzer ? 70 : 20], howitzer: !!g.howitzer, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
     wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.steer), fixed = st.filter(q => !q.steer); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr) * K; })(),
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan' } : null,
+    rollers: rollerZ.map(z => z * K), slack: drive === 'half' ? 0.005 : g.era === 'ww2' ? 0.01 : 0.007, // spare length of the tracks
     beltFade: [trackT * K + 0.1, Math.min(0.53, (trackT + wheelR * 1.6) * K)],
     design: { stats, d, bp, shape, mv },
   };

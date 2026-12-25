@@ -2,6 +2,7 @@
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
 import * as THREE from 'three';
 import { unrollTrack } from './trackstrip.js';
+import { TrackSag, SAG_PARS, SAG_N } from './tracksag.js';
 import { LUX, LUX_PARS, CAUSTICS, WATER_LEVEL, RIM } from './lux.js';
 import { SURF, WATER_Y, HALF } from './terrain.js';
 import { rayAABB } from './world.js';
@@ -394,7 +395,7 @@ const MODULES_B = MODULES.map(m => m.part !== 'turret' && m.id !== 'turretDrive'
   : m.id === 'turretDrive' ? { ...m, min: [-0.9, 1.25, -0.5], max: [0.9, 1.6, 1.3] } : { ...m, min: [m.min[0], Math.min(m.min[1], 1.5), m.min[2] + TB], max: [m.max[0], Math.min(m.max[1], 2.3), m.max[2] + TB] });
 function profileB(x) {
   return { id: 'b', name: x.name, stations: x.stations, trackX: 1.445, trackTop: x.trackTop, turretPivot: V3(x.turretPivot), gunPivot: V3(x.gunPivot), muzzle: V3(x.muzzle),
-    sight: V3([-0.72, 2.45, 1.05]), coax: V3([-0.3, 1.84, 2.66]), bustle: V3([0, 2.35, -2.0]), plates: PLATES_B, modules: MODULES_B, links: x.links, fenders: false, ring: x.ring };
+    sight: V3([-0.72, 2.45, 1.05]), coax: V3([-0.3, 1.84, 2.66]), bustle: V3([0, 2.35, -2.0]), plates: PLATES_B, modules: MODULES_B, links: x.links, rollers: [-1.2, 1.2], slack: 0.004, fenders: false, ring: x.ring };
 }
 // the user's OBJ model, already split by tools/convert_m1b.mjs: one mesh per part, named by part key
 export function prepareModelB(gltf) {
@@ -446,11 +447,13 @@ function beltShader(mat, U, M) {
   const ST = M.stations, n = ST.length, stZ = ST.map(s => s.z.toFixed(3)).join(', '), lk = !!M.links;
   const KD = beltK(M), z0 = ST[0].z, dz = (ST[n - 1].z - z0) / (KD - 1);
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uTrD = U.uTrD; if (lk) sh.uniforms.uF = U.uF;
+    sh.uniforms.uTrD = U.uTrD; sh.uniforms.uSag = U.uSag; sh.uniforms.uSagP = U.uSagP; if (lk) sh.uniforms.uF = U.uF;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-uniform float uTrD[${KD}];${lk ? `
+uniform float uTrD[${KD}];
+${SAG_PARS}${lk ? `
 uniform float uF; attribute vec3 _lc0; attribute vec3 _lc1;` : ''}`).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>${lk ? `
-{ float da = (_lc1.z - _lc0.z) * uF, c = cos(da), s = sin(da); objectNormal.zy = vec2(objectNormal.z * c - objectNormal.y * s, objectNormal.z * s + objectNormal.y * c); }` : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>
+{ float da = (_lc1.z - _lc0.z) * uF, c = cos(da), s = sin(da); objectNormal.zy = vec2(objectNormal.z * c - objectNormal.y * s, objectNormal.z * s + objectNormal.y * c); }` : ''}
+{ float sl = sagAt(position.z, position.y).y; objectNormal.zy = vec2(objectNormal.z - sl * objectNormal.y, objectNormal.y + sl * objectNormal.z); }`).replace('#include <begin_vertex>', `#include <begin_vertex>
 ${lk ? `{
   vec2 q = position.zy - _lc0.xy; float a0 = -_lc0.z, a1 = mix(_lc0.z, _lc1.z, uF);
   vec2 l = vec2(q.x * cos(a0) - q.y * sin(a0), q.x * sin(a0) + q.y * cos(a0));
@@ -458,9 +461,10 @@ ${lk ? `{
   transformed.zy = c + vec2(l.x * cos(a1) - l.y * sin(a1), l.x * sin(a1) + l.y * cos(a1));
 }` : ''}
 {
+  float sag = sagAt(transformed.z, transformed.y).x; // the slack top run
   float tr = 0.0; float u = (transformed.z - ${z0.toFixed(4)}) / ${dz.toFixed(5)};
   if (u >= 0.0 && u <= ${(KD - 1).toFixed(1)}) { int i = int(min(floor(u), ${(KD - 2).toFixed(1)})); tr = mix(uTrD[i], uTrD[i + 1], u - float(i)); }
-  transformed.y += tr * (1.0 - smoothstep(${(M.beltFade ? M.beltFade[0] : M.trackTop + 0.1).toFixed(3)}, ${(M.beltFade ? M.beltFade[1] : M.trackTop + 0.53).toFixed(3)}, transformed.y));
+  transformed.y += tr * (1.0 - smoothstep(${(M.beltFade ? M.beltFade[0] : M.trackTop + 0.1).toFixed(3)}, ${(M.beltFade ? M.beltFade[1] : M.trackTop + 0.53).toFixed(3)}, transformed.y)) + sag;
 }`);
   };
   mat.customProgramCacheKey = () => 'belt' + M.id + (M.custom ? stZ + (M.beltFade || '') : '');
@@ -691,7 +695,7 @@ if (uGrime > 0.5) { bool whl = uWheel.z > 0.0; float wr = whl ? length(vCamoP.yz
   diffuseColor.rgb *= 0.86 + 0.22 * gn + 0.08 * gm;
   float dust = (whl ? 0.35 + 0.3 * smoothstep(0.55, 1.0, wr / uWheel.z) : 1.0 - smoothstep(0.1, 1.3, vCamoP.y)) * (0.5 + 0.5 * gn);
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.30, 0.22), dust * 0.4); gRough = dust * 0.25 + (gm - 0.5) * 0.08 + (0.5 - gn) * 0.12;
-  if (uLux > 0.0 && length(vViewPosition) < 22.0) gH = (cN(gp * 46.0) * 0.6 + cN(gp * 110.0) * 0.4) * 0.0022 * (1.0 - smoothstep(10.0, 22.0, length(vViewPosition))); } // cast / anti-slip texture of the armour
+  if (uLux > 0.0 && length(vViewPosition) < 22.0) gH = (cN(gp * 46.0) * 0.6 + cN(gp * 110.0) * 0.4) * 0.0008 * (1.0 - smoothstep(10.0, 22.0, length(vViewPosition))); } // cast / anti-slip texture of the armour
 #ifdef USE_FOG
 if (uLux > 0.0 && vFogWorld.y < ${WATER_LEVEL.toFixed(2)}) diffuseColor.rgb *= 0.75 + 0.9 * uSunK * caustic(vFogWorld.xz * 0.6);
 #endif`)
@@ -746,7 +750,7 @@ export class Tank {
     this.tracks = {};
     this.makeTrack = side => {
       const g = mk('track' + side, this.body);
-      const U = { uTr: { value: new Float32Array(this.M.stations.length) }, uTrD: { value: new Float32Array(beltK(this.M)) }, uF: { value: 0 } };
+      const U = { uTr: { value: new Float32Array(this.M.stations.length) }, uTrD: { value: new Float32Array(beltK(this.M)) }, uF: { value: 0 }, uSag: { value: new Float32Array(SAG_N) }, uSagP: { value: new THREE.Vector4() } };
       if (g) g.traverse(o => { if (o.isMesh) { o.material = o.material.clone(); if (o.material.map) { o.material.map = o.material.map.clone(); o.material.map.needsUpdate = true; } beltShader(o.material, U, this.M); this.mats.push({ m: o.material, mi: 5, base: o.material.color.clone(), track: true }); } });
       if (this.tracks[side]) this.tracks[side].U = U; else this._U = U;
       if (g && this.camo && this.tracks[side]) this.applyCamo(this.camo);
@@ -1289,6 +1293,7 @@ export class Tank {
         D[k] = tr;
       }
     }
+    this.sagTracks(near);
     // scroll the track textures
     if (this.trackUV) for (const side of ['L', 'R']) {
       const t = this.tracks[side]; if (!t.g) continue;
@@ -1300,6 +1305,25 @@ export class Tank {
       const t = this.tracks[side]; if (!t.g) continue;
       t.off += (side === 'L' ? this.vL : this.vR) / S * (this.game.dtLast || 1 / 60);
       const f = t.off / this.M.links.pitch; t.U.uF.value = f - Math.floor(f);
+    }
+  }
+  // the top run of both tracks hangs slack (see tracksag.js)
+  sagTracks(near) {
+    const M = this.M, dt = Math.min(0.1, this.game.dtLast || 0), ST = M.stations; if (!this.sag) this.sag = {};
+    // the hull's own shaking throws the belt up and down: acceleration of its height and pitch
+    const vy = dt ? (this.y - (this._sy ?? this.y)) / dt : 0, vp = dt ? (this.pitch - (this._sp ?? this.pitch)) / dt : 0; this._sy = this.y; this._sp = this.pitch;
+    const q = Math.min(1, dt * 25), cl = v => Math.max(-40, Math.min(40, v)); if (dt) { this._ay = (this._ay || 0) + (cl((vy - (this._vy || 0)) / dt) - (this._ay || 0)) * q; this._ap = (this._ap || 0) + (cl((vp - (this._vp || 0)) / dt) - (this._ap || 0)) * q; } this._vy = vy; this._vp = vp;
+    for (const side of ['L', 'R']) {
+      const t = this.tracks[side]; if (!t.g || !t.U || !t.U.uSag) continue;
+      let R = this.sag[side]; if (!R) R = this.sag[side] = new TrackSag(ST, M.rollers || [], M.slack, S);
+      const v = side === 'L' ? this.vL : this.vR;
+      if (!R.ready || (near && dt)) {
+        const W = [], pts = []; for (const wh of this.wheels) if (wh.side === side && wh.road && !wh.inner.userData.tyre) { pts.push([wh.rest.z, this.trackBot + wh.travel]); if (!wh.gone) W.push([wh.pivot.position.z, wh.pivot.position.y, wh.spinR]); }
+        const len = R.low(pts); if (!R.ready) { R.lowRest = R.low(pts.map(q => [q[0], this.trackBot])); R.settle(W, R.lowRest); R.pv = v; }
+        else { // this side's pull: speeding up, climbing and rolling resistance
+          const acc = (v - (R.pv || 0)) / dt; R.pv = v; R.step(dt, W, len, (acc + 9.8 * Math.sin(this.pitch) + 0.5 * Math.sign(v) * Math.min(1, Math.abs(v))) / 3, v / S, (this._ay + this._ap * R.z0 * S) / S, (this._ay + this._ap * R.z1 * S) / S); }
+      }
+      t.U.uSag.value.set(R.d); t.U.uSagP.value.set(R.z0, 1 / R.dz, R.yc, 1);
     }
   }
   // ---------------- turret & gun ----------------

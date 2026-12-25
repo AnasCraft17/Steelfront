@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 110, title: 'Rantai kendor', items: [
+    'Bagian atas rantai kini menggantung karena beratnya sendiri dan bertumpu di roda, seperti rantai sungguhan.',
+    'Rantai mengencang dan mengendur saat gas, rem dan melewati gundukan, dan bergetar saat melaju.',
+    'Tank gaya Perang Dunia II lebih kendor, tank modern lebih kencang. Berlaku juga untuk tank musuh dan pemain lain.',
+    'Permukaan baja kini lebih halus. Di pembaruan sebelumnya terlalu kasar.',
+  ] },
   { id: 109, title: 'Cahaya di sisi tank', items: [
     'Pelat samping M1 kini gelap saat membelakangi matahari, sama seperti bagian tank lainnya. Dulu tetap terang.',
     'Rantai tank rancangan juga kini diterangi dari arah yang benar.',
