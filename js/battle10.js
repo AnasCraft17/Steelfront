@@ -59,13 +59,15 @@ export class Battle10 {
   }
   // ------------- the player's own tanks (host and client)
   playerDown() { if (this.client) this.lives--; this.downT = PICK_WAIT; this.pickT = this.lives > 0 ? PICK_AUTO : 0; this.showIn = 2.5; }
-  hide() { const p = $('pick10'); if (p) p.classList.add('hidden'); this.pickT = 0; this.specT = null; }
+  hide() { const p = $('pick10'); if (p) p.classList.add('hidden'); this.pickT = 0; this.specT = null; this.pics = null; }
   show() {
     const g = this.g, p = $('pick10'); if (!g.running || g.ended) return; document.exitPointerLock && document.exitPointerLock();
     const btn = (txt, fn, on) => { const b = document.createElement('button'); b.className = 'mbtn' + (on ? ' pri' : ''); b.textContent = txt; b.onclick = fn; return b; };
     if (this.lives > 0) {
       $('pick10T').textContent = `Pilih tank berikutnya · kesempatan tersisa ${this.lives}`;
-      $('pick10B').replaceChildren(...g.ownTanks().map(v => btn(v.name + (v.id === 'arty' ? ' · mulai paling belakang' : ''), () => { g.pickVehicle(v.id); save(); this.pickT = 0; this.hide(); g.respawnT = Math.max(0.05, this.downT); }, v.on)));
+      this.pics = [];
+      $('pick10B').replaceChildren(...g.ownTanks().map(v => { const b = btn('', () => { g.pickVehicle(v.id); save(); this.pickT = 0; this.hide(); g.respawnT = Math.max(0.05, this.downT); }, v.on), el = (tag, txt) => { const e = document.createElement(tag); e.textContent = txt; return e; }, pic = el('span', '');
+        pic.className = 'pic'; b.append(pic, el('b', v.name), el('small', v.id === 'arty' ? 'mulai paling belakang' : '')); this.pics.push([v, pic]); return b; }));
     } else {
       this.nextSpec(); $('pick10B').replaceChildren(btn('Tank berikutnya ▸', () => this.nextSpec()), btn('Menu utama', () => { this.hide(); g.endGame(); }));
     }
@@ -77,6 +79,7 @@ export class Battle10 {
   }
   update(dt) {
     const g = this.g; if (g.ended) return;
+    if (this.pics && this.pics.length) { const [v, e] = this.pics.shift(); try { e.replaceChildren(g.tankPic(v)); } catch (x) { console.warn('picture of ' + v.id, x); } } // one picture a frame
     if (this.showIn > 0 && (this.showIn -= dt) <= 0) this.show();
     this.downT = Math.max(0, this.downT - dt);
     if (this.pickT > 0) { this.pickT -= dt; $('pick10N').textContent = `Otomatis dalam ${Math.max(0, Math.ceil(this.pickT))} detik`; if (this.pickT <= 0) { this.hide(); g.respawnT = 0.05; } } else $('pick10N').textContent = '';

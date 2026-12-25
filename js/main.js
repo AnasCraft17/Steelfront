@@ -1154,7 +1154,38 @@ class Game {
   artyChosen() { return !!(CFG.useBp && CFG.bp && CFG.bp.base === 'arty'); }
   ownTanks() {
     const isA = this.artyChosen(), own = CFG.bp && CFG.bp.base !== 'arty' ? CFG.bp : CFG.bpOwn;
-    return [{ id: 'm1', name: 'M1 Abrams', on: !CFG.useBp }, { id: 'arty', name: 'Truk artileri 155 mm', on: isA }, ...(own ? [{ id: 'own', name: 'Bengkel: ' + own.name, on: !!CFG.useBp && !isA }] : [])];
+    return [{ id: 'm1', name: 'M1 Abrams', on: !CFG.useBp, bp: null }, { id: 'arty', name: 'Truk artileri 155 mm', on: isA, bp: CFG.bp && CFG.bp.base === 'arty' ? CFG.bp : CFG.bpArty || newBlueprint('arty') }, ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && !isA }] : [])];
+  }
+  // a picture (canvas) of a vehicle in the player's paint, drawn in a corner of the game's own canvas just before the frame
+  // that covers it again; kept until the design or the paint changes
+  tankPic(v) {
+    const C = this._pics || (this._pics = new Map()), key = JSON.stringify([v.bp, CFG.camo, CFG.paint]); if (C.has(v.id) && C.get(v.id).key === key) return C.get(v.id).cv;
+    if (!this.picScene) {
+      const s = this.picScene = new THREE.Scene(); s.background = new THREE.Color(0x26302a); s.add(new THREE.HemisphereLight(0xdfe8f0, 0x55503f, 1.5));
+      for (const [x, y, z, i] of [[6, 9, 7, 2.6], [-7, 4, 3, 0.9]]) { const l = new THREE.DirectionalLight(0xfff2dd, i); l.position.set(x, y, z); s.add(l); }
+    }
+    const S = this.picScene, R = this.renderer, src = R.domElement, mdl = v.bp ? builderModel(sanitizeBP(v.bp), this.models.b.parts.hull.geos[0].mat) : this.models.b;
+    const t = new Tank({ ...this, scene: S, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, mdl, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, rack: CFG.rack });
+    t.yaw = 0; t.sync(); S.add(t.root); t.root.updateMatrixWorld(true);
+    // from the front left, as close as the whole vehicle still fits
+    const w = Math.min(400, src.width, Math.floor(src.height / 0.52)), h = Math.floor(w * 0.52), bb = new THREE.Box3().setFromObject(t.root), c = bb.getCenter(new THREE.Vector3()), cam = new THREE.PerspectiveCamera(24, w / h, 0.5, 200), q = new THREE.Vector3();
+    const pts = []; t.root.traverse(o => { const P = o.isMesh && o.visible && o.geometry.attributes.position; if (P) for (let i = 0, n = Math.max(1, P.count / 400 | 0); i < P.count; i += n) pts.push(new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld)); });
+    let d = 30; const tan = Math.tan(cam.fov * Math.PI / 360);
+    for (let k = 0; k < 6; k++) { // centre on what is seen of it and come closer
+      cam.position.set(c.x + d * 0.72, c.y + d * 0.24, c.z + d * 0.65); cam.lookAt(c); cam.updateMatrixWorld(); let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+      for (const v of pts) { q.copy(v).project(cam); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+      c.addScaledVector(q.setFromMatrixColumn(cam.matrixWorld, 0), (x0 + x1) / 2 * d * tan * cam.aspect).addScaledVector(q.setFromMatrixColumn(cam.matrixWorld, 1), (y0 + y1) / 2 * d * tan);
+      d *= Math.max(x1 - x0, y1 - y0) / 2 / 0.93;
+    }
+    const vp = R.getViewport(new THREE.Vector4()), sc = R.getScissor(new THREE.Vector4()), st = R.getScissorTest(), rt = R.getRenderTarget(), ex = R.toneMappingExposure, pr = R.getPixelRatio(), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    try {
+      R.setRenderTarget(null); R.setViewport(0, 0, w / pr, h / pr); R.setScissor(0, 0, w / pr, h / pr); R.setScissorTest(true); R.toneMappingExposure = 1.2; R.render(S, cam);
+      cv.getContext('2d').drawImage(src, 0, src.height - h, w, h, 0, 0, w, h);
+    } finally {
+      R.toneMappingExposure = ex; R.setViewport(vp); R.setScissor(sc); R.setScissorTest(st); R.setRenderTarget(rt); S.remove(t.root);
+      t.root.traverse(o => { if (!o.isMesh) return; if (v.bp) o.geometry.dispose(); for (const m of [].concat(o.material)) m.dispose(); });
+    }
+    C.set(v.id, { key, cv }); return cv;
   }
   pickVehicle(k) {
     const wasA = CFG.bp && CFG.bp.base === 'arty';
