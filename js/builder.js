@@ -1573,7 +1573,7 @@ export function buildVehicle(bp0, opts = {}) {
   const gearNames = []; for (let i = nR; i >= 1; i--) gearNames.push('R' + (nR > 1 ? i : '')); gearNames.push('N'); for (let i = 1; i <= nF; i++) gearNames.push(String(i));
   // turret drive: traverse slows down with the turret's mass (an M1 turret, ~ 20 t, does 40 deg/s); WWII hand / hydraulic drives are slow
   const turT = mass.turret + mass.gun + (casemate ? 0 : turTris.reduce((a, t) => a + t.area * (t.th !== undefined ? t.th : tth(t.cat)) * AREAL * matK(tu.mat), 0));
-  const trav = casemate ? 4 : rkt ? 9 : open ? 12 : Math.max(5, Math.min(45, (g.era === 'ww2' ? 22 : 40) * Math.sqrt(16 / Math.max(2, turT + 4))));
+  const trav = casemate ? 4 : rkt ? 16 : open ? 16 : Math.max(5, Math.min(45, (g.era === 'ww2' ? 22 : 40) * Math.sqrt(16 / Math.max(2, turT + 4))));
   let reload = g.reload; if (bp.crew.auto) reload = Math.max(4.5, Math.min(9, 5 + cal * 15));
   const minRing = 0.6 + gs.cal * 0.011;
   if (!casemate && !open && tu.ring < minRing) { if (!bp.crew.auto) reload *= 1.3; warn.push(`Cincin turret sempit untuk meriam ${g.short} (butuh ≥ ${minRing.toFixed(2)} m): ruang kru sesak${bp.crew.auto ? '' : ', isi ulang +30%'}.`); }
@@ -1616,7 +1616,7 @@ export function buildVehicle(bp0, opts = {}) {
     gears, gearN: nR, gearNames, eng: { kW, type: E.type }, tcStall: TR.tc, eff: TR.eff, pivot: TR.pivot,
     massKg: total * 1000, cgZ: cgZ * K, cgY, Ip, Ir, gunH: gy, susp: { name: SU.name, f: SU.f, z: SU.z, bump: SU.bump, droop: SU.droop }, groundY: 0,
     hl: Math.max(L / 2, zN, -zR0) * K, hw: (drive === 'wheel' ? trackX + tw / 2 : trackX + tw / 2) * K, hh: (yt + H + 0.3) * K,
-    trav, travLim: casemate ? 12 * D2R : rkt ? 35 * D2R : null, elev: rkt ? [0, 45] : [g.era === 'ww2' ? -8 : -10, casemate ? 15 : g.howitzer ? 70 : 20], howitzer: !!g.howitzer, rocket: rkt ? g.rocket : 0, rails: rkt ? br.pos : null, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
+    trav, travLim: casemate ? 12 * D2R : rkt ? 110 * D2R : null, elev: rkt ? [-6, 45] : [g.era === 'ww2' ? -8 : -10, casemate ? 15 : g.howitzer ? 70 : 20], howitzer: !!g.howitzer, rocket: rkt ? g.rocket : 0, rails: rkt ? br.pos : null, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
     wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.steer), fixed = st.filter(q => !q.steer); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr) * K; })(),
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan', ...(rkt ? { barrel: 'Rel roket', optics: 'Panorama bidik' } : {}) } : null,
     rollers: rollerZ.map(q => q.map(v => v * K)), slack: drive === 'half' ? 0.005 : g.era === 'ww2' ? 0.01 : 0.007, // spare length of the tracks

@@ -451,7 +451,7 @@ void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(0.2126
   disposeChain() { if (this.composer) { this.composer.renderTarget1.dispose(); this.composer.renderTarget2.dispose(); this.composer = null; } if (this.light) this.light.dispose(); this.light = this.ao = this.bloom = null; this.ready = false; }
   render(dt, night) {
     if (!this.ready) return false;
-    if (this.grade) { this.grade.uniforms.uTime.value = (this.grade.uniforms.uTime.value + dt) % 100; this.grade.uniforms.uWarm.value = night ? -0.02 : 0.02; }
+    if (this.grade) { this.grade.uniforms.uTime.value = (this.grade.uniforms.uTime.value + dt) % 100; this.grade.uniforms.uWarm.value = night ? -0.02 : 0.02; this.grade.uniforms.uSat.value = this.drone ? 0.72 : 1.08; this.grade.uniforms.uContrast.value = this.drone ? 1.16 : 1.06; }
     if (this.bloom) this.bloom.strength = night ? 0.65 : 0.38;
     this.composer.render(dt); return true;
   }
@@ -561,5 +561,30 @@ export class CellIM extends THREE.Group {
       const s = c.im.boundingSphere; const dx = (s ? s.center.x : c.x) - cam.x, dz = (s ? s.center.z : c.z) - cam.z;
       c.im.visible = c.n > 0 && dx * dx + dz * dz < r * r && (!vc || !s || vc.sphere(s.center, s.radius));
     }
+  }
+}
+
+// ---------------------------------------------------------------- picture of an analogue drone camera
+// One screen-sized quad multiplied over the finished frame: tint, soft scan lines, light snow, a slow hum bar and the
+// dark corners in a single cheap pass (they used to be a CSS filter plus three full-screen 2D canvas fills per frame)
+export class DroneLook {
+  constructor() {
+    const N = 128, d = new Uint8Array(N * N * 4); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 256;
+    const tx = new THREE.DataTexture(d, N, N); tx.wrapS = tx.wrapT = THREE.RepeatWrapping; tx.magFilter = tx.minFilter = THREE.LinearFilter; tx.needsUpdate = true;
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.SrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      uniforms: { uN: { value: tx }, uOff: { value: new THREE.Vector2() }, uRes: { value: new THREE.Vector2(1, 1) }, uT: { value: 0 }, uGain: { value: 1 }, uSnow: { value: 0.1 }, uTint: { value: new THREE.Vector3() } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      // the frame becomes frame * (rgb + a), so up to twice as bright
+      fragmentShader: `uniform sampler2D uN; uniform vec2 uOff, uRes; uniform float uT, uGain, uSnow; uniform vec3 uTint; varying vec2 vUv;
+void main(){ vec2 d = vUv - 0.5; float n = texture2D(uN, vUv * uRes / 256.0 + uOff).r - 0.5;
+  float f = uGain * (1.0 - 0.17 * step(2.0, mod(gl_FragCoord.y, 3.0))) * (1.0 + n * uSnow) * (1.0 - 0.9 * smoothstep(0.1, 0.6, dot(d, d)));
+  float b = fract(vUv.y + uT * 0.09) - 0.5; f *= 1.0 + 0.05 * exp(-b * b * 260.0);
+  gl_FragColor = vec4(uTint * f * 0.5, f * 0.5); }` });
+    const q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); q.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(q); this.cam = new THREE.Camera(); this.nT = 0;
+  }
+  render(r, dt, night) {
+    const u = this.mat.uniforms, ac = r.autoClear, sh = r.shadowMap.autoUpdate; u.uT.value = (u.uT.value + dt) % 1000; u.uGain.value = night ? 2 : 1; u.uSnow.value = night ? 0.45 : 0.2; if (night) u.uTint.value.set(1, 0.88, 0.94); else u.uTint.value.set(1, 0.95, 0.86);
+    if ((this.nT -= dt) <= 0) { this.nT = 0.04; u.uOff.value.set(Math.random(), Math.random()); }
+    r.getDrawingBufferSize(u.uRes.value); r.setRenderTarget(null); r.autoClear = false; r.shadowMap.autoUpdate = false; r.render(this.scene, this.cam); r.autoClear = ac; r.shadowMap.autoUpdate = sh;
   }
 }

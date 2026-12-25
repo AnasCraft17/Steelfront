@@ -319,7 +319,7 @@ export class Audio {
   // short queue (a line that has waited more than 2.5 s is stale and dropped), so the crew answer each other in
   // turn: "On the way!" - "Target hit!" - "Up!"
   voice(kind) {
-    if (!this.ready || !S.voice) return false;
+    if (!this.ready || !S.voice || this.hush) return false;
     const n = VOICE[kind]; if (!n) return false;
     const t = this.ctx.currentTime, V = this.vState || (this.vState = { last: {}, cur: null, pri: 0, end: 0, q: [] });
     const grp = kind.startsWith('clk') ? 'enemy' : kind;
@@ -340,7 +340,7 @@ export class Audio {
   }
   // lines spoken one after another (each after the previous ends): a crew drill
   voiceSeq(kinds) {
-    if (!this.ready || !S.voice) return false;
+    if (!this.ready || !S.voice || this.hush) return false;
     const L = kinds.filter(k => VOICE[k]); if (!L.length) return false;
     const t = this.ctx.currentTime, V = this.vState || (this.vState = { last: {}, cur: null, pri: 0, end: 0, q: [] });
     if (L.every(CHATTER) && t < V.end + QUIET) return false; // a drill / report only on a quiet intercom
@@ -359,7 +359,14 @@ export class Audio {
     mk(at - 0.07, end - at + 0.2, 0.035, 1700, 0);  // carrier
     mk(end + 0.1, 0.18, 0.28, 2600, 0.05);          // squelch tail
   }
+  // silence the crew at once (garage / workshop open): the line being spoken fades and nothing waits in the queue
+  setHush(on) {
+    on = !!on; if (on === !!this.hush) return; this.hush = on; const V = this.vState; if (!on || !V) return;
+    V.q = []; V.seq = null; if (V.cur && this.ctx.currentTime < V.end) { const t = this.ctx.currentTime; try { V.cur.g.gain.setTargetAtTime(0, t, 0.03); V.cur.s.stop(t + 0.15); } catch (e) { /* ended */ }
+      for (const n of [this.duck, this.musicDuck]) if (n) { n.gain.cancelScheduledValues(t); n.gain.setTargetAtTime(1, t, 0.15); } V.end = t; }
+  }
   sayNow(kind, lead = 0.08) {
+    if (this.hush) return false;
     const md = MOODS[this.mood || 't'][kind] ? (this.mood || 't') + '_' : '', id = md + kind, n = md ? MOODS[md[0]][kind] : VOICE[kind], t = this.ctx.currentTime, V = this.vState;
     let i = 1 + Math.floor(Math.random() * n); if (n > 1 && i === V.lastI?.[id]) i = i % n + 1; if (kind === 'thit' && V.seq && V.seq.length) i = md === 'p_' ? 2 : 1; // a result follows: just "Target hit!"
     const b = this.buf['v_' + id + '_' + i]; if (!b) return false;

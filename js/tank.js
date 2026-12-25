@@ -1524,7 +1524,7 @@ export class Tank {
     let AL = null; if (this.artyAim) { AL = this.artyAim.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()); }
     // desired local angles from world aim
     const desiredYaw = AL ? Math.atan2(AL.x, AL.z) : wrap(this.aimYaw - this.yaw);
-    const dy = wrap(desiredYaw - this.turretYaw);
+    const TL = this.M.travLim, dy = TL ? THREE.MathUtils.clamp(desiredYaw, -TL, TL) - this.turretYaw : wrap(desiredYaw - this.turretYaw); // (a limited mount never takes the way round the back)
     if (!this.gunSet) { this.gunSet = true; if (this.depressionAt(this.turretYaw) > this.gunElev) this.restGun(); }
     let st = THREE.MathUtils.clamp(dy, -rate * dt, rate * dt);
     // the gun is lifted over whatever stands in its way (a cab, a hatch, the engine deck) before the turret swings it there
@@ -1599,7 +1599,7 @@ export class Tank {
   // ready for an indirect shot: null, or why not
   artyWait() {
     const S = this.artyAim; if (!S) return this.artyWhy || 'Di luar jangkauan';
-    if (this.M.rocket && !this.deployWant) { if (Math.abs(this.v) > 1.5) return 'Berhenti dulu'; } // (rockets can be let off without the jacks, less evenly)
+    if (S.direct || (this.M.rocket && !this.deployWant)) { if (Math.abs(this.v) > 1.5) return 'Berhenti dulu'; } // (rockets can be let off without the jacks, less evenly; so can a howitzer at a target near by)
     else if (this.deploy < 1) return Math.abs(this.v) > 0.4 ? 'Berhenti dulu' : 'Menurunkan kaki penahan';
     const l = S.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()), e = Math.asin(THREE.MathUtils.clamp(l.y, -1, 1)) * 180 / Math.PI;
     if (this.M.travLim && Math.abs(Math.atan2(l.x, l.z)) > this.M.travLim + 0.004) return 'Putar truk ke arah sasaran';
@@ -1630,7 +1630,7 @@ export class Tank {
     const own = this.isPlayer && this.game.isOwnView();
     this.rails = Math.max(0, this.rails - 1); this.railIdle = 0;
     this.game.fx.launch(pos, dir, this.barrelRecoil.localToWorld(new THREE.Vector3(0, this.M.muzzle.y, this.M.rails[0].z)));
-    this.game.audio.rocket(pos, own); if (!this.puppet) this.pv -= 0.012; if (this.isPlayer) this.shake(0.22);
+    this.game.audio.rocket(pos, own); if (!this.puppet) { const k = this.deploy > 0.9 ? 0.5 : 1; this.pv += 0.05 * k * Math.cos(this.turretYaw); this.rv += 0.1 * k * Math.sin(this.turretYaw); } /* a light nudge away from the rails: nose up firing ahead, a lean firing abeam */ if (this.isPlayer) this.shake(0.22);
   }
   fireMain() {
     if (this.M.rocket) return this.fireRockets();
@@ -1674,25 +1674,26 @@ export class Tank {
     if (this.puppet) return; // puppets get their attitude from the network
     const J = 25000 * (this.M.recoil !== undefined ? this.M.recoil : 1), Ip = this.M.Ip || 5.5, Ir = this.M.Ir || 1.6;
     const arm = Math.max(0.2, this.M.gunH !== undefined ? this.M.gunH - (this.M.cgY || 1.1) : 0.9), FEEL = 7.5;
-    const w = J * arm / this.mass * FEEL * ce, wp = Math.min(6, w / Ip), wr = Math.min(6, w / Ir * 0.3);
+    const HZ = this.M.howitzer ? 2 : 1, w = J * arm / this.mass * FEEL * HZ * ce, /* (a 155 on a lorry heaves it far more than the numbers of a tank suggest) */ wp = Math.min(6, w / Ip), wr = Math.min(6, w / Ir * 0.3);
     // where the gun sits: a line of fire that passes beside the centre of gravity (gun off-centre in the turret, or a turret far
     // forward / back firing sideways) also twists the hull round, and an elevated gun presses its own corner of the hull down
     const cz = (this.M.cgZ || 0) * S, gx = (this.M.gunPivot.x - this.M.turretPivot.x) * S, gz = (this.M.gunPivot.z - this.M.turretPivot.z) * S, tz = this.M.turretPivot.z * S - cz;
     const px = gx * c + gz * s, pz = tz + gz * c - gx * s, se = Math.sin(this.gunElev), side = gx - tz * s, vj = J / this.mass, lim = (v, m) => Math.max(-m, Math.min(m, v));
-    if (this.deploy > 0.9) { this.pv += wp * c * 0.35; this.rv += wr * s * 0.35; this.recoilKick = 0; if (this.isPlayer) this.game.camShake = Math.max(this.game.camShake || 0, 0.9); return; } // the spade takes the recoil into the ground
+    if (this.deploy > 0.9) { this.pv += wp * c * 0.5; this.rv += wr * s * 0.4; this.recoilKick = 0; if (this.isPlayer) this.game.camShake = Math.max(this.game.camShake || 0, 1.3); return; } // the spade takes the recoil into the ground
     this.pv += wp * c; this.rv += wr * s;
     this.pv -= lim(vj * pz * se * FEEL * 0.35 / Ip, 1.5); this.rv -= lim(vj * px * se * FEEL * 0.35 / Ir * 0.3, 1.5);
     this.twv = lim((this.twv || 0) + vj * side * ce * FEEL / Ip, 0.6); // a twist that springs back (physics step)
     this.yv += 0.35 * Math.abs(c) * Math.min(3, J / this.mass / 0.4); // the front/back pair of road wheels compresses
     const back = -J / this.mass * c; this.vL += back; this.vR += back; // shoved back (momentum)
+    if (HZ > 1) { const q = J / this.mass * 0.35 * s; this.pos.x -= Math.cos(this.yaw) * q; this.pos.z += Math.sin(this.yaw) * q; } // abeam: the tyres skid a hand's breadth
     this.recoilKick = 0;
-    if (this.isPlayer) this.game.camShake = Math.max(this.game.camShake || 0, 0.9);
+    if (this.isPlayer) this.game.camShake = Math.max(this.game.camShake || 0, HZ > 1 ? 1.4 : 0.9);
   }
   // barrel run-out & counter-recoil and the lingering bore smoke; also used for network puppets
   gunFx(dt) {
     if (this.puppet && this.rails < this.M.rocket) { this.railIdle = (this.railIdle || 0) + dt; if (this.railIdle > 6) { this.railIdle -= 2.2; this.rails++; } } // another player's lorry: about when its rails fill again
     if (this.recoilT !== undefined && this.recoilT < 1.2) {
-      this.recoilT += dt; const t = this.recoilT, L = 0.36; // model units (~0.33 m stroke)
+      this.recoilT += dt; const t = this.recoilT, L = this.M.howitzer ? 0.8 : 0.36; // model units (~0.33 m stroke)
       if (t < 0.03) this.recoil = L * t / 0.03; // run back in ~30 ms
       else if (t < 0.09) this.recoil = L; // buffer holds briefly
       else { const u = Math.min(1, (t - 0.09) / 0.75); this.recoil = L * (1 - u * u * (3 - 2 * u)); } // smooth counter-recoil

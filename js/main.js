@@ -39,7 +39,7 @@ import { TestMode } from './testmode.js';
 import { Input, PAD_ACTIONS } from './input.js';
 import { HUD } from './hud.js';
 import { HitCam, crewFigure, setCrewModel } from './hitcam.js';
-import { Grass, PostFX, terrainDataTexture, clearGrass } from './gfx.js';
+import { DroneLook, Grass, PostFX, terrainDataTexture, clearGrass } from './gfx.js';
 import { ViewCull } from './cull.js';
 import { CullViz } from './cullviz.js';
 import { N as TN, CELL } from './terrain.js';
@@ -887,8 +887,8 @@ class Game {
       if (this.paused || !P) continue;
       switch (e) {
         case 'fire': if (this.view !== 'free' && this.view !== 'loader') { if (P.fireMain()) { this.crewVoice('fire'); } else if (P.alive && !P.loaded) this.audio.click(); } break;
-        case 'sight': if (P.M.howitzer) { this.setView(this.view === 'arty' ? 'third' : 'arty'); break; } this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break;
-        case 'cam': case 'view': if (this.view === 'arty') { CFG.artyCam = CFG.artyCam === 'drone' ? 'ir' : 'drone'; save(); this.audio.click(); this.msg(CFG.artyCam === 'drone' ? 'Kamera drone analog' : 'Kamera inframerah', 1.5); break; } if (P.M.rocket) { this.setView('arty'); break; } this.setView(this.view === 'gunner' || this.view === 'arty' ? 'third' : 'gunner'); break; // only third person + aim (gunner sight)
+        case 'sight': if (P.M.howitzer) { this.setView(this.view === 'arty' || this.view === 'gunner' ? 'third' : 'arty'); break; } this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break;
+        case 'cam': case 'view': if (this.view === 'arty') { CFG.artyCam = CFG.artyCam === 'drone' ? 'ir' : 'drone'; save(); this.audio.click(); this.msg(CFG.artyCam === 'drone' ? 'Kamera drone analog' : 'Kamera inframerah', 1.5); break; } if (P.M.howitzer) { this.setView(this.view === 'gunner' ? 'arty' : 'gunner'); break; } this.setView(this.view === 'gunner' || this.view === 'arty' ? 'third' : 'gunner'); break; // only third person + aim (gunner sight)
         case 'look': if (this.look) this.endLook(); else this.startLook(P); this.audio.click(); break;
         case 'zoom': if (this.view === 'arty') { this.artyH = this.artyH > 200 ? 130 : this.artyH > 100 ? 70 : 240; break; } if (this.view === 'gunner') { const max = P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2; this.zoom = this.zoom < 5 ? max : 3; } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.camDist = this.camDist > 10 ? 7 : 13; break;
         case 'zoomIn': if (this.view === 'arty') { this.artyH = Math.max(60, this.artyH * 0.88); break; } if (this.view === 'gunner') this.zoom = Math.min(P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2, this.zoom + 1); else this.camDist = Math.max(6, this.camDist - 1.2); break;
@@ -936,7 +936,6 @@ class Game {
     const P = this.player; if (!P) return;
     this.endLook();
     if (v === 'arty' && P.M.howitzer && P.alive) { this.enterArty(P); return; }
-    if (v === 'gunner' && P.M.rocket) v = 'third'; // (the launcher is laid by the artillery sight)
     P.deployWant = false; P.indirect = false; P.artyAim = null; this.artySolT = 0;
     const held = this.view === 'arty' && P.M.howitzer && this.artyOf === P && P.alive ? P.aimPitch : null;
     if (this.view === 'arty') { const T = this.artyT; this.camYaw = Math.atan2(T.x - P.pos.x, T.z - P.pos.z); this.camPitch = 0.05; }
@@ -969,12 +968,26 @@ class Game {
     T.y = this.world.groundAt(T.x, T.z, 300);
   }
   // the lay for the aim point: charge, elevation and bearing, worked out 8 times a second
-  artySolve(dt, P, T = this.artyT) {
+  // near = true: aimed over the sights, flat fire first; otherwise the high arc, and flat fire for what is too close for it
+  artySolve(dt, P, T = this.artyT, near = false) {
     if ((this.artySolT = (this.artySolT || 0) - dt) > 0) return; this.artySolT = 0.12;
     const o = P.gun.getWorldPosition(new THREE.Vector3()), dx = T.x - o.x, dz = T.z - o.z, R = Math.hypot(dx, dz), Lb = P.M.muzzle.clone().sub(P.M.gunPivot).length() * 0.92;
-    const s = this.ballistics.indirect(R, T.y - o.y, Lb, !!P.M.rocket); this.artySol = s; this.artyR = R;
+    const B = this.ballistics, rk = !!P.M.rocket, high = () => B.indirect(R, T.y - o.y, Lb, rk), flat = () => B.flat(R, T.y - o.y, Lb, this.minLay(P, Math.atan2(dx, dz)), rk);
+    let s = near ? flat() : high(); if (near ? s.why === 'Di luar jangkauan' : s.why === 'Terlalu dekat') s = near ? high() : flat();
+    this.artySol = s; this.artyR = R;
     if (s.why) { P.artyAim = null; P.artyWhy = s.why; return; }
     const b = Math.atan2(dx, dz); s.dir = new THREE.Vector3(Math.sin(b) * Math.cos(s.elev), Math.sin(s.elev), Math.cos(b) * Math.cos(s.elev)); s.at = T.clone(); s.yaw = b; P.artyAim = s; P.aimYaw = b; P.aimPitch = s.elev;
+  }
+  // the lowest elevation (over the horizon) the gun of a lorry can take on a bearing: over its own cab, or what the mount allows
+  minLay(P, bearing) {
+    const a = bearing - P.yaw; return Math.max(P.depressionAt(a), P.M.elev[0] * Math.PI / 180) + P.pitch * Math.cos(a) + P.roll * Math.sin(a) + 0.008;
+  }
+  // an artillery lorry aimed over its sights like a tank. The howitzer fires its full charge wherever the barrel can point
+  // straight at the target; over the cab it cannot, and a smaller charge drops the shell on it. Rockets always use the solver
+  closeLay(dt, P, T, need) {
+    const tp = P.turret.getWorldPosition(new THREE.Vector3()), was = P.indirect;
+    P.indirect = !!P.M.rocket || need < this.minLay(P, Math.atan2(T.x - tp.x, T.z - tp.z)); if (!P.indirect) { P.artyAim = null; return; }
+    if (!was) this.artySolT = 0; this.artySolve(dt, P, T, true);
   }
   superFor(P) { const type = P.loaded || P.loading || P.selAmmo; const r = this.lasedRange || (type === 'APFSDS' ? 1200 : 800); return this.ballistics.superelevation(type, r, P.vMul(type)); }
   // automatic laser rangefinder (replaces the LASE button): the fire-control computer ranges whatever is under
@@ -1025,7 +1038,8 @@ class Game {
       const L = this.look; if (L) { P.aimYaw = L.aimYaw; P.aimPitch = L.aimPitch;
         // the howitzer needs its jacks to fire: they go up when the player drives off and down again once the lorry has stopped
         if (L.hold && !P.M.rocket) { const d = this.input.driveOut; L.drvT = d && Math.hypot(d.x, d.y) > 0.15 ? 1.2 : Math.max(0, L.drvT - dt); P.deployWant = L.drvT <= 0; }
-        if (P.M.rocket || L.hold) { P.indirect = true; this.artySolve(dt, P, L.T); if (P.artyAim) { L.aimYaw = P.artyAim.yaw; L.aimPitch = P.artyAim.elev; } P.aimYaw = L.aimYaw; P.aimPitch = L.aimPitch; } }
+        if (P.M.rocket || L.hold) { P.indirect = true; this.artySolve(dt, P, L.T); if (P.artyAim) { L.aimYaw = P.artyAim.yaw; L.aimPitch = P.artyAim.elev; } P.aimYaw = L.aimYaw; P.aimPitch = L.aimPitch; }
+        else if (P.M.howitzer) this.closeLay(dt, P, L.T, L.aimPitch); }
       else {
       // aim: ray from camera through the reticle
       const ndcY = 1 - 2 * this.aimScreenY;
@@ -1042,6 +1056,7 @@ class Game {
       P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, this.lasedRange || 0), P.vMul(P.loaded || P.selAmmo));
       // rockets: laid for the point under the reticle in the same way as in the artillery view, without the jacks
       if (P.M.rocket) { P.indirect = true; this.artySolve(dt, P, target); if (P.artyAim) this.rkElev = P.artyAim.elev; else P.aimPitch = this.rkElev || 0.4; } // (nothing in reach under the reticle: the rails stay up)
+      else if (P.M.howitzer) this.closeLay(dt, P, target, P.aimPitch);
       }
     } else if (v === 'arty') {
       const T = this.artyT, H = this.artyH, s = Math.sin(this.artyYaw), c = Math.cos(this.artyYaw), k = this.artyHs = this.artyHs ? this.artyHs + (H - this.artyHs) * Math.min(1, dt * 8) : H;
@@ -1064,6 +1079,7 @@ class Game {
       const typ = P.loaded || P.selAmmo, bs = this.lasedRange || (typ === 'APFSDS' ? 1200 : 800);
       this.aimSuper = this.ballistics.superelevation(typ, Math.min(3000, bs), this.player ? this.player.vMul(typ) : 1);
       P.aimPitch = Math.atan2(dd.y, hd) + this.aimSuper; this.aimRange = hd;
+      if (P.M.howitzer) { this.closeLay(dt, P, tgt, P.aimPitch); if (P.indirect && P.artyAim) this.aimSuper = P.artyAim.elev - Math.atan2(dd.y, hd); }
     } else if (v === 'commander') {
       cam.position.copy(P.turretMesh.localToWorld(new THREE.Vector3(-0.8, 3.55, -0.8)));
       cam.lookAt(cam.position.clone().add(dir));
@@ -1092,7 +1108,7 @@ class Game {
     // gun aim point on screen
     cam.updateMatrixWorld();
     let gd = P.gunDirWorld(), base = P.muzzleWorld();
-    let gR = 1500; const RA = v === 'third' && (P.M.rocket || (this.look && this.look.hold)) && P.artyAim; if (RA) { const e = Math.asin(THREE.MathUtils.clamp(gd.y, -1, 1)) - RA.elev, a = Math.atan2(gd.x, gd.z), h = this.artyR; base = new THREE.Vector3(P.pos.x, RA.at.y, P.pos.z); gd = new THREE.Vector3(Math.sin(a) * h, e * h, Math.cos(a) * h); gR = 1; } // (where its rockets will fall: bearing of the rails, on the aim point once raised)
+    let gR = 1500; const RA = v === 'third' && P.M.howitzer && P.indirect && P.artyAim; if (RA) { const e = Math.asin(THREE.MathUtils.clamp(gd.y, -1, 1)) - RA.elev, a = Math.atan2(gd.x, gd.z), h = this.artyR; base = new THREE.Vector3(P.pos.x, RA.at.y, P.pos.z); gd = new THREE.Vector3(Math.sin(a) * h, e * h, Math.cos(a) * h); gR = 1; } // (where its rockets will fall: bearing of the rails, on the aim point once raised)
     if (v === 'gunner') { // aim mode: where the round lands at the aimed range: gun line from the muzzle, superelevation taken out
       gR = this.aimRange || 1200;
       const yw = Math.atan2(gd.x, gd.z), pt = Math.asin(THREE.MathUtils.clamp(gd.y, -1, 1)) - (this.aimSuper || 0);
@@ -1118,9 +1134,9 @@ class Game {
   sightLook(v) {
     const th = this.night && v === 'gunner', ar = v === 'arty', drone = ar && CFG.artyCam === 'drone', ir = ar && !drone, mode = ir ? (this.night ? 'irN' : 'ir') : drone ? (this.night ? 'drN' : 'dr') : th ? 'green' : '';
     if (mode !== this.sightMode) { this.sightMode = mode; this.thermal = th;
-      this.renderer.domElement.style.filter = th ? 'grayscale(1) brightness(2.4) contrast(1.5) sepia(1) hue-rotate(55deg) saturate(2.2)' /* green phosphor thermal */ : ir ? `grayscale(1) brightness(0.8) contrast(1.4)` : drone ? (this.night ? 'brightness(2.6) contrast(1.15) saturate(0.35)' : 'brightness(1.06) contrast(1.22) saturate(0.68) sepia(0.12)') /* a cheap analogue video link */ : ''; /* the drone's infrared camera, white = hot */
+      this.renderer.domElement.style.filter = th ? 'grayscale(1) brightness(2.4) contrast(1.5) sepia(1) hue-rotate(55deg) saturate(2.2)' /* green phosphor thermal */ : ir ? `grayscale(1) brightness(0.8) contrast(1.4)` : ''; /* the drone's infrared camera, white = hot */
       if (this.irLit) { this.irLit = false; this.setTime(this.hour); } if (!ir) for (const t of this.tanks) t.setHeat(0); }
-    if (drone && this.night) { this.irLit = true; this.hemi.intensity = 0.95; this.hemi.color.setHex(0xb9c8dc); } // its gain turned right up: a pale, noisy picture
+    if (drone && this.night) { this.irLit = true; this.hemi.intensity = 2.3; this.hemi.color.setHex(0xd0c0dc); } // its gain turned right up: a pale, noisy picture
     if (ir && this.night) { this.irLit = true; this.hemi.intensity = 2.4; this.hemi.color.setHex(0xffffff); } // warmth of the ground: the camera sees it at night too
     if (ir) for (const t of this.tanks) t.setHeat(t.alive ? (t.engineOn ? 1 : 0.6) : t.fire ? 0.9 : 0.3);
   }
@@ -1481,6 +1497,7 @@ class Game {
     this.last = now;
     const dt = Math.min(0.05, el); this.dtLast = dt;
     this.fps = this.fps ? this.fps * 0.95 + (1 / Math.max(el, 1e-3)) * 0.05 : 60;
+    this.audio.setHush(this.inGarage); // no crew talk while building, though the battle goes on behind the workshop
     const garageOnly = this.inGarage && !(this.wsInGame && this.running && !this.wsFreeze); // in-game workshop: the world keeps simulating
     if (garageOnly) { if (this.skyfx) { this.skyfx.vis = 0; this.skyfx.box.style.opacity = '0'; } this.renderGarage(dt); return; }
     if (!this.inGarage) this.handleInput(dt);
@@ -1519,7 +1536,9 @@ class Game {
     const viz = this.cviz || (this.cviz = new CullViz(this)); const vOn = CFG.gfx.cullviz >= 1 && this.running && !this.paused; if (vOn !== viz.on) viz.setOn(vOn); viz.mode = CFG.gfx.cullviz | 0;
     viz.begin(this.renderer);
     if (this.contact) { this.contact.update(this.tanks); if ((this.contactT = (this.contactT || 0) - dt) < 0) { this.contactT = 2; this.contact.refreshVehicles && this.contact.cars && this.contact.refreshVehicles(); } }
+    const drone = this.running && this.sightMode && this.sightMode.startsWith('dr'); if (this.post) this.post.drone = drone;
     if (!(this.post && this.post.render(dt, this.night))) this.renderer.render(this.scene, this.camera);
+    if (drone) (this.droneLook || (this.droneLook = new DroneLook())).render(this.renderer, dt, this.night);
     if (this.running && this.hitCam) this.hitCam.render(this.renderer, this.paused ? 0 : dt);
     viz.end(this.renderer); viz.render3D(this.renderer, this.scene, this.camera); viz.draw();
   }

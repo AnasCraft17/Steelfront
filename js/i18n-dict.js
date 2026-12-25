@@ -87,6 +87,8 @@ export const DICT = [
   ["Kamera bebas: turret diam", "Free camera: the turret stays put", "Свободная камера: башня неподвижна"],
   ["Roket tetap mengarah ke target · BEBAS untuk melepas", "Rockets stay on the target · FREE to release", "Снаряды остаются наведены на цель · ОБЗОР — отпустить"],
   ["Meriam tetap mengarah ke target · BEBAS untuk melepas", "The gun stays on the target · FREE to release", "Орудие остаётся наведённым на цель · ОБЗОР — отпустить"],
+  ["Terlalu dekat · putar truk ke samping", "Too close · turn the truck side-on", "Слишком близко · поверните машину боком"],
+  ["BIDIK DEKAT", "CLOSE\nAIM", "БЛИЖНИЙ\nПРИЦЕЛ"],
   ["Tidak terjangkau", "Out of reach", "Недосягаемо"],
   ["Di luar jangkauan", "Out of range", "Вне дальности"],
   ["White #AX (bensin, # hp)", "White #AX (petrol, # hp)", "White #AX (бензин, # л.с.)"],

@@ -41,9 +41,9 @@ export class HUD {
   drawShells() {
     const P = this.g.player;
     const hw = !!P.M.howitzer, mb = this.g.input.btnEls && this.g.input.btnEls.mg; if (mb) mb.style.visibility = hw ? 'hidden' : '';
-    const sb = this.g.input.btnEls && this.g.input.btnEls.sight; if (sb) { const t = hw ? (this.g.view === 'arty' ? 'KEMBALI' : 'ARTILERI') : 'SIGHT'; if (sb._t !== t) { sb.textContent = sb._t = t; sb.style.fontSize = hw ? '10px' : ''; } }
+    const sb = this.g.input.btnEls && this.g.input.btnEls.sight; if (sb) { const t = hw ? (this.g.view === 'arty' || this.g.view === 'gunner' ? 'KEMBALI' : 'ARTILERI') : 'SIGHT'; if (sb._t !== t) { sb.textContent = sb._t = t; sb.style.fontSize = hw ? '10px' : ''; } }
     const lb = this.g.input.btnEls && this.g.input.btnEls.look; if (lb) { lb.style.visibility = this.g.view === 'arty' ? 'hidden' : ''; lb.classList.toggle('on', !!this.g.look); }
-    const cb = this.g.input.btnEls && this.g.input.btnEls.cam; if (cb) { const t = this.g.view === 'arty' ? (CFG_S.artyCam === 'drone' ? 'KAMERA\nINFRARED' : 'KAMERA\nDRONE') : 'KAMERA'; if (cb._t !== t) { cb.textContent = cb._t = t; cb.style.whiteSpace = 'pre'; cb.classList.toggle('camSw', t !== 'KAMERA'); } } // (names the picture it changes to)
+    const cb = this.g.input.btnEls && this.g.input.btnEls.cam; if (cb) { const t = this.g.view === 'arty' ? (CFG_S.artyCam === 'drone' ? 'KAMERA\nINFRARED' : 'KAMERA\nDRONE') : hw ? (this.g.view === 'gunner' ? 'ARTILERI' : 'BIDIK\nDEKAT') : 'KAMERA'; if (cb._t !== t) { cb.textContent = cb._t = t; cb.style.whiteSpace = 'pre'; cb.classList.toggle('camSw', t !== 'KAMERA'); } } // (names the picture it changes to)
     for (const k of AMMO_ORDER) {
       const b = this.shellEls[k]; b.style.display = hw && k !== 'HE' && (k !== 'SMOKE' || P.M.rocket) ? 'none' : '';
       b.classList.toggle('sel', P.selAmmo === k);
@@ -343,22 +343,14 @@ export class HUD {
     let n = 0; for (const p of g.ballistics.list) { if (!p.alive || !p.arty || p.owner !== P || p.tof === undefined) continue; if (!p.aim || (p.rocket && n)) continue; // (a salvo: the first rocket's time)
       const q = scr(p.aim.x, p.aim.y, p.aim.z), left = Math.max(0, p.tof - p.life); if (!q) continue; both(1.5, () => { c.beginPath(); c.arc(q[0], q[1], (6 + left * 0.8) * r, 0, 7); }, '#ff9a4a'); txt(left.toFixed(0) + ' s', q[0], q[1] - (16 + left * 0.8) * r, 12, '#ffb070', 'center'); n++; }
   }
-  // picture of a small drone's analogue video link: snow, lines, a rolling bar, now and then a torn strip, and its overlay
+  // overlay of a small drone's analogue video link (the picture itself, snow and lines: DroneLook in gfx.js)
   droneOSD(c, W, H, r) {
-    if (!this.snow) { this.snow = Array.from({ length: 3 }, () => { const s = document.createElement('canvas'); s.width = 256; s.height = 128; const x = s.getContext('2d'), d = x.createImageData(256, 128); for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = Math.random() < 0.5 ? 255 : 90; } x.putImageData(d, 0, 0); return s; });
-      const l = this.lines = document.createElement('canvas'); l.width = 4; l.height = 4; const x = l.getContext('2d'); x.fillStyle = 'rgba(0,0,0,.34)'; x.fillRect(0, 0, 4, 1.6); }
-    const t = performance.now() / 1000, g = this.g, weak = 0.5 + 0.5 * Math.sin(t * 0.7) * Math.sin(t * 0.23 + 1), hit = (Math.sin(t * 1.9) + Math.sin(t * 3.1 + 2) > 1.75) || (g.camShake || 0) > 0.5;
-    c.save(); c.imageSmoothingEnabled = false; const k = 2.2 * r; c.translate(-Math.random() * 40 * k, -Math.random() * 20 * k); c.scale(k, k);
-    c.globalAlpha = (g.night ? 0.13 : 0.07) + 0.05 * weak + (hit ? 0.1 : 0); c.fillStyle = c.createPattern(this.snow[Math.random() * 3 | 0], 'repeat'); c.fillRect(0, 0, W / k + 42, H / k + 22); c.restore();
-    c.save(); c.scale(r, r); c.fillStyle = c.createPattern(this.lines, 'repeat'); c.globalAlpha = 0.55; c.fillRect(0, 0, W / r, H / r); c.restore();
-    const by = (t * 0.11 % 1.25 - 0.12) * H, bh = 0.12 * H, gr = c.createLinearGradient(0, by, 0, by + bh); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,.07)'); gr.addColorStop(1, 'rgba(0,0,0,.1)'); c.fillStyle = gr; c.fillRect(0, by, W, bh); // hum bar
-    if (hit) for (let i = 0; i < 4; i++) { const y = Math.random() * H, h = (1 + Math.random() * 5) * r; c.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '20,20,30'},${0.12 + Math.random() * 0.25})`; c.fillRect(0, y, W, h); } // torn strips
-    const v = this.vig && this.vigW === W ? this.vig : (this.vigW = W, this.vig = c.createRadialGradient(W / 2, H / 2, H * 0.42, W / 2, H / 2, W * 0.62)); if (!v._s) { v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.6)'); v._s = 1; } c.fillStyle = v; c.fillRect(0, 0, W, H);
+    const t = performance.now() / 1000, g = this.g, weak = 0.5 + 0.5 * Math.sin(t * 0.7) * Math.sin(t * 0.23 + 1);
     // overlay: white block letters with a black edge, as such cameras draw them
     const cx = W / 2, m = 0.36 * H, w = 0.62 * H, put = (s, x, y, al) => { c.font = `700 ${12 * r}px "Share Tech Mono",Consolas,monospace`; c.textAlign = al; c.textBaseline = 'middle'; c.lineWidth = 3 * r; c.strokeStyle = '#000'; c.strokeText(s, x, y); c.fillStyle = '#fff'; c.fillText(s, x, y); };
     if (!this.drT || g.artyOf !== this.drP) { this.drT = t; this.drP = g.artyOf; } const s = Math.floor(t - this.drT), mm = String(Math.floor(s / 60)).padStart(2, '0'), ss = String(s % 60).padStart(2, '0'), bat = Math.max(10.6, 12.6 - (t - this.drT) / 600), H2 = cx - w, H3 = cx + w;
-    put(`${bat.toFixed(1)}V`, H2, H / 2 - m + 16 * r, 'left'); put(`RSSI ${Math.round(92 - 38 * weak - (hit ? 25 : 0))}`, H2, H / 2 - m, 'left'); if (s % 2 === 0) { c.fillStyle = '#ff3b30'; c.beginPath(); c.arc(H3 - 74 * r, H / 2 - m, 4 * r, 0, 7); c.fill(); } put(`REC ${mm}:${ss}`, H3, H / 2 - m, 'right');
-    put(`ALT ${Math.round(g.artyHs || g.artyH)}m`, H3, H / 2 + m, 'right');;
+    put(`${bat.toFixed(1)}V`, H2, H / 2 - m + 16 * r, 'left'); put(`RSSI ${Math.round(92 - 12 * weak)}`, H2, H / 2 - m, 'left'); if (s % 2 === 0) { c.fillStyle = '#ff3b30'; c.beginPath(); c.arc(H3 - 74 * r, H / 2 - m, 4 * r, 0, 7); c.fill(); } put(`REC ${mm}:${ss}`, H3, H / 2 - m, 'right');
+    put(`ALT ${Math.round(g.artyHs || g.artyH)}m`, H3, H / 2 + m, 'right');
   }
   gunnerSight(c, W, H, r, ready, relF) {
     const g = this.g, P = g.player, cx = W / 2, cy = H / 2;
@@ -399,7 +391,7 @@ export class HUD {
     const B = g.ballistics, vmS = P && P.vMul ? P.vMul(typ) : 1, s0 = B.superelevation(typ, Math.min(3000, set), vmS);
     c.font = `600 ${10 * r}px "Barlow Condensed",monospace`; c.textBaseline = 'middle'; c.textAlign = 'left';
     let lastY = cy + gap + 4 * r;
-    for (let k = 1; k <= 8; k++) {
+    for (let k = 1; k <= (P.indirect ? 0 : 8); k++) { // (a lobbed round: the solver has the drop)
       const rr = Math.floor(set / 500) * 500 + k * 500; if (rr > 4000) break;
       const y = cy + (B.superelevation(typ, rr, vmS) - s0) * 1000 * mil; if (y < lastY + 11 * r) continue; if (y > cy + R * 0.54) break; lastY = y;
       const hw = (rr % 1000 ? 4 : 7) * r;
@@ -428,6 +420,7 @@ export class HUD {
     }
     c.fillText(`${g.zoom.toFixed(0)}x ${th ? 'TIS' : 'DAY'}`, xr, yD);
     c.fillText(P.modules.turretDrive.hp > 30 && P.engineOn ? 'STAB' : 'STAB OFF', xr, yD + 15 * r);
+    if (P.indirect && P.alive) { const w = P.artyWait(); if (w || P.ripple) { c.font = `700 ${15 * r}px "Barlow Condensed"`; c.fillText(P.ripple ? `SALVO · sisa ${P.rails}` : w, cx, cy - R * 0.45); } }
     c.textBaseline = 'alphabetic'; c.textAlign = 'left';
     if (P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0) { c.textAlign = 'center'; c.font = `700 ${20 * r}px "Barlow Condensed"`; c.fillText('MERIAM TIDAK BERFUNGSI', cx, cy - R * 0.4); }
   }

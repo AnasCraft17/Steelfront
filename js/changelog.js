@@ -3,6 +3,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 134, title: 'Bidikan jarak dekat untuk truk artileri, kamera drone lebih ringan', items: [
+    'Kamera drone analog tidak lagi tersendat: efek gambarnya kini jauh lebih ringan, dan garis robek serta bintik kasar yang terlihat seperti lag dihapus.',
+    'Suara kru langsung berhenti saat garasi atau mode build dibuka, juga di tengah pertempuran, dan kembali setelah Anda keluar.',
+    'Katyusha dan truk 155 mm kini punya bidikan jarak dekat seperti tank: tombol BIDIK DEKAT. Tembakan dibuat sedatar mungkin, dan target yang tertutup kabin dicapai dengan muatan lebih kecil.',
+    'Peluncur Katyusha kini berputar 110° ke kiri dan kanan (sebelumnya 35°), dan kedua truk memutar senjatanya lebih cepat.',
+    'Rekoil mengikuti arah tembakan: menembak ke depan mengangkat hidung truk, menembak ke samping memiringkannya. Katyusha hanya bergoyang ringan, meriam 155 mm jauh lebih terasa.',
+  ] },
   { id: 133, title: 'Meriam 155 mm juga tetap mengarah ke target', items: [
     'Truk artileri 155 mm kini juga tetap membidik target terakhir saat Anda kembali ke kamera biasa, dan bisa menembak dari sana. Tekan BEBAS untuk melepasnya.',
     'Kaki penahannya naik sendiri saat Anda menyetir, lalu turun lagi setelah truk berhenti.',

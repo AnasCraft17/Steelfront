@@ -281,6 +281,20 @@ export class Ballistics {
     }
     return { why: 'Di luar jangkauan' };
   }
+  // the flattest shot at a point near by: the highest speed whose low arc still clears minE (the lorry's own cab lies in front
+  // of the gun, so close targets ahead need a slower round and those abeam get a flat one). -> as indirect(), with direct: true
+  flat(R, dh, Lb, minE, rocket) {
+    const CH = [34, 41, ...(rocket ? ROCKET_V : ARTY_CHARGES)], lo0 = Math.max(-0.4, minE), HI = 0.55;
+    const at = (v, a) => { let x = Lb * Math.cos(a), y = Lb * Math.sin(a), vx = v * Math.cos(a), vy = v * Math.sin(a), t = 0; const dt = 0.04; // height over R, and when
+      for (let i = 0; i < 900; i++) { const k = 1 - ARTY_DRAG * Math.hypot(vx, vy) * dt, nx = vx * k, ny = vy * k - G * dt, x1 = x + (vx + nx) / 2 * dt, y1 = y + (vy + ny) / 2 * dt;
+        if (x1 >= R) { const u = Math.max(0, (R - x) / (x1 - x)); return [y + (y1 - y) * u, t + dt * u]; } x = x1; y = y1; vx = nx; vy = ny; t += dt; }
+      return [-1e9, t]; };
+    for (let c = CH.length - 1; c >= 0; c--) { const v = CH[c]; if (at(v, lo0)[0] > dh) continue;
+      if (at(v, HI)[0] < dh) return { why: 'Di luar jangkauan' };
+      let lo = lo0, hi = HI, tof = 0; for (let i = 0; i < 18; i++) { const m = (lo + hi) / 2, [y, t] = at(v, m); tof = t; if (y > dh) hi = m; else lo = m; }
+      return { v, charge: Math.max(1, c - 1), elev: (lo + hi) / 2, tof, direct: true }; }
+    return { why: minE > 0.03 ? 'Terlalu dekat · putar truk ke samping' : 'Terlalu dekat' };
+  }
   timeOfFlight(type, r, vm = 1) {
     const A = AMMO[type]; let x = 0, v = A.v0 * vm, t = 0; const dt = 0.01;
     while (x < r && t < 10) { v *= Math.max(0, 1 - A.drag * v * dt); x += v * dt; t += dt; }
