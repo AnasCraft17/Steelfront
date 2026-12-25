@@ -144,6 +144,7 @@ export { getK, setK };
 // run.ro = each roller's own shift from its place in the row (rear to front); they keep their order and never touch
 // the track itself: run.tl = distance between sprocket and idler (0 = automatic, from the hull), run.tz = both moved forward (+) or back;
 // never so short that the road wheels touch. run.bgap = spacing of the bogies (0 = spread evenly), run.bz = all bogies moved.
+// run.bpair = distance between a bogie's two wheels (0 = automatic), run.bsz = size of its frame, arms and springs (1 = standard).
 // the transmission (bp.off.trans = [0, z]) drives the nearer end: the sprocket is there, the idler at the other
 export const TRACK_T = 0.075, ROLLER_R = 0.105;
 export function rollerLayout(bp) {
@@ -156,7 +157,7 @@ export function rollerLayout(bp) {
   const sprFront = tq !== null ? tq > (zF + zR) / 2 : half || !h.engFront; // a rear engine still drives front sprockets on most tanks
   const yS = TRACK_T + Math.max(wR, rs) + 0.18, yI = TRACK_T + Math.max(wR, ri) + 0.14, zA = zR + ri + wR * kA, zB = zF - rs - wR * kA, road = [];
   // bogies: the wheels stand in pairs, close together, with a wider space between the pairs
-  const m = r.lay === 'bogie' && r.n >= 2 ? r.n >> 1 : 0, sp = r.D + 0.04, pair = m ? Math.max(sp, Math.min(r.D * 1.16, (zB - zA - (m - 1) * sp) / m)) : 0, bogies = [];
+  const m = r.lay === 'bogie' && r.n >= 2 ? r.n >> 1 : 0, sp = r.D + 0.04, pairMax = m ? Math.max(sp, Math.min(r.D * 2.4, (zB - zA - (m - 1) * sp) / m)) : 0, pair = m ? Math.max(sp, Math.min(r.bpair > 0 ? r.bpair : r.D * 1.16, pairMax)) : 0, bogies = [];
   const bSpan = zB - zA - pair, bMax = m > 1 ? bSpan / (m - 1) : 0, bMin = Math.min(bMax, pair + sp), bGap = r.bgap > 0 ? Math.min(bMax, Math.max(bMin, r.bgap)) : bMax, bRoom = m ? Math.max(0, (bSpan - bGap * (m - 1)) / 2) : 0, bOff = Math.min(bRoom, Math.max(-bRoom, r.bz || 0));
   for (let i = 0; i < m; i++) { const c = (zA + zB) / 2 + bOff + bGap * (i - (m - 1) / 2); bogies.push(c); road.push(c - pair / 2, c + pair / 2); }
   const fits = !m || zB - zA >= (2 * m - 1) * sp - 1e-6;
@@ -173,8 +174,8 @@ export function rollerLayout(bp) {
   const each = zs.map((z, i) => ({ v: z - base[i], lo: Math.min(z, i ? zs[i - 1] + min : z0) - base[i], hi: Math.max(z, i < n - 1 ? zs[i + 1] - min : z1) - base[i] })); // shift now, and how far it may go
   // rollers must clear the road wheels below them; the set keeps one line, so all are lifted alike
   let need = 0; for (const z of zs) for (const w of road) { const q = Math.abs(z - w), d = wR + ROLLER_R + 0.02; if (q < d) need = Math.max(need, TRACK_T + wR + Math.sqrt(d * d - q * q) + ROLLER_R - top(z)); }
-  const roof = Math.max(0, h.clr + h.H - 0.4 - Math.max(top(zF), top(zR))), lift = n ? Math.min(roof, need + (auto ? 0 : r.rh || 0)) : 0;
-  return { len, lenMin, lenMax, tShift, tzLo, tzHi, own0, bMin, bMax, bGap, bRoom, bOff, stag, bogies, pair, fits, zA, zB, pitch: r.n > 1 ? (zB - zA) / (r.n - 1) : 9, zF, zR, rs, ri, sprFront, circ, road, auto, n, gap, min, max, off, lo, hi, need, roof, lift, own, each, rollers: zs.map(z => ({ z, y: top(z) + lift - ROLLER_R, r: ROLLER_R })) };
+  const roof = Math.max(0, h.clr + h.H - 0.4 - Math.max(top(zF), top(zR))), lift = n ? Math.min(roof, need + (auto ? m ? Math.max(0, (r.bsz || 1) - 1) * 0.2 : 0 : r.rh || 0)) : 0;
+  return { len, lenMin, lenMax, tShift, tzLo, tzHi, own0, bMin, bMax, bGap, bRoom, bOff, stag, bogies, pair, pairMin: sp, pairMax, fits, zA, zB, pitch: r.n > 1 ? (zB - zA) / (r.n - 1) : 9, zF, zR, rs, ri, sprFront, circ, road, auto, n, gap, min, max, off, lo, hi, need, roof, lift, own, each, rollers: zs.map(z => ({ z, y: top(z) + lift - ROLLER_R, r: ROLLER_R })) };
 }
 // overlapping road wheels: how many axles give the Tiger's overlap (axles 0.65 wheel diameters apart)
 export function stagCount(bp) { const w = rollerLayout(bp); return Math.min(LIMITS['run.n'][1], Math.max(3, Math.round((w.zB - w.zA) / (bp.run.D * 0.65)) + 1)); }
@@ -207,7 +208,8 @@ export function sanitizeBP(bp0) {
   bp.add = { era: ['none', 'k1', 'k5'].includes(A.era) ? A.era : 'none', slat: !!A.slat, app: Math.min(80, Math.max(0, Math.round(+A.app || 0))), spare: A.spare === undefined ? era === 'ww2' : !!A.spare, mg: A.mg === undefined ? true : !!A.mg, det: A.det === undefined ? true : !!A.det, smoke: A.smoke === undefined ? era !== 'ww2' : !!A.smoke };
   bp.crew.radio = !!bp.crew.radio;
   bp.run.rn = Number.isFinite(+bp.run.rn) && bp.run.rn !== null && +bp.run.rn >= 0 ? Math.min(8, Math.round(+bp.run.rn)) : -1; // return rollers, see rollerLayout
-  for (const [k, a, b] of [['tl', 0, 14], ['tz', -5, 5], ['bgap', 0, 8], ['bz', -5, 5], ['rgap', 0, 6], ['rz', -5, 5], ['rh', 0, 0.35]]) bp.run[k] = Math.min(b, Math.max(a, +bp.run[k] || 0));
+  for (const [k, a, b] of [['tl', 0, 14], ['tz', -5, 5], ['bgap', 0, 8], ['bz', -5, 5], ['bpair', 0, 4], ['rgap', 0, 6], ['rz', -5, 5], ['rh', 0, 0.35]]) bp.run[k] = Math.min(b, Math.max(a, +bp.run[k] || 0));
+  bp.run.bsz = Math.min(1.6, Math.max(0.6, +bp.run.bsz || 1));
   bp.run.ro = Array.isArray(bp.run.ro) ? bp.run.ro.slice(0, 8).map(v => Math.min(8, Math.max(-8, +v || 0))) : [];
   if (!LAYS[bp.run.lay]) bp.run.lay = 'single';
   if (!WHEELS[bp.run.wm]) bp.run.wm = 'dish';
@@ -403,22 +405,24 @@ function wheelDisc(out, wm, r, ww, xc, y, z) {
 // Sherman-type bogie: a bracket on the hull side, two volute springs in it and an arm to each wheel, on both sides of the wheels.
 // arms + springs go to their own part, whose vertices follow the wheels' travel (armShader in tank.js): aArm = [wheel, how much of
 // its travel], wheel = 2 * (road wheel from the rear) + (0 left, 1 right). j = the bogie's number from the rear
-function bogieGeo(out, arms, j, s, trackX, tw, hullX, y, z, pair, D, top) {
-  const R = D / 2, hw = tw * 0.3, a = Math.max(0.02, Math.min(0.045, tw * 0.09)), y0 = y + R * 0.2, y1 = Math.max(y0 + 0.12, top), h = y1 - y0;
+function bogieGeo(out, arms, j, s, trackX, tw, hullX, y, z, pair, D, top, sz = 1) {
+  const R = D / 2, hw = tw * 0.3, a0 = Math.max(0.02, Math.min(0.045, tw * 0.09)), a = sz === 1 ? a0 : Math.min(a0 * sz, Math.max(a0, (tw * 0.2 + 0.018) / 1.8)), y0 = y + R * 0.2, y1 = Math.max(y0 + 0.12, sz < 1 ? y0 + (top - y0) * (0.4 + 0.6 * sz) : top), h = y1 - y0;
+  // pb = width of the frame (a wide pair gets longer arms, not a stretched frame); what lies between the wheels keeps clear of them
+  const p0 = Math.min(pair, D * 1.3), pb = p0 * sz, clear = dy => dy >= R ? 9 : pair / 2 - Math.sqrt(R * R - dy * dy) - 0.01, capW = Math.min(p0 * 0.28 * sz, Math.max(p0 * 0.28, clear(y1 - h * 0.12 - y))), ps = p0 * Math.min(sz, Math.max(1, clear(y0 + h * 0.32 - y) / (p0 * 0.16)));
   const moving = (g, e, f) => { const P = g.attributes.position, w = new Float32Array(P.count * 2), i = 2 * (2 * j + (e > 0 ? 1 : 0)) + (s > 0 ? 0 : 1);
     for (let k = 0; k < P.count; k++) { w[k * 2] = i; w[k * 2 + 1] = typeof f === 'number' ? f : f(P.getZ(k)); } g.setAttribute('aArm', new THREE.BufferAttribute(w, 2)); arms.push(g); };
   for (const q of [-1, 1]) { const x = s * trackX + q * (hw + a / 2 + 0.012), xa = x + q * a * 0.75; // the arms run outside the bracket's plates
-    const sh = new THREE.Shape(); sh.moveTo(-pair * 0.2, 0); sh.lineTo(pair * 0.2, 0); sh.lineTo(pair * 0.36, h * 0.5); sh.lineTo(pair * 0.3, h); sh.lineTo(-pair * 0.3, h); sh.lineTo(-pair * 0.36, h * 0.5); sh.closePath();
-    const hole = new THREE.Path(); hole.moveTo(-pair * 0.17, h * 0.3); hole.lineTo(-pair * 0.17, h * 0.84); hole.lineTo(pair * 0.17, h * 0.84); hole.lineTo(pair * 0.17, h * 0.3); hole.closePath(); sh.holes.push(hole);
+    const sh = new THREE.Shape(); sh.moveTo(-pb * 0.2, 0); sh.lineTo(pb * 0.2, 0); sh.lineTo(pb * 0.36, h * 0.5); sh.lineTo(pb * 0.3, h); sh.lineTo(-pb * 0.3, h); sh.lineTo(-pb * 0.36, h * 0.5); sh.closePath();
+    const hole = new THREE.Path(); hole.moveTo(-pb * 0.17, h * 0.3); hole.lineTo(-pb * 0.17, h * 0.84); hole.lineTo(pb * 0.17, h * 0.84); hole.lineTo(pb * 0.17, h * 0.3); hole.closePath(); sh.holes.push(hole);
     const g = new THREE.ExtrudeGeometry(sh, { depth: a, bevelEnabled: false }); g.translate(0, 0, -a / 2); g.rotateY(Math.PI / 2); g.translate(x, y0, z); out.push(paint(g, PAINT));
     for (const e of [-1, 1]) { const dz = pair / 2, dy = R * 0.34, l = Math.hypot(dz, dy); // arm from the bracket's foot down to the axle
-      moving(boxM(a * 0.7, Math.max(0.05, R * 0.24), l, xa, y + dy / 2, z + e * dz / 2, PAINT, 0, e * Math.atan2(dy, dz)), e, zz => Math.max(0, Math.min(1, (zz - z) * e / dz)));
-      moving(cylX(R * 0.22, a * 1.6, x + q * a * 0.45, y, z + e * dz, METAL, 14), e, 1); }
-    out.push(cylX(R * 0.2, a * 2.2, x + q * a * 0.45, y + R * 0.34, z, METAL, 12)); }
+      moving(boxM(a * 0.7, Math.max(0.05, R * 0.24) * sz, l, xa, y + dy / 2, z + e * dz / 2, PAINT, 0, e * Math.atan2(dy, dz)), e, zz => Math.max(0, Math.min(1, (zz - z) * e / dz)));
+      moving(cylX(R * 0.22 * sz, a * 1.6, x + q * a * 0.45, y, z + e * dz, METAL, 14), e, 1); }
+    out.push(cylX(R * 0.2 * sz, a * 2.2, x + q * a * 0.45, y + R * 0.34, z, METAL, 12)); }
   const cylY = (r, hh, yy, zz, col) => { const g = new THREE.CylinderGeometry(r, r * 0.8, hh, 14); g.translate(s * trackX, yy, zz); return paint(g, col); };
-  for (const e of [-1, 1]) for (let i = 0; i < 4; i++) moving(cylY(pair * 0.075 * (1 - i * 0.06), h * 0.12, y0 + h * (0.38 + i * 0.13), z + e * pair * 0.085, i % 2 ? DARK : METAL), e, 0.4 * (3 - i) / 3); // volute springs, squeezed from below
-  out.push(boxM(hw * 2 + 0.03, h * 0.12, pair * 0.56, s * trackX, y1 - h * 0.06, z, PAINT)); // cap
-  const xo = trackX - hw; out.push(boxM(xo - hullX + 0.06, h * 0.7, pair * 0.4, s * (xo + hullX - 0.06) / 2, y0 + h * 0.6, z, PAINT)); // to the hull
+  for (const e of [-1, 1]) for (let i = 0; i < 4; i++) moving(cylY(ps * 0.075 * (1 - i * 0.06), h * 0.12, y0 + h * (0.38 + i * 0.13), z + e * ps * 0.085, i % 2 ? DARK : METAL), e, 0.4 * (3 - i) / 3); // volute springs, squeezed from below
+  out.push(boxM(hw * 2 + 0.03, h * 0.12, capW * 2, s * trackX, y1 - h * 0.06, z, PAINT)); // cap
+  const xo = trackX - hw; out.push(boxM(xo - hullX + 0.06, h * 0.7, pb * 0.4, s * (xo + hullX - 0.06) / 2, y0 + h * 0.6, z, PAINT)); // to the hull
 }
 function roadWheel(r, w, x, y, z, dual, planes, gap = 1, wm = 'dish') {
   const out = [], side = Math.sign(x) || 1;
@@ -825,10 +829,10 @@ export function buildVehicle(bp0, opts = {}) {
       const xi = W / 2 - 0.06, xo = trackX + tw * 0.27; hullG.push(cylX(ro.r * 0.3, xo - xi, s * (xi + xo) / 2, ro.y, ro.z, METAL, 10), cylX(ro.r * 0.62, 0.05, s * (W / 2 + 0.01), ro.y, ro.z, METAL, 12)); }
     for (const [j, zc] of bogies.entries()) for (const s of [1, -1]) { // its head stays under the belt's top run and its own roller
       const under = Math.min(...ends.map(q => q.y + q.r)) - 0.1, top = rollers.reduce((v, q) => Math.abs(q.z - zc) < q.r + pair * 0.3 ? Math.min(v, q.y - q.r - 0.015) : v, under);
-      bogieGeo(hullG, armG, j, s, trackX, tw, W / 2, trackT + wheelR, zc, pair, r.D, Math.min(top, trackT + r.D + 0.3)); }
+      bogieGeo(hullG, armG, j, s, trackX, tw, W / 2, trackT + wheelR, zc, pair, r.D, Math.min(top, trackT + r.D + 0.3 * r.bsz), r.bsz); }
     const bL = beltGeo(belt.circ, trackX, tw, trackT, 0.17); runTop = bL.top; beltLen = bL.len;
     mass.tracks = 2 * beltLen * tw * 0.3; mass.wheels = 2 * (r.n * (0.06 + 0.25 * r.D * r.D) + 0.2 + 0.6 * r.D * r.D);
-    mass.susp = 2 * r.n * SU.kg / 1000;
+    mass.susp = 2 * r.n * SU.kg / 1000 * (bogies.length ? r.bsz * r.bsz : 1); // a bigger bogie weighs more
     if (drive === 'half') { mass.wheels += 0.4; }
   } else {
     const n = r.n, wg = wheelGap(bp);

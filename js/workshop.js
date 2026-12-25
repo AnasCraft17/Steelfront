@@ -160,8 +160,15 @@ export class Workshop {
     const w = rollerLayout(bp), r2 = x => Math.round(x * 100) / 100, S = (k, l, nt, lo, hi, v) => hi - lo < 0.02 ? '' : this.slider(k, l, ' m', nt, [Math.ceil(lo * 100 - 0.01) / 100, Math.floor(hi * 100 + 0.01) / 100, 0.01], r2(v)), R = bp.run;
     return '<div class="wsl">Panjang dan letak rantai</div>' + S('run.tl', 'Panjang rantai (poros depan ke poros belakang)', (R.tl > 0 ? 'diatur sendiri' : 'otomatis') + ' · paling pendek sampai roda jalan hampir bersentuhan', w.lenMin, w.lenMax, w.len)
       + S('run.tz', 'Geser rantai maju (+) / mundur (−)', '', w.tzLo, w.tzHi, w.tShift) + (w.own0 ? '<div class="chips wsc"><button class="chip" id="wsTrkAuto">Rantai otomatis</button></div>' : '')
-      + (w.bogies.length ? '<div class="wsl">Letak bogie</div>' + (w.bogies.length > 1 ? S('run.bgap', 'Jarak antar bogie', R.bgap > 0 ? 'diatur sendiri' : 'otomatis (merata)', w.bMin, w.bMax, w.bGap) : '') + S('run.bz', 'Geser semua bogie maju (+) / mundur (−)', '', -w.bRoom, w.bRoom, w.bOff)
-        + (w.bogies.length > 1 && w.bRoom < 0.02 ? '<p class="note">Bogie sudah memenuhi panjang rantai. Kurangi jaraknya dulu untuk menggesernya.</p>' : '') + (R.bgap > 0 || R.bz ? '<div class="chips wsc"><button class="chip" id="wsBogAuto">Bogie merata</button></div>' : '') : '') + this.transChips(bp);
+      + (w.bogies.length ? '<div class="wsl">Letak dan ukuran bogie</div>' + (w.bogies.length > 1 ? S('run.bgap', 'Jarak antar bogie', R.bgap > 0 ? 'diatur sendiri' : 'otomatis (merata)', w.bMin, w.bMax, w.bGap) : '') + S('run.bz', 'Geser semua bogie maju (+) / mundur (−)', '', -w.bRoom, w.bRoom, w.bOff)
+        + (w.bogies.length > 1 && w.bRoom < 0.02 ? '<p class="note">Bogie sudah memenuhi panjang rantai. Kurangi jaraknya dulu untuk menggesernya.</p>' : '') + S('run.bpair', 'Jarak dua roda dalam satu bogie', (R.bpair > 0 ? 'diatur sendiri' : 'otomatis') + ' · dari poros ke poros', w.pairMin, w.pairMax, w.pair) + this.slider('run.bsz', 'Tebal dan besar rangka saja', '×', 'rangka, lengan, dan pegas tanpa roda · makin besar makin berat', [0.6, 1.6, 0.05])
+        + (R.bgap > 0 || R.bz || R.bpair > 0 || R.bsz !== 1 ? '<div class="chips wsc"><button class="chip" id="wsBogAuto">Bogie bawaan</button></div>' : '') : '') + this.transChips(bp);
+  }
+  // the whole bogie follows its wheels' diameter: wheels, arms, frame and the space between the wheels
+  bogieSize(bp) {
+    const q = JSON.parse(JSON.stringify(bp)); let hi = 0.4; for (let D = 0.41; D <= 1.2; D += 0.01) { q.run.D = D; if (bp.run.bpair > 0) q.run.bpair = bp.run.bpair * D / bp.run.D; if (!rollerLayout(q).fits) break; hi = D; }
+    hi = Math.max(bp.run.D, Math.round(hi * 100) / 100);
+    return this.slider('run.D', 'Ukuran bogie beserta rodanya', ' m', `diameter roda; rangka, lengan, dan jarak rodanya ikut membesar · paling besar ${hi.toFixed(2)} m untuk ${bp.run.n / 2} bogie`, [0.4, Math.max(hi, 0.41), 0.01]);
   }
   transChips(bp) {
     const t = bp.off && bp.off.trans, m = this.mv('trans'), f = t && (m ? m.v[1] > (m.z[0] + m.z[1]) / 2 : t[1] > 0), B = (id, on, l) => `<button class="chip ${on ? 'on' : ''}" data-tr="${id}">${l}</button>`;
@@ -190,7 +197,7 @@ export class Workshop {
       case 'run': return `${this.chips('drive', DRIVES, 'Jenis penggerak')}
         ${d === 'wheel' ? this.slider('run.n', 'Jumlah gandar', '', `${bp.run.n * 2}x${bp.run.n * 2} · semua roda penggerak`, [2, 6, 1]) : bp.run.lay === 'bogie' ? this.slider('run.n', 'Jumlah roda bogie per sisi', '', `${bp.run.n / 2} bogie × 2 roda · tiap langkah menambah atau mengurangi satu bogie · bila tidak muat, diameter roda mengecil sendiri`, [2, 10, 2]) : this.slider('run.n', 'Roda jalan per sisi', '', '', [2, 10, 1])}
         ${d !== 'wheel' ? this.chips('run.wm', WHEELS, 'Model roda jalan') + '<div class="chips wsc"><button class="chip" id="wsSherman">Pasang set Sherman (roda jari-jari + bogie)</button></div>' + this.chips('run.lay', LAYS, 'Susunan roda jalan') + this.layNote(bp) : ''}
-        ${this.slider('run.D', d === 'wheel' ? 'Diameter ban' : 'Diameter roda jalan', ' m')}${this.slider('run.tw', d === 'wheel' ? 'Lebar ban' : 'Lebar rantai', ' m', d === 'wheel' ? '' : 'lebih lebar = tekanan tanah lebih kecil')}
+        ${d !== 'wheel' && bp.run.lay === 'bogie' ? this.bogieSize(bp) : this.slider('run.D', d === 'wheel' ? 'Diameter ban' : 'Diameter roda jalan', ' m')}${this.slider('run.tw', d === 'wheel' ? 'Lebar ban' : 'Lebar rantai', ' m', d === 'wheel' ? '' : 'lebih lebar = tekanan tanah lebih kecil')}
         ${d === 'wheel' ? this.gapSlider(bp) + this.slider('run.side', 'Jarak samping (roda keluar)', ' m', `lebar jejak kiri–kanan ${(bp.hull.W + 0.08 + bp.run.tw + 2 * (bp.run.side || 0)).toFixed(2)} m · lebih lebar = lebih stabil, tidak mudah terguling`) + this.slider('run.steerAx', 'Gandar kemudi', '') : ''}${d !== 'wheel' ? this.trackSliders(bp) : ''}${d !== 'wheel' ? this.rollerSliders(bp) : ''}
         ${d !== 'track' ? this.chips('run.fender', FENDERS, 'Model fender roda') : ''}${d === 'wheel' ? this.chips('run.kit', SIDEKITS, 'Detail samping di sekitar roda (panel, pintu, kisi, lampu)') : ''}
         ${d === 'wheel' ? '<p class="note">Kendaraan roda memakai suspensi koil independen (atau hidropneumatik).</p>' + this.chips('run.susp', { coil: SUSP.coil, hydro: SUSP.hydro }, 'Suspensi') : this.chips('run.susp', Object.fromEntries(Object.entries(SUSP).filter(([k]) => k !== 'coil')), 'Suspensi')}
@@ -250,14 +257,14 @@ export class Workshop {
     const sh = $('wsSherman'); if (sh) sh.onclick = () => { const w = rollerLayout(CFG.bp); // as many bogies as the track length asks for (Sherman: three)
       Object.assign(CFG.bp.run, { wm: 'spoke', lay: 'bogie', D: 0.52, n: 2 * Math.max(1, Math.min(4, Math.round((w.zF - w.zR) / 1.75))), susp: 'vvss', rn: -1, rgap: 0, rz: 0, rh: 0, ro: [] }); save(); this.changed(true); };
     const ta = $('wsTrkAuto'); if (ta) ta.onclick = () => { CFG.bp.run.tl = CFG.bp.run.tz = 0; save(); this.changed(true); };
-    const ba = $('wsBogAuto'); if (ba) ba.onclick = () => { CFG.bp.run.bgap = CFG.bp.run.bz = 0; save(); this.changed(true); };
+    const ba = $('wsBogAuto'); if (ba) ba.onclick = () => { CFG.bp.run.bgap = CFG.bp.run.bz = CFG.bp.run.bpair = 0; CFG.bp.run.bsz = 1; save(); this.changed(true); };
     B.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { const o = CFG.bp.off || (CFG.bp.off = {}), m = this.mv('trans'), v = b.dataset.tr; if (v === 'auto') delete o.trans; else o.trans = [0, m ? m.z[v === 'front' ? 1 : 0] : v === 'front' ? 6 : -6]; save(); this.changed(true); });
     const rr = $('wsRolRow'); if (rr) rr.onclick = () => { CFG.bp.run.ro = []; save(); this.changed(true); };
     B.querySelectorAll('[data-rol]').forEach(b => b.onclick = () => { this.rolSel = +b.dataset.rol; const y = B.scrollTop; this.draw(); B.scrollTop = y; this.markers(); });
     const ga = $('wsGapAuto'); if (ga) ga.onclick = () => { CFG.bp.run.gap = 0; save(); this.changed(true); };
     B.querySelectorAll('input[type=range]').forEach(el => {
-      el.oninput = () => { const k = el.dataset.k, st = +el.step; if (/^run\.r(gap|z|h$|o\.)/.test(k)) this.ownRollers(); if (k === 'run.rn') CFG.bp.run.ro = []; setK(CFG.bp, k, +el.value); const lab = $('wsv_' + k.replace(/\./g, '_')); if (lab) lab.textContent = fmt(+el.value, st) + el.dataset.u; this.changed(false); };
-      el.onchange = () => { save(); if (/^run\.(ro\.|t[lz]$|b(gap|z)$)/.test(el.dataset.k) || ['run.n', 'run.D', 'run.halfLen', 'run.rn', 'run.rgap', 'run.rz', 'run.rh', 'run.gap', 'run.side', 'gun.L'].includes(el.dataset.k)) this.changed(true); };
+      el.oninput = () => { const k = el.dataset.k, st = +el.step; if (/^run\.r(gap|z|h$|o\.)/.test(k)) this.ownRollers(); if (k === 'run.rn') CFG.bp.run.ro = []; if (k === 'run.D' && CFG.bp.run.lay === 'bogie' && CFG.bp.run.bpair > 0) CFG.bp.run.bpair *= +el.value / CFG.bp.run.D; setK(CFG.bp, k, +el.value); const lab = $('wsv_' + k.replace(/\./g, '_')); if (lab) lab.textContent = fmt(+el.value, st) + el.dataset.u; this.changed(false); };
+      el.onchange = () => { save(); if (/^run\.(ro\.|t[lz]$|b(gap|z|pair|sz)$)/.test(el.dataset.k) || ['run.n', 'run.D', 'run.halfLen', 'run.rn', 'run.rgap', 'run.rz', 'run.rh', 'run.gap', 'run.side', 'gun.L'].includes(el.dataset.k)) this.changed(true); };
     });
     B.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
       const k = b.dataset.c; let v = b.dataset.v; if (!isNaN(+v) && k !== 'gun.id' && k !== 'eng' && k !== 'trans') v = +v;
