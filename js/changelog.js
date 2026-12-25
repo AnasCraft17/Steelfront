@@ -2,6 +2,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 112, title: 'Roda Sherman dan geser rol satu per satu', items: [
+    'Bengkel, tab Gerak: model roda jalan bisa diganti: pelat datar, jari-jari (Sherman awal), cekung pres (Sherman akhir) atau berlubang (T-34).',
+    'Susunan baru Bogie berpasangan seperti Sherman, lengkap dengan pegas volut. Tombol Pasang set Sherman memasang semuanya sekaligus, juga di half-track.',
+    'Bengkel, tab Gerak: setiap rol penahan rantai kini bisa digeser sendiri-sendiri, lewat slider atau dengan menyeret titiknya di model.',
+    'Rol tidak bisa saling menabrak. Tombol Ratakan mengembalikan semua rol ke jarak yang sama.',
+  ] },
   { id: 111, title: 'Roda selang-seling dan rol rantai', items: [
     'Bengkel, tab Gerak: susunan roda jalan kini bisa Selang-seling seperti Tiger I atau Tumpang tindih seperti Tiger II, juga untuk half-track.',
     'Bengkel, tab Gerak: jumlah rol penahan rantai atas kini bisa diatur, dari 0 sampai 8 per sisi.',

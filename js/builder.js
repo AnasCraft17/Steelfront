@@ -61,7 +61,9 @@ export const DRIVES = { track: 'Rantai', wheel: 'Roda', half: 'Half-track' };
 export const TURRET_TYPES = { box: 'Dilas (kotak)', cast: 'Cor (bulat)', casemate: 'Kasemat (tanpa turret)', open: 'Dudukan terbuka (artileri)' };
 export const FENDERS = { round: 'Bulat (mengikuti roda)', box: 'Kotak', none: 'Tanpa fender' };
 // road wheels of a tracked vehicle: one row, or neighbouring axles' discs lying in different planes so big wheels overlap
-export const LAYS = { single: { name: 'Biasa (sebaris)' }, inter: { name: 'Selang-seling (Tiger I)', note: 'Piringan tiap gandar menyelip di antara piringan gandar sebelahnya.' }, over: { name: 'Tumpang tindih (Tiger II)', note: 'Bergantian: satu gandar di sisi luar dan dalam, gandar berikutnya di tengah.' } };
+export const LAYS = { single: { name: 'Biasa (sebaris)' }, inter: { name: 'Selang-seling (Tiger I)', note: 'Piringan tiap gandar menyelip di antara piringan gandar sebelahnya.' }, over: { name: 'Tumpang tindih (Tiger II)', note: 'Bergantian: satu gandar di sisi luar dan dalam, gandar berikutnya di tengah.' }, bogie: { name: 'Bogie berpasangan (Sherman)', note: 'Roda kecil berpasangan pada bogie luar lambung dengan pegas volut di tengahnya; tiap bogie punya satu rol penahan rantai. Jumlah roda selalu genap.' } };
+// what the road wheels of a tracked vehicle look like
+export const WHEELS = { dish: { name: 'Pelat datar' }, spoke: { name: 'Jari-jari (Sherman awal)' }, stamp: { name: 'Cekung pres (Sherman akhir)' }, holes: { name: 'Berlubang (T-34)' } };
 export const SIDEKITS = { full: 'Lengkap', plain: 'Panel polos', none: 'Tanpa' }; // between the wheels
 export const CABS = { hatch: 'Palka rata', cabin: 'Kabin menonjol', truck: 'Kabin truk' };
 export const ARMOR_MATS = { rha: 'Baja RHA', comp: 'Komposit' };
@@ -138,23 +140,33 @@ const setK = (o, k, v) => { const p = k.split('.'), l = p.pop(); p.reduce((a, b)
 export { getK, setK };
 // tracked vehicles: the sprocket and idler circles, and the return rollers that carry the top run.
 // run.rn = number of rollers per side (-1 = automatic: only where the road wheels are small), run.rgap = their spacing
-// (0 = evenly spread), run.rz = the whole set moved forward (+) or back, run.rh = lifted above the line between the ends
+// (0 = evenly spread), run.rz = the whole set moved forward (+) or back, run.rh = lifted above the line between the ends,
+// run.ro = each roller's own shift from its place in the row (rear to front); they keep their order and never touch
 export const TRACK_T = 0.075, ROLLER_R = 0.105;
 export function rollerLayout(bp) {
   const r = bp.run, h = bp.hull, L = h.L, half = bp.drive === 'half', wR = r.D / 2, rs = Math.max(0.26, Math.min(0.42, wR * 0.8)), ri = Math.max(0.24, Math.min(0.4, wR * 0.75));
   const stag = r.lay === 'inter' || r.lay === 'over', kA = stag ? 1 : 0.7; // overlapping discs reach under the sprocket's plane: keep them clear of it
   const zF = half ? -L / 2 + L * r.halfLen : L / 2 - 0.12 - rs * 0.4, zR = -(L / 2 - 0.12 - ri * 0.4), sprFront = half || !h.engFront; // a rear engine still drives front sprockets on most tanks
   const yS = TRACK_T + Math.max(wR, rs) + 0.18, yI = TRACK_T + Math.max(wR, ri) + 0.14, zA = zR + ri + wR * kA, zB = zF - rs - wR * kA, road = [];
-  for (let i = 0; i < r.n; i++) road.push(r.n === 1 ? (zA + zB) / 2 : zA + (zB - zA) * i / (r.n - 1));
+  // bogies: the wheels stand in pairs, close together, with a wider space between the pairs
+  const m = r.lay === 'bogie' && r.n >= 2 ? r.n >> 1 : 0, sp = r.D + 0.04, pair = m ? Math.max(sp, Math.min(r.D * 1.16, (zB - zA - (m - 1) * sp) / m)) : 0, bogies = [];
+  for (let i = 0; i < m; i++) { const c = m === 1 ? (zA + zB) / 2 : zA + pair / 2 + (zB - zA - pair) * i / (m - 1); bogies.push(c); road.push(c - pair / 2, c + pair / 2); }
+  const fits = !m || zB - zA >= (2 * m - 1) * sp - 1e-6;
+  if (!m) for (let i = 0; i < r.n; i++) road.push(r.n === 1 ? (zA + zB) / 2 : zA + (zB - zA) * i / (r.n - 1));
   const circ = [{ z: zF, y: sprFront ? yS : yI, r: sprFront ? rs : ri }, { z: zR, y: sprFront ? yI : yS, r: sprFront ? ri : rs }], [f, b] = circ, top = z => b.y + b.r + (f.y + f.r - b.y - b.r) * (z - zR) / (zF - zR);
-  const auto = !(r.rn >= 0), n = auto ? Math.max(top(zF), top(zR)) - (TRACK_T + 2 * wR) > 0.12 ? Math.max(2, Math.min(4, Math.round((zF - zR) / 1.6))) : 0 : r.rn;
+  const auto = !(r.rn >= 0), n = auto ? Math.max(top(zF), top(zR)) - (TRACK_T + 2 * wR) > 0.12 ? m || Math.max(2, Math.min(4, Math.round((zF - zR) / 1.6))) : 0 : r.rn;
   const z0 = zR + b.r + ROLLER_R, z1 = zF - f.r - ROLLER_R, min = 2 * ROLLER_R + 0.03, max = n > 1 ? Math.max(min, (z1 - z0) / (n - 1)) : 0, even = (zF - zR) / (n + 1);
   const gap = n > 1 ? Math.min(max, Math.max(min, !auto && r.rgap > 0 ? r.rgap : even)) : 0, room = Math.max(0, (z1 - z0 - gap * (n - 1)) / 2), mid = (z0 + z1) / 2, dflt = Math.min(room, Math.max(-room, (zF + zR) / 2 - mid));
   const lo = -room - dflt, hi = room - dflt, off = auto ? 0 : Math.min(hi, Math.max(lo, r.rz || 0)), zs = []; for (let i = 0; i < n; i++) zs.push(mid + dflt + off + gap * (i - (n - 1) / 2));
+  if (auto && m && n === m) for (let i = 0; i < n; i++) zs[i] = Math.min(z1 - min * (n - 1 - i), Math.max(z0 + min * i, bogies[i])); // one over each bogie
+  const base = zs.slice(), ro = auto || !Array.isArray(r.ro) ? [] : r.ro, own = ro.some(v => v); if (own) {
+    for (let i = 0; i < n; i++) zs[i] = Math.max(i ? zs[i - 1] + min : z0, zs[i] + (ro[i] || 0));
+    for (let i = n - 1; i >= 0; i--) zs[i] = Math.min(i < n - 1 ? zs[i + 1] - min : z1, zs[i]); }
+  const each = zs.map((z, i) => ({ v: z - base[i], lo: Math.min(z, i ? zs[i - 1] + min : z0) - base[i], hi: Math.max(z, i < n - 1 ? zs[i + 1] - min : z1) - base[i] })); // shift now, and how far it may go
   // rollers must clear the road wheels below them; the set keeps one line, so all are lifted alike
   let need = 0; for (const z of zs) for (const w of road) { const q = Math.abs(z - w), d = wR + ROLLER_R + 0.02; if (q < d) need = Math.max(need, TRACK_T + wR + Math.sqrt(d * d - q * q) + ROLLER_R - top(z)); }
   const roof = Math.max(0, h.clr + h.H - 0.4 - Math.max(top(zF), top(zR))), lift = n ? Math.min(roof, need + (auto ? 0 : r.rh || 0)) : 0;
-  return { stag, zA, zB, pitch: r.n > 1 ? (zB - zA) / (r.n - 1) : 9, zF, zR, rs, ri, sprFront, circ, road, auto, n, gap, min, max, off, lo, hi, need, roof, lift, rollers: zs.map(z => ({ z, y: top(z) + lift - ROLLER_R, r: ROLLER_R })) };
+  return { stag, bogies, pair, fits, zA, zB, pitch: r.n > 1 ? (zB - zA) / (r.n - 1) : 9, zF, zR, rs, ri, sprFront, circ, road, auto, n, gap, min, max, off, lo, hi, need, roof, lift, own, each, rollers: zs.map(z => ({ z, y: top(z) + lift - ROLLER_R, r: ROLLER_R })) };
 }
 // overlapping road wheels: how many axles give the Tiger's overlap (axles 0.65 wheel diameters apart)
 export function stagCount(bp) { const w = rollerLayout(bp); return Math.min(LIMITS['run.n'][1], Math.max(3, Math.round((w.zB - w.zA) / (bp.run.D * 0.65)) + 1)); }
@@ -188,9 +200,16 @@ export function sanitizeBP(bp0) {
   bp.crew.radio = !!bp.crew.radio;
   bp.run.rn = Number.isFinite(+bp.run.rn) && bp.run.rn !== null && +bp.run.rn >= 0 ? Math.min(8, Math.round(+bp.run.rn)) : -1; // return rollers, see rollerLayout
   for (const [k, a, b] of [['rgap', 0, 6], ['rz', -5, 5], ['rh', 0, 0.35]]) bp.run[k] = Math.min(b, Math.max(a, +bp.run[k] || 0));
+  bp.run.ro = Array.isArray(bp.run.ro) ? bp.run.ro.slice(0, 8).map(v => Math.min(8, Math.max(-8, +v || 0))) : [];
   if (!LAYS[bp.run.lay]) bp.run.lay = 'single';
+  if (!WHEELS[bp.run.wm]) bp.run.wm = 'dish';
+  if (bp.run.lay === 'bogie' && bp.drive !== 'wheel') { // an even number of wheels that do not touch
+    bp.run.n = Math.min(10, bp.run.n + bp.run.n % 2);
+    while (bp.run.D > 0.4 && !rollerLayout(bp).fits) bp.run.D = Math.round((bp.run.D - 0.01) * 100) / 100;
+    while (bp.run.n > 2 && !rollerLayout(bp).fits) bp.run.n -= 2;
+  }
   // every second axle shares a plane, so its wheels must not touch
-  if (bp.run.lay !== 'single' && bp.drive !== 'wheel') while (bp.run.D > 0.4 && bp.run.D > 2 * rollerLayout(bp).pitch - 0.05) bp.run.D = Math.round((bp.run.D - 0.01) * 100) / 100;
+  if ((bp.run.lay === 'inter' || bp.run.lay === 'over') && bp.drive !== 'wheel') while (bp.run.D > 0.4 && bp.run.D > 2 * rollerLayout(bp).pitch - 0.05) bp.run.D = Math.round((bp.run.D - 0.01) * 100) / 100;
   if (!FENDERS[bp.run.fender]) bp.run.fender = 'round';
   if (!SIDEKITS[bp.run.kit]) bp.run.kit = 'full';
   if (!CABS[bp.hull.cab]) bp.hull.cab = 'hatch';
@@ -353,9 +372,43 @@ function silencer(r, len, x, y, z, s, out) {
 
 // road wheel (dual disc with rubber tyres) / tyre / sprocket / idler, centred at (x, y, z), axis along x
 // planes: [i, j] = the two of four planes across the track its discs lie in (0 = outside), gap = room for the axle
-function roadWheel(r, w, x, y, z, dual, planes, gap = 1) {
+// one wheel disc of the chosen model: rubber tyre on a rim, then spokes, a pressed dish, a holed plate or a flat plate
+function wheelDisc(out, wm, r, ww, xc, y, z) {
+  const ring = (pts, col, seg = 28) => { const g = new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a * r, b * ww)), seg); g.rotateZ(Math.PI / 2); g.translate(xc, y, z); out.push(paint(g, col)); };
+  const at = (n, rr, f) => { for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; f(y + Math.cos(a) * r * rr, z + Math.sin(a) * r * rr, a); } };
+  if (wm === 'spoke' || wm === 'stamp') {
+    ring([[0.83, -0.46], [0.97, -0.5], [1, -0.44], [1, 0.44], [0.97, 0.5], [0.83, 0.46]], RUBBER); // tyre
+    if (wm === 'spoke') {
+      ring([[0.84, -0.5], [0.84, 0.5], [0.79, 0.52], [0.72, 0.4], [0.72, -0.4], [0.79, -0.52], [0.84, -0.5]].reverse(), PAINT); // rim, open in the middle
+      at(5, 0.51, (yy, zz, a) => { out.push(boxM(ww * 0.42, r * 0.5, r * 0.17, xc, yy, zz, PAINT, 0, a), boxM(ww * 0.74, r * 0.48, r * 0.055, xc, yy, zz, PAINT, 0, a)); }); // spokes with a rib
+      out.push(cylX(r * 0.33, ww * 0.8, xc, y, z, PAINT, 20));
+    } else {
+      ring([[0, -0.36], [0.26, -0.36], [0.34, -0.12], [0.62, -0.16], [0.74, -0.42], [0.8, -0.53], [0.85, -0.5], [0.85, 0.5], [0.8, 0.53], [0.74, 0.42], [0.62, 0.16], [0.34, 0.12], [0.26, 0.36], [0, 0.36]], PAINT);
+    }
+    out.push(cylX(r * 0.2, ww + 0.03, xc, y, z, METAL, 14)); at(6, 0.26, (yy, zz) => out.push(cylX(0.014, ww * 0.8 + 0.02, xc, yy, zz, DARK, 6))); return;
+  }
+  out.push(cylX(r, ww, xc, y, z, RUBBER, 22), cylX(r * 0.86, ww + 0.012, xc, y, z, PAINT, 22), cylX(r * 0.3, ww + 0.04, xc, y, z, METAL, 12));
+  if (wm === 'holes') { at(10, 0.62, (yy, zz) => out.push(cylX(r * 0.1, ww + 0.016, xc, yy, zz, DARK, 12))); out.push(cylX(r * 0.42, ww + 0.026, xc, y, z, PAINT, 20)); }
+  at(6, 0.2, (yy, zz) => out.push(cylX(0.022, ww + 0.05, xc, yy, zz, DARK, 6)));
+}
+// Sherman-type bogie: a bracket on the hull side, two volute springs in it and an arm to each wheel, on both sides of the wheels
+function bogieGeo(out, s, trackX, tw, hullX, y, z, pair, D, top) {
+  const R = D / 2, hw = tw * 0.3, a = Math.max(0.02, Math.min(0.045, tw * 0.09)), y0 = y + R * 0.2, y1 = Math.max(y0 + 0.12, top), h = y1 - y0;
+  for (const q of [-1, 1]) { const x = s * trackX + q * (hw + a / 2 + 0.012);
+    const sh = new THREE.Shape(); sh.moveTo(-pair * 0.2, 0); sh.lineTo(pair * 0.2, 0); sh.lineTo(pair * 0.36, h * 0.5); sh.lineTo(pair * 0.3, h); sh.lineTo(-pair * 0.3, h); sh.lineTo(-pair * 0.36, h * 0.5); sh.closePath();
+    const hole = new THREE.Path(); hole.moveTo(-pair * 0.17, h * 0.3); hole.lineTo(-pair * 0.17, h * 0.84); hole.lineTo(pair * 0.17, h * 0.84); hole.lineTo(pair * 0.17, h * 0.3); hole.closePath(); sh.holes.push(hole);
+    const g = new THREE.ExtrudeGeometry(sh, { depth: a, bevelEnabled: false }); g.translate(0, 0, -a / 2); g.rotateY(Math.PI / 2); g.translate(x, y0, z); out.push(paint(g, PAINT));
+    for (const e of [-1, 1]) { const dz = pair / 2, dy = R * 0.34, l = Math.hypot(dz, dy); // arm from the bracket's foot down to the axle
+      out.push(boxM(a * 0.8, Math.max(0.05, R * 0.24), l, x, y + dy / 2, z + e * dz / 2, PAINT, 0, e * Math.atan2(dy, dz)), cylX(R * 0.22, a * 1.15, x, y, z + e * dz, METAL, 14)); }
+    out.push(cylX(R * 0.2, a * 1.3, x, y + R * 0.34, z, METAL, 12)); }
+  const cylY = (r, hh, yy, zz, col) => { const g = new THREE.CylinderGeometry(r, r * 0.8, hh, 14); g.translate(s * trackX, yy, zz); return paint(g, col); };
+  for (const e of [-1, 1]) for (let i = 0; i < 4; i++) out.push(cylY(pair * 0.075 * (1 - i * 0.06), h * 0.12, y0 + h * (0.38 + i * 0.13), z + e * pair * 0.085, i % 2 ? DARK : METAL)); // volute springs
+  out.push(boxM(hw * 2 + 0.03, h * 0.12, pair * 0.56, s * trackX, y1 - h * 0.06, z, PAINT)); // cap
+  const xo = trackX - hw; out.push(boxM(xo - hullX + 0.06, h * 0.7, pair * 0.4, s * (xo + hullX - 0.06) / 2, y0 + h * 0.6, z, PAINT)); // to the hull
+}
+function roadWheel(r, w, x, y, z, dual, planes, gap = 1, wm = 'dish') {
   const out = [], side = Math.sign(x) || 1;
-  const disc = (xc, ww) => { out.push(cylX(r, ww, xc, y, z, RUBBER, 22)); out.push(cylX(r * 0.86, ww + 0.012, xc, y, z, PAINT, 22)); out.push(cylX(r * 0.3, ww + 0.04, xc, y, z, METAL, 12)); for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; out.push(cylX(0.022, ww + 0.05, xc, y + Math.cos(a) * r * 0.2, z + Math.sin(a) * r * 0.2, DARK, 6)); } };
+  const disc = (xc, ww) => wheelDisc(out, wm, r, ww, xc, y, z);
   if (planes) { const pw = w / 4, ww = pw - Math.min(0.035, pw * 0.25), X = i => x + side * (w / 2 - pw * (i + 0.5)); for (const i of planes) disc(X(i), ww); out.push(cylX(Math.max(0.015, Math.min(0.06, gap - 0.01)), Math.abs(X(planes[1]) - X(planes[0])), (X(planes[0]) + X(planes[1])) / 2, y, z, METAL, 10)); }
   else if (dual) { const ww = w * 0.36; disc(x + side * (w * 0.5 - ww / 2), ww); disc(x - side * (w * 0.5 - ww / 2), ww); }
   else disc(x, w * 0.6);
@@ -739,10 +792,11 @@ export function buildVehicle(bp0, opts = {}) {
   // wheeled: run.side pushes the wheels out from the hull (a wider track: steadier against rolling over)
   const trackX = W / 2 + gap + tw / 2 + (drive === 'wheel' ? r.side || 0 : 0);
   let FC = 0.1; // clear height between a tyre and its fender (m)
-  let planesOf = null; let runTop = 0, rollerZ = [], belt = null, beltLen = 0, roadZ = [];
+  let planesOf = null; const mvRol = {}; let runTop = 0, rollerZ = [], belt = null, beltLen = 0, roadZ = [];
   const wheelR = r.D / 2;
   if (drive === 'track' || drive === 'half') {
-    const { zF, zR, circ: ends, sprFront, road, rollers, stag, pitch } = rollerLayout(bp); roadZ.push(...road);
+    const { zF, zR, circ: ends, sprFront, road, rollers, stag, pitch, each, bogies, pair } = rollerLayout(bp);
+    rollers.forEach((q, i) => { mvRol['rol' + i] = { p: [trackX + tw / 2 + 0.05, q.y, q.z], v: [0, each[i].v], x: null, z: [each[i].lo, each[i].hi] }; }); roadZ.push(...road);
     if (stag && road.length > 1) planesOf = i => ({ p: r.lay === 'inter' ? [i % 2, i % 2 + 2] : i % 2 ? [1, 2] : [0, 3], gap: pitch - wheelR });
     const circ = [...ends]; for (const z of roadZ) circ.push({ z, y: trackT + wheelR, r: wheelR });
     rollerZ = rollers.map(q => [q.z, q.y + q.r]); belt = { circ: circ.concat(rollers), x: trackX };
@@ -755,6 +809,9 @@ export function buildVehicle(bp0, opts = {}) {
     for (const ro of rollers) for (const s of [1, -1]) { // rubber-tyred double roller on a stub axle from the hull side
       for (const q of [-1, 1]) hullG.push(cylX(ro.r, tw * 0.17, s * trackX + q * tw * 0.17, ro.y, ro.z, RUBBER, 20), cylX(ro.r * 0.74, tw * 0.17 + 0.02, s * trackX + q * tw * 0.17, ro.y, ro.z, METAL, 18), cylX(ro.r * 0.34, tw * 0.17 + 0.06, s * trackX + q * tw * 0.17, ro.y, ro.z, PAINT, 12));
       const xi = W / 2 - 0.06, xo = trackX + tw * 0.27; hullG.push(cylX(ro.r * 0.3, xo - xi, s * (xi + xo) / 2, ro.y, ro.z, METAL, 10), cylX(ro.r * 0.62, 0.05, s * (W / 2 + 0.01), ro.y, ro.z, METAL, 12)); }
+    for (const zc of bogies) for (const s of [1, -1]) { // its head stays under the belt's top run and its own roller
+      const under = Math.min(...ends.map(q => q.y + q.r)) - 0.1, top = rollers.reduce((v, q) => Math.abs(q.z - zc) < q.r + pair * 0.3 ? Math.min(v, q.y - q.r - 0.015) : v, under);
+      bogieGeo(hullG, s, trackX, tw, W / 2, trackT + wheelR, zc, pair, r.D, Math.min(top, trackT + r.D + 0.3)); }
     const bL = beltGeo(belt.circ, trackX, tw, trackT, 0.17); runTop = bL.top; beltLen = bL.len;
     mass.tracks = 2 * beltLen * tw * 0.3; mass.wheels = 2 * (r.n * (0.06 + 0.25 * r.D * r.D) + 0.2 + 0.6 * r.D * r.D);
     mass.susp = 2 * r.n * SU.kg / 1000;
@@ -824,7 +881,7 @@ export function buildVehicle(bp0, opts = {}) {
   // lights, tow hooks, driver's hatch & periscopes, engine deck grille, exhausts, tool boxes
   // the driver's place: seat, hatch or cabin move together (bp.crew.pos.driver), kept on the hull roof
   const outlets = []; // exhaust mouths: { p, d, r } in metres, where the smoke comes out
-  const mv = {}, clampR = (v, a, b) => b < a ? (a + b) / 2 : Math.min(b, Math.max(a, v)); // mv: the movable parts for the garage
+  const mv = { ...mvRol }, clampR = (v, a, b) => b < a ? (a + b) / 2 : Math.min(b, Math.max(a, v)); // mv: the movable parts for the garage
   const zin0 = Math.max(zrB, zrT), zin1 = Math.min(zfB, zfT), front = zin1 - 0.15, rear = zin0 + 0.15;
   const cabin = h.cab === 'cabin', cW = 0.98, cL = 1.15, cH = 0.4, dq = bp.crew.pos.driver || [0, 0];
   const dx0 = (h.engFront ? -1 : 1) * 0.42 * (W / 2), dz0 = zfT - (cabin ? cL / 2 + 0.05 : 0.55);
@@ -1315,7 +1372,7 @@ export function buildVehicle(bp0, opts = {}) {
   stations.forEach((st, i) => {
     for (const s of [1, -1]) {
       const x = s * trackX, gg = st.kind === 'tyre' ? tyreWheel(st.r, drive === 'half' ? 0.28 : tw, x, st.y, st.z)
-        : st.kind === 'road' ? roadWheel(st.r, tw, x, st.y, st.z, tw > 0.45, planesOf && planesOf(roadZ.indexOf(st.z)).p, planesOf && planesOf(0).gap) : st.kind === 'sprocket' ? sprocket(st.rr, tw, x, st.y, st.z) : idler(st.rr, tw, x, st.y, st.z);
+        : st.kind === 'road' ? roadWheel(st.r, tw, x, st.y, st.z, tw > 0.45 && r.lay !== 'bogie', planesOf && planesOf(roadZ.indexOf(st.z)).p, planesOf ? planesOf(0).gap : 1, r.wm) : st.kind === 'sprocket' ? sprocket(st.rr, tw, x, st.y, st.z) : idler(st.rr, tw, x, st.y, st.z);
       gg.computeBoundingBox(); toModel(gg); gg.computeBoundingBox();
       const c = V(x * K, st.y * K, st.z * K), rad = (st.r || st.rr) * K;
       parts['wheel' + (s > 0 ? 'L' : 'R') + i] = { geos: [{ geo: gg, mat, mi: 8 }], pivot: c, rad, minY: c.y - rad, tyre: st.kind === 'tyre' };
