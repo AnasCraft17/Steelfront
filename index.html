@@ -6,6 +6,11 @@
 <title>Steel Front tank simulator</title>
 <meta name="claude:search" content="A 3D tank combat simulator in the browser with an M1 Abrams, ballistic shells, armor penetration, module damage and destructible buildings. Players drive with a touch joystick, keyboard or gamepad, aim through a gunner sight and fight AI tanks in training, free roam, missions, survival and a short campaign. Dark military interface over a sunlit 3D terrain.">
 <style>
+/* Barlow has no Cyrillic: these letters come from Roboto Condensed (OFL) */
+@font-face{font-family:"Barlow Condensed";font-weight:600;font-display:swap;src:url(assets/fonts/roboto-condensed-cyrillic-600-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:"Barlow Condensed";font-weight:700;font-display:swap;src:url(assets/fonts/roboto-condensed-cyrillic-700-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:"Barlow";font-weight:400;font-display:swap;src:url(assets/fonts/roboto-condensed-cyrillic-400-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+@font-face{font-family:"Barlow";font-weight:600;font-display:swap;src:url(assets/fonts/roboto-condensed-cyrillic-600-normal.woff2) format('woff2');unicode-range:U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
 :root{--bg:#0d1210;--panel:rgba(14,20,17,.86);--ink:#e8ede6;--dim:#9aa69c;--acc:#c8e64a;--warn:#ff6a3d;--ok:#6fd38a;--line:rgba(200,230,74,.25)}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:#000;color:var(--ink);font:15px/1.45 "Barlow","Segoe UI",Roboto,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -84,6 +89,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 </div></div>
 
 <div id="scrMain" class="screen hidden">
+  <label class="chip" style="position:absolute;right:max(16px,env(safe-area-inset-right));top:max(16px,env(safe-area-inset-top));display:inline-flex;align-items:center;gap:6px;padding-top:0;padding-bottom:0">🌐 <select id="mainLang" aria-label="Bahasa / Language / Язык" style="background:#141c17;color:inherit;border:0;font:inherit;min-height:32px"></select></label>
   <h2 style="display:flex;align-items:center;gap:12px"><img src="assets/ui/logo_icon.webp" alt="" style="width:64px;height:64px;border-radius:14px;box-shadow:0 4px 14px #0008">STEEL FRONT</h2>
   <p class="sub tagline"><b>RANCANG. TEMBUS. TAKLUKKAN.</b><span>Setiap derajat kemiringan baja menentukan siapa yang pulang.</span></p>
   <div id="updBox" class="warnbox hidden" style="max-width:420px"><span id="updTxt"></span><ul id="updList" class="hidden"></ul>
@@ -96,7 +102,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
     <button class="mbtn" data-go="scrSettings">Pengaturan <small>Grafis · kontrol · audio</small></button>
     <button class="mbtn" data-go="scrAccount">Akun <small id="acctLabel">Tamu</small></button>
   </div>
-  <button class="chip" id="btnChanges" style="margin-top:10px">Catatan update</button>
+  <div class="chips" style="margin-top:10px;align-items:center"><button class="chip" id="btnChanges">Catatan update</button></div>
   <p class="note" style="margin-top:16px">Kontrol: joystick kiri = jalan, geser layar kanan = turret, atau WASD + mouse, atau gamepad.</p>
 </div>
 
@@ -183,6 +189,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 <div id="scrSettings" class="screen hidden">
   <button class="back" data-go="scrMain" id="setBack">← Kembali</button>
   <h2>Pengaturan</h2>
+  <div class="row" style="max-width:420px;margin-bottom:10px"><label for="selLang">🌐 Bahasa · Language · Язык</label><select id="selLang"></select></div>
   <div class="grid2">
     <div class="card"><h3>Grafis</h3>
       <div class="chips" id="presetChips" style="margin-bottom:8px"></div>

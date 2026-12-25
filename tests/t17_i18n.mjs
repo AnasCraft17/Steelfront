@@ -1,0 +1,24 @@
+// Languages: every dictionary row is complete, placeholders match, and lookups work on composed texts.
+import assert from 'node:assert';
+import { DICT } from '../js/i18n-dict.js';
+const cnt = (s, c) => s.split(c).length - 1, seen = new Set();
+for (const e of DICT) {
+  assert(e.length === 3 && e.every(x => x), 'row ' + e[0]); assert(!seen.has(e[0]), 'double ' + e[0]); seen.add(e[0]);
+  if (!e[0].includes('P#K')) for (const c of ['#', '{}']) for (const i of [1, 2]) assert.equal(cnt(e[i], c), cnt(e[0], c), `${c} in "${e[0]}" -> "${e[i]}"`);
+}
+globalThis.MutationObserver ??= class { observe() {} };
+globalThis.document = { documentElement: {}, body: { nodeType: 9 } };
+const { t, setLang } = await import('../js/i18n.js');
+setLang('en');
+assert.equal(t('Terbang 1,5 s'), 'Flight 1,5 s');
+assert.equal(t('Sisa'), 'Sisa');
+assert.equal(t('Gelombang 2/5 · musuh 3'), 'Wave 2/5 · enemies 3');
+assert.equal(t('Diesel 550 L'), 'Diesel 550 L');
+assert.equal(t('Cross-drive M1: kemudi, rem dan gigi dalam satu unit. Konverter torsi: tarikan kuat dari diam.'), 'M1 cross-drive: steering, brakes and gears in one unit. Torque converter: strong pull from standstill.');
+assert.equal(t('Kena Track kiri (hancur)'), 'Hit Left track (destroyed)');
+assert.equal(t('GARASI · MBT MODERN'), 'GARAGE · MODERN MBT');
+setLang('ru');
+assert.equal(t('Target tersisa: 3/8 · amunisi tak terbatas'), 'Осталось целей: 3/8 · боекомплект не ограничен');
+assert.equal(t('120 mm'), '120 мм');
+setLang('id'); assert.equal(t('Gelombang 2'), 'Gelombang 2');
+console.log('i18n ok', DICT.length);

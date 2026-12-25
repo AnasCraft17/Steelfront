@@ -2,6 +2,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 119, title: 'Pilihan bahasa', items: [
+    'Pilihan bahasa di menu utama dan Pengaturan: Indonesia, Inggris, atau Rusia. Menu, HUD, bengkel, dan pesan pertempuran ikut berganti saat itu juga.',
+    'Suara kru tetap memakai rekaman yang sama. Catatan update lama hanya tersedia dalam bahasa Indonesia.',
+  ] },
   { id: 118, title: 'Undo dan redo di bengkel', items: [
     'Bengkel: tombol Undo dan Redo di kiri atas untuk membatalkan atau mengulangi perubahan rancangan, sampai 100 langkah.',
     'Satu geseran slider dihitung satu langkah. Reset dan ganti model juga bisa dibatalkan. Di komputer: Ctrl+Z dan Ctrl+Y.',

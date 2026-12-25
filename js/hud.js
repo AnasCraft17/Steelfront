@@ -1,10 +1,12 @@
 // HUD: gunner primary sight, driver / commander / loader interior instrument panels,
 // module damage diagram, minimap, status readouts and hit reports.
+import { pick } from './i18n.js';
 import { TankIcon, drawSprite } from './tankicon.js';
 import * as THREE from 'three';
 import { ARTY_SIG, GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
 import { SURF, N, HALF, CELL, WORLD, AREAS } from './terrain.js';
 import { S as CFG_S } from './config.js';
+const DIRS = { id: { 0: 'U', 45: 'TL', 90: 'T', 135: 'TG', 180: 'S', 225: 'BD', 270: 'B', 315: 'BL' }, en: { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' }, ru: { 0: 'С', 45: 'СВ', 90: 'В', 135: 'ЮВ', 180: 'Ю', 225: 'ЮЗ', 270: 'З', 315: 'СЗ' } };
 const CFG_REAL = () => CFG_S.realistic === 1;
 
 export class HUD {
@@ -39,7 +41,7 @@ export class HUD {
   drawShells() {
     const P = this.g.player;
     const hw = !!P.M.howitzer, mb = this.g.input.btnEls && this.g.input.btnEls.mg; if (mb) mb.style.visibility = hw ? 'hidden' : '';
-    const sb = this.g.input.btnEls && this.g.input.btnEls.sight; if (sb) { const t = hw ? (this.g.view === 'arty' ? 'KEMBALI' : 'ARTILERI') : 'SIGHT'; if (sb.textContent !== t) { sb.textContent = t; sb.style.fontSize = hw ? '10px' : ''; } }
+    const sb = this.g.input.btnEls && this.g.input.btnEls.sight; if (sb) { const t = hw ? (this.g.view === 'arty' ? 'KEMBALI' : 'ARTILERI') : 'SIGHT'; if (sb._t !== t) { sb.textContent = sb._t = t; sb.style.fontSize = hw ? '10px' : ''; } }
     for (const k of AMMO_ORDER) {
       const b = this.shellEls[k]; b.style.display = hw && k !== 'HE' && k !== 'SMOKE' ? 'none' : '';
       b.classList.toggle('sel', P.selAmmo === k);
@@ -47,7 +49,7 @@ export class HUD {
       const hk = P.hullAmmo ? P.hullAmmo[k] || 0 : 0;
       b.classList.toggle('empty', P.ammo[k] <= 0 && hk <= 0 && P.loaded !== k && P.loading !== k);
       b.querySelector('small').textContent = P.ammo[k] + (P.loaded === k || P.loading === k ? '+1' : '');
-      const nm = { APFSDS: 'AP', HEAT: 'HEAT', HE: 'HE', SMOKE: 'ASAP' }[k] + (hk ? ' ·' + hk : ''), be = b.querySelector('b'); if (be.textContent !== nm) be.textContent = nm; // ·n = rounds in the hull rack
+      const nm = { APFSDS: 'AP', HEAT: 'HEAT', HE: 'HE', SMOKE: 'ASAP' }[k] + (hk ? ' ·' + hk : ''), be = b.querySelector('b'); if (be._t !== nm) be.textContent = be._t = nm; // ·n = rounds in the hull rack
       b.querySelector('i').style.width = P.loading === k && P.reloadT > 0 ? Math.round((1 - P.reloadT / P.reloadDuration()) * 100) + '%' : '0';
     }
     document.getElementById('extN').textContent = P.extinguishers;
@@ -56,7 +58,7 @@ export class HUD {
     { const mb = document.getElementById('btnMed'); mb.classList.toggle('hidden', !(P.medkits > 0 || P.healing > 0)); document.getElementById('medN').textContent = P.medkits; document.getElementById('medBar').style.width = P.healing > 0 ? Math.round((1 - P.healing / MED_TIME) * 100) + '%' : '0'; mb.classList.toggle('alert', P.medkits > 0 && P.alive && !(P.healing > 0) && P.needsMed()); }
     document.getElementById('repBar').style.width = P.repairing > 0 ? Math.round((1 - P.repairing / REPAIR_TIME) * 100) + '%' : '0';
     document.getElementById('btnRep').classList.toggle('alert', P.repairKits > 0 && !(P.repairing > 0) && P.alive && (P.modules.trackL.hp <= 0 || P.modules.trackR.hp <= 0 || P.modules.engine.hp <= 0 || P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0));
-    const mg = this.g.input.btnEls && this.g.input.btnEls.mg; if (mg) { const t = 'MG\n' + P.mgAmmo + (P.mgHeat > 0.7 ? '\nPANAS' : ''); if (mg.textContent !== t) mg.textContent = t; }
+    const mg = this.g.input.btnEls && this.g.input.btnEls.mg; if (mg) { const t = 'MG\n' + P.mgAmmo + (P.mgHeat > 0.7 ? '\nPANAS' : ''); if (mg._t !== t) mg.textContent = mg._t = t; }
   }
   resize() {
     const r = Math.min(2, devicePixelRatio || 1);
@@ -109,7 +111,7 @@ export class HUD {
     const sp = Math.abs(P.speedKmh());
     const rpm = P.engineOn ? Math.round(P.rpm * 3000) : 0;
     const eng = P.engineOn ? `${rpm}<small>rpm</small>` : P.startT > 0 ? 'menyalakan…' : '<span class="warn">MESIN MATI</span>';
-    const trq = P.engineOn ? `${Math.round(P.engTorque).toLocaleString('id-ID')}<small>N·m</small>` : '—';
+    const trq = P.engineOn ? `${Math.round(P.engTorque).toLocaleString(pick('id-ID', 'en-GB', 'ru-RU'))}<small>N·m</small>` : '—';
     // speed block beside the stick (War Thunder mobile layout): speed, gear · rpm, torque, then damaged modules
     const M = P.modules, tag = (id, lbl) => { const m = M[id]; if (!m || m.hp >= 99) return ''; return `<i class="${m.hp <= 0 ? 'x' : 'd'}">${lbl}</i>`; };
     const mods = tag('engine', 'MESIN') + tag('trans', 'TRANSMISI') + tag('trackL', 'TRACK K') + tag('trackR', 'TRACK N') + tag('turretDrive', 'TURRET') + tag('breech', 'MERIAM') + tag('barrel', 'LARAS') + tag('optics', 'OPTIK') +
@@ -212,7 +214,7 @@ export class HUD {
     c.rotate(yaw - P.yaw); c.fillStyle = '#d9f26a'; c.beginPath(); c.moveTo(0, -12); c.lineTo(8, 10); c.lineTo(-8, 10); c.closePath(); c.fill(); c.restore();
     c.save(); c.translate(H, H); c.rotate(yaw - P.yaw - P.turretYaw); c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -30); c.stroke(); c.restore();
     c.fillStyle = '#fff'; c.font = '700 20px Barlow Condensed'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    const n = yaw + Math.PI; c.fillText('U', H + Math.sin(n) * (H - 14), H - Math.cos(n) * (H - 14));
+    const n = yaw + Math.PI; c.fillText(pick('U', 'N', 'С'), H + Math.sin(n) * (H - 14), H - Math.cos(n) * (H - 14));
   }
   // FPS-style compass tape at the top: the camera heading in the middle, cardinal / intercardinal points
   // (U, TL, T, TG, S, BD, B, BL) and degree marks scroll as the camera turns; a small mark shows where the gun points
@@ -222,7 +224,7 @@ export class HUD {
     const deg = toDeg(this.mmYaw), px = 5.2; // pixels per degree on the canvas (±57° visible)
     c.clearRect(0, 0, W, H);
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 4;
-    const NAMES = { 0: 'U', 45: 'TL', 90: 'T', 135: 'TG', 180: 'S', 225: 'BD', 270: 'B', 315: 'BL' };
+    const NAMES = pick(DIRS.id, DIRS.en, DIRS.ru);
     for (let a = Math.floor((deg - 60) / 5) * 5; a <= deg + 60; a += 5) {
       const x = W / 2 + (a - deg) * px, v = ((a % 360) + 360) % 360, edge = Math.abs(x - W / 2) / (W / 2);
       c.globalAlpha = Math.max(0, 1 - edge * edge) * 0.95;
@@ -444,7 +446,7 @@ export class HUD {
     for (let d = -60; d <= 60; d += 5) {
       const a = Math.round(deg / 5) * 5 + d, x = W / 2 + (a - deg) * 6 * r; const h = a % 30 === 0 ? 12 : 6;
       c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + h * r); c.stroke();
-      if (a % 30 === 0) { const v = ((a % 360) + 360) % 360; c.fillText(v === 0 ? 'U' : v === 90 ? 'T' : v === 180 ? 'S' : v === 270 ? 'B' : String(v), x, y + 28 * r); }
+      if (a % 30 === 0) { const v = ((a % 360) + 360) % 360; c.fillText(v % 90 === 0 ? pick(DIRS.id, DIRS.en, DIRS.ru)[v] : String(v), x, y + 28 * r); }
     }
     c.beginPath(); c.moveTo(W / 2, y - 6 * r); c.lineTo(W / 2 - 5 * r, y - 14 * r); c.lineTo(W / 2 + 5 * r, y - 14 * r); c.fill();
     // corner brackets of the CITV

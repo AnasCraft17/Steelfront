@@ -33,6 +33,7 @@ const defaults = () => ({
   preset: guessPreset(),
   gfx: { ...PRESETS[guessPreset()] },
   sens: 1, btnScale: 1, invert: false, gearMode: 'auto',
+  lang: 'id', // id / en / ru (i18n.js)
   vol: 0.8, music: 0.4, bgm: 1, voice: 1, radio: 1, cmdDir: 1, realistic: 0, // realistic: no enemies on the minimap; the commander talks you onto them
   // radio: the crew sounds over a military radio set (band-limited, clipped, hiss, squelch)
   // cmdDir: the commander talks the gunner onto the target (left / right / up / down / on)
@@ -65,6 +66,7 @@ export const S = defaults();
 let oldAmmo = false; // a saved loadout from before the bigger racks
 try {
   const raw = localStorage.getItem(KEY);
+  if (!raw) { const l = String(navigator.language || 'id').slice(0, 2).toLowerCase(); S.lang = l === 'ru' ? 'ru' : l === 'id' || l === 'in' || l === 'ms' ? 'id' : 'en'; } // first start: the phone's language
   if (raw) {
     const o = JSON.parse(raw);
     oldAmmo = o.ammoV !== 2 && !!o.load;
