@@ -271,8 +271,8 @@ export function buildRoads(T, scene, step = 1) {
   const off = (m, f) => { m.polygonOffset = true; m.polygonOffsetFactor = Math.max(f, -1); m.polygonOffsetUnits = f; return m; };
   const at = asphaltTexture(), gt = gravelTexture();
   const mats = [
-    [merge(asph), off(new THREE.MeshStandardMaterial({ map: at, color: at ? 0xffffff : 0x3b3b3d, roughness: 0.93, metalness: 0 }), -2)],
-    [merge(shoulder), off(new THREE.MeshStandardMaterial({ map: gt, color: gt ? 0xffffff : 0x7a7060, roughness: 1 }), -1)],
+    [merge(asph), off(new THREE.MeshStandardMaterial({ map: at, bumpMap: at, bumpScale: 1.1, color: at ? 0xffffff : 0x3b3b3d, roughness: 0.86, metalness: 0 }), -2)],
+    [merge(shoulder), off(new THREE.MeshStandardMaterial({ map: gt, bumpMap: gt, bumpScale: 1.5, color: gt ? 0xffffff : 0x7a7060, roughness: 1 }), -1)],
     [merge(marks), off(new THREE.MeshStandardMaterial({ color: 0xd8d6cc, roughness: 0.7 }), -4)],
   ];
   // cut into 800 m squares (they share the vertices), so only the roads near the view are drawn

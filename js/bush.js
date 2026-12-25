@@ -2,6 +2,7 @@
 // Each bush is a clump of crossed leaf cards (alpha-tested canvas texture, casts leafy shadows).
 // Concealment: enemy crews see a bush-covered side much later, and not at all while the tank holds still,
 // has not fired for a few seconds and shows them a side that is well covered with bushes.
+import { LUX, LUX_PARS, translucent } from './lux.js';
 import * as THREE from 'three';
 
 export const MAX_BUSHES = 24;
@@ -37,6 +38,7 @@ function leafTexture() {
 export function bushMaterial() {
   if (MAT) return MAT;
   MAT = new THREE.MeshStandardMaterial({ map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9, metalness: 0 });
+  MAT.onBeforeCompile = sh => { Object.assign(sh.uniforms, LUX); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LUX_PARS).replace('#include <lights_fragment_end>', translucent(0.5, 0.4)); };
   new THREE.TextureLoader().load('assets/tex/bush.webp', t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const old = MAT.map; MAT.map = t; MAT.needsUpdate = true; old.dispose(); });
   return MAT;
 }

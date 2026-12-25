@@ -58,7 +58,7 @@ const VS = `attribute float size; attribute vec4 rgba; varying vec4 vC; uniform 
 void main(){ vC=rgba; vec4 mv=modelViewMatrix*vec4(position,1.0); float d=-mv.z;
   // a puff right at the lens would become a screen-sized square: fade it out over the last few metres and cap the size
   vC.a*=smoothstep(1.0,4.0,d); gl_PointSize=min(size*scale/max(0.1,d), scale*0.9); gl_Position=projectionMatrix*mv; }`;
-const FS = `uniform sampler2D map; varying vec4 vC; void main(){ vec4 t=texture2D(map,gl_PointCoord); gl_FragColor=vec4(vC.rgb,vC.a*t.a); if(gl_FragColor.a<0.01) discard; }`;
+const FS = `uniform float hdr; uniform sampler2D map; varying vec4 vC; void main(){ vec4 t=texture2D(map,gl_PointCoord); gl_FragColor=vec4(vC.rgb*hdr,vC.a*t.a); if(gl_FragColor.a<0.01) discard; }`;
 
 class PointPool {
   constructor(scene, max, additive, tex) {
@@ -74,7 +74,7 @@ class PointPool {
     this.sa = new THREE.BufferAttribute(this.sz, 1); this.sa.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('position', this.pa); geo.setAttribute('rgba', this.ca); geo.setAttribute('size', this.sa);
     geo.setDrawRange(0, 0);
-    this.mat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, scale: { value: 400 } }, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
+    this.mat = new THREE.ShaderMaterial({ uniforms: { map: { value: tex }, scale: { value: 400 }, hdr: { value: additive ? 2.4 : 1 } }, vertexShader: VS, fragmentShader: FS, transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending });
     this.pts = new THREE.Points(geo, this.mat); this.pts.frustumCulled = false; this.pts.renderOrder = additive ? 3 : 2;
     scene.add(this.pts); this.geo = geo;
   }
@@ -222,8 +222,12 @@ export class FX {
         2.5 + Math.random() * 2.5, col[0] * (0.9 + Math.random() * 0.15), col[1] * (0.9 + Math.random() * 0.15), col[2] * (0.9 + Math.random() * 0.15), 0.5, 6 + Math.random() * 5, 1.1, 0.9, 0.12, 0.3);
     }
   }
-  exhaust(pos, dir, load) {
-    this.smoke.emit(pos.x, pos.y, pos.z, dir.x * 3 + (Math.random() - .5), 0.6 + Math.random(), dir.z * 3 + (Math.random() - .5), 0.7, 0.2, 0.2, 0.2, 0.12 + load * 0.2, 1.2 + Math.random(), 1.6, 1.5, -0.2, 0.1);
+  // one puff at a pipe's mouth: it leaves as wide as the pipe, fast and along it, then slows, widens and drifts off
+  exhaust(p, d, e) {
+    const j = () => Math.random() - 0.5, t = e.type === 'turbine', s = t ? 6 + 6 * e.load : 2.2 + 3.5 * e.rpm + 2.5 * e.puff, k = e.puff;
+    const c = t ? 0.42 : e.type === 'diesel' ? 0.2 - 0.14 * k : 0.36 - 0.12 * k, a = t ? 0.05 + 0.05 * e.load : e.type === 'diesel' ? 0.16 + 0.14 * e.load + 0.42 * k : 0.11 + 0.08 * e.load + 0.25 * k;
+    this.smoke.emit(p.x, p.y, p.z, e.vx * 0.75 + d.x * s + j() * 0.5, d.y * s + 0.25 + j() * 0.3, e.vz * 0.75 + d.z * s + j() * 0.5,
+      e.r * 2.6, c, c * (e.type === 'petrol' ? 1.02 : 0.98), c * (e.type === 'petrol' ? 1.05 : 0.95), a, (t ? 0.7 : 1.1 + k) + Math.random() * 0.8, t ? 1.7 : 0.85 + 0.7 * k, 2.2, -0.35, 0.03);
   }
   splash(pos, n = 4, strength = 1) {
     for (let i = 0; i < this.n(n); i++) this.smoke.emit(pos.x + (Math.random() - .5) * 2, pos.y, pos.z + (Math.random() - .5) * 2, (Math.random() - .5) * 5 * strength, (2 + Math.random() * 5) * strength, (Math.random() - .5) * 5 * strength, 0.8 + Math.random(), 0.85, 0.9, 0.95, 0.6, 0.6 + Math.random() * 0.6, 1.2, 0.4, 9.8);
@@ -240,7 +244,7 @@ export class FX {
     this.fires.push(f); return f;
   }
   tracer(color = 0xffaa55, len = 14, w = 1) {
-    const m = new THREE.Mesh(this.tracerGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+    const m = new THREE.Mesh(this.tracerGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2.5), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
     m.scale.set(w, w, len); this.scene.add(m); return m;
   }
   removeTracer(m) { this.scene.remove(m); m.material.dispose(); }

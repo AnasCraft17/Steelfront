@@ -2,6 +2,15 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 108, title: 'Grafik baru dan knalpot', items: [
+    'Sungai punya tepi dangkal yang tembus pandang dan berbuih. Di grafik High dan Ultra air memantulkan jembatan, pohon dan tebing seperti cermin.',
+    'Tanah, tembok, jalan dan baja tampak bertekstur. Tepi sungai dan tanah saat hujan menjadi gelap dan mengilap.',
+    'Bayangan makin lembut bila jauh dari bendanya. Daun dan rumput menyala saat membelakangi matahari, dan jaring cahaya muncul di dasar sungai.',
+    'High dan Ultra: berkas cahaya di kabut dan bayangan halus di sudut-sudut. Atur di Grafik, Efek cahaya. Bila HP terasa berat, pilih Mati.',
+    'Semua kendaraan rancangan punya knalpot yang detail, dan asapnya keluar dari ujung pipa sesuai jenis mesin dan gas.',
+    'Knalpot bisa dipindah di bengkel, tab Posisi: di pelat belakang atau di atas dek.',
+    'Waktu bertahan di air dalam kini 20 detik (sebelumnya 15).',
+  ] },
   { id: 107, title: 'Torsi dan tanjakan', items: [
     'Torsi di kecepatan rendah lebih besar untuk semua kendaraan, dan bertambah lagi saat menanjak, maju maupun mundur.',
     'Rantai dan ban kini mencengkeram saat menanjak di lumpur, pasir dan dasar sungai, jadi tank bisa keluar dari sungai.',

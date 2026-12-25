@@ -11,6 +11,7 @@ import { SkyFX } from './skyfx.js';
 import { S as CFG, save, saveHooks, PRESETS, GFX_FIELDS, applyPreset } from './config.js';
 import { Cloud, SYNC_KEYS, browserGoogleButton } from './cloud.js';
 import { CLOUD } from './cloudcfg.js';
+import { LUX, installLux, setShadow, PlanarReflection } from './lux.js';
 import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverX, AREAS, SURF } from './terrain.js';
 import { World } from './world.js';
 import { FX } from './fx.js';
@@ -91,7 +92,7 @@ class Game {
   async boot() {
     progress(0.05, 'Menyiapkan renderer…');
     const canvas = $('gl');
-    installAtmosphere(); // height fog, sun in-scatter, colour grade (shader chunks, before any material compiles)
+    installLux(); installAtmosphere(); // soft shadows, height fog, sun in-scatter, colour grade (shader chunks, before any material compiles)
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !!CFG.gfx.aa, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.55;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -113,9 +114,9 @@ class Game {
     this.terrain = new Terrain();
     this.terrainMesh = this.terrain.buildMesh(CFG.gfx.terrainStep, CFG.gfx.texture); this.scene.add(this.terrainMesh);
     this.roads = buildRoads(this.terrain, this.scene, CFG.gfx.terrainStep);
-    this.water = makeWater(CFG.gfx.reflection >= 2); this.scene.add(this.water);
-    this.terrainData = terrainDataTexture(this.terrain, TN, 0);
-    this.post = new PostFX(this.renderer, this.scene, this.camera);
+    this.water = makeWater(); this.scene.add(this.water);
+    this.terrainData = terrainDataTexture(this.terrain, TN, 0); this.water.material.userData.u.uData.value = this.terrainData; this.mirror = new PlanarReflection(WATER_Y);
+    this.post = new PostFX(this.renderer, this.scene, this.camera, this.sun);
     this.applyGfx();
     progress(0.35, 'Membangun kota, desa, jembatan…'); await nextFrame();
     this.fx = new FX(this.scene, CFG.gfx.particles);
@@ -180,16 +181,16 @@ class Game {
       const size = [0, 1024, 2048, 4096][g.shadows] || 1024;
       this.sun.shadow.mapSize.set(size, size);
       const ext = g.shadows >= 2 ? 90 : 60; const c = this.sun.shadow.camera; c.left = c.bottom = -ext; c.right = c.top = ext; c.near = 1; c.far = 900; c.updateProjectionMatrix();
-      this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.6;
+      this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.6; setShadow(r, this.sun, g);
       if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
     }
     this.camera.far = g.view + 500; this.camera.updateProjectionMatrix();
     if (this.world) this.world.gfx = g;
     if (this.scene && this.scene.fog) this.updateFog();
-    if (this.water) { this.water.material.roughness = g.reflection >= 2 ? 0.08 : 0.4; this.water.material.metalness = g.reflection >= 2 ? 0.6 : 0.1; }
+    LUX.uLux.value = g.lux >= 1 ? 1 : 0; if (this.mirror && g.reflection < 2) { this.mirror.dispose(); this.water.material.userData.u.uPlanar.value = 0; }
     if (this.fx) this.fx.q = g.particles;
     if (this.terrainData && (!this.grass || this.grass.q !== g.grass)) { if (this.grass) this.grass.dispose(); this.grass = g.grass > 0 ? new Grass(this.scene, this.terrainData, this.world, HALF, g.grass) : null; if (this.grass) this.grass.q = g.grass; }
-    if (this.post && this.post.level !== g.post) this.post.setLevel(g.post);
+    if (this.post && (this.post.level !== g.post || this.post.lux !== g.lux)) { this.post.lux = g.lux; this.post.setLevel(g.post); }
     else if (this.post) this.post.build && this.post.ready && this.post.build();
     this.scene && this.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
     this.envDirty = true;
@@ -1388,13 +1389,23 @@ class Game {
     if (this.test) this.test.update(this.paused ? 0 : dt);
     if (this.running) { this.hud.update(dt); $('tbObj').textContent = this.objective ? this.objective() : ''; }
     if (this.grass) { const off = !!this.terrain.zone; if (this.grass.group || this.grass.mesh) (this.grass.group || this.grass.mesh).visible = !off; if (!off) this.grass.update(dt, this.camera, this.vcull); } // no tufts on the test maps
-    if (this.water.material.userData.scroll) { const t = this.water.material.userData.scroll; t.offset.x = (t.offset.x + dt * 0.012) % 1; t.offset.y = (t.offset.y + dt * 0.007) % 1; }
+    this.updateLight(this.paused ? 0 : dt);
     const viz = this.cviz || (this.cviz = new CullViz(this)); const vOn = CFG.gfx.cullviz >= 1 && this.running && !this.paused; if (vOn !== viz.on) viz.setOn(vOn); viz.mode = CFG.gfx.cullviz | 0;
     viz.begin(this.renderer);
     if (this.contact) { this.contact.update(this.tanks); if ((this.contactT = (this.contactT || 0) - dt) < 0) { this.contactT = 2; this.contact.refreshVehicles && this.contact.cars && this.contact.refreshVehicles(); } }
     if (!(this.post && this.post.render(dt, this.night))) this.renderer.render(this.scene, this.camera);
     if (this.running && this.hitCam) this.hitCam.render(this.renderer, this.paused ? 0 : dt);
     viz.end(this.renderer); viz.render3D(this.renderer, this.scene, this.camera); viz.draw();
+  }
+  // the light effects' clock and weather, and the river's mirror image when the river is in view
+  updateLight(dt) {
+    LUX.uLTime.value = (LUX.uLTime.value + dt) % 3600; const wet = this.weather === 'rain' ? 1 : 0; LUX.uWet.value += (wet - LUX.uWet.value) * Math.min(1, dt * 0.25);
+    LUX.uSunK.value = this.night ? 0 : Math.min(1, this.sun.intensity / 3); const L = this.post && this.post.light;
+    if (L) { const el = Math.max(0, this.lightDir.y), w = this.weather; L.density = this.night ? 0.0006 : (w === 'fog' ? 0.011 : w === 'rain' ? 0.004 : w === 'overcast' ? 0.0018 : 0.0009) * (1 + 1.4 * Math.max(0, 1 - el / 0.5)); }
+    const U = this.water.material.userData.u, c = this.camera, M = this.mirror; if (CFG.gfx.reflection < 2 || !this.terrain || this.terrain.zone || !this.vcull) { U.uPlanar.value = 0; return; }
+    const v = this._mv || (this._mv = new THREE.Vector3()); let see = false; for (let z = -360; z <= 360 && !see; z += 30) { v.set(riverX(c.position.z + z), WATER_Y, c.position.z + z); see = Math.hypot(v.x - c.position.x, z) < 380 && this.vcull.sphere(v, 24, 0); }
+    if (see) { M.render(this.renderer, this.scene, c, CFG.gfx.lux >= 3 ? 540 : 360, [this.water, this.grass && this.grass.mesh, this.fx.smoke.pts, this.contact && this.contact.group]); U.tRefl.value = M.rt && M.rt.texture; U.uReflM.value.copy(M.matrix); }
+    U.uPlanar.value = see && M.on ? 1 : 0;
   }
   // hide everything that is neither on screen nor throwing a shadow onto it (see cull.js); hidden objects
   // keep simulating and reappear the frame they come into view

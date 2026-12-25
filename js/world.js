@@ -630,7 +630,7 @@ export class World {
     const geo = new THREE.BoxGeometry(1, 1, 1);
     this.im = {}; this.mats = {};
     const FT = facadeTextures(this.gfx.texture);
-    const matFor = k => this.mats[k] || (this.mats[k] = worldMappedMaterial(FT[RENDER[k][0]], RENDER[k][1], { roughness: RENDER[k][2], metalness: k === 'steel' ? 0.4 : 0 }));
+    const matFor = k => this.mats[k] || (this.mats[k] = worldMappedMaterial(FT[RENDER[k][0]], RENDER[k][1], { roughness: RENDER[k][2], metalness: k === 'steel' ? 0.4 : 0, relief: FT.relief && FT.relief[RENDER[k][0]] }));
     const counts = {}; for (const b of this.blocks) { b.rmat = b.rmat || b.mat; counts[b.rmat] = (counts[b.rmat] || 0) + 1; }
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
     for (const k of Object.keys(counts)) {

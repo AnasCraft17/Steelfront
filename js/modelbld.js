@@ -168,6 +168,7 @@ function tune(m) {
   const n = m.clone(); n.metalness = 0; n.roughness = 0.92; n.envMapIntensity = 0.35; // as the terrain: sky reflections only faintly
   n.color = new THREE.Color(0.97, 0.95, 0.92); // a touch of weathering
   if (/window/i.test(m.name || '')) { n.color = new THREE.Color(0.32, 0.36, 0.4); n.roughness = 0.25; n.envMapIntensity = 1; }
+  if (n.map && !/window/i.test(m.name || '')) { n.bumpMap = n.map; n.bumpScale = 1.6; } // brick joints, tiles and boards stand out in low light
   return n;
 }
 

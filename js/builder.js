@@ -166,7 +166,7 @@ export function sanitizeBP(bp0) {
   if (!SIDEKITS[bp.run.kit]) bp.run.kit = 'full';
   if (!CABS[bp.hull.cab]) bp.hull.cab = 'hatch';
   const O = bp.off && typeof bp.off === 'object' ? bp.off : {}; bp.off = {}; // moved fittings: [left, forward] in metres from their usual place
-  for (const k of ['cup', 'hat', 'sgt', 'box']) { const q = O[k]; if (Array.isArray(q) && q.length === 2) bp.off[k] = q.map(v => Math.min(6, Math.max(-6, +v || 0))); }
+  for (const k of ['cup', 'hat', 'sgt', 'box', 'exh']) { const q = O[k]; if (Array.isArray(q) && q.length === 2) bp.off[k] = q.map(v => Math.min(6, Math.max(-6, +v || 0))); }
   if (Array.isArray(O.cam) && O.cam.length === 3) bp.off.cam = O.cam.map((v, i) => Math.min(i === 2 ? 2 : 6, Math.max(i === 2 ? -2 : -6, +v || 0))); // aim camera: [left, forward, up] from the sight
   const pos = {}; for (const id of ['driver', 'radio', 'gunner', 'commander', 'loader']) { const q = bp.crew.pos && bp.crew.pos[id]; if (Array.isArray(q) && q.length === 2) pos[id] = [Math.min(1, Math.max(-1, +q[0] || 0)), Math.min(id === 'driver' ? 7 : 1.5, Math.max(id === 'driver' ? -7 : -1.5, +q[1] || 0))]; if (id === 'driver' && pos[id]) pos[id][0] = Math.min(2.5, Math.max(-2.5, +q[0] || 0)); if (id === 'gunner' && pos[id]) pos[id] = q.map(v => Math.min(4, Math.max(-4, +v || 0))); } bp.crew.pos = pos;
   for (const [o, N, lim] of [[bp.hull, 4, [6, 3, 2.5]], [bp.tur, 3, [3, 1.6, 2.2]]]) { // free shapes: 2..16 sections of N points
@@ -299,6 +299,28 @@ const cylY = (r, h, x, y, z, col, seg = 16) => { const g = new THREE.CylinderGeo
 const cylZ = (r, l, x, y, z, col, seg = 12) => { const g = new THREE.CylinderGeometry(r, r, l, seg); g.rotateX(Math.PI / 2); g.translate(x, y, z); return paint(g, col); };
 const merge = gs => { const a = gs.filter(Boolean); return a.length ? mergeGeometries(a, false) : null; };
 const toModel = g => { if (g) g.scale(K, K, K); return g; };
+
+// ---- exhausts. A bent pipe is a real tube: open at the end, dark inside, with a rolled lip and heat-stained steel
+const RUST = [0.13, 0.066, 0.036], HEAT = [0.085, 0.07, 0.062], SOOT = [0.006, 0.006, 0.006];
+export function pipeGeo(pts, r, out, col = RUST) {
+  const cv = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.35), n = 5 * (pts.length - 1), end = pts[pts.length - 1], dir = cv.getTangent(1).normalize();
+  const t = paint(new THREE.TubeGeometry(cv, n, r, 14, false), col), C = t.attributes.color, P = t.attributes.position;
+  for (let i = 0; i < C.count; i++) { const d = Math.hypot(P.getX(i) - end.x, P.getY(i) - end.y, P.getZ(i) - end.z), k = 0.25 + 0.75 * Math.min(1, d / (r * 4)); C.setXYZ(i, C.getX(i) * k, C.getY(i) * k, C.getZ(i) * k); } // sooty towards the mouth
+  const inner = new THREE.CylinderGeometry(r * 0.84, r * 0.84, r * 3, 14, 1, true); inner.scale(-1, 1, 1); inner.computeVertexNormals(); // seen from inside
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir), at = (g, d) => { g.applyQuaternion(q); g.translate(end.x + dir.x * d, end.y + dir.y * d, end.z + dir.z * d); return g; };
+  const floor = new THREE.CircleGeometry(r * 0.9, 14); floor.rotateX(-Math.PI / 2);
+  const lip = new THREE.TorusGeometry(r * 0.94, r * 0.13, 6, 16); lip.rotateX(Math.PI / 2);
+  // the tube's own end is open, so the bore is a dark well a little deeper than its walls
+  out.push(t, paint(at(inner, -r * 1.45), SOOT), paint(at(floor, -r * 2.6), SOOT), paint(at(lip, 0), HEAT));
+  return { p: end.clone().addScaledVector(dir, r * 0.3), d: dir, r };
+}
+// a silencer drum lying along z, with end caps, straps and a slotted heat shield; x side s, centre (x, y, z)
+function silencer(r, len, x, y, z, s, out) {
+  out.push(cylZ(r, len, x, y, z, RUST, 20), cylZ(r * 1.05, 0.03, x, y, z + len / 2, HEAT, 20), cylZ(r * 1.05, 0.03, x, y, z - len / 2, HEAT, 20));
+  for (const q of [-0.3, 0.3]) out.push(cylZ(r * 1.07, 0.035, x, y, z + q * len, METAL, 20), boxM(r * 1.1, r, 0.04, x, y - r * 0.7, z + q * len, METAL));
+  const n = 7, R = r + 0.035; for (let i = 0; i < n; i++) { const a = (-0.15 + i / (n - 1) * 1.45) * (Math.PI / 2), c = Math.cos(a), sn = Math.sin(a), g = new THREE.BoxGeometry(0.008, r * 0.3, len * 0.84); g.rotateZ(a); g.translate(x + s * c * R, y + sn * R, z); out.push(paint(g, PAINT)); }
+  for (const q of [-0.4, 0, 0.4]) for (let i = 0; i < n - 1; i++) { const a = (-0.15 + (i + 0.5) / (n - 1) * 1.45) * (Math.PI / 2), g = new THREE.BoxGeometry(0.006, r * 0.34, 0.03); g.rotateZ(a); g.translate(x + s * Math.cos(a) * (R - 0.004), y + Math.sin(a) * (R - 0.004), z + q * len); out.push(paint(g, PAINT)); }
+}
 
 // road wheel (dual disc with rubber tyres) / tyre / sprocket / idler, centred at (x, y, z), axis along x
 function roadWheel(r, w, x, y, z, dual) {
@@ -773,6 +795,7 @@ export function buildVehicle(bp0, opts = {}) {
   const hw = freeH ? (() => { const m = Math.max(...freeH.sec.map(q => q.p[3][0])); return () => m; })() : y => Math.max(0.3, Wu / 2 - (y - ys) * sa);
   // lights, tow hooks, driver's hatch & periscopes, engine deck grille, exhausts, tool boxes
   // the driver's place: seat, hatch or cabin move together (bp.crew.pos.driver), kept on the hull roof
+  const outlets = []; // exhaust mouths: { p, d, r } in metres, where the smoke comes out
   const mv = {}, clampR = (v, a, b) => b < a ? (a + b) / 2 : Math.min(b, Math.max(a, v)); // mv: the movable parts for the garage
   const zin0 = Math.max(zrB, zrT), zin1 = Math.min(zfB, zfT), front = zin1 - 0.15, rear = zin0 + 0.15;
   const cabin = h.cab === 'cabin', cW = 0.98, cL = 1.15, cH = 0.4, dq = bp.crew.pos.driver || [0, 0];
@@ -822,7 +845,13 @@ export function buildVehicle(bp0, opts = {}) {
     for (const s of [1, -1]) hullG.push(boxM(0.09, 0.05, 0.03, s * (w - 0.3), y2 + 0.03, zt - (y2 - y1) * lean - 0.05, AMBER));
     // behind the cab: spare wheel, exhaust stack with a guard, the ammunition lockers with their doors
     hullG.push(cylZ(r.D * 0.46, 0.34, -0.42, D + r.D * 0.46 + 0.02, z0 - 0.24, RUBBER, 28), cylZ(r.D * 0.27, 0.36, -0.42, D + r.D * 0.46 + 0.02, z0 - 0.24, PAINT, 20), cylZ(0.09, 0.39, -0.42, D + r.D * 0.46 + 0.02, z0 - 0.24, METAL, 10));
-    hullG.push(cylY(0.085, 1.0, w - 0.2, D + 0.5, z0 - 0.16, DARK, 14), cylY(0.055, 0.4, w - 0.2, D + 1.18, z0 - 0.16, METAL, 12), cylY(0.17, 0.7, w - 0.42, D + 0.36, z0 - 0.24, PAINT, 16));
+    hullG.push(cylY(0.17, 0.7, w - 0.42, D + 0.36, z0 - 0.24, PAINT, 16));
+    const D0 = D; { const q = bp.off.exh || [0, 0], xm = w - 0.2, ez0 = z0 - 0.16, up = ez0 + q[1] < z0 - 0.4, ez = up ? clampR(ez0 + q[1], z0 - 1.3, z0 - 0.64) : ez0, qx = clampR(xm + q[0], -xm, xm), ex = up ? qx : qx < 0 ? -xm : xm, D = D0 + (up ? 0.78 : 0); // moved back it stands on the lockers
+      mv.exh = { p: [ex, D + 1.3, ez], v: [ex - xm, ez - ez0], x: [-2 * xm, 0], z: [z0 - 1.3 - ez0, 0] }; // the stack: silencer, perforated guard, tail pipe turned outwards and back
+      hullG.push(cylY(0.09, 0.86, ex, D + 0.5, ez, RUST, 18), cylY(0.097, 0.03, ex, D + 0.1, ez, HEAT, 18), cylY(0.097, 0.03, ex, D + 0.92, ez, HEAT, 18), boxM(0.05, 0.05, 0.16, ex, D + 0.75, ez + 0.1, METAL), boxM(0.05, 0.05, 0.16, ex, D + 0.25, ez + 0.1, METAL));
+      for (let i = 0; i < 9; i++) { const a = -0.6 + i / 8 * 4.0, g = new THREE.BoxGeometry(0.03, 0.66, 0.006); g.rotateY(-a + Math.PI / 2); g.translate(ex + Math.cos(a) * 0.122, D + 0.5, ez - Math.sin(a) * 0.122); hullG.push(paint(g, METAL)); }
+      for (const yy of [0.2, 0.5, 0.8]) { const g = new THREE.TorusGeometry(0.122, 0.007, 5, 20); g.rotateX(Math.PI / 2); g.translate(ex, D + yy, ez); hullG.push(paint(g, METAL)); }
+      outlets.push(pipeGeo([V(ex, D + 0.9, ez), V(ex, D + 1.25, ez), V(ex, D + 1.5, ez - 0.02), V(ex + 0.05, D + 1.63, ez - 0.14)], 0.055, hullG)); }
     const lz1 = z0 - 0.5, lz0 = lz1 - 0.95, lh = 0.78; lockers = [lz0, lz1, D, lh];
     hullG.push(boxM(2 * w - 0.06, lh, lz1 - lz0, 0, D + lh / 2, (lz0 + lz1) / 2, PAINT), boxM(2 * w - 0.02, 0.03, lz1 - lz0 + 0.04, 0, D + lh + 0.01, (lz0 + lz1) / 2, METAL));
     for (const s of [1, -1]) { hullG.push(boxM(0.02, lh - 0.12, lz1 - lz0 - 0.1, s * (w - 0.025), D + lh / 2, (lz0 + lz1) / 2, PAINT), boxM(0.03, 0.05, 0.2, s * (w - 0.01), D + lh * 0.55, (lz0 + lz1) / 2, METAL), boxM(0.015, lh - 0.14, 0.015, s * (w - 0.012), D + lh / 2, (lz0 + lz1) / 2, DARK)); }
@@ -873,9 +902,36 @@ export function buildVehicle(bp0, opts = {}) {
   const stack = h.engFront || engOff > 0.6; // away from the tail the exhausts come up through the deck
   const bq = bp.off.box || [0, 0], bxm = hw(yt) - 0.15, bx = clampR(bxm + bq[0], 0.3, bxm + 0.12), bz0 = (zrT + zfT) / 2 - 0.4, bz = clampR(bz0 + bq[1], zrT + 0.45, zfT - 0.45);
   mv.box = { p: [bx, topAt(bz) + 0.24, bz], v: [bx - bxm, bz - bz0], x: [0.3 - bxm, 0.12], z: [zrT + 0.45 - bz0, zfT - 0.45 - bz0] };
+  // Exhausts: out through the tail plate, or on the deck beside the grille when the engine is not in the tail. Both
+  // places are points of one range (bp.off.exh = [outward, forward]): pushed forward off the tail they climb onto the
+  // deck, pulled back they go through the tail plate again.
+  const pr = 0.045 + 0.02 * Math.min(1.5, E.kW / 700), eq = bp.off.exh || [0, 0];
+  if (!truck) {
+    const rs = 0.095 + pr * 0.4, len = Math.min(0.8, gl * 0.8), tailZ = zrT - 0.1, dk = stack || freeH, turb = E.type === 'turbine' && !dk, py = (yr + yt) / 2, tw0 = turb ? Math.min(1.5, W * 0.72) : 0;
+    const tz9 = y => zR0 + (yt - y) * Math.tan(h.urA * D2R), xm = hw(yt) - rs - 0.05, zd0 = zrT + len / 2 + 0.28, zd1 = zfT - len / 2 - 0.1;
+    const x0 = dk ? freeH ? gw / 2 + rs + 0.07 : xm : 0.45, z0 = dk ? clampR(gc, zd0, zd1) : tailZ, zw = z0 + eq[1], deck = freeH ? true : zw > tailZ + (dk ? 0.1 : 0.2);
+    const zc = deck ? clampR(zw, zd0, zd1) : tailZ, xa = clampR(x0 + eq[0], 0.14, deck ? Math.max(xm, x0) : hw(py) - 0.17), one = freeH && h.engFront && !eq[0] && !eq[1]; // one: the driver sits on the other side
+    mv.exh = { p: [deck && freeH ? gx + xa : xa, deck ? topAt(zc) + rs + 0.1 : py, deck ? zc : tz9(py) - 0.15], v: [xa - x0, zc - z0], x: turb && !deck ? null : [0.14 - x0, (deck ? Math.max(xm, x0) : hw(py) - 0.17) - x0], z: [(freeH ? zd0 : tailZ) - z0, zd1 - z0] };
+    if (turb && !deck) { // a gas turbine blows through a wide louvred duct in the tail
+      const w = tw0, hh = Math.min(0.42, (yt - yr) * 1.1 + 0.16), y = yt - hh / 2 - 0.1, z = tz9(y) - 0.03;
+      hullG.push(boxM(w + 0.1, hh + 0.1, 0.1, 0, y, z + 0.02, PAINT), boxM(w, hh, 0.03, 0, y, z - 0.03, SOOT));
+      for (let i = 0; i < 7; i++) hullG.push(boxM(w - 0.02, 0.012, 0.075, 0, y - hh / 2 + hh * (i + 0.5) / 7, z - 0.055, HEAT, 0, -0.6));
+      for (const q of [-0.5, -0.17, 0.17, 0.5]) hullG.push(boxM(0.022, hh, 0.08, q * (w - 0.02), y, z - 0.06, METAL));
+      for (const q of [-0.3, 0, 0.3]) outlets.push({ p: V(q * w, y, z - 0.14), d: V(0, 0.12, -1).normalize(), r: 0.16 });
+      mv.exh.p = [0, y, z - 0.14]; }
+    else for (const s of one ? [1] : [1, -1]) {
+      if (deck) { // a silencer under its heat shield, the pipe turned up and back
+        const xs = (freeH ? gx : 0) + s * xa, y = topAt(zc) + rs + 0.035, zb = zc - len / 2;
+        silencer(rs, len, xs, y, zc, s, hullG); hullG.push(boxM(0.09, 0.05, 0.12, xs - s * (rs + 0.02), y - 0.03, zc + len * 0.3, METAL)); // where it leaves the engine deck
+        outlets.push(pipeGeo([V(xs, y, zb + 0.02), V(xs, y + 0.01, zb - 0.08), V(xs + s * 0.01, y + 0.09, zb - 0.16), V(xs + s * 0.02, y + 0.24, zb - 0.22)], pr, hullG)); }
+      else { // flange with bolts, armoured cowl, pipe bent outwards and up
+        const px = s * xa, z = tz9(py) - 0.06; hullG.push(boxM(0.3, 0.3, 0.035, px, py, z, PAINT), cylZ(pr * 1.7, 0.06, px, py, z - 0.03, HEAT, 18));
+        for (const a of [-1, 1]) for (const b of [-1, 1]) hullG.push(cylZ(0.014, 0.03, px + a * 0.12, py + b * 0.12, z - 0.02, METAL, 6));
+        outlets.push(pipeGeo([V(px, py, z), V(px, py, z - 0.12), V(px + s * 0.02, py + 0.04, z - 0.22), V(px + s * 0.03, py + 0.19, z - 0.27)], pr, hullG));
+        const cw = new THREE.CylinderGeometry(pr + 0.05, pr + 0.05, 0.2, 14, 1, false, Math.PI * 0.5, Math.PI); cw.translate(px + s * 0.02, py, z - 0.2); hullG.push(paint(cw, PAINT)); }
+    }
+  }
   for (const s of [1, -1]) {
-    const ex = [s * 0.45, (yr + yt) / 2, zR0 + (yt - (yr + yt) / 2) * Math.tan(h.urA * D2R) - 0.08];
-    if (truck) { /* its exhaust stands behind the cab */ } else if (stack) hullG.push(cylY(0.07, 0.5, s * (hw(yt) - 0.1), topAt(gc) + 0.05, gc, DARK, 10)); else if (!freeH) hullG.push(cylZ(0.09, 0.25, ex[0], ex[1], ex[2], DARK, 12));
     hullG.push(boxM(0.25, 0.22, 0.9, s * bx, topAt(bz) + 0.11, bz, PAINT), boxM(0.26, 0.02, 0.91, s * bx, topAt(bz) + 0.2, bz, METAL));
   }
   // fenders over the tracks when there are no sponsons; mud flaps; wheel arches for wheels
@@ -1294,7 +1350,7 @@ export function buildVehicle(bp0, opts = {}) {
     gears, gearN: nR, gearNames, eng: { kW, type: E.type }, tcStall: TR.tc, eff: TR.eff, pivot: TR.pivot,
     massKg: total * 1000, cgZ: cgZ * K, cgY, Ip, Ir, gunH: gy, susp: { name: SU.name, f: SU.f, z: SU.z, bump: SU.bump, droop: SU.droop }, groundY: 0,
     hl: Math.max(L / 2, zN, -zR0) * K, hw: (drive === 'wheel' ? trackX + tw / 2 : trackX + tw / 2) * K, hh: (yt + H + 0.3) * K,
-    trav, travLim: casemate ? 12 * D2R : null, elev: [g.era === 'ww2' ? -8 : -10, casemate ? 15 : g.howitzer ? 70 : 20], howitzer: !!g.howitzer, exhaust: truck ? V((Wu / 2 - 0.2) * K, (topAt(zfT - 2.3) + 1.45) * K, (zfT + 0.02 - 2.28) * K) : null, reload, recoil: gs.recoil,
+    trav, travLim: casemate ? 12 * D2R : null, elev: [g.era === 'ww2' ? -8 : -10, casemate ? 15 : g.howitzer ? 70 : 20], howitzer: !!g.howitzer, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
     wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.steer), fixed = st.filter(q => !q.steer); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr) * K; })(),
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan' } : null,
     beltFade: [trackT * K + 0.1, Math.min(0.53, (trackT + wheelR * 1.6) * K)],

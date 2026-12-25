@@ -2,10 +2,11 @@
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
 import * as THREE from 'three';
 import { unrollTrack } from './trackstrip.js';
+import { LUX, LUX_PARS, CAUSTICS, WATER_LEVEL, RIM } from './lux.js';
 import { SURF, WATER_Y, HALF } from './terrain.js';
 import { rayAABB } from './world.js';
 
-export const WATER_LIMIT = 15;         // seconds a tank can stay in deep water (> 1.2 m) before it floods and sinks (crew lost)
+export const WATER_LIMIT = 20;         // seconds a tank can stay in deep water (> 1.2 m) before it floods and sinks (crew lost)
 export const S = 0.92;                 // model units -> metres
 const TURRET_PIVOT = new THREE.Vector3(0, 1.6, -0.3);
 const GUN_PIVOT = new THREE.Vector3(0, 2.02, 2.15);
@@ -637,7 +638,7 @@ const NO_ROOM = new Float32Array(17).fill(9);
 function camoShader(mat, U, wheel, tyre) { // wheel: its axle (y, z) in model space, radius and centre x, or none; tyre: see flexTyre
   const uWheel = { value: wheel || new THREE.Vector4() }, uTyre = { value: tyre ? tyre.v : new THREE.Vector4() }, uRoom = { value: tyre ? tyre.room : NO_ROOM };
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, U, { uWheel, uTyre, uRoom });
+    Object.assign(sh.uniforms, U, LUX, { uWheel, uTyre, uRoom });
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCamoP; uniform vec4 uWheel, uTyre; uniform float uRoom[17];\nfloat tyreRoom(float a) { if (a < 0.0 || a > 16.0) return 9.0; int i = int(min(a, 15.0)); return mix(uRoom[i], uRoom[i + 1], a - float(i)); }').replace('#include <begin_vertex>', `#include <begin_vertex>
 vCamoP = position;
 // a loaded tyre: the rubber outside the rim gives way to whatever it stands on (uRoom = distance from the axle to the
@@ -650,7 +651,7 @@ if (uTyre.z > 0.0) { vec2 q = position.yz - uWheel.xy; float rho = length(q), ri
     transformed.yz = uWheel.xy + q / rho * (rim + (rho - rim) * (1.0 - sq));
     transformed.x += (position.x - uWheel.w) * 0.75 * soft * sin(3.14159 * h) + uTyre.w * smoothstep(0.0, 0.12, soft) * h; } }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vCamoP; uniform float uCamoMode, uCamoScale, uGrime; uniform vec4 uWheel; uniform vec3 uCamoA, uCamoB, uCamoC;
+varying vec3 vCamoP; ${LUX_PARS}${CAUSTICS}float gRough = 0.0, gH = 0.0; uniform float uCamoMode, uCamoScale, uGrime; uniform vec4 uWheel; uniform vec3 uCamoA, uCamoB, uCamoC;
 float cH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float cN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(cH(i), cH(i + vec3(1,0,0)), f.x), mix(cH(i + vec3(0,1,0)), cH(i + vec3(1,1,0)), f.x), f.y),
@@ -675,7 +676,15 @@ if (uCamoMode > 0.5) { float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.11
 if (uGrime > 0.5) { bool whl = uWheel.z > 0.0; float wr = whl ? length(vCamoP.yz - uWheel.xy) : 0.0; vec3 gp = whl ? vec3(vCamoP.x, wr, 0.0) : vCamoP; float gn = cF(gp * 2.6), gm = cN(gp * 13.0);
   diffuseColor.rgb *= 0.86 + 0.22 * gn + 0.08 * gm;
   float dust = (whl ? 0.35 + 0.3 * smoothstep(0.55, 1.0, wr / uWheel.z) : 1.0 - smoothstep(0.1, 1.3, vCamoP.y)) * (0.5 + 0.5 * gn);
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.30, 0.22), dust * 0.4); }`);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.30, 0.22), dust * 0.4); gRough = dust * 0.25 + (gm - 0.5) * 0.08 + (0.5 - gn) * 0.12;
+  if (uLux > 0.0 && length(vViewPosition) < 22.0) gH = (cN(gp * 46.0) * 0.6 + cN(gp * 110.0) * 0.4) * 0.0022 * (1.0 - smoothstep(10.0, 22.0, length(vViewPosition))); } // cast / anti-slip texture of the armour
+#ifdef USE_FOG
+if (uLux > 0.0 && vFogWorld.y < ${WATER_LEVEL.toFixed(2)}) diffuseColor.rgb *= 0.75 + 0.9 * uSunK * caustic(vFogWorld.xz * 0.6);
+#endif`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(roughnessFactor + uLux * (gRough - 0.06) - uWet * 0.3, 0.12, 1.0);')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+if (uLux > 0.0) { vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx); float det = dot(sx, R1) * faceDirection; vec3 gr = sign(det) * (dFdx(gH) * R1 + dFdy(gH) * R2); normal = normalize(abs(det) * normal + gr); }`)
+      .replace('#include <lights_fragment_end>', RIM);
   };
   mat.customProgramCacheKey = () => 'tankcamo';
 }
@@ -688,6 +697,9 @@ const CAMOS = {
 };
 export { CAMOS };
 
+const _xp = new THREE.Vector3(), _xd = new THREE.Vector3();
+// the M1's turbine blows out through the grille across its tail
+const EXH_M1 = [-0.55, 0, 0.55].map(x => ({ p: new THREE.Vector3(x, 1.18, -4.02), d: new THREE.Vector3(0, 0.15, -1).normalize(), r: 0.16 }));
 let TANK_ID = 0;
 export class Tank {
   constructor(game, model, opts) {
@@ -2096,11 +2108,20 @@ export class Tank {
       else if (surf !== SURF[1] || this.slip > 0.2) fx.dust(p, surf.dust, 1, surf === SURF[2] ? 3.5 : 2.4, 1.5, 1.6);
     }
     if (depth > 0.3 && sp > 2 && Math.random() < 0.4) fx.splash(this.body.localToWorld(new THREE.Vector3(0, 0.5, 4.1)), 3, 1.2);
-    // exhaust (gas turbine at the rear deck)
-    if (this.engineOn && Math.random() < 0.5 * fx.q) {
-      const X = this.M.exhaust, p = this.body.localToWorld(X ? X.clone() : new THREE.Vector3((Math.random() - .5) * 1.2, 1.4, -4.0));
-      fx.exhaust(p, X ? new THREE.Vector3(0, 1, 0) : f.clone().negate(), Math.min(1, this.rpm));
-    }
+    this.exhaustSmoke(dt, fx);
+  }
+  // smoke out of the mouth of every exhaust pipe, along the pipe. How much and what colour follows the engine: a diesel
+  // coughs dark smoke when the throttle opens, a petrol engine leaves a thin blue-grey haze, a turbine hot, almost clear gas
+  exhaustSmoke(dt, fx) {
+    const load = this.engineOn ? Math.min(1, this.gp || 0) : 0, was = this._exL ?? load; this._exL = was + (load - was) * Math.min(1, dt * 1.6);
+    this._puff = Math.max(0, (this._puff || 0) - dt * 0.9); if (load - was > 0.12) this._puff = Math.min(1, Math.max(this._puff, (load - was) * 1.5)); // throttle opened
+    if (!this.engineOn) return;
+    const c = this.game.camera && this.game.camera.position, far = c ? Math.hypot(c.x - this.pos.x, c.z - this.pos.z) : 0; if (far > 260) return;
+    const type = this.M.eng ? this.M.eng.type : 'turbine', X = this.M.exhausts && this.M.exhausts.length ? this.M.exhausts : EXH_M1, rpm = Math.min(1, this.rpm);
+    this.exT = (this.exT || 0) + dt * (type === 'turbine' ? 10 + 14 * load : 7 + 15 * rpm + 12 * this._puff) * fx.q * (far > 90 ? 0.4 : far > 35 ? 1 : 2);
+    if (this.exT < 1) return; const n = Math.min(4, Math.floor(this.exT)); this.exT -= n; this.body.updateWorldMatrix(true, false);
+    for (let i = 0; i < n; i++) { const o = X[this._exI = ((this._exI || 0) + 1) % X.length], p = this.body.localToWorld(_xp.copy(o.p)), d = _xd.copy(o.d).transformDirection(this.body.matrixWorld);
+      fx.exhaust(p, d, { type, load, rpm, puff: this._puff, r: o.r, vx: this.forward.x * this.v, vz: this.forward.z * this.v }); }
   }
   serialize() { // compact state snapshot for networking / replays
     return { id: this.id, x: +this.pos.x.toFixed(2), z: +this.pos.z.toFixed(2), y: +this.y.toFixed(2), yaw: +this.yaw.toFixed(3), ty: +this.turretYaw.toFixed(3), ge: +this.gunElev.toFixed(3), v: +this.v.toFixed(2), alive: this.alive, m: Object.fromEntries(Object.values(this.modules).map(m => [m.id, Math.round(m.hp)])) };

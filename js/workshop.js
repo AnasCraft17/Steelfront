@@ -13,7 +13,7 @@ const f1 = v => (Math.round(v * 10) / 10).toLocaleString('id-ID');
 const TABS = [['hull', 'Lambung'], ['shape', 'Bentuk'], ['pos', 'Posisi'], ['run', 'Gerak'], ['power', 'Mesin'], ['tur', 'Turret'], ['gun', 'Meriam'], ['arm', 'Armor'], ['add', 'Ekstra'], ['crew', 'Kru'], ['stat', 'Statistik']];
 const CREW = { driver: 'Pengemudi', radio: 'Operator radio', gunner: 'Penembak', commander: 'Komandan', loader: 'Pengisi' };
 // parts that can be moved over the vehicle (tab Posisi); their places and limits come from the build (design.mv)
-const PARTS = { tur: 'Turret + meriam', driver: 'Kabin pengemudi', engine: 'Mesin', cup: 'Kubah komandan', hat: 'Palka pengisi', sgt: 'Optik penembak', cam: 'Kamera bidik', gunner: 'Kursi penembak', box: 'Kotak peralatan' };
+const PARTS = { tur: 'Turret + meriam', driver: 'Kabin pengemudi', engine: 'Mesin', cup: 'Kubah komandan', hat: 'Palka pengisi', sgt: 'Optik penembak', cam: 'Kamera bidik', gunner: 'Kursi penembak', box: 'Kotak peralatan', exh: 'Knalpot' };
 const EDGE_H = ['Sisi bawah', 'Sisi sponson (lantai)', 'Sisi atas', 'Atap'], EDGE_T = ['Sisi bawah', 'Sisi atas', 'Atap'];
 
 export function blueprint() { return CFG.bp ? sanitizeBP(CFG.bp) : newBlueprint('mbt'); }
@@ -55,11 +55,12 @@ export class Workshop {
     const id = this.mvSel, m = this.mv(id), row = (ax, lab) => { const l = m && m['xzy'[ax]]; if (!l || l[1] - l[0] < 0.02) return ''; const v = m.v[ax]; return `<div class="wsr"><label>${lab}</label><b id="wsMv${ax}">${v.toFixed(2)} m</b><input type="range" data-mv="${ax}" min="${l[0].toFixed(2)}" max="${l[1].toFixed(2)}" step="0.01" value="${v.toFixed(2)}"></div>`; };
     return `<p class="note">Pilih bagian lalu geser dengan slider, atau seret titiknya langsung di model. Titik kuning = bagian terpilih, biru = kamera bidik.</p>
       <div class="chips wsc">${Object.entries(PARTS).map(([k, l]) => `<button class="chip ${id === k ? 'on' : ''}" data-part2="${k}">${k === 'tur' && bp.tur.type === 'casemate' ? 'Kasemat + meriam' : l}</button>`).join('')}</div>
-      ${row(1, 'Geser maju (+) / mundur (−)')}${row(0, id === 'box' ? 'Geser keluar (+) / ke tengah (−)' : 'Geser kiri (+) / kanan (−)')}${id === 'cam' ? row(2, 'Naik (+) / turun (−)') : ''}
+      ${row(1, 'Geser maju (+) / mundur (−)')}${row(0, id === 'box' || (id === 'exh' && bp.hull.cab !== 'truck') ? 'Geser keluar (+) / ke tengah (−)' : 'Geser kiri (+) / kanan (−)')}${id === 'cam' ? row(2, 'Naik (+) / turun (−)') : ''}
       ${id === 'cam' ? '<p class="note">Tempat mata Anda saat mode bidik. Jaraknya dihitung dari optik penembak dan ikut bergeser bersamanya. Kamera tinggi bisa mengintip dari balik gundukan, tetapi laras belum tentu bebas dari rintangan.</p>' : ''}
       ${id === 'gunner' ? '<p class="note">Kursi penembak di dalam turret. Letaknya menentukan bagian mana yang mengenai penembak saat armor tertembus. Lihat hasilnya di tampilan Modul &amp; kru.</p>' : ''}
       ${id === 'driver' ? this.chips('hull.cab', CABS, 'Bentuk kabin pengemudi') + '<p class="note">Kursi pengemudi ikut bergeser bersama kabinnya. Kabin menonjol punya armor sendiri dan bisa ditembak.</p>' : ''}
       ${id === 'engine' ? this.toggle('hull.engFront', 'Mesin di depan') + '<p class="note">Kisi mesin, knalpot, dan titik berat ikut bergeser. Mesin di depan melindungi kru, tapi mudah rusak saat tertembus.</p>' : ''}
+      ${id === 'exh' ? '<p class="note">' + (bp.hull.cab === 'truck' ? 'Cerobong berdiri di belakang kabin; digeser mundur ia naik ke atas peti amunisi. Asap selalu keluar dari ujungnya.' : 'Kiri dan kanan bergeser bersama. Digeser maju, knalpot pindah dari pelat belakang ke atas dek; digeser mundur sampai habis, kembali ke pelat belakang. Asap selalu keluar dari ujung pipanya.') + '</p>' : ''}
       ${id === 'tur' ? `<p class="note">Seluruh turret bergeser bersama cincin, meriam, dan krunya.${bp.tur.free ? ' Bila badan turret jauh dari cincinnya, pusatkan porosnya.' : ''}</p>` + (bp.tur.free ? '<div class="chips wsc"><button class="chip" id="wsMvCtr">Pusatkan poros di badan turret</button></div>' : '') : ''}
       <div class="chips wsc"><button class="chip" id="wsMvRst">Kembalikan posisi bagian ini</button></div>`;
   }

@@ -116,7 +116,7 @@ export class HUD {
       (P.fire ? '<i class="x">API</i>' : '') + (P.drowned ? '<i class="x">AIR</i>' : '');
     const html = `<div class="row"><span><b>${sp.toFixed(0)}</b><small>km/j</small></span>` +
       (this.g.lasedRange ? `<span class="acc">${this.g.lasedRange}<small>m</small></span>` : '') +
-      (P.waterT !== undefined && P.waterT < 15 && P.inWater > 1.2 && !P.drowned ? `<span class="warn" title="Tank tenggelam: keluar dari air sebelum habis">TENGGELAM ${Math.ceil(P.waterT)}<small>s</small></span>` : '') + `</div>` +
+      (P.waterT !== undefined && P.waterT < 20 && P.inWater > 1.2 && !P.drowned ? `<span class="warn" title="Tank tenggelam: keluar dari air sebelum habis">TENGGELAM ${Math.ceil(P.waterT)}<small>s</small></span>` : '') + `</div>` +
       `<div class="row"><span>${(P.gearNames || GEAR_NAMES)[P.gear]}${P.manual ? '<small>M</small>' : ''}</span><span>${eng}</span></div><div class="row"><span title="Torsi mesin">${trq}</span></div>` +
       (mods ? `<div class="mods">${mods}</div>` : '');
     if (html !== this._tele) { this._tele = html; this.tele.innerHTML = html; }

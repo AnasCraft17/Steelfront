@@ -2,11 +2,11 @@
 const KEY = 'steelfront.v1';
 
 export const PRESETS = {
-  'Very Low': { pixel: 0.6, shadows: 0, view: 450, particles: 0.3, debris: 40, texture: 0, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0, bdebris: 0, tracks: 1 },
-  'Low':      { pixel: 0.75, shadows: 0, view: 650, particles: 0.5, debris: 80, texture: 1, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0, bdebris: 1, tracks: 1 },
-  'Medium':   { pixel: 1.0, shadows: 1, view: 850, particles: 0.75, debris: 150, texture: 1, reflection: 1, terrainStep: 1, aa: 0, fps: 60, grass: 1, post: 1, bdebris: 2, tracks: 2 },
-  'High':     { pixel: 1.25, shadows: 2, view: 1100, particles: 1, debris: 250, texture: 2, reflection: 1, terrainStep: 1, aa: 1, fps: 60, grass: 2, post: 2, bdebris: 2, tracks: 2 },
-  'Ultra':    { pixel: 1.6, shadows: 3, view: 1400, particles: 1.4, debris: 400, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 0, grass: 2, post: 3, bdebris: 2, tracks: 2 },
+  'Very Low': { pixel: 0.6, shadows: 0, view: 450, particles: 0.3, debris: 40, texture: 0, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0, bdebris: 0, lux: 0, tracks: 1 },
+  'Low':      { pixel: 0.75, shadows: 0, view: 650, particles: 0.5, debris: 80, texture: 1, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0, bdebris: 1, lux: 0, tracks: 1 },
+  'Medium':   { pixel: 1.0, shadows: 1, view: 850, particles: 0.75, debris: 150, texture: 1, reflection: 1, terrainStep: 1, aa: 0, fps: 60, grass: 1, post: 1, bdebris: 2, lux: 1, tracks: 2 },
+  'High':     { pixel: 1.25, shadows: 2, view: 1100, particles: 1, debris: 250, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 60, grass: 2, post: 2, bdebris: 2, lux: 2, tracks: 2 },
+  'Ultra':    { pixel: 1.6, shadows: 3, view: 1400, particles: 1.4, debris: 400, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 0, grass: 2, post: 3, bdebris: 2, lux: 3, tracks: 2 },
 };
 
 export const GFX_FIELDS = [
@@ -14,8 +14,9 @@ export const GFX_FIELDS = [
   { k: 'texture', label: 'Kualitas tekstur', opts: [[0, 'Rendah'], [1, 'Sedang'], [2, 'Tinggi']] },
   { k: 'shadows', label: 'Bayangan', opts: [[0, 'Mati'], [1, 'Rendah'], [2, 'Tinggi'], [3, 'Ultra']] },
   { k: 'aa', label: 'Anti-aliasing (muat ulang)', opts: [[0, 'Mati'], [1, 'MSAA']] },
-  { k: 'reflection', label: 'Refleksi', opts: [[0, 'Mati'], [1, 'Langit'], [2, 'Langit + air']] },
-  { k: 'post', label: 'Pasca-proses', opts: [[0, 'Mati'], [1, 'Ringan (warna)'], [2, 'Penuh (bloom + SMAA)'], [3, 'Ultra (+ oklusi ambien)']] },
+  { k: 'reflection', label: 'Refleksi', opts: [[0, 'Mati'], [1, 'Langit'], [2, 'Langit + cermin air']] },
+  { k: 'post', label: 'Pasca-proses', opts: [[0, 'Mati'], [1, 'Ringan (warna)'], [2, 'Penuh (bloom + SMAA)'], [3, 'Ultra']] },
+  { k: 'lux', label: 'Efek cahaya', opts: [[0, 'Mati'], [1, 'Bahan (relief, daun, kaustik)'], [2, 'Penuh (+ oklusi & sinar kabut)'], [3, 'Ultra']] },
   { k: 'grass', label: 'Rumput 3D', opts: [[0, 'Mati'], [1, 'Sedang'], [2, 'Lebat']] },
   { k: 'view', label: 'Jarak pandang', opts: [[450, '450 m'], [650, '650 m'], [850, '850 m'], [1100, '1,1 km'], [1400, '1,4 km']] },
   { k: 'particles', label: 'Partikel', opts: [[0.3, 'Sangat rendah'], [0.5, 'Rendah'], [0.75, 'Sedang'], [1, 'Tinggi'], [1.4, 'Ultra']] },
@@ -71,6 +72,8 @@ try {
       if (typeof S[k] === 'object' && S[k] && !Array.isArray(S[k])) Object.assign(S[k], o[k]);
       else S[k] = o[k];
     }
+    // settings saved before the light effects existed: take the preset's values for them
+    if (o.gfx && o.gfx.lux === undefined) { const P = PRESETS[S.preset]; S.gfx.lux = P ? P.lux : S.gfx.post >= 3 ? 3 : S.gfx.post >= 2 ? 2 : S.gfx.shadows ? 1 : 0; if (P) S.gfx.reflection = P.reflection; }
   }
 } catch (e) { /* storage unavailable */ }
 // saved loadouts from the old 30 + 10 racks: scale them up to the new 36 + 24 (same mix of rounds)

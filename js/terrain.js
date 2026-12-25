@@ -330,8 +330,8 @@ export class Terrain {
 export function terrainLod(group, cam) {
   for (const m of group.children) { const L = m.userData.lod; if (!L) continue; const b = L[0].boundingBox, dx = Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), dz = Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), g = L[dx * dx + dz * dz > 202500 ? 1 : 0]; if (m.geometry !== g) m.geometry = g; }
 }
-export function makeWater(reflect) {
+export function makeWater() {
   const geo = new THREE.PlaneGeometry(WORLD, WORLD, 1, 1); geo.rotateX(-Math.PI / 2);
-  const m = new THREE.Mesh(geo, waterMaterial(reflect)); m.position.y = WATER_Y; m.name = 'water';
+  const m = new THREE.Mesh(geo, waterMaterial(WORLD, N)); m.position.y = WATER_Y; m.name = 'water';
   return m;
 }

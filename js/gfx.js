@@ -3,6 +3,7 @@
 // so the APK needs no extra image files.
 import * as THREE from 'three';
 import { TREES } from './treegeo.js';
+import { LUX, LUX_PARS, CAUSTICS, WATER_LEVEL, translucent, reliefPixels, reliefTexture, LightPass } from './lux.js';
 
 // ---------------------------------------------------------------- tileable noise
 const PERM = new Uint8Array(512);
@@ -49,6 +50,7 @@ function photoInto(c, url, done) {
     for (let i = 0; i < d.length; i += 4) { d[i] = Math.min(255, d[i] * k[0]); d[i + 1] = Math.min(255, d[i + 1] * k[1]); d[i + 2] = Math.min(255, d[i + 2] * k[2]); }
     g.putImageData(im, 0, 0); done();
   };
+  img.onerror = () => done();
   img.src = url;
 }
 
@@ -100,21 +102,36 @@ export function surfaceTextures(q) {
   const a = q >= 2 ? 8 : 4;
   // real CC0 photo textures (ambientCG, see README) replace the procedural ones once loaded; their average colour
   // is matched to the procedural texture so the map's colour balance and the vertex tints stay the same
-  for (const [name, c] of [['grass', grass], ['soil', soil], ['asphalt', asphalt], ['rock', rock], ['concrete', concrete]]) photoInto(c, 'assets/tex/' + name + '.jpg', () => TEX[key] && TEX[key][name] && (TEX[key][name].needsUpdate = true));
-  return (TEX[key] = { grass: toTex(grass, true, a), soil: toTex(soil, true, a), asphalt: toTex(asphalt, true, a), rock: toTex(rock, true, a), concrete: toTex(concrete, true, a), bump: toTex(bump, false, a),
+  const list = [['grass', grass], ['soil', soil], ['asphalt', asphalt], ['rock', rock], ['concrete', concrete]];
+  // relief of all five in one array texture: normal, roughness and cavity occlusion derived from the final colours
+  const REL = [{ bump: 1.6, rough: 0.9, vary: 0.25 }, { bump: 2.2, rough: 0.95, vary: 0.3 }, { bump: 1.6, rough: 0.8, vary: 0.45 }, { bump: 3, rough: 0.82, vary: 0.35 }, { bump: 2, rough: 0.84, vary: 0.4 }];
+  const relief = q > 0 && typeof Image !== 'undefined' && THREE.DataArrayTexture ? reliefTexture(5, s) : null; let left = 5;
+  list.forEach(([name, c], i) => photoInto(c, 'assets/tex/' + name + '.jpg', () => { if (TEX[key] && TEX[key][name]) TEX[key][name].needsUpdate = true;
+    if (relief) { relief.image.data.set(reliefPixels(c, REL[i]), i * s * s * 4); if (!--left) relief.needsUpdate = true; } }));
+  return (TEX[key] = { grass: toTex(grass, true, a), soil: toTex(soil, true, a), asphalt: toTex(asphalt, true, a), rock: toTex(rock, true, a), concrete: toTex(concrete, true, a), bump: toTex(bump, false, a), relief,
     macro: toTex(paint(128, (u, v) => { const l = tfbm(u * 4, v * 4, 4, 5) * 255; return [l, l, l]; }), false, 1) });
 }
 
 // Splatted terrain: grass / soil / paved (asphalt or concrete) / rock, sampled at two scales to hide tiling
 export function terrainMaterial(q) {
   const T = surfaceTextures(q);
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, envMapIntensity: 0.3, bumpMap: q >= 2 ? T.bump : null, bumpScale: 0.6 });
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, envMapIntensity: 0.3 });
   mat.onBeforeCompile = sh => {
-    Object.assign(sh.uniforms, { tGrass: { value: T.grass }, tSoil: { value: T.soil }, tAsph: { value: T.asphalt }, tRock: { value: T.rock }, tConc: { value: T.concrete }, tMacro: { value: T.macro } });
+    Object.assign(sh.uniforms, { tGrass: { value: T.grass }, tSoil: { value: T.soil }, tAsph: { value: T.asphalt }, tRock: { value: T.rock }, tConc: { value: T.concrete }, tMacro: { value: T.macro }, tRel: { value: T.relief } }, LUX);
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 splat; attribute float paved; varying vec4 vSplat; varying float vPaved; varying vec3 vWPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat = splat; vPaved = paved; vWPos = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 uniform sampler2D tGrass, tSoil, tAsph, tRock, tConc, tMacro; varying vec4 vSplat; varying float vPaved; varying vec3 vWPos;
+${LUX_PARS}${CAUSTICS}
+#if TQ > 0
+uniform sampler2DArray tRel;
+#endif
+vec4 gRel = vec4(0.0, 0.0, 0.93, 1.0); // relief here: normal x z, roughness, cavity
+void rel(float w, float layer, vec2 uv, vec2 dx, vec2 dy, float k, inout vec4 s) {
+#if TQ > 0
+  if (w > 0.02) { vec4 t = textureGrad(tRel, vec3(uv, layer), dx, dy); s += w * vec4((t.xy * 2.0 - 1.0) * k, t.zw); }
+#endif
+}
 // gradients are taken outside the branches so skipped layers don't break mip selection
 vec3 tri2(sampler2D t, vec2 a, vec2 b, float k){
   vec2 ax = dFdx(a), ay = dFdy(a), bx = dFdx(b), by = dFdy(b);
@@ -133,14 +150,32 @@ vec3 tri2(sampler2D t, vec2 a, vec2 b, float k){
   vec3 alb = texture2D(tGrass, ua).rgb * (w.x + w.y * 0.85 + w.w * 0.9) + vec3(0.42) * w.z;
 #else
   vec3 alb = vec3(0.0); // only layers that actually contribute are sampled
-  if (w.x > 0.01) alb += w.x * tri2(tGrass, ua, ub, far);
+  if (w.x > 0.01) { vec3 gr = texture2D(tGrass, ua).rgb;
+#if TQ > 1
+    // a second, turned and larger copy mixed in by slow noise breaks up the mown-lawn rows of the repeating tile
+    vec2 ug = mat2(0.8, 0.6, -0.6, 0.8) * vWPos.xz / 13.0; gr = mix(gr, texture2D(tGrass, ug).rgb, 0.35 + 0.45 * far) * (0.86 + 0.28 * texture2D(tMacro, vWPos.zx / 37.0).r);
+#endif
+    alb += w.x * gr; }
   if (w.y > 0.01) alb += w.y * tri2(tSoil, ua * 1.3, ub, far);
   if (w.z > 0.01) alb += w.z * (vPaved < 0.01 ? tri2(tAsph, ua, ub, far) : vPaved > 0.99 ? tri2(tConc, vWPos.xz / 9.0, ub, far) : mix(tri2(tAsph, ua, ub, far), tri2(tConc, vWPos.xz / 9.0, ub, far), vPaved));
   if (w.w > 0.01) alb += w.w * tri2(tRock, vec2(vWPos.x + vWPos.y, vWPos.z) / 7.0, ub, far * 0.7);
 #endif
   float m = texture2D(tMacro, vWPos.xz / 420.0).r;
   alb *= 0.78 + 0.44 * m;
-  diffuseColor.rgb *= alb * 1.55; }`);
+#if TQ > 0
+  vec2 dx = dFdx(vWPos.xz), dy = dFdy(vWPos.xz); float vd = length(vViewPosition);
+  if (uLux > 0.0 && vd < 95.0) { // close by: the real relief of each layer
+    vec4 s = vec4(0.0); float k = 1.0 - smoothstep(45.0, 95.0, vd); vec2 pc = vWPos.xz / 9.0;
+    rel(w.x, 0.0, ua, dx / 4.5, dy / 4.5, 1.0, s); rel(w.y, 1.0, ua * 1.3, dx / 3.46, dy / 3.46, 1.0, s); rel(w.z * (1.0 - vPaved), 2.0, ua, dx / 4.5, dy / 4.5, 0.8, s); rel(w.z * vPaved, 4.0, pc, dx / 9.0, dy / 9.0, 0.8, s);
+    rel(w.w, 3.0, vec2(vWPos.x + vWPos.y, vWPos.z) / 7.0, dx / 7.0, dy / 7.0, 1.0, s); gRel = mix(gRel, s, k); alb *= mix(1.0, gRel.w, 0.45); }
+#endif
+  // wet banks and rain: darker and glossier
+  float wet = max(1.0 - smoothstep(${(WATER_LEVEL + 0.05).toFixed(2)}, ${(WATER_LEVEL + 0.8).toFixed(2)}, vWPos.y + (m - 0.5) * 0.6), uWet * (0.55 + 0.45 * m)); alb *= 1.0 - 0.42 * wet; gRel.z = mix(gRel.z, 0.32, wet * 0.8);
+  float dep = ${WATER_LEVEL.toFixed(2)} - vWPos.y; if (uLux > 0.0 && dep > 0.0 && dep < 3.0) alb *= 1.0 + 1.5 * uSunK * caustic(vWPos.xz * 0.6) * smoothstep(0.0, 0.25, dep) * exp(-dep * 0.7);
+  diffuseColor.rgb *= alb * 1.55; }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = clamp(gRel.z, 0.05, 1.0);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(gRel.x, 0.0, -gRel.y, 0.0)).xyz * 0.9);')
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= gRel.w; reflectedLight.indirectSpecular *= gRel.w;');
   };
   mat.defines = { TQ: q };
   mat.customProgramCacheKey = () => 'terrainSplat' + q;
@@ -217,7 +252,7 @@ export class Grass {
     this.uniforms = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uData: { value: dataTex }, uHalf: { value: half }, uR: { value: R }, uFwd: { value: new THREE.Vector2(0, 1) }, uCosV: { value: -1 }, uTrample: { value: TRAMPLE } };
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
     mat.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, this.uniforms);
+      Object.assign(sh.uniforms, this.uniforms, LUX);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
 uniform vec3 uCam; uniform vec2 uFwd; uniform float uTime, uHalf, uR, uCosV; uniform sampler2D uData, uTrample; attribute vec3 ofs; attribute float h; varying float vH; varying float vTint;`)
         .replace('#include <begin_vertex>', `
@@ -235,7 +270,7 @@ tr.xz += vec2(0.18, 0.1) * wv * h * h * sc;
 vec3 transformed = vec3(p.x, dat.r - 0.04, p.y) + tr;
 vH = h; vTint = fract(ofs.z * 7.31);`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying float vTint;')
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying float vTint;\n' + LUX_PARS).replace('#include <lights_fragment_end>', translucent(0.55, 0.05))
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);') // blades lit the same from both sides
         .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4(mix(vec3(0.10,0.13,0.04), mix(vec3(0.14,0.21,0.06), vec3(0.2,0.24,0.08), vTint), sqrt(vH)), 1.0);');
     };
@@ -328,7 +363,8 @@ export function trunkGeometry() {
 export function foliageMaterial(uTime) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
   m.onBeforeCompile = sh => {
-    sh.uniforms.uTime = uTime;
+    sh.uniforms.uTime = uTime; Object.assign(sh.uniforms, LUX);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LUX_PARS).replace('#include <lights_fragment_end>', translucent(0.6, 0.45));
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
@@ -341,15 +377,43 @@ export function foliageMaterial(uTime) {
 }
 
 // ---------------------------------------------------------------- water with scrolling normal map
-export function waterMaterial(reflect) {
+// Real depth (from the terrain's height texture) decides how far one sees into it: clear and foaming at the bank, dark
+// green in the middle. Reflection by Fresnel: the mirrored scene when the planar reflection is on, else the sky.
+export function waterMaterial(world, cells) {
   rs = 99;
   const s = 256;
   const h = (u, v) => tfbm(u * 6, v * 6, 6, 4);
   const nm = paint(s, (u, v) => { const e = 1 / s, dx = (h(u + e, v) - h(u - e, v)) * 6, dy = (h(u, v + e) - h(u, v - e)) * 6; const l = Math.hypot(dx, dy, 1); return [(-dx / l * 0.5 + 0.5) * 255, (-dy / l * 0.5 + 0.5) * 255, (1 / l * 0.5 + 0.5) * 255]; });
-  const t = toTex(nm, false, 4); t.repeat.set(140, 140);
-  const m = new THREE.MeshStandardMaterial({ color: 0x1f3b3c, roughness: reflect ? 0.06 : 0.25, metalness: reflect ? 0.35 : 0.1, transparent: true, opacity: 0.86, normalMap: t, normalScale: new THREE.Vector2(0.45, 0.45), envMapIntensity: reflect ? 1.2 : 0.6 });
-  m.userData.scroll = t;
-  return m;
+  const U = { tWave: { value: toTex(nm, false, 4) }, uData: { value: null }, tRefl: { value: null }, uReflM: { value: new THREE.Matrix4() }, uPlanar: { value: 0 } };
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.1, metalness: 0, transparent: true, envMapIntensity: 1 });
+  m.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, U, LUX);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vWp; uniform sampler2D tWave, uData, tRefl; uniform mat4 uReflM; uniform float uPlanar; ${LUX_PARS}
+vec3 wN; float wF, wDep, wFoam; vec2 wv(vec2 uv) { return texture2D(tWave, uv).xy * 2.0 - 1.0; }`)
+      .replace('#include <map_fragment>', `
+{ vec2 p = vWp.xz; float t = uLTime, d = length(vViewPosition);
+  wDep = ${WATER_LEVEL.toFixed(2)} - texture2D(uData, (p / ${(world / (cells - 1)).toFixed(4)} + ${((cells - 1) / 2 + 0.5).toFixed(2)}) / ${cells.toFixed(1)}).r;
+  vec2 sl = wv(p * 0.045 + t * vec2(0.012, 0.035)) + wv(p.yx * 0.021 + t * vec2(0.02, -0.009)) * 1.1 + wv(p * 0.16 + t * vec2(-0.03, 0.05)) * 0.7 * (1.0 - smoothstep(20.0, 120.0, d));
+  wN = normalize(vec3(sl.x * 0.2, 1.0, sl.y * 0.2));
+  wFoam = smoothstep(0.34, 0.0, wDep + sl.x * 0.22 + 0.05 * sin(t * 0.9 + p.y * 0.4)) * (0.45 + 0.55 * smoothstep(-0.1, 0.5, sl.y + sl.x));
+  float deep = 1.0 - exp(-max(wDep, 0.0) * 0.85);
+  diffuseColor.rgb = mix(mix(vec3(0.075, 0.105, 0.07), vec3(0.018, 0.042, 0.038), deep), vec3(0.75, 0.78, 0.76), wFoam * 0.7);
+  float nv = saturate(dot(normalize(cameraPosition - vWp), wN)); wF = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
+  diffuseColor.a = clamp(max(max(0.1 + 0.88 * (1.0 - exp(-max(wDep, 0.0) * 1.25)), wF), wFoam * 0.8), 0.0, 1.0) * smoothstep(-0.12, 0.03, wDep); }`)
+      .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(wN, 0.0)).xyz);')
+      .replace('#include <opaque_fragment>', `
+{ vec3 V = normalize(cameraPosition - vWp), R = reflect(-V, wN), sky = vec3(0.4);
+#ifdef USE_FOG
+  sky = mix(fogColor, fogColor * vec3(0.42, 0.66, 0.95), pow(saturate(abs(R.y)), 0.45)); // the sky as the haze's colour says it is
+#endif
+  if (uPlanar > 0.5) { vec4 q = uReflM * vec4(vWp, 1.0); vec2 u = clamp(q.xy / q.w + wN.xz * vec2(0.22, 0.3), 0.002, 0.998); sky = texture2D(tRefl, u).rgb; }
+  outgoingLight = mix(totalDiffuse, sky, wF * (1.0 - 0.6 * wFoam)) + reflectedLight.directSpecular; }
+#include <opaque_fragment>`);
+  };
+  m.customProgramCacheKey = () => 'river';
+  m.userData.u = U; return m;
 }
 
 // ---------------------------------------------------------------- particle sprite: soft, lumpy puff instead of a plain radial gradient
@@ -398,13 +462,17 @@ export function facadeTextures(q) {
   const sand = paint(s, (u, v) => { const row = Math.floor(v * 8), fx = (u * 4 + (row % 2) * 0.5) % 1, fy = (v * 8) % 1; const edge = Math.min(fx, 1 - fx) * 2, ey = Math.min(fy, 1 - fy) * 2; const k = Math.min(1, edge * 4) * Math.min(1, ey * 5); const n = tfbm(u * 16, v * 16, 16, 3); const l = (110 + n * 40) * (0.5 + 0.5 * k); return [l * 1.15, l * 1.02, l * 0.72].map(clamp255); });
   const wood = paint(s, (u, v) => { const g = Math.sin((u * 40 + tfbm(u * 3, v * 8, 3, 3) * 6) * Math.PI) * 0.5 + 0.5; const pl = (u * 6) % 1 < 0.03 ? 0.5 : 1; const l = (90 + g * 40) * pl; return [l * 1.1, l * 0.78, l * 0.5].map(clamp255); });
   const a = q >= 2 ? 8 : 4;
-  for (const [name, c] of [['brick', brick], ['plaster', plaster], ['roof', tiles], ['steel', steel], ['wood', wood]]) photoInto(c, 'assets/tex/' + name + '.jpg', () => TEX[key] && TEX[key][name] && (TEX[key][name].needsUpdate = true));
-  return (TEX[key] = { brick: toTex(brick, true, a), plaster: toTex(plaster, true, a), concrete: toTex(conc, true, a), roof: toTex(tiles, true, a), steel: toTex(steel, true, a), sandbag: toTex(sand, true, a), wood: toTex(wood, true, a), bridge: toTex(conc, true, a) });
+  // relief (normal, roughness, cavity) of each wall texture, made again once its photo has loaded
+  const relief = {}, rels = q > 0 && typeof Image !== 'undefined', rel = (name, c) => { if (!rels) return; const px = reliefPixels(c, { bump: name === 'steel' ? 1.5 : 2.2, rough: 0.9, vary: 0.3 }), t = relief[name]; if (t) { t.image.data.set(px); t.needsUpdate = true; return; }
+    const n = relief[name] = new THREE.DataTexture(px, s, s); n.wrapS = n.wrapT = THREE.RepeatWrapping; n.magFilter = THREE.LinearFilter; n.minFilter = THREE.LinearMipmapLinearFilter; n.generateMipmaps = true; n.anisotropy = 4; n.needsUpdate = true; };
+  rel('concrete', conc); relief.bridge = relief.concrete; rel('sandbag', sand);
+  for (const [name, c] of [['brick', brick], ['plaster', plaster], ['roof', tiles], ['steel', steel], ['wood', wood]]) { if (name === 'wood' || name === 'steel' || name === 'brick') rel(name, c); photoInto(c, 'assets/tex/' + name + '.jpg', () => { if (TEX[key] && TEX[key][name]) TEX[key][name].needsUpdate = true; if (relief[name]) rel(name, c); }); }
+  return (TEX[key] = { brick: toTex(brick, true, a), plaster: toTex(plaster, true, a), concrete: toTex(conc, true, a), roof: toTex(tiles, true, a), steel: toTex(steel, true, a), sandbag: toTex(sand, true, a), wood: toTex(wood, true, a), bridge: toTex(conc, true, a), relief });
 }
 
 // ---------------------------------------------------------------- post-processing (loaded on demand, falls back silently)
 export class PostFX {
-  constructor(renderer, scene, camera) { this.r = renderer; this.scene = scene; this.camera = camera; this.level = 0; this.ready = false; }
+  constructor(renderer, scene, camera, sun) { this.sun = sun; this.lux = 0; this.r = renderer; this.scene = scene; this.camera = camera; this.level = 0; this.ready = false; }
   async setLevel(level) {
     this.level = level;
     if (level <= 0) { this.disposeChain(); return; }
@@ -422,10 +490,12 @@ export class PostFX {
     const M = this.mods, r = this.r, L = this.level;
     const size = r.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: L >= 2 && r.capabilities.isWebGL2 ? 4 : 0 });
+    const lit = this.lux >= 2 && !!this.sun; if (lit) rt.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
     const c = new M.EffectComposer(r, rt); c.setPixelRatio(1); c.setSize(size.x, size.y);
     c.addPass(new M.RenderPass(this.scene, this.camera));
-    if (L >= 3) { const ao = new M.GTAOPass(this.scene, this.camera, size.x, size.y); ao.output = M.GTAOPass.OUTPUT.Default; ao.blendIntensity = 0.8; ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1, thickness: 1, scale: 1 }); c.addPass(ao); this.ao = ao; }
-    if (L >= 2) { const b = new M.UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.35, 0.5, 0.92); c.addPass(b); this.bloom = b; }
+    if (lit) { this.light = new LightPass(this.camera, this.sun, surfaceTextures(1).macro, this.lux, size.x, size.y); c.addPass(this.light); }
+    else if (L >= 3) { const ao = new M.GTAOPass(this.scene, this.camera, size.x, size.y); ao.output = M.GTAOPass.OUTPUT.Default; ao.blendIntensity = 0.8; ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1, thickness: 1, scale: 1 }); c.addPass(ao); this.ao = ao; }
+    if (L >= 2) { const b = new M.UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.35, 0.55, 1); b.highPassUniforms.smoothWidth.value = 0.9; /* a wide knee: no visible edge where the sky passes the threshold */ c.addPass(b); this.bloom = b; }
     c.addPass(new M.OutputPass());
     // colour grade + vignette + subtle grain (after tone mapping, in display space)
     this.grade = new M.ShaderPass({
@@ -443,11 +513,11 @@ void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(0.2126
     this.composer = c; this.rt = rt; this.ready = true;
   }
   resize() { if (this.composer) { const s = this.r.getDrawingBufferSize(new THREE.Vector2()); this.composer.setSize(s.x, s.y); if (this.ao) this.ao.setSize(s.x, s.y); } }
-  disposeChain() { if (this.composer) { this.composer.renderTarget1.dispose(); this.composer.renderTarget2.dispose(); this.composer = null; } this.ao = this.bloom = null; this.ready = false; }
+  disposeChain() { if (this.composer) { this.composer.renderTarget1.dispose(); this.composer.renderTarget2.dispose(); this.composer = null; } if (this.light) this.light.dispose(); this.light = this.ao = this.bloom = null; this.ready = false; }
   render(dt, night) {
     if (!this.ready) return false;
     if (this.grade) { this.grade.uniforms.uTime.value = (this.grade.uniforms.uTime.value + dt) % 100; this.grade.uniforms.uWarm.value = night ? -0.02 : 0.02; }
-    if (this.bloom) this.bloom.strength = night ? 0.6 : 0.3;
+    if (this.bloom) this.bloom.strength = night ? 0.65 : 0.38;
     this.composer.render(dt); return true;
   }
 }
@@ -456,9 +526,10 @@ void main(){ vec3 c = texture2D(tDiffuse, vUv).rgb; float l = dot(c, vec3(0.2126
 // Each block of a wall samples the facade texture by its world position, so bricks and panels run continuously
 // across neighbouring blocks and stay put when blocks are knocked out.
 export function worldMappedMaterial(tex, scale, opts = {}) {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: opts.roughness ?? 0.9, metalness: opts.metalness ?? 0, envMapIntensity: opts.env ?? 0.5 });
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, map: tex, roughness: opts.roughness ?? 0.9, metalness: opts.metalness ?? 0, envMapIntensity: opts.env ?? 0.5 }), rel = opts.relief || null;
+  if (rel) m.defines = { RELIEF: 1 };
   m.onBeforeCompile = sh => {
-    sh.uniforms.uScale = { value: new THREE.Vector2(scale[0], scale[1]) };
+    sh.uniforms.uScale = { value: new THREE.Vector2(scale[0], scale[1]) }; Object.assign(sh.uniforms, LUX); if (rel) sh.uniforms.tRel = { value: rel };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; varying vec3 vWN;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
@@ -466,15 +537,24 @@ export function worldMappedMaterial(tex, scale, opts = {}) {
 #else
   vWP = (modelMatrix * vec4(position, 1.0)).xyz; vWN = normalize(mat3(modelMatrix) * normal);
 #endif`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uScale; varying vec3 vWP; varying vec3 vWN;')
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec2 uScale; varying vec3 vWP; varying vec3 vWN; vec3 gN = vec3(0.0); vec2 gRA = vec2(-1.0, 1.0);\n#ifdef RELIEF\nuniform sampler2D tRel;\n#endif\n' + LUX_PARS + CAUSTICS)
       .replace('#include <map_fragment>', `
 { vec3 an = abs(vWN); vec2 w;
   if (an.y > 0.97) w = vWP.xz;
   else if (an.y > 0.4) w = an.x > an.z ? vec2(vWP.z, -vWP.x) : vec2(vWP.x, -vWP.z); // sloped roof: rows run along the ridge
   else w = an.x > an.z ? vec2(vWP.z, vWP.y) : vec2(vWP.x, vWP.y);
-  diffuseColor *= texture2D(map, w * uScale); }`);
+  diffuseColor *= texture2D(map, w * uScale);
+#ifdef RELIEF
+  if (uLux > 0.0) { vec4 r = texture2D(tRel, w * uScale); vec2 n = (r.xy * 2.0 - 1.0) * (1.0 - smoothstep(60.0, 140.0, length(vViewPosition)));
+    gN = an.y > 0.4 ? (an.y > 0.97 || an.x <= an.z ? vec3(n.x, 0.0, an.y > 0.97 ? n.y : -n.y) : vec3(-n.y, 0.0, n.x)) : an.x > an.z ? vec3(0.0, n.y, n.x) : vec3(n.x, n.y, 0.0); gRA = r.zw; diffuseColor.rgb *= mix(1.0, r.w, 0.4); }
+#endif
+  // light thrown up by the river onto the underside and the piers of the bridge, and focused under water
+  if (uLux > 0.0 && vWP.y < 7.0 && vWN.y < 0.3) diffuseColor.rgb *= 1.0 + 0.5 * uSunK * caustic(vWP.xz * 0.45 + vWP.y * 0.4) * exp(-abs(vWP.y + 1.2) * 0.28); }`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (gRA.x >= 0.0) roughnessFactor = clamp(roughnessFactor + gRA.x - 0.88, 0.1, 1.0);')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(gN, 0.0)).xyz * 0.8);')
+      .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= gRA.y;');
   };
-  m.customProgramCacheKey = () => 'wmap' + scale.join('x');
+  m.customProgramCacheKey = () => 'wmap' + scale.join('x') + (rel ? 'r' : '');
   return m;
 }
 
