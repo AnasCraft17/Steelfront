@@ -1,9 +1,9 @@
-// model 'b' (the user's OBJ, tools/convert_m1b.mjs): parts, profile, link tracks, damage on its own armour layout
+// model 'b' (the game's own tank, tools/build_mbt.mjs): parts, profile, link tracks, damage on its own armour layout
 import { setup } from './harness.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 const E = await setup(); const { game, world, THREE, logs } = E;
 const { Tank, prepareModelB, SKIRT_IDS } = await import('../js/tank.js');
-const b64 = (await import('../assets/models/m1b_glb.js')).default, buf = Buffer.from(b64, 'base64');
+const b64 = (await import('../assets/models/mbt_glb.js')).default, buf = Buffer.from(b64, 'base64');
 const gltf = await new Promise((res, rej) => new GLTFLoader().parse(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), '', res, rej));
 const M = prepareModelB(gltf); let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('FAIL', m); } };
 const keys = Object.keys(M.parts);
@@ -24,6 +24,11 @@ const sh = (from, to, type) => { T.root.updateMatrixWorld(true); const a = T.roo
   const hp = T.raycastPlates(a, d, 80).map(h => h.plate.id); ok(hp[0] === 'skirtL5' && hp.includes('hull'), 'side ray ' + hp.join(','));
   const a2 = T.root.localToWorld(new THREE.Vector3(1.2, 2.0, 40)), d2 = T.root.localToWorld(new THREE.Vector3(1.2, 2.0, 1.5)).sub(a2).normalize();
   const h2 = T.raycastPlates(a2, d2, 80).map(h => h.plate.id); ok(h2[0] === 'cheekL', 'front ray ' + h2.join(',')); }
+{ // the sloping glacis: a level shot meets the plate where it is seen, one just over the nose is not stopped by thin air
+  T.root.updateMatrixWorld(true); const S = T.body.scale.x, at = (x, y, z) => T.body.localToWorld(new THREE.Vector3(x, y, z));
+  for (const y of [1.25, 1.4, 1.55]) { const a = at(0.8, y, 20), h = T.raycastPlates(a, at(0.8, y, 0).sub(a).normalize(), 80)[0], z = 4.02 - (y - 1.2) * 2.07 / 0.455;
+    ok(h && h.plate.id === 'glacis' && Math.abs(h.lp.z - z) < 0.02 && h.nW.y > 0.9, 'glacis at y ' + y + ' ' + (h && h.plate.id + ' ' + h.lp.z.toFixed(2))); }
+  const a = at(0.8, 1.6, 4.0), h = T.raycastPlates(a, at(0.8, 1.6, 0).sub(a).normalize(), 2 * S * 0.8); ok(!h.length, 'free air over the nose'); }
 const before = logs.length; sh([12, 1.0, 0.3], [0, 1.0, 0.3], 'APFSDS'); sh([1.2, 2.0, 12], [1.2, 2.0, 1.5], 'APFSDS');
 ok(logs.length > before, 'shell reports');
 const r = { modules: [] }; T._hitZ = 0; T.damageModule('trackR', 200, r); T.damageSkirt('skirtR4', 120, r); game.step(1);

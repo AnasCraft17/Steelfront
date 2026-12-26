@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 144, title: 'Model tank baru', items: [
+    'Tank utama kini memakai model buatan sendiri: roda ganda sewarna badan, panel samping berengsel, teropong komandan, pelontar asap, kisi mesin, dan lampu.',
+    'Armor depan dan pipi turret mengikuti kemiringan pelat yang terlihat, jadi titik tembus sesuai dengan bentuk tank.',
+    'Suara tembakan meriam baru dari rekaman tank asli, serta logo dan ikon baru.',
+  ] },
   { id: 143, title: 'Hapus akun dan tentang game', items: [
     'Layar Akun: akun cloud kini bisa dihapus beserta datanya, dan ada kartu Tentang game berisi kredit musik dan kebijakan privasi.',
   ] },

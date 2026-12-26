@@ -579,7 +579,7 @@ export const DICT = [
   ["Menyiapkan renderer…", "Preparing the renderer…", "Подготовка графики…"],
   ["Membangun medan # km…", "Building a # km battlefield…", "Создание местности # км…"],
   ["Membangun kota, desa, jembatan…", "Building cities, villages, bridges…", "Создание городов, деревень, мостов…"],
-  ["Memuat model M# Abrams…", "Loading the M# Abrams model…", "Загрузка модели M# Abrams…"],
+  ["Memuat model tank…", "Loading the tank model…", "Загрузка модели танка…"],
   ["Mendekode model…", "Decoding the model…", "Распаковка модели…"],
   ["Memuat bangunan…", "Loading buildings…", "Загрузка зданий…"],
   ["Memuat efek suara…", "Loading sound effects…", "Загрузка звуков…"],

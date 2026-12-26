@@ -1,4 +1,4 @@
-# Composes assets/ui/logo.webp and the launcher icons from a render of the M1 (tools/render_logo_tank.mjs writes
+# Composes assets/ui/logo.webp and the launcher icons from a render of the game's tank (tools/render_logo_tank.mjs writes
 # <base>_k.png / <base>_w.png on black and white, the alpha comes from their difference). Fonts: Barlow Condensed
 # (OFL) from github.com/google/fonts in ./fonts/. Usage: python3 build_logo.py <base>
 import numpy as np, sys

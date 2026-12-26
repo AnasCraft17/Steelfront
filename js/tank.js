@@ -358,15 +358,15 @@ function weakPlates(o) {
   const T = (f, b, s, u, d) => ({ f, b, s, u, d });
   return [
     W('lfp', 'hull', [-1.2, 0.45, 3.92], [1.2, 0.92, 4.02], T(170, 170, 170, 170, 170), 'Pelat depan bawah', { f: 30 }),
-    W('ring', 'turret', o.ring[0], o.ring[1], T(150, 60, 95, 150, 150), 'Celah turret ring'),
+    { ...W('ring', 'turret', o.ring[0], o.ring[1], T(150, 60, 95, 150, 150), 'Celah turret ring'), ...(o.ringCut ? { cut: o.ringCut } : {}) },
     W('mgapL', 'turret', o.mg[0], o.mg[1], T(230, 230, 230, 230, 230), 'Celah mantlet kiri'),
     W('mgapR', 'turret', [-o.mg[1][0], o.mg[0][1], o.mg[0][2]], [-o.mg[0][0], o.mg[1][1], o.mg[1][2]], T(230, 230, 230, 230, 230), 'Celah mantlet kanan'),
-    W('hatch', 'hull', [-0.42, o.hatchY, 3.0], [0.42, o.hatchY + 0.07, 3.55], T(90, 90, 90, 70, 90), 'Palka pengemudi'),
+    W('hatch', 'hull', o.hatch[0], o.hatch[1], T(90, 90, 90, 70, 90), 'Palka pengemudi'),
     W('grille', 'hull', [-1.0, o.grilleY, -3.92], [1.0, o.grilleY + 0.07, -2.4], T(25, 25, 25, 25, 25), 'Kisi mesin (belakang)'),
   ];
 }
 const PLATES = [
-  ...weakPlates({ ring: [[-1.8, 1.57, -2.6], [1.8, 1.72, 2.27]], mg: [[0.5, 1.65, 2.12], [0.8, 2.45, 2.3]], hatchY: 1.6, grilleY: 1.38 }),
+  ...weakPlates({ ring: [[-1.8, 1.57, -2.6], [1.8, 1.72, 2.27]], mg: [[0.5, 1.65, 2.12], [0.8, 2.45, 2.3]], hatch: [[-0.42, 1.6, 3.0], [0.42, 1.67, 3.55]], grilleY: 1.38 }),
   { id: 'hull', part: 'hull', min: [-1.25, 0.45, -3.9], max: [1.25, 1.42, 3.95], t: { f: 330, b: 32, s: 65, u: 45, d: 30 }, slope: { f: 55 }, type: 'main', zone: 'Lambung' },
   { id: 'glacis', part: 'hull', min: [-1.3, 1.42, 2.6], max: [1.3, 1.62, 4.05], t: { f: 165, b: 165, s: 165, u: 165, d: 165 }, slope: { f: 74, u: 0 }, type: 'main', zone: 'Glacis atas' },
   ...skirtPlates(),
@@ -401,41 +401,45 @@ const MODULES = [
 ];
 export const SKIRT_IDS = skirtPlates().map(p => p.id);
 // ---- model profiles: everything about the running gear, pivots, armour and modules that depends on the model.
-// 'a' = the original GLB, 'b' = the user's OBJ model (tools/convert_m1b.mjs), both in the same model frame
+// 'a' = the original GLB, 'b' = the game's own tank (tools/build_mbt.mjs), both in the same model frame
 // (x left, y up, z forward, hull centred, same length) so the skirt panel layout and the hull boxes are shared.
 const V3 = a => new THREE.Vector3(...a);
 const PROF_A = { id: 'a', name: 'M1 Abrams (klasik)', stations: STATIONS, trackX: TRACK_X, trackTop: TRACK_TOP, turretPivot: TURRET_PIVOT, gunPivot: GUN_PIVOT, muzzle: MUZZLE,
   sight: V3([-0.85, 3.2, 0.5]), coax: V3([-0.5, 2.1, 2.4]), bustle: V3([0, 3.0, -3.3]), plates: PLATES, modules: MODULES, links: null, fenders: true };
 // model 'b': a lower turret (roof y 2.3) whose ring sits further forward (z 0.42), a shorter gun; the side skirt
-// is the 9-panel set the converter builds, the hull's sponson covers the tracks (no separate fenders)
+// is the model's 9-panel set, the hull's sponson covers the tracks (no separate fenders)
 const TB = 0.72; // model 'b' turret ring is 0.72 further forward than model 'a''s
+// the glacis as it is seen: a plane from the nose (y 1.2, z 4.02) up to the deck (y 1.655, z 1.95). It cuts the boxes behind it
+const GLACIS_CUT = (() => { const dy = 0.455, dz = 2.07, l = Math.hypot(dy, dz), n = [0, dz / l, dy / l]; return [{ n, d: n[1] * 1.2 + n[2] * 4.02 }]; })();
+// the turret cheeks run back at an angle (x 0.42, z 2.3 to x 1.74, z 1.4); o = how far the plane stands in front of them
+const CHEEK_CUT = (s, o = 0) => { const l = Math.hypot(0.9, 1.32), n = [s * 0.9 / l, 0, 1.32 / l]; return { n, d: (0.9 * 0.42 + 1.32 * 2.3) / l + o }; };
 const PLATES_B = [
-  ...weakPlates({ ring: [[-1.8, 1.62, -2.8], [1.68, 1.78, 2.42]], mg: [[0.42, 1.66, 2.25], [0.7, 2.15, 2.44]], hatchY: 1.6, grilleY: 1.66 }),
-  { id: 'hull', part: 'hull', min: [-1.25, 0.45, -3.9], max: [1.25, 1.42, 3.95], t: { f: 330, b: 32, s: 65, u: 45, d: 30 }, slope: { f: 55 }, type: 'main', zone: 'Lambung' },
-  { id: 'sponL', part: 'hull', min: [1.08, 1.26, -3.9], max: [1.86, 1.71, 3.9], t: { f: 60, b: 30, s: 60, u: 40, d: 30 }, type: 'main', zone: 'Sponson kiri' },
-  { id: 'sponR', part: 'hull', min: [-1.86, 1.26, -3.9], max: [-1.08, 1.71, 3.9], t: { f: 60, b: 30, s: 60, u: 40, d: 30 }, type: 'main', zone: 'Sponson kanan' },
-  { id: 'roof', part: 'hull', min: [-1.08, 1.42, -3.9], max: [1.08, 1.71, 2.6], t: { f: 165, b: 32, s: 65, u: 45, d: 45 }, type: 'main', zone: 'Atap lambung' },
-  { id: 'glacis', part: 'hull', min: [-1.08, 1.42, 2.6], max: [1.08, 1.62, 4.05], t: { f: 165, b: 165, s: 165, u: 165, d: 165 }, slope: { f: 74, u: 0 }, type: 'main', zone: 'Glacis atas' },
+  ...weakPlates({ ring: [[-1.74, 1.62, -2.76], [1.74, 1.78, 2.38]], ringCut: [CHEEK_CUT(1, 0.05), CHEEK_CUT(-1, 0.05)], mg: [[0.42, 1.7, 2.2], [0.64, 2.17, 2.38]], hatch: [[-0.42, 1.6, 1.92], [0.42, 1.73, 2.6]], grilleY: 1.66 }),
+  { id: 'hull', part: 'hull', min: [-1.25, 0.45, -3.9], max: [1.25, 1.2, 3.95], t: { f: 330, b: 32, s: 65, u: 45, d: 30 }, slope: { f: 55 }, type: 'main', zone: 'Lambung' },
+  { id: 'sponL', part: 'hull', min: [1.08, 1.26, -3.9], max: [1.86, 1.68, 3.9], cut: GLACIS_CUT, t: { f: 60, b: 30, s: 60, u: 40, d: 30 }, type: 'main', zone: 'Sponson kiri' },
+  { id: 'sponR', part: 'hull', min: [-1.86, 1.26, -3.9], max: [-1.08, 1.68, 3.9], cut: GLACIS_CUT, t: { f: 60, b: 30, s: 60, u: 40, d: 30 }, type: 'main', zone: 'Sponson kanan' },
+  { id: 'roof', part: 'hull', min: [-1.08, 1.2, -3.9], max: [1.08, 1.7, 1.95], t: { f: 165, b: 32, s: 65, u: 45, d: 45 }, type: 'main', zone: 'Atap lambung' },
+  { id: 'glacis', part: 'hull', min: [-1.08, 1.2, 1.95], max: [1.08, 1.66, 4.03], cut: GLACIS_CUT, t: { f: 127, b: 165, s: 165, u: 165, d: 165 }, slope: { f: 74, u: 0 }, type: 'main', zone: 'Glacis atas' },
   ...skirtPlates().filter(p => !p.id.startsWith('fendr')).map(p => ({ ...p, min: [p.min[0], 0.69, p.min[2]], max: [p.max[0], 1.27, p.max[2]] })),
-  { id: 'trackL', part: 'hull', min: [1.12, -0.05, -3.65], max: [1.78, 1.2, 4.0], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackL', zone: 'Track kiri' },
-  { id: 'trackR', part: 'hull', min: [-1.78, -0.05, -3.65], max: [-1.12, 1.2, 4.0], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackR', zone: 'Track kanan' },
-  { id: 'turret', part: 'turret', min: [-1.74, 1.71, -0.7], max: [1.6, 2.33, 2.36], t: { f: 600, b: 60, s: 250, u: 50, d: 120 }, type: 'main', zone: 'Turret' },
-  { id: 'cheekL', part: 'turret', min: [0.95, 1.71, 1.0], max: [1.62, 2.3, 2.38], t: { f: 640, b: 300, s: 420, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kiri' },
-  { id: 'cheekR', part: 'turret', min: [-1.76, 1.71, 1.0], max: [-0.95, 2.3, 2.38], t: { f: 640, b: 300, s: 420, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kanan' },
-  { id: 'bustle', part: 'turret', min: [-1.62, 1.75, -2.72], max: [1.5, 2.33, -0.7], t: { f: 60, b: 30, s: 60, u: 30, d: 40 }, type: 'main', zone: 'Bustle (rak amunisi)' },
-  { id: 'mantlet', part: 'gun', min: [-0.36, 1.66, 2.02], max: [0.42, 2.06, 2.58], t: { f: 620, b: 450, s: 300, u: 300, d: 300 }, type: 'main', module: 'breech', zone: 'Mantlet' },
-  { id: 'barrel', part: 'barrel', min: [-0.12, 1.7, 2.55], max: [0.21, 2.02, 5.62], t: { f: 50, b: 50, s: 50, u: 50, d: 50 }, type: 'ext', module: 'barrel', zone: 'Laras meriam' },
-  { id: 'gps', part: 'turret', min: [-0.95, 2.28, 0.65], max: [-0.45, 2.48, 1.2], t: { f: 20, b: 20, s: 20, u: 20, d: 20 }, type: 'ext', module: 'optics', zone: 'Optik penembak (GPS)' },
-  { id: 'cits', part: 'turret', min: [-1.16, 2.28, -0.93], max: [-0.32, 2.5, -0.08], t: { f: 20, b: 20, s: 20, u: 20, d: 20 }, type: 'ext', module: 'optics', zone: 'Sight komandan' },
+  { id: 'trackL', part: 'hull', min: [1.12, -0.05, -3.6], max: [1.78, 1.2, 3.85], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackL', zone: 'Track kiri' },
+  { id: 'trackR', part: 'hull', min: [-1.78, -0.05, -3.6], max: [-1.12, 1.2, 3.85], t: { f: 30, b: 30, s: 30, u: 30, d: 30 }, type: 'ext', module: 'trackR', zone: 'Track kanan' },
+  { id: 'turret', part: 'turret', min: [-1.68, 1.71, -0.7], max: [1.68, 2.33, 1.4], t: { f: 600, b: 60, s: 250, u: 50, d: 120 }, type: 'main', zone: 'Turret' },
+  { id: 'cheekL', part: 'turret', min: [0, 1.71, 1.0], max: [1.74, 2.3, 2.3], cut: [CHEEK_CUT(1)], t: { f: 500, b: 300, s: 420, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kiri' },
+  { id: 'cheekR', part: 'turret', min: [-1.74, 1.71, 1.0], max: [0, 2.3, 2.3], cut: [CHEEK_CUT(-1)], t: { f: 500, b: 300, s: 420, u: 60, d: 300 }, type: 'main', zone: 'Pipi turret kanan' },
+  { id: 'bustle', part: 'turret', min: [-1.55, 1.75, -2.72], max: [1.55, 2.33, -0.7], t: { f: 60, b: 30, s: 60, u: 30, d: 40 }, type: 'main', zone: 'Bustle (rak amunisi)' },
+  { id: 'mantlet', part: 'gun', min: [-0.41, 1.68, 1.76], max: [0.41, 2.17, 2.58], t: { f: 620, b: 450, s: 300, u: 300, d: 300 }, type: 'main', module: 'breech', zone: 'Mantlet' },
+  { id: 'barrel', part: 'barrel', min: [-0.145, 1.73, 2.55], max: [0.145, 2.02, 5.6], t: { f: 50, b: 50, s: 50, u: 50, d: 50 }, type: 'ext', module: 'barrel', zone: 'Laras meriam' },
+  { id: 'gps', part: 'turret', min: [-0.98, 2.28, 0.65], max: [-0.46, 2.5, 1.42], t: { f: 20, b: 20, s: 20, u: 20, d: 20 }, type: 'ext', module: 'optics', zone: 'Optik penembak (GPS)' },
+  { id: 'cits', part: 'turret', min: [0.47, 2.28, 0.43], max: [0.85, 2.78, 0.81], t: { f: 20, b: 20, s: 20, u: 20, d: 20 }, type: 'ext', module: 'optics', zone: 'Sight komandan' },
 ];
 // crew and turret modules follow the turret ring forward; the crew sit in the basket below the lower roof
 const MODULES_B = MODULES.map(m => m.part !== 'turret' && m.id !== 'turretDrive' ? m : m.id === 'ammoRack' ? { ...m, min: [-1.35, 1.85, -2.62], max: [1.25, 2.28, -1.55] } // the ready rack fills only the rear of the bustle, behind the blast door
   : m.id === 'turretDrive' ? { ...m, min: [-0.9, 1.25, -0.5], max: [0.9, 1.6, 1.3] } : { ...m, min: [m.min[0], Math.min(m.min[1], 1.5), m.min[2] + TB], max: [m.max[0], Math.min(m.max[1], 2.3), m.max[2] + TB] });
 function profileB(x) {
   return { id: 'b', name: x.name, stations: x.stations, trackX: 1.445, trackTop: x.trackTop, turretPivot: V3(x.turretPivot), gunPivot: V3(x.gunPivot), muzzle: V3(x.muzzle),
-    sight: V3([-0.72, 2.45, 1.05]), coax: V3([-0.3, 1.84, 2.66]), bustle: V3([0, 2.35, -2.0]), plates: PLATES_B, modules: MODULES_B, links: x.links, rollers: [-1.2, 1.2], slack: 0.004, fenders: false, ring: x.ring };
+    sight: V3([-0.72, 2.42, 1.46]), coax: V3([-0.27, 1.86, 2.54]), bustle: V3([0, 2.35, -2.0]), plates: PLATES_B, modules: MODULES_B, links: x.links, rollers: [-1.2, 1.2], slack: 0.004, fenders: false, ring: x.ring };
 }
-// the user's OBJ model, already split by tools/convert_m1b.mjs: one mesh per part, named by part key
+// the game's own tank, built part by part by tools/build_mbt.mjs: one mesh per part, named by part key
 export function prepareModelB(gltf) {
   const parts = {}, mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.12 });
   let prof = null;
@@ -456,7 +460,7 @@ export function prepareModelB(gltf) {
     const c = bb.getCenter(new THREE.Vector3()); part.pivot = c; part.rad = st.r || st.rr; part.minY = c.y - part.rad;
   }
   for (const k of ['trackL', 'trackR']) if (parts[k]) for (const g of parts[k].geos) g.geo = pinJoints(g.geo);
-  smoothRoadWheels(parts, P.stations, P.trackTop);
+  if (!prof.ownWheels) smoothRoadWheels(parts, P.stations, P.trackTop);
   const tm = panelTemplate(parts);
   if (tm) addTurretRing(parts, tm, P);
   return { parts, trackUV: null, prof: P };
@@ -1866,10 +1870,18 @@ export class Tank {
         hits.push({ t: tin / scale, plate: pl, nW, face: 'p' + fi, lp: lo.clone().addScaledVector(ld, tin), sx: Math.sign(q.n[0]), name: q.name, back: q.lab === 'ur' || q.lab === 'lr' || q.lab === 'r' || q.lab === 'rc' });
         continue;
       }
-      const ax = Math.abs(r.n.x) > 0.5 ? 's' : Math.abs(r.n.y) > 0.5 ? (r.n.y > 0 ? 'u' : 'd') : (r.n.z > 0 ? 'f' : 'b');
+      let cut = false;
+      if (pl.cut) { // a box with sloping faces: outside those planes is air, the shell goes on to the plate itself
+        let te = r.t, qn = null, out = false; const at = (q, t) => q.n[0] * (lo.x + ld.x * t) + q.n[1] * (lo.y + ld.y * t) + q.n[2] * (lo.z + ld.z * t) - q.d;
+        for (const q of pl.cut) { const over = at(q, r.t); if (over <= 1e-6) continue; const dn = q.n[0] * ld.x + q.n[1] * ld.y + q.n[2] * ld.z; if (dn >= -1e-9) { out = true; break; } const t = r.t - over / dn; if (t > te) { te = t; qn = q.n; } }
+        if (out) continue;
+        if (qn) { if (te > maxT * scale) continue; const c = tmp.copy(lo).addScaledVector(ld, te), e = 1e-6;
+          if (c.x < pl.min[0] - e || c.x > pl.max[0] + e || c.y < pl.min[1] - e || c.y > pl.max[1] + e || c.z < pl.min[2] - e || c.z > pl.max[2] + e || pl.cut.some(q => at(q, te) > 1e-5)) continue; r.t = te; r.n.set(...qn); cut = true; }
+      }
+      const ax = cut ? 'f' : Math.abs(r.n.x) > 0.5 ? 's' : Math.abs(r.n.y) > 0.5 ? (r.n.y > 0 ? 'u' : 'd') : (r.n.z > 0 ? 'f' : 'b');
       const lp = lo.clone().addScaledVector(ld, r.t), sx = Math.sign(r.n.x);
       // sloped plates: tilt the face normal upward by the plate's slope angle (from vertical)
-      if (pl.slope && pl.slope[ax] !== undefined && (ax === 'f' || ax === 'b')) { const a = THREE.MathUtils.degToRad(pl.slope[ax]); r.n.set(0, Math.sin(a), Math.cos(a) * Math.sign(r.n.z)); }
+      if (!cut && pl.slope && pl.slope[ax] !== undefined && (ax === 'f' || ax === 'b')) { const a = THREE.MathUtils.degToRad(pl.slope[ax]); r.n.set(0, Math.sin(a), Math.cos(a) * Math.sign(r.n.z)); }
       const nW = r.n.clone().transformDirection(fr.matrixWorld);
       hits.push({ t: r.t / scale, plate: pl, nW, face: ax, lp, sx });
     }

@@ -5,7 +5,7 @@ import { S } from './config.js';
 
 // engine & tracks: real recordings of a Leopard 2A4 (Freesound, JoniHeinonen, CC-BY 3.0, see README):
 // idle and running engine crossfaded by RPM, crawler rattle for the tracks
-const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/engine_run.ogg', trackRec: 'assets/audio/track_rattle.ogg', motor: 'assets/audio/turret_hyd.ogg', motorStop: 'assets/audio/turret_stop.ogg', track: 'assets/audio/track_loop.mp3', cannon: 'assets/audio/cannon.mp3', mg: 'assets/audio/mg_shot.ogg' };
+const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/engine_run.ogg', trackRec: 'assets/audio/track_rattle.ogg', motor: 'assets/audio/turret_hyd.ogg', motorStop: 'assets/audio/turret_stop.ogg', cannon: 'assets/audio/cannon_shot.ogg', mg: 'assets/audio/mg_shot.ogg' };
 // recorded CC0 one-shots (assets/audio/sfx, see README credits): group -> variation count
 const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5, rock: 5, pebble: 6, wood: 4, splash: 3, metal_fall: 4, gear: 2, dmg: 4, kill: 2, kill_low: 0, cook: 3,
   breech_open: 0, breech_lever: 0, shell_slide: 0, shell_seat: 0, breech_close: 0,
@@ -216,7 +216,7 @@ export class Audio {
   }
   // ---------- game sounds ----------
   cannon(pos, own) {
-    this.play('cannon', pos, { vol: own ? 1.0 : 1.6, ref: 60, own, from: 0.385 }); // (the recording has 0.4 s of breech clicks before the bang: the bang came long after the flash)
+    this.play('cannon', pos, { vol: own ? 1.0 : 1.6, ref: 60, own });
     this.noise(pos, { dur: 0.6, f0: 3000, f1: 60, vol: own ? 0.6 : 0.8, own, ref: 60 });
     if (own) this.noise(null, { dur: 1.4, f0: 220, f1: 30, vol: 0.9, own: true }); // recoil rumble in hull
   }

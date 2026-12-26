@@ -136,8 +136,8 @@ class Game {
     this.trackMarks = new TrackMarks(this); // track imprints on the ground
     this.trackMarks.setLevel(CFG.gfx.tracks);
     this.contact = new ContactShadows(this.scene, this.terrain); this.contact.setStrength(CFG.gfx.shadows > 0);
-    progress(0.6, 'Memuat model M1 Abrams…'); await nextFrame(); // the newer model is the only tank (the old GLB was removed)
-    const b64b = (await import('../assets/models/m1b_glb.js')).default;
+    progress(0.6, 'Memuat model tank…'); await nextFrame(); // the game's own model (tools/build_mbt.mjs)
+    const b64b = (await import('../assets/models/mbt_glb.js')).default;
     progress(0.67, 'Mendekode model…'); await nextFrame();
     const binB = Uint8Array.from(atob(b64b), c => c.charCodeAt(0)).buffer;
     this.models = { b: prepareModelB(await new Promise((res, rej) => new GLTFLoader().parse(binB, '', res, rej))) };

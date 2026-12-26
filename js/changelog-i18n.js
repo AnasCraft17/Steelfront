@@ -1,5 +1,9 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Model tank baru", "New tank model", "Новая модель танка"],
+  ["Tank utama kini memakai model buatan sendiri: roda ganda sewarna badan, panel samping berengsel, teropong komandan, pelontar asap, kisi mesin, dan lampu.", "The main tank now has our own model: double wheels in the hull colour, hinged side panels, a commander's sight, smoke launchers, engine grilles and lights.", "У основного танка теперь собственная модель: сдвоенные катки в цвет корпуса, навесные бортовые экраны, прицел командира, дымовые гранатомёты, решётки двигателя и фары."],
+  ["Armor depan dan pipi turret mengikuti kemiringan pelat yang terlihat, jadi titik tembus sesuai dengan bentuk tank.", "The front armour and the turret cheeks follow the slope of the plates you see, so hits land where the tank really is.", "Лобовая броня и скулы башни повторяют наклон видимых плит, поэтому попадания соответствуют форме танка."],
+  ["Suara tembakan meriam baru dari rekaman tank asli, serta logo dan ikon baru.", "A new gun sound recorded from real tanks, and a new logo and icon.", "Новый звук выстрела из записи настоящих танков, новый логотип и значок."],
   ["Hapus akun dan tentang game", "Delete account and About", "Удаление аккаунта и «Об игре»"],
   ["Layar Akun: akun cloud kini bisa dihapus beserta datanya, dan ada kartu Tentang game berisi kredit musik dan kebijakan privasi.", "Account screen: the cloud account can now be deleted with its data, and a new About card shows the music credits and the privacy policy.", "Экран аккаунта: облачный аккаунт теперь можно удалить вместе с данными; в разделе «Об игре» — авторы музыки и политика конфиденциальности."],
   ["Menu utama baru", "New main menu", "Новое главное меню"],
