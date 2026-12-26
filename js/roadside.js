@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROADS, WATER_Y, HALF, AREAS } from './terrain.js';
+import { langHooks } from './i18n.js';
 import { sampleRoad, inOtherRoad, onBridge, SHOULDER } from './roads.js';
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -13,8 +14,8 @@ const POLE_H = 8.5, ARM = 2.4;
 
 // ---------------------------------------------------------------- sign faces (atlas 4 x 2, 128 px cells)
 // 0 STOP, 1 crossroad warning, 2 speed 40, 3 speed 60, 4 curve left, 5 curve right, 6 no parking, 7 direction
-function signAtlas(back) {
-  const C = 128, cv = document.createElement('canvas'); cv.width = C * 4; cv.height = C * 2;
+function signAtlas(back, old) {
+  const C = 128, cv = old ? old.image : document.createElement('canvas'); cv.width = C * 4; cv.height = C * 2;
   const g = cv.getContext('2d'); if (!g || !g.beginPath) return null;
   const cell = (i, f) => { g.save(); g.translate((i % 4) * C, Math.floor(i / 4) * C); f(); g.restore(); };
   const poly = (n, r, rot) => { g.beginPath(); for (let k = 0; k < n; k++) { const a = rot + k / n * Math.PI * 2; g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } g.closePath(); };
@@ -31,6 +32,7 @@ function signAtlas(back) {
   for (const [i, s] of [[4, -1], [5, 1]]) cell(i, () => warn(() => { g.strokeStyle = '#111'; g.lineWidth = 10; g.beginPath(); g.moveTo(64 - s * 8, 96); g.lineTo(64 - s * 8, 62); g.quadraticCurveTo(64 - s * 8, 44, 64 + s * 12, 44); g.stroke(); g.fillStyle = '#111'; g.beginPath(); g.moveTo(64 + s * 30, 44); g.lineTo(64 + s * 10, 30); g.lineTo(64 + s * 10, 58); g.closePath(); g.fill(); }));
   cell(6, () => { circle(58); g.fillStyle = back ? grey : '#d01818'; g.fill(); if (back) return; circle(46); g.fillStyle = '#1e4fa0'; g.fill(); text('P', 52, '#fff', 67); g.strokeStyle = '#d01818'; g.lineWidth = 10; g.beginPath(); g.moveTo(32, 32); g.lineTo(96, 96); g.stroke(); });
   cell(7, () => { g.fillStyle = back ? grey : '#0c6b3a'; g.fillRect(2, 30, 124, 68); if (back) return; g.strokeStyle = '#fff'; g.lineWidth = 3; g.strokeRect(7, 35, 114, 58); text('◄ KOTA', 22, '#fff', 52); text('MARKAS ►', 22, '#fff', 77); });
+  if (old) { old.needsUpdate = true; return old; }
   const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 // per-instance atlas cell for an instanced plate
@@ -151,7 +153,7 @@ export class Roadside {
   }
   // ---------------- meshes
   build() {
-    const L = lampGeometries(), G = signGeometries(), atlas = signAtlas(false), atlasB = signAtlas(true);
+    const L = lampGeometries(), G = signGeometries(), atlas = signAtlas(false), atlasB = signAtlas(true); if (atlas) langHooks.push(() => signAtlas(false, atlas));
     const steel = new THREE.MeshStandardMaterial({ color: 0x8e9396, roughness: 0.45, metalness: 0.7 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x3a3d40, roughness: 0.5, metalness: 0.6 });
     this.lensMat = new THREE.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffc98a, emissiveIntensity: 0, roughness: 0.2 });

@@ -15,6 +15,7 @@
 // values that are not published are estimates.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { casingOf, findPort, portGeo, howitzerGeo } from './breech.js';
 import { GUNS, gunOf, gunStats, buildBarrel, rocketGeo } from './design.js';
 
 const S = 0.92, K = 1 / S; // model units <-> metres (tank.js)
@@ -1475,8 +1476,8 @@ export function buildVehicle(bp0, opts = {}) {
     for (const s of [1, -1]) { mant.push(boxM(0.07, 0.11, 2.7, s * fw, gy, pivZ + 0.45, PAINT)); for (const z of g.rk.lay === 'rail' ? RAIL_SPARS : [-0.8, 0.05, 0.9]) mant.push(boxM(0.05, LN.post, 0.06, s * fw, gy + LN.post / 2, pivZ + z, PAINT)); }
     for (const z of [-0.8, 0, 0.86, 1.7]) mant.push(boxM(1.1, 0.07, 0.07, 0, gy, pivZ + z, PAINT)); mant.push(cylX(0.05, 1.3, 0, gy, pivZ, METAL, 14));
     mant.push(boxM(0.26, 0.2, 0.12, -0.7, gy + 0.08, pivZ - 0.72, DARK)); // the firing distributor box
-  } else if (open) { // cradle, recoil and counter-recoil cylinders, breech block, loading tray (short enough to clear the bed at 70 degrees)
-    mant.push(boxM(0.44, 0.16, 2.0, 0, gy - 0.3, pivZ + 0.95, PAINT), boxM(0.52, 0.52, 0.5, 0, gy, pivZ - 0.42, METAL), boxM(0.3, 0.3, 0.06, 0, gy, pivZ - 0.69, DARK), boxM(0.3, 0.05, 0.42, 0.02, gy - 0.27, pivZ - 0.62, METAL));
+  } else if (open) { // cradle, recoil and counter-recoil cylinders (the breech, its block and the loading tray move: howitzerGeo)
+    mant.push(boxM(0.44, 0.16, 2.0, 0, gy - 0.3, pivZ + 0.95, PAINT));
     for (const s of [1, -1]) mant.push(cylZ(0.085, 1.9, s * 0.17, gy + 0.27, pivZ + 0.72, PAINT, 16), cylZ(0.055, 0.3, s * 0.17, gy + 0.27, pivZ + 1.8, METAL, 14));
     for (const z of [0.55, 1.15, 1.75]) mant.push(boxM(0.54, 0.66, 0.07, 0, gy - 0.02, pivZ + z, PAINT));
   }
@@ -1730,9 +1731,18 @@ export function buildVehicle(bp0, opts = {}) {
   // ---------------- parts (model units)
   parts.hull = { geos: [{ geo: toModel(merge(hullG)), mat, mi: 0 }] };
   if (armG.length) parts.arms = { geos: [{ geo: toModel(merge(armG)), mat, mi: 0 }] };
+  // the spent cases' way out: a port in the turret's wall as wide as the gun needs, or the howitzer's open breech
+  let port = null; const casing = rkt || noGun ? null : casingOf(g);
+  if (casing && open) { const q = howitzerGeo(cal, PAINT, METAL, cal * 1.22), mv3 = l => { const o = merge(l); o.translate(0, gy, pivZ); return toModel(o); }; parts.hring = mv3(q.ring); for (const k of ['block', 'tray']) parts['h' + k] = { geos: [{ geo: mv3(q[k]), mat, mi: 0 }] }; }
+  else if (casing) {
+    const pos = l => l.filter(Boolean).map(q => (q.index ? q.toNonIndexed() : q).attributes.position.array), wall = [Float32Array.from(turTris.flatMap(t => [t.a, t.b, t.c].flatMap(p => [p.x, p.y, p.z])))];
+    const P = findPort([...pos(casemate ? [...hullG, ...turG] : turG), ...wall], wall, casing.cal, { y: ty0 + H * 0.56, z: Math.max(pivZ - 0.75 - cal * 4, zMid - 0.45) });
+    if (P) { const q = portGeo(P, PAINT, METAL); (casemate ? hullG : turG).push(...q.fix); parts.port = { geos: [{ geo: toModel(merge(q.flap)), mat, mi: 0 }] }; port = { p: P.p.multiplyScalar(K), n: P.n, r: P.r, roof: P.roof, hinge: q.hinge.multiplyScalar(K), axis: q.axis, sign: q.sign }; }
+    if (casemate && P) parts.hull = { geos: [{ geo: toModel(merge(hullG)), mat, mi: 0 }] };
+  }
   parts.turret = { geos: [{ geo: toModel(merge(turG.length ? turG : [boxM(0.2, 0.2, 0.2, 0, ty0 + 0.2, tz, DARK)])), mat, mi: 0 }] };
   parts.mantlet = { geos: [{ geo: toModel(merge(mant)), mat, mi: 0 }] };
-  parts.barrel = { geos: [{ geo: br.geo, mat, mi: 0 }] };
+  parts.barrel = { geos: [{ geo: br.geo, mat, mi: 0 }] }; if (parts.hring) { parts.barrel.geos.push({ geo: parts.hring, mat, mi: 0 }); delete parts.hring; }
   if (rkt) { const q = rocketGeo(g.rk); q.scale(K, K, K); parts.rocket = { geos: [{ geo: q, mat, mi: 0 }], pos: br.pos }; }
   if (spade) parts.spade = { geos: [{ geo: toModel(merge(spade.g)), mat, mi: 0 }], pivot: spade.pivot, down: -(Math.PI - Math.acos(Math.min(1, (spade.y + 0.06) / spade.len))) }; // angle that puts its edge 6 cm into the ground
   if (belt) {
@@ -1826,7 +1836,7 @@ export function buildVehicle(bp0, opts = {}) {
     massKg: total * 1000, cgZ: cgZ * K, cgY, Ip, Ir, gunH: gy, susp: { name: SU.name, f: SU.f, z: SU.z, bump: SU.bump, droop: SU.droop }, groundY: 0,
     hl: Math.max(L / 2, zN, -zR0) * K, hw: (drive === 'wheel' ? trackX + tw / 2 : trackX + tw / 2) * K, hh: (yt + H + 0.3) * K,
     trav, travLim: casemate ? 12 * D2R : rkt ? 110 * D2R : addRk && addRk.lim || null, elev: rkt ? [-6, 45] : [g.era === 'ww2' ? -8 : -10, casemate ? 15 : g.howitzer ? 70 : 20], howitzer: !!g.howitzer, rocket: rkt ? LN.pos.length : 0, rk: rkt ? g.rk : null, ripple: rkt ? rkPace(g, LN.pos.length).ripple : 0, rails: rkt ? br.pos : null, addRk, noGun, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
-    steering: steerGeo,
+    steering: steerGeo, casing, port, portHull: casemate, hbr: casing && open ? { cal } : null,
     wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.fr), fixed = st.filter(q => !q.fr); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr) * K; })(),
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan', ...(rkt ? { barrel: 'Rel roket', optics: 'Panorama bidik' } : {}) } : null,
     rollers: rollerZ.map(q => q.map(v => v * K)), slack: drive === 'half' ? 0.005 : g.era === 'ww2' ? 0.01 : 0.007, // spare length of the tracks

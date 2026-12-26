@@ -1,5 +1,7 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Menu jeda baru", "New pause menu", "Новое меню паузы"],
+  ["Menu jeda lebih sederhana: satu tombol Lanjut dan enam tombol berikon. Semuanya terlihat sekaligus di HP, termasuk tombol Menu utama yang dulu terpotong layar.", "The pause menu is simpler: one Resume button and six buttons with icons. All of them are in view on a phone, also Main menu, which used to be cut off.", "Меню паузы стало проще: одна кнопка «Продолжить» и шесть кнопок со значками. На телефоне видны все, в том числе «Главное меню», которое раньше не помещалось."],
   ["Suara tembakan lebih kuat dan serempak", "Louder shots, call on time", "Выстрел громче, команда вовремя"],
   ["Howitzer 155 mm punya dentuman sendiri yang lebih berat, keras, dan panjang.", "The 155 mm howitzer has its own heavier, louder and longer blast.", "У 155-мм гаубицы свой, более тяжёлый, громкий и долгий звук выстрела."],
   ["Teriakan \"Fire\" kini keluar bersamaan dengan tembakan dan tidak lagi menutupi suara meriam.", "The \"Fire\" call now comes with the shot itself and no longer drowns out the gun.", "Команда «Огонь» звучит одновременно с выстрелом и больше не заглушает орудие."],

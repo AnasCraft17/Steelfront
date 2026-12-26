@@ -20,6 +20,9 @@ assert.equal(t('GARASI · MBT MODERN'), 'GARAGE · MODERN MBT');
 setLang('ru');
 assert.equal(t('Target tersisa: 3/8 · amunisi tak terbatas'), 'Осталось целей: 3/8 · боекомплект не ограничен');
 assert.equal(t('120 mm'), '120 мм');
+// every row without {} is found when its text comes along (also one written with a number in it: "K17", "3D")
+for (const [c, l] of [[1, 'en'], [2, 'ru']]) { setLang(l); for (const e of DICT) if (!e[0].includes('{}') && !/[\n]|#\.#/.test(e[0]) && e[c] !== e[0]) { let k = 20; const s = e[0].replace(/#/g, () => ++k); assert(t(s) !== s, l + ': ' + s); } }
+assert.equal((setLang('en'), t('PD II: Laras 6,3 m (L/71), Pzgr. 39/43: 1.000 m/s (Tiger II).')).slice(0, 6), 'WWII: ');
 setLang('id'); assert.equal(t('Gelombang 2'), 'Gelombang 2');
 const { CHANGES } = await import('../js/changelog.js');
 for (const l of ['en', 'ru']) { setLang(l); for (const c of CHANGES) for (const x of [c.title, ...c.items]) { const y = t(x); assert(y !== x || /^(Culling|Logo)/.test(x), l + ': ' + x); if (l === 'ru') assert(/[а-я]/i.test(y), y); } }

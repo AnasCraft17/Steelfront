@@ -30,6 +30,7 @@ import { Ballistics } from './ballistics.js';
 import { HudEditor } from './hudedit.js';
 import { Coop, AndroidLan, WsRelay } from './net.js';
 import { LooseParts } from './parts.js';
+import { Casings } from './breech.js';
 // how hard each surface (SURF order) sounds under the tracks: grass, asphalt, sand, mud, rock, concrete, water
 // track noise hardness per terrain SURF entry (grass, asphalt, sand, mud, rock, concrete, water, dirt path); a
 // surface missing here reads as grass (a missing entry once froze the game: NaN into the audio graph each frame)
@@ -47,7 +48,7 @@ import { CHANGES, unseen } from './changelog.js';
 import { LANGS, setLang } from './i18n.js';
 import { readNotes } from './relnotes.js';
 setLang(CFG.lang); // before anything is shown
-import { attachBushes, MAX_BUSHES } from './bush.js';
+import { attachBushes, MAX_BUSHES, onBarrel, barrelProfile, netSize } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
 import { Battle10, TIME as TIME10, SIZE as SIZE10, LIVES as LIVES10 } from './battle10.js';
 import { builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, PRESETS as BP_PRESETS } from './builder.js';
@@ -159,7 +160,7 @@ class Game {
     this.input = new Input(canvas);
     this.hudEdit = new HudEditor(this.input);
     this.coop = new Coop(this);
-    this.parts = new LooseParts(this);
+    this.parts = new LooseParts(this); this.casings = new Casings(this);
     this.hud = new HUD(this); this.hud.buildMinimap(this.terrain);
     this.hitCam = new HitCam(this);
     this.coarse = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
@@ -543,7 +544,7 @@ class Game {
     }
   }
   clearTanks() {
-    for (const t of this.tanks) t.dispose(); this.parts.clear();
+    for (const t of this.tanks) t.dispose(); this.parts.clear(); this.casings.clear();
     for (const id of [...this.audio.loops.keys()]) if (!id.startsWith('amb')) this.audio.stopLoop(id);
     this.tanks = []; this.ais = []; this.player = null; this.ballistics && (this.ballistics.list.forEach(p => p.tracer && this.fx.removeTracer(p.tracer)), this.ballistics.list = []);
     this.spotted.clear();
@@ -1443,15 +1444,16 @@ class Game {
     T.root.traverse(o => { if (o.isMesh && o.visible && !o.userData.bush && !o.userData.extra && !o.userData.decal) list.push(o); });
     const h = this.rayFrom(e).intersectObjects(list, false)[0]; if (!h) return null;
     let onTurret = false; for (let o = h.object; o; o = o.parent) if (o === T.turret) { onTurret = true; break; }
-    const fr = T.frames[onTurret ? 'turret' : 'hull']; fr.updateWorldMatrix(true, false);
+    let onGun = false; if (barrelProfile(T)) for (let o = h.object; o; o = o.parent) if (o === T.barrelRecoil) { onGun = true; break; }
+    const p = onGun ? 'gun' : onTurret ? 'turret' : 'hull', fr = onGun ? T.barrelRecoil : T.frames[p]; fr.updateWorldMatrix(true, false);
     const lp = fr.worldToLocal(h.point.clone());
     const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
     const inv = new THREE.Matrix4().copy(fr.matrixWorld).invert(); n.transformDirection(inv);
-    return { p: onTurret ? 'turret' : 'hull', x: +lp.x.toFixed(3), y: +lp.y.toFixed(3), z: +lp.z.toFixed(3), nx: +n.x.toFixed(3), ny: +n.y.toFixed(3), nz: +n.z.toFixed(3) };
+    return { p, x: +lp.x.toFixed(3), y: +lp.y.toFixed(3), z: +lp.z.toFixed(3), nx: +n.x.toFixed(3), ny: +n.y.toFixed(3), nz: +n.z.toFixed(3) };
   }
   bushRebuild() {
     if (!this.gTank) return; attachBushes(this.gTank, bushesFor(this.gKey()));
-    for (const m of this.gTank.bushMeshes) m.material = m.userData.bush === this.gBushSel ? (this.gBushHi || (this.gBushHi = (() => { const k = m.material.clone(); k.onBeforeCompile = m.material.onBeforeCompile; k.emissive = new THREE.Color(0x3a4a10); return k; })())) : m.material;
+    for (const m of this.gTank.bushMeshes) if (m.userData.net) { if (m.userData.bush === this.gBushSel) { m.material = m.material.clone(); m.material.onBeforeCompile = () => {}; m.material.emissive = new THREE.Color(0x2a3408); } } else m.material = m.userData.bush === this.gBushSel ? (this.gBushHi || (this.gBushHi = (() => { const k = m.material.clone(); k.onBeforeCompile = m.material.onBeforeCompile; k.emissive = new THREE.Color(0x3a4a10); return k; })())) : m.material;
   }
   bushAdd(h) {
     if (bushesFor(this.gKey()).length >= MAX_BUSHES) { this.gBushAdd = false; this.drawBushUI(); return; }
@@ -1463,12 +1465,16 @@ class Game {
     const n = bushesFor(this.gKey()).length, sel = this.gBushSel && bushesFor(this.gKey()).includes(this.gBushSel) ? this.gBushSel : (this.gBushSel = null);
     $('bushCount').textContent = `${n}/${MAX_BUSHES}`;
     $('bushAdd').classList.toggle('on', !!this.gBushAdd); $('bushAdd').textContent = this.gBushAdd ? 'Ketuk tank untuk memasang…' : '+ Tambah semak';
-    $('bushEdit').classList.toggle('hidden', !sel); $('bushClear').disabled = !n;
-    $('bushHint').textContent = this.gBushAdd ? 'Ketuk bagian badan atau turret tank untuk memasang semak di titik itu. Ketuk tombol lagi untuk selesai.' : sel ? 'Seret semak untuk memindahkannya ke mana saja di badan atau turret. Atur ukuran dan putaran di bawah.' : n ? 'Ketuk sebuah semak untuk memilih dan memindahkannya.' : 'Semak mengurangi jarak AI melihat tank Anda. Sisi yang tertutup semak tidak terlihat sama sekali oleh AI selama tank diam dan tidak menembak.';
+    $('bushEdit').classList.toggle('hidden', !sel); $('bushClear').disabled = !n; $('bushNet').classList.toggle('hidden', !this.gTank || !barrelProfile(this.gTank)); const net = !!sel && !!this.gTank && onBarrel(this.gTank, sel);
+    $('bushSizeL').textContent = net ? 'Panjang' : 'Ukuran';
+    $('bushHint').textContent = this.gBushAdd ? 'Ketuk bagian badan atau turret tank untuk memasang semak di titik itu. Ketuk tombol lagi untuk selesai.' : net ? 'Jaring laras: seret di sepanjang laras untuk memindahkannya. Panjang paling besar menutup seluruh laras.' : sel ? 'Seret semak untuk memindahkannya ke mana saja di badan atau turret. Atur ukuran dan putaran di bawah.' : n ? 'Ketuk sebuah semak untuk memilih dan memindahkannya.' : 'Semak mengurangi jarak AI melihat tank Anda. Sisi yang tertutup semak tidak terlihat sama sekali oleh AI selama tank diam dan tidak menembak.';
     if (sel) { $('bushSize').value = sel.s; $('bushRot').value = sel.r; }
   }
   bindBushUI() {
     $('bushAdd').onclick = () => { this.gBushAdd = !this.gBushAdd; this.gBushMode = this.gBushAdd || !!this.gBushSel; if (this.gBushAdd && this.gInspect && this.gInspect !== 'normal') { this.setInspect('normal'); this.drawGarage(); } this.drawBushUI(); };
+    $('bushNet').onclick = () => { // a net over the whole barrel, or the one that is there already
+      const L = bushesFor(this.gKey()), T = this.gTank, P = T && barrelProfile(T); if (!P) return; const old = L.find(b => onBarrel(T, b)); if (this.gInspect && this.gInspect !== 'normal') { this.setInspect('normal'); this.drawGarage(); } this.gBushAdd = false;
+      if (old) this.bushSel(old); else { this.bushAdd({ p: 'gun', x: +P.ax.toFixed(3), y: +P.ay.toFixed(3), z: +((P.z0 + P.z1) / 2).toFixed(3), nx: 0, ny: 1, nz: 0 }); this.gBushSel.s = netSize; this.gBushMode = true; save(); this.bushRebuild(); this.drawBushUI(); } };
     $('bushSize').oninput = () => { if (this.gBushSel) { this.gBushSel.s = +$('bushSize').value; this.bushRebuild(); } };
     $('bushRot').oninput = () => { if (this.gBushSel) { this.gBushSel.r = +$('bushRot').value; this.bushRebuild(); } };
     $('bushSize').onchange = $('bushRot').onchange = () => save();
@@ -1571,7 +1577,7 @@ class Game {
       this.world.update(simDt);
       if (this.trackMarks) this.trackMarks.update(this.tanks, simDt);
       this.coop.update(simDt);
-      this.fx.update(simDt, this.camera.position); this.fx.updateTrails(simDt); this.parts.update(simDt);
+      this.fx.update(simDt, this.camera.position); this.fx.updateTrails(simDt); this.parts.update(simDt); this.casings.update(simDt);
       if (this.running) { if (this.b10) this.b10.update(simDt); this.checkObjectives(simDt); this.updateSpotting(simDt); this.updateLaying(simDt); if (this.respawnT > 0) { this.respawnT -= simDt; if (this.respawnT <= 0) this.respawnPlayer(); } }
       if (!this.running && this.menuTank) { this.menuTank.input.throttle = 0; }
     }

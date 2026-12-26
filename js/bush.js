@@ -8,7 +8,7 @@ import * as THREE from 'three';
 
 export const MAX_BUSHES = 24;
 const VARIANTS = 4;
-let MAT = null; const GEOS = new Map();
+let MAT = null, STILL = null; const GEOS = new Map();
 
 function leafTexture() {
   const S = 256, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
@@ -39,9 +39,9 @@ function leafTexture() {
 export function bushMaterial() {
   if (MAT) return MAT;
   MAT = new THREE.MeshStandardMaterial({ map: leafTexture(), vertexColors: true, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.78, metalness: 0 });
-  MAT.onBeforeCompile = sh => {
+  const patch = wind => sh => {
     Object.assign(sh.uniforms, LUX);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uLTime;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uLTime;').replace('#include <begin_vertex>', !wind ? '#include <begin_vertex>' : `#include <begin_vertex>
 { float r = dot(position, position), t = uLTime * 2.4 + modelMatrix[3].x * 0.5; transformed += vec3(sin(t + position.z * 7.0), 0.4 + 0.4 * sin(t * 1.3 + position.x * 8.0), cos(t * 0.9 + position.x * 6.0)) * 0.009 * r; } // the wind stirs the tips`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + LUX_PARS).replace('#include <lights_fragment_end>', translucent(0.4, 0.4))
       // far away the leaves melt together in the small mip levels: keep as much of the bush covered as close by, with crisp edges
@@ -50,7 +50,9 @@ export function bushMaterial() {
       // both sides of a leaf take the light of the place it has in the bush (the normals point out of the bush)
       .replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
-  new THREE.TextureLoader().load('assets/tex/bush.webp', t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const old = MAT.map; MAT.map = t; MAT.needsUpdate = true; old.dispose(); });
+  MAT.onBeforeCompile = patch(true);
+  STILL = MAT.clone(); STILL.onBeforeCompile = patch(false); STILL.customProgramCacheKey = () => 'still'; // leaves woven into a net: the wind does not move them
+  new THREE.TextureLoader().load('assets/tex/bush.webp', t => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const old = MAT.map; MAT.map = STILL.map = t; MAT.needsUpdate = STILL.needsUpdate = true; old.dispose(); });
   return MAT;
 }
 
@@ -136,6 +138,73 @@ function bushGeometry(v, h, dx, dz) {
   geo.setIndex(idx); geo.computeBoundingSphere(); return geo;
 }
 
+// ---------------------------------------------------------------- the camouflage net round the gun barrel
+// What is put on the barrel is not a bush (it would hang under the tube) but what crews use there: a net garnished with leaf-cut
+// cloth, wrapped round the tube, tied every half metre, with fresh sprays pushed into its meshes. It sits on the recoiling barrel.
+const NETS = [
+  { cloth: ['#33421f', '#485a2b', '#5d6b38', '#4a3d25'], cell: [0, 0, 1], n: 1 }, { cloth: ['#4c4a26', '#6a5f35', '#3c4422', '#57452a'], cell: [1, 0, 1], n: 0.8 },
+  { cloth: ['#2b3a22', '#3b4d2c', '#2f3320', '#4d5a35'], cell: [2, 3], n: 1 }, { cloth: ['#8a7646', '#a08a58', '#6d5f38', '#7d7a4a'], cell: [], n: 0 }], NMAT = [];
+function netMaterial(v) {
+  if (NMAT[v]) return NMAT[v];
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); let seed = 31 + v * 613; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, C = NETS[v].cloth;
+  const wrap = (x, y, f) => { for (const dx of [-S, 0, S]) for (const dy of [-S, 0, S]) { if (x + dx < -90 || x + dx > S + 90 || y + dy < -90 || y + dy > S + 90) continue; g.save(); g.translate(x + dx, y + dy); f(); g.restore(); } }; // (tiles)
+  g.strokeStyle = '#4a4630'; g.lineWidth = 4; for (let k = -S; k <= S * 2; k += 32) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k + S, S); g.moveTo(k, 0); g.lineTo(k - S, S); g.stroke(); } // the meshes
+  // garnish: strips of cloth cut into leaves along both edges, threaded through the meshes
+  for (let i = 0; i < 74; i++) {
+    const x = rnd() * S, y = rnd() * S, a = (rnd() < 0.5 ? 1 : -1) * Math.PI / 4 + (rnd() - 0.5) * 0.9, L = 60 + rnd() * 60, col = C[(rnd() * C.length) | 0], q = 0.78 + rnd() * 0.4, lv = Array.from({ length: 7 }, () => [rnd(), rnd(), rnd()]);
+    wrap(x, y, () => { g.rotate(a); lv.forEach(([p, r, s], j) => { const u = (j / 6 - 0.5) * L, sd = j % 2 ? 1 : -1; g.save(); g.translate(u, sd * 6); g.rotate(sd * (0.7 + p * 0.7)); g.fillStyle = 'rgba(12,14,6,1)'; g.beginPath(); g.ellipse(15, 2, 21 + r * 8, 9 + s * 4, 0, 0, 7); g.fill();
+      g.fillStyle = col; g.filter = `brightness(${q * (0.85 + s * 0.3)})`; g.beginPath(); g.moveTo(-4, -4); g.quadraticCurveTo(14, -15 - s * 5, 34 + r * 9, 0); g.quadraticCurveTo(14, 12 + s * 5, -4, 4); g.fill(); g.filter = 'none'; g.restore(); }); });
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4;
+  const m = new THREE.MeshStandardMaterial({ map: t, vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.95, metalness: 0 });
+  m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <alphatest_fragment>', '{ vec2 q = vMapUv * 512.0; float lod = max(0.0, 0.5 * log2(max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q))))); diffuseColor.a *= 1.0 + lod * 0.25; }\n#include <alphatest_fragment>').replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;'); };
+  return NMAT[v] = m;
+}
+// the barrel as radii along its axis, from the mantlet to the muzzle (model units, gun frame)
+const BP = 0.06;
+export function barrelProfile(tank) {
+  if (tank._bprof !== undefined) return tank._bprof; const M = tank.M; if (M.rocket || M.noGun || !tank.barrelMesh) return tank._bprof = null;
+  const ax = M.gunPivot.x, ay = M.gunPivot.y, r = []; let zm = M.gunPivot.z + 0.3, z1 = M.muzzle.z; if (tank.mantletMesh) tank.mantletMesh.traverse(o => { if (o.isMesh) { o.geometry.boundingBox || o.geometry.computeBoundingBox(); zm = Math.max(zm, o.geometry.boundingBox.max.z); } });
+  const n = Math.ceil((z1 - zm) / BP) + 1; if (n < 6) return tank._bprof = null; const P = [0, 0, 0].map(() => new THREE.Vector3()), q = new THREE.Vector3();
+  tank.barrelMesh.traverse(o => { if (!o.isMesh || o.userData.bush) return; const A = o.geometry.attributes.position, I = o.geometry.index, N = I ? I.count : A.count;
+    for (let i = 0; i < N; i += 3) { for (let j = 0; j < 3; j++) P[j].fromBufferAttribute(A, I ? I.getX(i + j) : i + j); for (let e = 0; e < 3; e++) { const a = P[e], b = P[(e + 1) % 3], k = Math.max(1, Math.ceil(Math.abs(a.z - b.z) / BP)); for (let s = 0; s <= k; s++) { q.lerpVectors(a, b, s / k); const c = Math.round((q.z - zm) / BP); if (c >= 0 && c < n) r[c] = Math.max(r[c] || 0, Math.hypot(q.x - ax, q.y - ay)); } } } });
+  let last = 0.08; for (let i = 0; i < n; i++) last = r[i] = Math.min(0.42, r[i] || last); return tank._bprof = { ax, ay, z0: zm, z1, r };
+}
+const NET_LEN = 1.5, NET_ALL = 1.75; // model units at size 1; from this size on it covers the whole barrel
+export const netSize = NET_ALL + 0.05;
+function netSpan(pr, b) { const a = pr.z0 + 0.04, e = pr.z1 - 0.3, s = b.s || 1; if (s >= NET_ALL) return [a, e]; const h = Math.min((e - a) / 2, NET_LEN * s / 2), c = Math.max(a + h, Math.min(e - h, b.z)); return [c - h, c + h]; }
+// is this bush meant for the barrel? (a bush put on the tube in an older version is stored as one on the turret)
+export function onBarrel(tank, b) {
+  if (b.p === 'gun') return !!barrelProfile(tank); if (b.p !== 'turret') return false;
+  const p = barrelProfile(tank); if (!p || b.z < p.z0 + 0.15) return false; const i = Math.max(0, Math.min(p.r.length - 1, Math.round((b.z - p.z0) / BP))); return Math.hypot(b.x - p.ax, b.y - p.ay) < p.r[i] + 0.16;
+}
+function makeNet(b, tank) {
+  const pr = barrelProfile(tank), v = (b.v || 0) % VARIANTS, [za, zb] = netSpan(pr, b), key = ['net', tank.barrelMesh.children[0].geometry.uuid, v, za.toFixed(2), zb.toFixed(2), b.r || 0].join(); let G = GEOS.get(key);
+  if (!G) {
+    let seed = 77 + v * 131 + Math.round((b.r || 0) * 100); const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rr = (a, c) => a + rnd() * (c - a), zc = (za + zb) / 2, L = zb - za, SEG = 16, NZ = Math.max(4, Math.round(L / 0.075)), ties = Math.max(1, Math.round(L / 0.55)), ph = rr(0, 6), F = (a, n) => new THREE.Float32BufferAttribute(a, n);
+    const tube = z => { let m = 0; const c = (z - pr.z0) / BP; for (let k = -2; k <= 2; k++) m = Math.max(m, pr.r[Math.max(0, Math.min(pr.r.length - 1, Math.round(c + k)))]); return m; };
+    const tied = z => { const u = (z - za) / L * ties, f = u - Math.floor(u); return Math.sin(Math.PI * f); }; // 0 at a cord, 1 half-way between two
+    // height of the net over the tube's axis: loose folds, sagging between the cords
+    const R = (z, a) => { const k = tied(z), d = Math.max(0, -Math.cos(a)); return tube(z) + 0.014 + k * (0.024 + 0.014 * Math.sin(a * 3 + z * 7 + ph) + 0.012 * Math.sin(a * 5 - z * 11) + 0.06 * d * d) + 0.006 * Math.sin(z * 23 + a * 2); };
+    const at = (z, a, h) => { const r = R(z, a) + h; return [Math.sin(a) * r, Math.cos(a) * r, z - zc]; }; // (a: 0 on top)
+    { const pos = [], uv = [], nor = [], col = [], idx = [], tw = rr(0, 1), rounds = Math.max(1, Math.round(2 * Math.PI * (tube(zc) + 0.05) / 0.62));
+      for (let i = 0; i <= NZ; i++) for (let j = 0; j <= SEG; j++) { const a = j / SEG * Math.PI * 2, ed = i === 0 ? -1 : i === NZ ? 1 : 0, z = za + L * i / NZ + ed * 0.05 * (0.5 + 0.5 * Math.sin(a * 4 + ph)), p = at(Math.max(za, Math.min(zb, z)), a, ed ? 0.01 : 0); p[2] = z - zc; pos.push(...p); uv.push((z - za) / 0.62 + tw, j / SEG * rounds);
+        const sl = (R(Math.min(zb, z + 0.03), a) - R(Math.max(za, z - 0.03), a)) / 0.06, q = (R(z, a + 0.1) - R(z, a - 0.1)) / (0.2 * R(z, a)), n = new THREE.Vector3(Math.sin(a) - q * Math.cos(a), Math.cos(a) + q * Math.sin(a), -sl).normalize(), l = 1.3 * (0.66 + 0.34 * tied(z)) * (1 + 0.12 * Math.cos(a)); nor.push(n.x, n.y, n.z); col.push(l, l, l); }
+      for (let i = 0; i < NZ; i++) for (let j = 0; j < SEG; j++) { const a = i * (SEG + 1) + j, c = a + SEG + 1; idx.push(a, c, c + 1, a, c + 1, a + 1); }
+      G = new THREE.BufferGeometry(); G.setAttribute('position', F(pos, 3)); G.setAttribute('uv', F(uv, 2)); G.setAttribute('normal', F(nor, 3)); G.setAttribute('color', F(col, 3)); G.setIndex(idx); G.computeBoundingSphere(); }
+    { // sprays of leaves lying along the tube, and the cords
+      const pos = [], uv = [], nor = [], col = [], idx = [], N = NETS[v], cnt = Math.round(L / 0.075 * N.n);
+      for (let i = 0; i < cnt; i++) { const c = CELL[N.cell[i % N.cell.length]], z0 = za + L * ((i + rnd()) / cnt), dir = rnd() < 0.5 ? 1 : -1, a0 = i * 2.4 + rr(-0.5, 0.5), len = rr(0.24, 0.36), wd = len * 0.8, skew = rr(-0.5, 0.5), rise = rr(0.01, 0.07), br = rr(0.75, 1.1), s0 = pos.length / 3;
+        for (let u = 0; u < 3; u++) for (let w = -1; w <= 1; w++) { const f = u / 2, z = Math.max(za - 0.08, Math.min(zb + 0.08, z0 + dir * (f - 0.4) * len)), r = tube(z) + 0.06, a = a0 + (w * wd / 2 + skew * f * len) / r * (r < 0.16 ? 0.75 : 1), h = 0.012 + rise * f + (w ? -0.004 : 0.014) + 0.004 * (i % 3), p = at(Math.max(za, Math.min(zb, z)), a, h); p[2] = z - zc; if (Math.cos(a) < -0.3) p[1] -= 0.05 * f; pos.push(...p); uv.push(c[0] + 0.5 * f, c[1] + 0.25 + w * 0.244); nor.push(Math.sin(a), Math.cos(a), dir * 0.2); const l = 1.45 * br * (0.65 + 0.35 * f) * (1 + 0.1 * Math.cos(a)); col.push(l * 1.05, l, l * 0.85); }
+        for (let u = 0; u < 2; u++) for (let w = 0; w < 2; w++) { const a = s0 + u * 3 + w; idx.push(a, a + 3, a + 4, a, a + 4, a + 1); } }
+      for (let k = 0; k <= ties; k++) { const z = Math.max(za + 0.03, Math.min(zb - 0.03, za + L * k / ties)), s0 = pos.length / 3; for (let j = 0; j <= 14; j++) for (const s of [-1, 0, 1]) { const a = j / 14 * Math.PI * 2, p = at(z, a, s ? 0.004 : 0.012); p[2] = z - zc + s * 0.011; pos.push(...p); uv.push(0.49 + 0.01 * s, 0.49 + 0.02 * (j % 2)); nor.push(Math.sin(a), Math.cos(a), s * 0.4); col.push(1.2, 1.15, 0.95); } for (let j = 0; j < 14; j++) for (let s = 0; s < 2; s++) { const a = s0 + j * 3 + s; idx.push(a, a + 3, a + 4, a, a + 4, a + 1); } }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', F(pos, 3)); g.setAttribute('uv', F(uv, 2)); g.setAttribute('normal', F(nor, 3)); g.setAttribute('color', F(col, 3)); g.setIndex(idx); g.computeBoundingSphere(); G.userData.leaves = g; }
+    G.userData.z = zc; G.addEventListener('dispose', () => G.userData.leaves.dispose()); GEOS.set(key, G);
+  } else { GEOS.delete(key); GEOS.set(key, G); }
+  bushMaterial(); const m = new THREE.Mesh(G, netMaterial(v)), l = new THREE.Mesh(G.userData.leaves, STILL); m.position.set(pr.ax, pr.ay, G.userData.z);
+  for (const o of [m, l]) { o.castShadow = o.receiveShadow = true; o.userData.extra = true; o.userData.bush = b; } m.add(l); m.userData.net = true; return m;
+}
+
 const UP = new THREE.Vector3(0, 1, 0), ONE = new THREE.Vector3();
 // one bush as a mesh in its frame (model coordinates of the hull or the turret); meshes: the plates it lies on
 function makeBush(b, meshes) {
@@ -154,6 +223,7 @@ export function attachBushes(tank, list) {
   const own = gs => { const L = []; for (const g of gs) if (g) g.traverse(o => { if (o.isMesh && !o.userData.bush && !o.userData.extra && !o.userData.decal && !o.material.transparent && o.geometry.attributes.position) L.push(o); }); return L; };
   const plates = list && list.length ? { hull: own([tank.hullMesh, ...Object.values(tank.skirts || {}).filter(s => !s.gone).map(s => s.g)]), turret: own([tank.turretMesh]) } : null;
   for (const b of (list || []).slice(0, MAX_BUSHES)) {
+    if (onBarrel(tank, b)) { const m = makeNet(b, tank); tank.barrelRecoil.add(m); tank.bushMeshes.push(m); continue; } if (b.p === 'gun') continue; // (a net for a gun this vehicle does not have)
     const fr = tank.frames[b.p === 'turret' ? 'turret' : 'hull']; if (!fr) continue;
     if (U && U.uBush && n < 24) U.uBush.value[n++].set(b.x, b.y, b.z, (b.p === 'turret' ? -1 : 1) * 0.85 * (b.s || 1));
     const m = makeBush(b, plates[b.p === 'turret' ? 'turret' : 'hull']); fr.add(m); tank.bushMeshes.push(m);

@@ -1,5 +1,6 @@
 // Tank: model splitting (hull / turret / mantlet / barrel / wheels / tracks), vehicle physics,
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
+import { addPort, setupReload, startCycle, updateReload, loadElev } from './breech.js';
 import * as THREE from 'three';
 import { unrollTrack } from './trackstrip.js';
 import { TrackSag, SAG_PARS, SAG_N } from './tracksag.js';
@@ -464,6 +465,7 @@ export function prepareModelB(gltf) {
   if (!prof.ownWheels) smoothRoadWheels(parts, P.stations, P.trackTop);
   const tm = panelTemplate(parts);
   if (tm) addTurretRing(parts, tm, P);
+  addPort(parts, P, { cal: 120 }, { y: 1.88, z: -0.55 }, [0.27, 0.2, 0.095], [0.16, 0.155, 0.14]);
   return { parts, trackUV: null, prof: P };
 }
 // Where the belt bends sharply round the idler and the sprocket, two neighbouring links open a slit between them
@@ -906,6 +908,7 @@ export class Tank {
     if (model.parts.rocket) { const P = model.parts.rocket, q = P.geos[0], m = q.mat.clone(); this.mats.push({ m, mi: 8, base: q.mat.color.clone(), track: true });
       const I = this.rocketMesh = new THREE.InstancedMesh(q.geo, m, P.pos.length), X = new THREE.Matrix4(); P.pos.forEach((v, i) => I.setMatrixAt(P.pos.length - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; this.barrelRecoil.add(I); }
+    this.gunElev = 0; setupReload(this, model, mk); // ejection port, the howitzer's breech
     this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil };
     // a rocket launcher added to the tank: on the turret (turns with it) or on the hull (turns by itself), raised about its trunnions
     this.ln = null; if (this.M.addRk) { const A = this.M.addRk, on = A.own ? this.body : this.turret, o = A.own ? new THREE.Vector3() : this.M.turretPivot, L = this.ln = { n: A.n, res: A.n, yaw: 0, el: 0, on: false, T: null, t: 0, rT: 0, idle: 99, solT: 0 };
@@ -1557,7 +1560,8 @@ export class Tank {
     // pitch of hull along the turret direction
     const hullPitchAlong = this.pitch * Math.cos(this.turretYaw) + this.roll * Math.sin(this.turretYaw);
     const LK = this.ln && this.ln.on && this.M.addRk.link && this.ln.we !== undefined; // the salvo lays the gun: the rockets are linked to it
-    const desiredElev = THREE.MathUtils.clamp(LK ? this.ln.we : AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong, Math.max(way, THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
+    const low = loadElev(this); if (this.hbr && this.loading) erate *= 1.7; // (a howitzer is let down to load it)
+    const desiredElev = THREE.MathUtils.clamp(Math.min(low === null ? 9 : low, LK ? this.ln.we : AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong), Math.max(way, THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
     const de = THREE.MathUtils.clamp(desiredElev - this.gunElev, -erate * dt, erate * dt);
     this.gunElev += de; this.elevRate = de / dt;
     if (!stab) this.aimPitch = this.gunElev + hullPitchAlong + (this.aimPitch - this.gunElev - hullPitchAlong) * 0.98;
@@ -1627,6 +1631,7 @@ export class Tank {
     const l = S.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()), e = Math.asin(THREE.MathUtils.clamp(l.y, -1, 1)) * 180 / Math.PI;
     if (this.M.travLim && Math.abs(Math.atan2(l.x, l.z)) > this.M.travLim + 0.004) return 'Putar truk ke arah sasaran';
     if (e > this.M.elev[1] - 0.1) return 'Truk terlalu miring untuk jarak ini';
+    if (loadElev(this) !== null) return null; // (let down for loading)
     return this.gunDirWorld().angleTo(S.dir) > (this.M.rocket ? 0.012 : 0.004) ? (this.M.rocket ? 'Peluncur sedang diarahkan' : 'Meriam sedang diarahkan') : null;
   }
   // ---- rocket lorry: FIRE lets the rails off one after the other until they are empty; pressed again it stops
@@ -1744,7 +1749,7 @@ export class Tank {
   // rocks on its torsion bars away from the gun (nose up when firing forward, side roll when firing abeam) and is
   // shoved back a little. The suspension spring/damper below turns that into a damped rocking.
   recoilImpulse() {
-    this.recoilT = 0; this.wispT = 3.5;
+    this.recoilT = 0; this.wispT = 3.5; startCycle(this);
     const c = Math.cos(this.turretYaw), s = Math.sin(this.turretYaw), ce = Math.cos(this.gunElev);
     // Physics: the shot's momentum J (M1 120 mm ~ 25 kN·s) acts at the gun's height above the centre of gravity, so
     // the hull's pitch rate jumps by J·h / (m·Ip). A short, light hull (small Ip, little mass) with a big gun rears
@@ -1769,10 +1774,10 @@ export class Tank {
   }
   // barrel run-out & counter-recoil and the lingering bore smoke; also used for network puppets
   gunFx(dt) {
-    this.lnUpdate(dt);
+    this.lnUpdate(dt); updateReload(this, dt);
     if (this.puppet && this.rails < this.M.rocket) { this.railIdle = (this.railIdle || 0) + dt; if (this.railIdle > 6) { this.railIdle -= this.M.reload || 2.2; this.rails++; } } // another player's lorry: about when its rails fill again
     if (this.recoilT !== undefined && this.recoilT < 1.2) {
-      this.recoilT += dt; const t = this.recoilT, L = this.M.howitzer ? 0.8 : 0.36; // model units (~0.33 m stroke)
+      this.recoilT += dt; const t = this.recoilT, L = this.hbr ? Math.min(0.8, Math.max(0.2, 0.85 / Math.max(0.1, Math.sin(this.gunElev)) - 0.7)) : this.M.howitzer ? 0.8 : 0.36; // model units (~0.33 m stroke; a raised howitzer's is shorter, clear of the bed)
       if (t < 0.03) this.recoil = L * t / 0.03; // run back in ~30 ms
       else if (t < 0.09) this.recoil = L; // buffer holds briefly
       else { const u = Math.min(1, (t - 0.09) / 0.75); this.recoil = L * (1 - u * u * (3 - 2 * u)); } // smooth counter-recoil
@@ -1794,9 +1799,10 @@ export class Tank {
       const total = this.reloadDuration(), f = 1 - this.reloadT / total;
       if (this.M.rocket) { while (this.railF < this.railN && f * this.railN >= this.railF + 1 - 1e-6) { this.railF++; if (this.ammo.HE > 0) { this.ammo.HE--; this.rails++; } if (this.isPlayer) this.game.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.5, own: true }); } }
       else if (this.isPlayer) {
-        if (this.reloadStage === 0 && f > 0.15) { this.reloadStage = 1; this.game.audio.reload(0); }
-        if (this.reloadStage === 1 && f > 0.55) { this.reloadStage = 2; this.game.audio.reload(1); }
-        if (this.reloadStage === 2 && f > 0.92) { this.reloadStage = 3; this.game.audio.reload(2); }
+        const Q = this.hbr ? [0.05, 0.33, 0.71] : [0.15, 0.55, 0.92];
+        if (this.reloadStage === 0 && f > Q[0]) { this.reloadStage = 1; this.game.audio.reload(0); }
+        if (this.reloadStage === 1 && f > Q[1]) { this.reloadStage = 2; this.game.audio.reload(1); }
+        if (this.reloadStage === 2 && f > Q[2]) { this.reloadStage = 3; this.game.audio.reload(2); }
       }
       if (this.reloadT <= 0) {
         this.loaded = this.loading; this.loading = null;

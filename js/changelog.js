@@ -3,6 +3,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 147, title: 'Menu jeda baru', items: [
+    'Menu jeda lebih sederhana: satu tombol Lanjut dan enam tombol berikon. Semuanya terlihat sekaligus di HP, termasuk tombol Menu utama yang dulu terpotong layar.',
+  ] },
   { id: 146, title: 'Suara tembakan lebih kuat dan serempak', items: [
     'Howitzer 155 mm punya dentuman sendiri yang lebih berat, keras, dan panjang.',
     'Teriakan "Fire" kini keluar bersamaan dengan tembakan dan tidak lagi menutupi suara meriam.',
