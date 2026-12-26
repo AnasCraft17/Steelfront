@@ -61,6 +61,40 @@ void main(){ vC=rgba; vec4 mv=modelViewMatrix*vec4(position,1.0); float d=-mv.z;
   vC.a*=smoothstep(1.0,4.0,d); gl_PointSize=min(size*scale/max(0.1,d), scale*0.9); gl_Position=projectionMatrix*mv; }`;
 const FS = `uniform float hdr; uniform sampler2D map; varying vec4 vC; void main(){ vec4 t=texture2D(map,gl_PointCoord); gl_FragColor=vec4(vC.rgb*hdr,vC.a*t.a); if(gl_FragColor.a<0.01) discard; }`;
 
+// smoke trails of rockets in the air: one soft band per rocket that starts at its nozzle and follows its whole path, turned to
+// the camera, spreading and thinning with age. All of them are one mesh (48 rockets in the air: one draw call)
+const RVS = `attribute vec4 rgba; varying vec4 vC; varying vec2 vU; void main(){ vC=rgba; vU=uv; vec4 mv=modelViewMatrix*vec4(position,1.0); vC.a*=smoothstep(0.6,3.0,-mv.z); gl_Position=projectionMatrix*mv; }`;
+const RFS = `varying vec4 vC; varying vec2 vU; float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+void main(){ float b=n(vec2(vU.x*1.1,vU.y*2.5+3.0)), s=n(vec2(vU.x*2.7+9.0,vU.y*5.0)), e=abs(vU.y*2.0-1.0)+(b-0.5)*0.55; float a=(1.0-smoothstep(0.25,0.95,e))*(0.62+0.6*s);
+ gl_FragColor=vec4(vC.rgb*(0.86+0.24*s),vC.a*a); if(gl_FragColor.a<0.01) discard; }`;
+const RP = 30, RT = 72, RLIFE = 2.8; // points in a trail, trails at once, how long smoke stays (s)
+class Ribbons {
+  constructor(scene) {
+    this.list = []; const n = RP * RT * 2, g = this.geo = new THREE.BufferGeometry(), at = (k, s) => { const a = new THREE.BufferAttribute(new Float32Array(n * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; };
+    this.pa = at('position', 3); this.ca = at('rgba', 4); this.ua = at('uv', 2); const ix = [];
+    for (let t = 0; t < RT; t++) for (let i = 0; i + 1 < RP; i++) { const a = (t * RP + i) * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(ix); g.setDrawRange(0, 0);
+    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: RVS, fragmentShader: RFS, transparent: true, depthWrite: false, side: THREE.DoubleSide })); this.m.frustumCulled = false; this.m.renderOrder = 2; scene.add(this.m);
+  }
+  add(s) { if (this.list.length >= RT) this.list.shift(); const r = { s, pts: [], d: 0, live: true, t: 0 }; this.list.push(r); return r; }
+  // the nozzle is at (x, y, z) now; a = how thick the smoke leaves it
+  head(r, x, y, z, a, dt) {
+    const L = r.pts, q = L[L.length - 1]; r.live = true; if (q) r.d += Math.hypot(x - q.x, y - q.y, z - q.z);
+    if (L.length > 1 && r.t < RLIFE / (RP - 4)) { q.x = x; q.y = y; q.z = z; q.d = r.d; q.a = a; q.age = 0; r.t += dt; } else { r.t = 0; L.push({ x, y, z, d: r.d, a, age: 0, vx: (Math.random() - 0.5) * 0.7, vy: 0.25 + Math.random() * 0.4, vz: (Math.random() - 0.5) * 0.7 }); if (L.length > RP) L.shift(); }
+  }
+  update(dt, wind, cam) {
+    let k = 0; const P = this.pa.array, C = this.ca.array, U = this.ua.array;
+    for (let i = this.list.length - 1; i >= 0; i--) { const r = this.list[i], L = r.pts; for (const q of L) { q.age += dt; const w = Math.min(1, q.age); q.x += (wind.x * 0.6 + q.vx) * w * dt; q.y += q.vy * w * dt; q.z += (wind.z * 0.6 + q.vz) * w * dt; } while (L.length && L[0].age > RLIFE) L.shift(); if (L.length < 2 && !r.live) this.list.splice(i, 1); r.live = false; }
+    for (const r of this.list) { const L = r.pts, n = L.length; if (n < 2 || k >= RT) continue; let sx = 1, sy = 0, sz = 0;
+      for (let i = 0; i < RP; i++) { const q = L[Math.min(i, n - 1)], a = L[Math.max(0, Math.min(i, n - 1) - 1)], b = L[Math.min(n - 1, i + 1)], tx = b.x - a.x, ty = b.y - a.y, tz = b.z - a.z, cx = cam.x - q.x, cy = cam.y - q.y, cz = cam.z - q.z;
+        let x = ty * cz - tz * cy, y = tz * cx - tx * cz, z = tx * cy - ty * cx; const l = Math.hypot(x, y, z); if (l > 1e-5) { sx = x / l; sy = y / l; sz = z / l; }
+        const f = Math.min(1, q.age / RLIFE), w = Math.max(r.s * (0.13 + 0.95 * Math.pow(f, 0.55)), Math.hypot(cx, cy, cz) * 0.0011), o = (k * RP + i) * 2, al = q.a * Math.pow(1 - f, 1.25) * (i < n ? 1 : 0), c = 0.8 - 0.14 * f;
+        for (let e = 0; e < 2; e++) { const g = e ? 1 : -1, j = (o + e) * 3, m = (o + e) * 4, u = (o + e) * 2; P[j] = q.x + sx * w * g; P[j + 1] = q.y + sy * w * g; P[j + 2] = q.z + sz * w * g; C[m] = c; C[m + 1] = c * 0.98; C[m + 2] = c * 0.95; C[m + 3] = al; U[u] = q.d / (2.4 * r.s); U[u + 1] = e; } }
+      k++; }
+    this.geo.setDrawRange(0, k * (RP - 1) * 6); this.m.visible = k > 0; if (k) this.pa.needsUpdate = this.ca.needsUpdate = this.ua.needsUpdate = true;
+  }
+}
+
 class PointPool {
   constructor(scene, max, additive, tex) {
     this.max = max; this.n = 0;
@@ -122,7 +156,7 @@ export class FX {
     this.scene = scene; this.q = quality;
     const tex = puffSprite();
     this.smoke = new PointPool(scene, Math.round(2600 * quality), false, tex);
-    this.glow = new PointPool(scene, Math.round(1400 * quality), true, tex);
+    this.glow = new PointPool(scene, Math.round(1400 * quality), true, tex); this.rib = new Ribbons(scene);
     this.wind = new THREE.Vector3(1.2, 0, 0.6);
     this.lights = [];
     for (let i = 0; i < 2; i++) { const l = new THREE.PointLight(0xffb060, 0, 60, 2); scene.add(l); this.lights.push({ l, t: 0, d: 0.1 }); }
@@ -256,20 +290,23 @@ export class FX {
     if (!this.rkGeo.has(rk)) this.rkGeo.set(rk, rocketGeo(rk || undefined)); const g = new THREE.Group(); g.userData.s = rk ? rk.fx : 1;
     const b = new THREE.Mesh(this.rkGeo.get(rk), this.rkMat), f = new THREE.Mesh(this.rkFl, this.rkFm); b.castShadow = true; g.add(b, f); g.userData.f = f; this.scene.add(g); return g;
   }
-  // the motor burns for a second and a half, then only a glow is left; its smoke stays along the path
-  rocketFly(p) {
+  // the motor burns for a second and a half, then only a glow is left. Its smoke is a band from the nozzle back along the path
+  // (Ribbons), thick while the motor burns and thin after it, as wide as the rocket is big; a few puffs give it body near by
+  rocketFly(p, dt = 0.016) {
     const burn = p.life < 1.5, f = p.tracer.userData.f, cam = this.camAt, d = cam ? cam.distanceTo(p.pos) : 100, Q = p.tracer.userData.s || 1, z1 = Math.sqrt(Q), k = Math.max(1, d / 160) * Q; // (kept visible from afar)
     f.scale.set(k * (burn ? 1 + Math.random() * 0.3 : 0.6), k * (burn ? 1 + Math.random() * 0.3 : 0.6), k * (burn ? 3.2 + Math.random() * 1.6 : 0.9));
-    const step = (burn ? 2.6 : 11) / this.q * (Q < 1 ? 2 : 1), // (48 small ones in the air: half as many puffs)
+    const N = p.tracer.position; if (!p.rib) { p.rib = this.rib.add(z1); this.rib.head(p.rib, p.start.x, p.start.y, p.start.z, 0.75, 0); } this.rib.head(p.rib, N.x, N.y, N.z, burn ? 0.8 : Math.max(0.3, 0.8 - (p.life - 1.5) * 1.2), dt);
+    if (!burn) return; const step = 4.5 / this.q * (Q < 1 ? 2 : 1), // (48 small ones in the air: half as many puffs)
       sp = Math.max(1, p.vel.length()); p.smk = p.smk === undefined ? step : p.smk; let u = p.traveled - p.smk;
     for (let i = 0; u >= 0 && i < 6; i++, u -= step) { p.smk += step; const q = u / sp, x = p.pos.x - p.vel.x * q, y = p.pos.y - p.vel.y * q, z = p.pos.z - p.vel.z * q, c = 0.62 + Math.random() * 0.12, j = () => (Math.random() - 0.5) * 1.2;
-      this.smoke.emit(x, y, z, p.vel.x * 0.03 + j(), p.vel.y * 0.03 + j(), p.vel.z * 0.03 + j(), (burn ? 0.7 + Math.random() * 0.5 : 0.45) * z1, c, c * 0.98, c * 0.95, burn ? 0.5 : 0.2, burn ? 2.6 + Math.random() * 1.6 : 1.4, burn ? 1.5 : 1, 1.2, -0.08, 0.04);
-      if (burn && Math.random() < 0.6) this.glow.emit(x, y, z, j(), j(), j(), 0.8, 1, 0.6, 0.25, 0.8, 0.12, 2, 2); }
+      this.smoke.emit(x, y, z, p.vel.x * 0.03 + j(), p.vel.y * 0.03 + j(), p.vel.z * 0.03 + j(), (0.35 + Math.random() * 0.3) * z1, c, c * 0.98, c * 0.95, 0.32, 2 + Math.random() * 0.8, 0.9 * z1, 1.2, -0.08, 0.04);
+      if (u < 6) this.glow.emit(x, y, z, j(), j(), j(), 0.6 * z1, 1, 0.6, 0.25, 0.8, 0.12, 2, 2); }
   }
   // one rocket leaves the rail: fire and smoke blown out behind the launcher, dust from the ground under it
   launch(pos, dir, tail, s = 1) {
-    for (let i = 0; i < this.n(12 * s); i++) { const sp = 6 + Math.random() * 22; this.glow.emit(tail.x, tail.y, tail.z, -dir.x * sp + (Math.random() - .5) * 5, -dir.y * sp + (Math.random() - .5) * 5, -dir.z * sp + (Math.random() - .5) * 5, 1 + Math.random() * 1.6, 1, 0.62, 0.25, 1, 0.12 + Math.random() * 0.12, 5, 5); }
-    for (let i = 0; i < this.n(11 * s); i++) { const sp = 3 + Math.random() * 13, c = 0.6 + Math.random() * 0.14; this.smoke.emit(tail.x, tail.y, tail.z, -dir.x * sp + (Math.random() - .5) * 5, -dir.y * sp * 0.5 + Math.random() * 1.6, -dir.z * sp + (Math.random() - .5) * 5, 1.2 + Math.random() * 1.2, c, c * 0.96, c * 0.9, 0.5, 3 + Math.random() * 3, 2, 1.6, -0.1, 0.05); }
+    const z = Math.sqrt(s); // size of the cloud: a small rocket's is small, an M-31's big
+    for (let i = 0; i < this.n(12 * s); i++) { const sp = 6 + Math.random() * 22; this.glow.emit(tail.x, tail.y, tail.z, -dir.x * sp + (Math.random() - .5) * 5, -dir.y * sp + (Math.random() - .5) * 5, -dir.z * sp + (Math.random() - .5) * 5, (1 + Math.random() * 1.6) * z, 1, 0.62, 0.25, 1, 0.12 + Math.random() * 0.12, 5, 5); }
+    for (let i = 0; i < this.n(11 * s); i++) { const sp = 3 + Math.random() * 13, c = 0.6 + Math.random() * 0.14; this.smoke.emit(tail.x, tail.y, tail.z, -dir.x * sp + (Math.random() - .5) * 5, -dir.y * sp * 0.5 + Math.random() * 1.6, -dir.z * sp + (Math.random() - .5) * 5, (1 + Math.random()) * z, c, c * 0.96, c * 0.9, 0.5, 2.6 + Math.random() * 2.4, 1.8 * z, 1.6, -0.1, 0.05); }
     this.flash(tail, 45 * s, 0.14, 0xffa050);
   }
   // glowing trail behind a main-gun round: a line through its last ~40 positions, brightest at the head, that
@@ -346,7 +383,7 @@ export class FX {
       if (Math.random() < 0.8) this.glow.emit(tmp.x + (Math.random() - .5) * s, tmp.y, tmp.z + (Math.random() - .5) * s, 0, 2 + Math.random() * 3, 0, 1.4 * s + Math.random() * s, 1, 0.45 + Math.random() * 0.25, 0.12, 0.9, 0.4 + Math.random() * 0.4, -1, 0.5, -1);
       if (Math.random() < 0.6) this.smoke.emit(tmp.x, tmp.y + 1, tmp.z, 0, 3 + Math.random() * 2, 0, 1.5 * s, 0.09, 0.085, 0.08, 0.6, 4 + Math.random() * 3, 2.2 * s, 0.6, -0.4, 0.3);
     }
-    this.smoke.update(dt, this.wind); this.glow.update(dt, this.wind);
+    this.rib.update(dt, this.wind, camPos || tmp.set(0, 0, 0)); this.smoke.update(dt, this.wind); this.glow.update(dt, this.wind);
   }
   // smoke screens block line of sight (used by AI)
   blocksSight(a, b) {

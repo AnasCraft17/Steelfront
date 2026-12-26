@@ -6,7 +6,7 @@
 // AI tanks, waves and all world destruction. A client's shells are cosmetic on the client and real on the host;
 // hits from the host's shells on a client's tank are forwarded to that client and resolved there.
 import * as THREE from 'three';
-import { AMMO, BOOMS, bigShell } from './tank.js';
+import { AMMO, BOOMS, warhead } from './tank.js';
 import { isLorry } from './builder.js';
 import { S as CFG } from './config.js';
 import { CHANGES } from './changelog.js';
@@ -120,7 +120,7 @@ export class Coop {
         break; }
       case 'fire': { const t = P.tank; if (!t) return; const pos = new THREE.Vector3(m.p[0], m.p[1], m.p[2]), vel = new THREE.Vector3(m.v[0], m.v[1], m.v[2]);
         g.ballistics.spawn(t, m.type, pos, vel, m.tr !== 0);
-        if (t.M.rocket && m.type !== 'MG') t.rocketAway(pos, vel.clone().normalize()); else if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false); } else if (m.tr) g.audio.mg(pos, false);
+        if (m.type === 'RKT') t.lnAway(pos, vel.clone().normalize()); else if (t.M.rocket && m.type !== 'MG') t.rocketAway(pos, vel.clone().normalize()); else if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false); } else if (m.tr) g.audio.mg(pos, false);
         break; }
       case 'w': this.hostWorldReq(m); break;
       case 'ram': { // a player drove into a tank: ours or an AI's here, or passed on to the player who has it
@@ -220,7 +220,7 @@ export class Coop {
       case 'hit': {
         const P = g.player; if (!P || !P.alive) return;
         const pos = new THREE.Vector3(...m.p), dir = new THREE.Vector3(...m.d);
-        const proj = { type: m.type, pen: m.pen, owner: this.byId.get(m.o) || null, hitTanks: new Set() }; proj.hw = m.type !== 'MG' ? bigShell(proj.owner) : null;
+        const proj = { type: m.type, pen: m.pen, owner: this.byId.get(m.o) || null, hitTanks: new Set() }; proj.hw = warhead(proj.owner, m.type);
         // resolve against our own armour; start the ray slightly before the impact point
         const p0 = pos.clone().addScaledVector(dir, -1.5), hits = P.raycastPlates(p0, dir, 6);
         if (!hits.length) return;
@@ -284,7 +284,8 @@ export class Coop {
     const g = this.g, owner = this.byId.get(e[1]) || null, type = e[2];
     const pos = new THREE.Vector3(e[3], e[4], e[5]), vel = new THREE.Vector3(e[6], e[7], e[8]);
     this._spawning = true; g.ballistics.spawn(owner, type, pos, vel, e[9] === 1); this._spawning = false;
-    if (type !== 'MG' && owner && owner.M.rocket) owner.rocketAway(pos, vel.clone().normalize());
+    if (type === 'RKT') { if (owner && owner.ln) owner.lnAway(pos, vel.clone().normalize()); }
+    else if (type !== 'MG' && owner && owner.M.rocket) owner.rocketAway(pos, vel.clone().normalize());
     else if (type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false); if (owner && owner.recoilImpulse) owner.recoilImpulse(); }
     else if (e[9] === 1) g.audio.mg(pos, false);
   }

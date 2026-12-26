@@ -788,7 +788,7 @@ class Game {
         }
       }
     }
-    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') for (const k of AMMO_ORDER) if (!P.M.howitzer || k === 'HE' || (k === 'SMOKE' && !P.M.rocket)) P.ammo[k] = Math.max(P.ammo[k], P.M.rocket || 5);
+    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') { if (P.ln) P.ln.res = P.M.addRk.n; if (!P.M.noGun) for (const k of AMMO_ORDER) if (!P.M.howitzer || k === 'HE' || (k === 'SMOKE' && !P.M.rocket)) P.ammo[k] = Math.max(P.ammo[k], P.M.rocket || 5); }
   }
   finish(win, draw = false) {
     if (this.hitCam) this.hitCam.hide();
@@ -903,9 +903,10 @@ class Game {
         case 'zoom': if (this.view === 'arty') { this.artyH = this.artyH > 200 ? 130 : this.artyH > 100 ? 70 : 240; break; } if (this.view === 'gunner') { const max = P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2; this.zoom = this.zoom < 5 ? max : 3; } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.camDist = this.camDist > 10 ? 7 : 13; break;
         case 'zoomIn': if (this.view === 'arty') { this.artyH = Math.max(60, this.artyH * 0.88); break; } if (this.view === 'gunner') this.zoom = Math.min(P.modules.optics.hp <= 0 ? 3 : 10 + CFG.upg.optics * 2, this.zoom + 1); else this.camDist = Math.max(6, this.camDist - 1.2); break;
         case 'zoomOut': if (this.view === 'arty') { this.artyH = Math.min(260, this.artyH / 0.88); break; } if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(26, this.camDist + 1.2); break;
-        case 'ammo': { const i = AMMO_ORDER.indexOf(P.selAmmo); for (let k = 1; k <= 4; k++) { const n = AMMO_ORDER[(i + k) % 4]; if (P.ammo[n] > 0) { P.selAmmo = n; break; } } this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); this.audio.click(); break; }
-        case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': if (P.M.rocket) { this.msg('Katyusha hanya membawa roket HE', 1.5); break; } if (P.M.howitzer && +e.slice(-1) < 3) { this.msg('Howitzer hanya membawa HE dan asap', 1.5); break; } P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
-        case 'reload': P.manualReload(); this.msg('Isi ulang: ' + AMMO[P.selAmmo].name, 1.5); break;
+        case 'ammo': if (P.M.noGun) break; { const i = AMMO_ORDER.indexOf(P.selAmmo); for (let k = 1; k <= 4; k++) { const n = AMMO_ORDER[(i + k) % 4]; if (P.ammo[n] > 0) { P.selAmmo = n; break; } } this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); this.audio.click(); break; }
+        case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': if (P.M.noGun) break; if (P.M.rocket) { this.msg('Katyusha hanya membawa roket HE', 1.5); break; } if (P.M.howitzer && +e.slice(-1) < 3) { this.msg('Howitzer hanya membawa HE dan asap', 1.5); break; } P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
+        case 'rkt': if (P.ln) P.lnFire(this.aimPoint); break;
+        case 'reload': if (P.M.noGun) break; P.manualReload(); this.msg('Isi ulang: ' + AMMO[P.selAmmo].name, 1.5); break;
         case 'engine': P.toggleEngine(); break;
         case 'gearUp': if (P.manual) P.shift(1); break;
         case 'gearDown': if (P.manual) P.shift(-1); break;
@@ -1020,6 +1021,7 @@ class Game {
   }
   // ---------------------------------------------------------------- camera
   updateCamera(dt) {
+    { const Q = this.player; if (Q && Q.ln && Q.ln.on && this.aimPoint && !this.look) Q.ln.T = this.aimPoint; } // the salvo follows the reticle
     if (this.view === 'arty' && this.player && (this.artyOf !== this.player || !this.player.alive)) this.setView('third'); // new vehicle, or knocked out
     const P = this.player || this.menuTank; const cam = this.camera;
     let fov = 60;
@@ -1628,7 +1630,7 @@ class Game {
   updateSupply(dt) {
     const P = this.player, B = this.base = this.basePoint(); let s = null;
     if (B && P && P.alive && !this.ended) {
-      const d = this.baseDist = Math.hypot(P.pos.x - B.x, P.pos.z - B.z), short = P.ammoShort(), full = AMMO_ORDER.reduce((a, k) => a + P.fullLoad[k], 0);
+      const d = this.baseDist = Math.hypot(P.pos.x - B.x, P.pos.z - B.z), short = P.ammoShort(), full = AMMO_ORDER.reduce((a, k) => a + P.fullLoad[k], 0) + (P.ln ? P.M.addRk.n : 0);
       if (d < BASE_R && (short > 0 || P.mgAmmo < 2400)) {
         if (Math.abs(P.v) > 2.5) s = { t: 'BASE · pelankan untuk isi amunisi', f: 1 - short / full };
         else {
@@ -1780,6 +1782,7 @@ class Game {
     if (from) { this.extra = bought;
       for (const [id, m] of Object.entries(np.modules)) { const o = from.modules[id]; if (o) m.hp = m.max * Math.max(0, o.hp / (o.max || 100)); }
       for (const k of AMMO_ORDER) { np.ammo[k] = Math.min(np.ammo[k], from.ammo[k]); np.hullAmmo[k] = Math.min(np.hullAmmo[k], from.hullAmmo[k]); }
+      if (np.ln && from.ln) { np.ln.n = Math.min(np.ln.n, from.ln.n); np.ln.res = Math.min(np.ln.res, from.ln.res); }
       if (np.M.rocket && from.M.rocket) { np.rails = from.rails; np.loaded = np.loading = null; np.reloadT = 0; np.startReload(); }
       for (const k of ['mgAmmo', 'extinguishers', 'repairKits', 'medkits', 'halonSpare', 'mgBelts', 'selAmmo']) np[k] = from[k]; np.hits = from.hits; np.lastHitBy = from.lastHitBy; np.engineOn = from.engineOn;
       if (from.fire && np.ignite) np.ignite(from.fire.src);

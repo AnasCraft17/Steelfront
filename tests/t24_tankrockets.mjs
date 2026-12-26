@@ -1,0 +1,16 @@
+// A rocket launcher added to a tank (Tank.ln): every kind, size and place. Run: node tests/t24_tankrockets.mjs
+import { setup } from './harness.js';
+const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; } else console.log('ok', m); };
+const { game } = await setup(), B = await import('../js/builder.js'), { GUNS } = await import('../js/design.js'), { Tank, warhead, BOOM } = await import('../js/tank.js');
+const bpOf = (base, add, f) => { const b = B.newBlueprint(base); b.add = { ...add }; f && f(b); return b; }, mdl = b => B.builderModel(B.sanitizeBP(b)), M = b => mdl(b).prof;
+const mk = b => { const t = new Tank(game, mdl(b), { team: 0, x: 380, z: 520, yaw: 0, player: true, load: { APFSDS: 10, HEAT: 5, HE: 5, SMOKE: 1 } }); t.y = game.world.groundAt(380, 520, 200); t.sync(); return t; };
+let bad = 0, n = 0; for (const base of Object.keys(B.PRESETS)) for (const rk of ['m8', 'm13', 'm13uk', 'm20', 'm31']) for (const rkPos of ['tur', 'hull']) { const b = bpOf(base, { rk, rkPos, rkS: n % 3 }); if (b.tur.type === 'open') continue; n++; const m = M(b), A = m.addRk; if (!A || A.n !== B.addCount(GUNS[rk], (n - 1) % 3) || A.pos.some(v => ![v.x, v.y, v.z].every(Number.isFinite)) || !(A.pivot.y > 0.8 && A.pivot.y < 5) || !Number.isFinite(m.massKg)) { bad++; console.log(base, rk, rkPos, A && A.pivot); } }
+ok(!bad && n > 20, `${n} launchers on the presets`);
+for (const [what, add] of [['turret', { rk: 'm8', rkPos: 'tur' }], ['hull', { rk: 'm13', rkPos: 'hull', rkS: 0 }], ['no gun', { rk: 'm31', noGun: true, rkS: 0 }]]) {
+  const t = mk(bpOf('mbt', add)), A = t.M.addRk, L = t.ln, G = game.world.groundAt(380, 1000, 200), T = t.pos.clone(); T.z += 450; T.x += what === 'hull' ? -320 : 0; T.y = game.world.groundAt(T.x, T.z, 200); game.aimPoint = T; game.isOwnView = () => true; game.onShot = () => {};
+  const sh = [], sp = game.ballistics.spawn; game.ballistics.spawn = function (...a) { const r = sp.apply(this, a); if (a[1] === 'RKT') sh.push(r); return r; };
+  const r = what === 'no gun' ? (t.fireMain(), L.on) : t.lnFire(T); let s = 0; for (; s < 40 && L.on; s += 1 / 30) t.lnUpdate(1 / 30); ok(r && sh.length === A.n && L.n === 0, `${what}: ${sh.length} of ${A.n} rockets in ${s.toFixed(1)} s`);
+  for (let i = 0; i < 1500 && sh.some(p => p.alive); i++) game.ballistics.update(1 / 30); game.ballistics.spawn = sp; const d = sh.map(p => Math.hypot(p.pos.x - T.x, p.pos.z - T.z)).sort((a, b) => a - b); ok(d[d.length >> 1] < 100, `${what}: median miss ${d[d.length >> 1].toFixed(0)} m at ${Math.hypot(T.x - t.pos.x, 450).toFixed(0)} m`);
+  ok(warhead(t, 'RKT') === BOOM[A.rk.boom] && !warhead(t, 'HE'), what + ': warheads'); for (let i = 0; i < 40 * A.n; i++) t.lnUpdate(0.2); ok(L.n === A.n && L.res === 0 && L.el < 0.01, what + ': hung up again, lowered');
+  ok(t.M.noGun ? !t.loaded && !t.loading : !!(t.loaded || t.loading), what + ': gun'); let k = 0; while (t.ammoShort() > 0 && k++ < 500) t.resupply(); ok(L.res === A.n, what + ': refilled at the base');
+  t.damageModule('launcher', 500); t.lnUpdate(0.03); ok(L.n === 0 && !t.lnFire(T), what + ': wrecked launcher does not fire'); t.finishRepair(); ok(t.modules.launcher.hp > 0, what + ': repaired'); }

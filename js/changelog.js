@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 138, title: 'Roket Katyusha untuk semua tank di mode build', items: [
+    'Mode build, tab Meriam: roket Katyusha (M-8, M-13, M-13UK, M-20, M-31) kini bisa dipasang di tank rancangan Anda, di atas turret atau langsung di atas hull, dalam tiga ukuran.',
+    'Meriam bisa dihilangkan sehingga turret hanya membawa roket, dan turretnya juga bisa dihilangkan sehingga roket berdiri di hull.',
+    'Tombol baru ROKET (keyboard: N) meluncurkan salvo ke titik bidik; tekan lagi untuk berhenti.',
+    'Asap roket kini berupa jejak utuh yang menempel di ekor setiap roket, mengikuti lintasannya, dan lebarnya sesuai ukuran roket.',
+  ] },
   { id: 137, title: 'Slogan di layar loading ikut diterjemahkan', items: [
     'Slogan di logo layar loading kini mengikuti bahasa yang dipilih: Indonesia, Inggris, atau Rusia, sejak layar pertama muncul.',
   ] },

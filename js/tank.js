@@ -54,6 +54,7 @@ export const AMMO = {
   APFSDS: { name: 'APFSDS', full: 'APFSDS M829A2 (energi kinetik)', v0: 1650, drag: 3.7e-5, pen: (d, v = 1650 * Math.exp(-3.7e-5 * d)) => 720 * Math.pow(Math.min(1, v / 1650), 1.43), ric: 78, ricT: [75, 82], kind: 'KE', spall: 22, cone: 0.32, blast: 0, bpow: 0, col: 0xffd38a },
   HEAT:   { name: 'HEAT', full: 'HEAT-MP M830A1 (muatan berbentuk)', v0: 1140, drag: 1.2e-4, pen: () => 600, ric: 72, ricT: [66, 80], kind: 'CE', spall: 14, cone: 0.3, blast: 3, bpow: 220, col: 0xffb070 },
   HE:     { name: 'HE', full: 'HE-FRAG (ledak tinggi)', v0: 900, drag: 1.5e-4, pen: () => 75, ric: 89, ricT: [89, 90], kind: 'HE', spall: 20, cone: 0.9, blast: 7, bpow: 480, col: 0xff9a60 },
+  RKT:    { name: 'ROKET', full: 'Roket', v0: 100, drag: 1.5e-4, pen: () => 75, ric: 89, ricT: [89, 90], kind: 'HE', spall: 20, cone: 0.9, blast: 7, bpow: 480, col: 0xff9a60 }, // from a launcher added to a tank (Tank.ln)
   SMOKE:  { name: 'SMOKE', full: 'Asap (penghalang pandang)', v0: 420, drag: 2e-4, pen: () => 0, ric: 89, kind: 'SM', spall: 0, cone: 0, blast: 0, bpow: 0, col: 0xdddddd },
   MG:     { name: 'MG', full: 'Coax 7,62 mm', v0: 850, drag: 4e-4, pen: (d, v = 850 * Math.exp(-4e-4 * d)) => 14 * Math.pow(Math.min(1, v / 850), 1.43), // AP-ball: ~14 mm RHA at short range
             ric: 55, ricT: [45, 65], kind: 'MG', spall: 0, cone: 0, blast: 0, bpow: 6, col: 0xffe066 },
@@ -73,6 +74,7 @@ export const BOOM = { m13: HR,
 export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31]; // as sent over the network (number + 1)
 export const rocketSig = M => M.rk ? M.rk.sig : ROCKET_SIG;
 export const bigShell = t => t && t.M.rocket ? (t.M.rk && BOOM[t.M.rk.boom]) || HR : t && t.M.howitzer ? HW : null; // which of the two a vehicle fires
+export const warhead = (t, type) => type === 'RKT' ? (t && t.M.addRk && BOOM[t.M.addRk.rk.boom]) || HR : type === 'MG' ? null : bigShell(t);
 export const RIPPLE = 0.42; // seconds between two rockets of a salvo
 // War Thunder-like ricochet: none below ricT[0], certain above ricT[1], linear chance in between; a plate much
 // thinner than the round (overmatch) cannot deflect a long-rod penetrator
@@ -900,6 +902,11 @@ export class Tank {
       const I = this.rocketMesh = new THREE.InstancedMesh(q.geo, m, P.pos.length), X = new THREE.Matrix4(); P.pos.forEach((v, i) => I.setMatrixAt(P.pos.length - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; this.barrelRecoil.add(I); }
     this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil };
+    // a rocket launcher added to the tank: on the turret (turns with it) or on the hull (turns by itself), raised about its trunnions
+    this.ln = null; if (this.M.addRk) { const A = this.M.addRk, on = A.own ? this.body : this.turret, o = A.own ? new THREE.Vector3() : this.M.turretPivot, L = this.ln = { n: A.n, res: A.n, yaw: 0, el: 0, on: false, T: null, t: 0, rT: 0, idle: 99, solT: 0 };
+      L.G = new THREE.Group(); L.G.position.copy(A.pivot).sub(o); on.add(L.G); const tw = mk('lnT', L.G); tw.position.copy(A.pivot).negate(); L.E = new THREE.Group(); L.G.add(L.E); L.F = new THREE.Group(); L.F.position.copy(A.pivot).negate(); L.E.add(L.F); mk('lnF', L.F);
+      const q = model.parts.lnR.geos[0], m = q.mat.clone(), X = new THREE.Matrix4(); this.mats.push({ m, mi: 8, base: q.mat.color.clone(), track: true }); const I = L.mesh = new THREE.InstancedMesh(q.geo, m, A.n); A.pos.forEach((v, i) => I.setMatrixAt(A.n - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
+      I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; L.F.add(I); this.frames.launcher = L.F; }
     this.applyCamo(this.camo);
     // ---- state ----
     this.pos = new THREE.Vector3(opts.x || 0, 0, opts.z || 0);
@@ -915,8 +922,9 @@ export class Tank {
     this.alive = true; this.knocked = false; this.catastrophic = false;
     this.modules = {}; for (const m of this.M.modules) this.modules[m.id] = { ...m, hp: m.hp, max: m.hp };
     for (const k of Object.keys(EXT_MODULES)) this.modules[k] = { id: k, name: (this.M.extNames && this.M.extNames[k]) || EXT_MODULES[k], hp: 100, max: 100, ext: true };
+    if (this.M.addRk) this.modules.launcher = { id: 'launcher', name: 'Peluncur roket', hp: 100, max: 100, ext: true };
     this.fire = null; this.extinguishers = 2; this.autoHalon = true; this.repairKits = 2; this.repairing = 0;
-    const L = opts.load || { APFSDS: 30, HEAT: 14, HE: 10, SMOKE: 6 };
+    const L = this.M.noGun ? { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } : opts.load || { APFSDS: 30, HEAT: 14, HE: 10, SMOKE: 6 };
     if (this.M.howitzer) { this.howitzerLoad(L); }
     const rk = this.M.howitzer ? { ready: { APFSDS: 0, HEAT: 0, HE: this.hLoad.HE, SMOKE: this.hLoad.SMOKE }, hull: { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } } : splitRack(L, opts.rack); this.ammo = rk.ready; this.hullAmmo = rk.hull; this.mgAmmo = 2400; this.xferT = 0;
     this.fullLoad = {}; for (const k of AMMO_ORDER) this.fullLoad[k] = (rk.ready[k] || 0) + (rk.hull[k] || 0); // what the base fills it up to
@@ -1601,7 +1609,7 @@ export class Tank {
   // drop n hull rounds (a wrecked rack), most numerous type first
   dropHull(n) { for (let i = 0; i < n; i++) { const k = AMMO_ORDER.reduce((a, b) => (this.hullAmmo[b] || 0) > (this.hullAmmo[a] || 0) ? b : a); if (!(this.hullAmmo[k] > 0)) break; this.hullAmmo[k]--; } }
   // add rounds (resupply): bustle first, then the hull
-  addAmmo(k, n) { if (this.M.howitzer) { if (k === 'HE') this.ammo.HE = Math.min(this.M.rocket ? this.M.rocket * 2 : 24, this.ammo.HE + n); return; } for (let i = 0; i < n; i++) this.stowRound(k); }
+  addAmmo(k, n) { if (this.ln && k === 'HE') this.ln.res = Math.min(this.M.addRk.n, this.ln.res + n); if (this.M.noGun) return; if (this.M.howitzer) { if (k === 'HE') this.ammo.HE = Math.min(this.M.rocket ? this.M.rocket * 2 : 24, this.ammo.HE + n); return; } for (let i = 0; i < n; i++) this.stowRound(k); }
   canFire() { return this.alive && this.loaded && this.modules.barrel.hp > 0 && this.modules.breech.hp > 0 && (this.modules.gunner.hp > 0 || this.swap.gunner > 0); }
   // ready for an indirect shot: null, or why not
   artyWait() {
@@ -1636,10 +1644,59 @@ export class Tank {
   rocketAway(pos, dir) {
     const own = this.isPlayer && this.game.isOwnView();
     this.rails = Math.max(0, this.rails - 1); this.railIdle = 0;
-    this.game.fx.launch(pos, dir, this.barrelRecoil.localToWorld(new THREE.Vector3(0, this.M.muzzle.y, this.M.rails[0].z)), this.M.rk ? this.M.rk.fx : 1);
+    this.game.fx.launch(pos, dir, pos.clone().addScaledVector(dir, this.M.rails[0].z - this.M.muzzle.z), this.M.rk ? this.M.rk.fx : 1);
     this.game.audio.rocket(pos, own, this.M.rk ? this.M.rk.fx : 1); if (!this.puppet) { const k = (this.deploy > 0.9 ? 0.5 : 1) * (this.M.rk ? this.M.rk.kick : 1); this.pv += 0.05 * k * Math.cos(this.turretYaw); this.rv += 0.1 * k * Math.sin(this.turretYaw); } /* a light nudge away from the rails: nose up firing ahead, a lean firing abeam */ if (this.isPlayer) this.shake(0.22 * (this.M.rk ? Math.sqrt(this.M.rk.fx) : 1));
   }
+  // ---- the launcher added to a tank. T: the point to hit (it follows the reticle while the salvo runs); pressed again it stops
+  lnFire(T) {
+    const L = this.ln, A = this.M.addRk, say = m => { if (this.isPlayer) this.game.msg(m, 1.6); }; if (!L || !this.alive) return false;
+    if (L.on) { L.on = false; L.idle = 0; say(`Salvo dihentikan · ${L.n} roket tersisa`); return false; }
+    if (this.modules.launcher.hp <= 0 || this.modules.breech.hp <= 0 && this.M.noGun) { say('Peluncur roket rusak'); return false; }
+    if (!L.n) { say(L.res > 0 ? 'Peluncur sedang diisi' : 'Roket habis · isi ulang di markas'); return false; }
+    if (!T) return false; L.T = T.clone(); const s = this.lnSolve(); if (s.why) { say(s.why); return false; }
+    L.on = true; L.t = 0; L.wait = 0; L.first = true; if (this.isPlayer) say(`${A.short}: mengarahkan peluncur`); return true;
+  }
+  lnSolve() {
+    const L = this.ln, A = this.M.addRk, o = L.G.getWorldPosition(new THREE.Vector3()), T = L.T, dx = T.x - o.x, dz = T.z - o.z, R = Math.hypot(dx, dz), b = Math.atan2(dx, dz), a = b - this.yaw, B = this.game.ballistics, up = (A.y - A.pivot.y) * 0.9, Lb = (A.muzzleZ - A.pivot.z) * 0.95, low = this.pitch * Math.cos(a) + this.roll * Math.sin(a) + 0.01;
+    let s = B.flat(R, T.y - o.y - up, Lb, Math.max(-0.35, low), A.rk); if (s.why === 'Di luar jangkauan') s = B.indirect(R, T.y - o.y - up, Lb, A.rk);
+    if (s.why) return { why: s.why.startsWith('Terlalu dekat') ? 'Terlalu dekat' : s.why };
+    s.dir = new THREE.Vector3(Math.sin(b) * Math.cos(s.elev), Math.sin(s.elev), Math.cos(b) * Math.cos(s.elev)); s.at = T.clone(); return L.sol = s;
+  }
+  lnUpdate(dt) {
+    const L = this.ln; if (!L) return; const A = this.M.addRk; let wy = 0, we = 0; L.idle += dt;
+    if (this.puppet) { if (L.idle < 4) { wy = L.py; we = L.pe; } if (L.idle > 25) L.n = A.n; } // another player's: raised as its rockets left, then lowered
+    else {
+      if (this.modules.launcher.hp <= 0) { L.on = false; if (L.n > 0) { L.n = 0; const at = L.E.getWorldPosition(new THREE.Vector3()); this.game.fx.explosion(at, 1.6); this.game.audio.explosion(at, 1); if (this.isPlayer) this.game.msg('Roket di peluncur meledak!', 3); } }
+      if (L.on && !this.alive) L.on = false;
+      if (L.on) {
+        if ((L.solT -= dt) <= 0) { L.solT = 0.12; const s = this.lnSolve(); if (s.why) { L.bad = (L.bad || 0) + 1; if (L.bad > 8) { L.on = false; L.idle = 0; if (this.isPlayer) this.game.msg(s.why, 1.6); } } else L.bad = 0; }
+        const S = L.sol, l = S.dir.clone().applyQuaternion((A.own ? this.body : this.turret).getWorldQuaternion(new THREE.Quaternion()).invert()), y = Math.atan2(l.x, l.z); we = Math.asin(THREE.MathUtils.clamp(l.y, -1, 1)); wy = A.own ? y : 0;
+        const ready = Math.abs(wrap(y - (A.own ? L.yaw : 0))) < (A.own ? 0.03 : 0.1) && Math.abs(we - L.el) < 0.03; L.idle = 0;
+        if (ready) { L.wait = 0; if ((L.t -= dt) <= 0) { L.t = Math.max(0, L.t + A.rk.ripple); this.lnShoot(S); } }
+        else if ((L.wait += dt) > 7) { L.on = false; if (this.isPlayer) this.game.msg('Arahkan turret ke sasaran', 1.8); }
+      } else if (L.idle < 2) { wy = L.yaw; we = L.el; }
+      // the crew climbs out and hangs new rockets up once the salvo is over
+      if (!L.on && L.idle > 2 && L.n < A.n && L.res > 0 && this.alive && this.modules.launcher.hp > 0) { L.rT += dt; if (L.rT >= A.reload) { L.rT -= A.reload; L.n++; L.res--; if (this.isPlayer) this.game.audio.sfx('metal_fall', null, { vol: 0.14, rate: 1.5, own: true }); } } else L.rT = 0;
+    }
+    // it is raised before it swings, and lowered once it is back ahead
+    const m = (v, w, r) => v + THREE.MathUtils.clamp(w - v, -r * dt, r * dt), dy = wrap(wy - L.yaw); L.yaw = wrap(L.yaw + THREE.MathUtils.clamp(dy, -0.8 * dt, 0.8 * dt)); L.el = Math.max(0, m(L.el, we, 0.55));
+    L.G.rotation.y = L.yaw; L.E.rotation.x = -L.el; L.mesh.count = L.n;
+  }
+  lnShoot(S) {
+    const L = this.ln, A = this.M.addRk, v = A.pos[A.n - L.n], pos = L.F.localToWorld(new THREE.Vector3(v.x, v.y, A.muzzleZ)), gs = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2, k = 1.15 + Math.min(2, Math.abs(this.v) / 4), d = S.dir, right = new THREE.Vector3(d.z, 0, -d.x).normalize(); // (less even than from a lorry's long rails, and worse on the move)
+    const vel = d.clone().addScaledVector(right, gs() * A.rk.sig.az * k * Math.hypot(d.x, d.z)).normalize().multiplyScalar(S.v * (1 + gs() * A.rk.sig.v * k)), pr = this.game.ballistics.spawn(this, 'RKT', pos, vel); if (pr) { pr.tof = S.tof; pr.aim = S.at; }
+    this.lnAway(pos, d); this.lastShotT = performance.now() / 1000; if (this.isPlayer) this.game.stats.shots++; if (L.first) { L.first = false; this.game.onShot && this.game.onShot(this); }
+    if (L.n <= 0) { L.on = false; L.idle = 0; }
+  }
+  // what is seen and heard of one rocket leaving it (also for the other players' tanks)
+  lnAway(pos, dir) {
+    const L = this.ln, A = this.M.addRk; if (!L) return; L.n = Math.max(0, L.n - 1); L.idle = 0;
+    if (this.puppet) { const l = dir.clone().applyQuaternion((A.own ? this.body : this.turret).getWorldQuaternion(new THREE.Quaternion()).invert()); L.py = A.own ? Math.atan2(l.x, l.z) : 0; L.pe = Math.asin(THREE.MathUtils.clamp(l.y, -1, 1)); }
+    this.game.fx.launch(pos, dir, pos.clone().addScaledVector(dir, A.z0 - A.muzzleZ), A.rk.fx); this.game.audio.rocket(pos, this.isPlayer && this.game.isOwnView(), A.rk.fx);
+    if (!this.puppet) { const k = 0.35 * A.rk.kick * Math.min(1.5, 20000 / this.mass), a = L.yaw + (A.own ? 0 : this.turretYaw); this.pv += 0.05 * k * Math.cos(a); this.rv += 0.1 * k * Math.sin(a); } if (this.isPlayer) this.shake(0.16 * Math.sqrt(A.rk.fx));
+  }
   fireMain() {
+    if (this.M.noGun) return this.lnFire(this.game.aimPoint);
     if (this.M.rocket) return this.fireRockets();
     if (!this.canFire()) return false;
     const IS = this.indirect ? this.artyAim : null; if (this.indirect) { const w = this.artyWait(); if (w) { if (this.isPlayer) this.game.msg(w, 1.4); return false; } }
@@ -1698,6 +1755,7 @@ export class Tank {
   }
   // barrel run-out & counter-recoil and the lingering bore smoke; also used for network puppets
   gunFx(dt) {
+    this.lnUpdate(dt);
     if (this.puppet && this.rails < this.M.rocket) { this.railIdle = (this.railIdle || 0) + dt; if (this.railIdle > 6) { this.railIdle -= this.M.reload || 2.2; this.rails++; } } // another player's lorry: about when its rails fill again
     if (this.recoilT !== undefined && this.recoilT < 1.2) {
       this.recoilT += dt; const t = this.recoilT, L = this.M.howitzer ? 0.8 : 0.36; // model units (~0.33 m stroke)
@@ -1748,12 +1806,12 @@ export class Tank {
     if (this.input.fire) { this.input.fire = false; this.fireMain(); }
   }
   // resupply at the base: one round of what is missing from the load it set out with, null when full
-  ammoShort() { let n = 0; for (const k of AMMO_ORDER) n += Math.max(0, this.short(k)); return n; }
+  ammoShort() { let n = 0; for (const k of AMMO_ORDER) n += Math.max(0, this.short(k)); return n + (this.ln ? this.M.addRk.n - this.ln.res : 0); }
   short(k) { return (this.fullLoad[k] || 0) - (this.ammo[k] || 0) - (this.hullAmmo[k] || 0) - (this.M.rocket ? k === 'HE' ? this.rails : 0 : this.loaded === k || this.loading === k ? 1 : 0); }
   resupply() {
     const k = this.short(this.selAmmo) > 0 ? this.selAmmo : AMMO_ORDER.reduce((a, b) => this.short(b) > (a ? this.short(a) : 0) ? b : a, null);
     if (this.mgAmmo < 2400) this.mgAmmo = Math.min(2400, this.mgAmmo + 120);
-    if (!k) return null;
+    if (!k || this.ln && this.ln.res < this.M.addRk.n && Math.random() < 0.5) { if (this.ln && this.ln.res < this.M.addRk.n) { this.ln.res++; return 'RKT'; } return null; }
     if (this.M.howitzer) this.ammo[k]++; else this.stowRound(k);
     this._lowSaid = false; if (!this.loaded && !this.loading) this.startReload();
     return k;

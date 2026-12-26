@@ -1,7 +1,7 @@
 // Ballistic projectiles: gravity + quadratic drag, travel time, terrain / water / structure / tank
 // impacts, ricochet, over-penetration and a fire-control solver for superelevation.
 import * as THREE from 'three';
-import { AMMO, bigShell } from './tank.js';
+import { AMMO, bigShell, warhead } from './tank.js';
 import { SURF, WATER_Y, HALF } from './terrain.js';
 
 const G = 9.81;
@@ -18,10 +18,11 @@ export class Ballistics {
   spawn(owner, type, pos, vel, tracer = true) {
     const A = AMMO[type];
     const p = { owner, type, pos: pos.clone(), vel: vel.clone(), start: pos.clone(), life: 0, traveled: 0, pen: 0, alive: true, hitTanks: new Set(), ricochets: 0 };
-    const DS = type !== 'MG' && owner && owner.M && owner.M.design && owner.M.design.stats; // a workshop gun: its own muzzle velocity / penetration / HE blast
+    const RK = type === 'RKT' && owner && owner.M.addRk, DS = type !== 'MG' && type !== 'RKT' && owner && owner.M && owner.M.design && owner.M.design.stats; // a workshop gun: its own muzzle velocity / penetration / HE blast
     if (DS) { p.vMul = DS.vMul[type] || 1; p.penMul = DS.penMul[type] || 1; p.blastMul = DS.blastMul || 1; }
-    p.hw = DS ? bigShell(owner) : null; p.rocket = !!(p.hw && owner.M.rocket); p.arty = p.rocket || !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
-    if (p.rocket) p.tracer = this.game.fx.rocket(owner.M.rk);
+    if (RK) p.blastMul = RK.blastMul;
+    p.hw = DS ? bigShell(owner) : type === 'RKT' ? warhead(owner, type) : null; p.rocket = type === 'RKT' || !!(p.hw && owner.M.rocket); p.arty = p.rocket || !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
+    if (p.rocket) p.tracer = this.game.fx.rocket(RK ? RK.rk : owner && owner.M.rk);
     else if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? 6 : p.arty ? 2 : 16, type === 'MG' ? 0.6 : p.arty ? 0.7 : 1.6);
     // main-gun rounds leave a glowing trail of where they have been: the arc of the drop is plain to see
     if (tracer && type !== 'MG' && !p.arty) p.trail = this.game.fx.trail(A.col);
