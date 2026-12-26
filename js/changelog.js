@@ -3,6 +3,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 141, title: 'Intro menjadi layar loading', items: [
+    'Video intro kini diputar sebagai layar loading, dengan ikon bulat yang berputar dan persentase di kanan bawah selama data game dimuat. Setelah siap, ikon berubah menjadi tombol Lewati.',
+  ] },
   { id: 140, title: 'Video pembuka dan rongga roda', items: [
     'Game kini dibuka dengan video K17 Project Studio sambil memuat. Ketuk layar untuk melewati; bisa dimatikan di Pengaturan.',
     'Roda yang belok penuh tidak lagi masuk ke lambung: lambung kini punya rongga roda sedalam jangkauan bannya, lengkap dengan poros penggeraknya.',

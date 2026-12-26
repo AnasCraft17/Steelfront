@@ -31,34 +31,48 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 <body>
 <canvas id="gl"></canvas>
 
-<!-- the studio's opening video: plays while the game loads behind it. Tap or key = skip; Settings can turn it off -->
+<!-- the studio's opening video is the loading screen: a ring turns at the bottom right while the game loads behind it, then
+     becomes the skip button. Still loading when the video is over: its last picture stays. Settings can turn it off -->
 <style>
 #intro{position:fixed;inset:0;z-index:300;background:#000;transition:opacity .45s}
 #intro video{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .25s}
 #intro.on video{opacity:1}#intro.out{opacity:0;pointer-events:none}
 @media (max-aspect-ratio:16/10){#intro video{object-fit:contain}}
 #introSkip{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));min-height:44px;padding:8px 18px;border:1px solid #ffffff55;border-radius:999px;background:#0008;color:#fff;font:600 16px "Barlow Condensed",sans-serif;letter-spacing:.04em}
+#intro:not(.ready) #introSkip{visibility:hidden}
+/* only transforms are animated: they keep turning while the game's start-up blocks the page */
+#spin{position:fixed;z-index:301;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));width:58px;height:58px;display:grid;place-items:center;font:700 15px/1 "Barlow Condensed",sans-serif;color:#fff;text-shadow:0 1px 4px #000;pointer-events:none;transition:opacity .3s}
+#spin::before,#spin::after{content:"";position:absolute;border-radius:50%;will-change:transform}
+#spin::before{inset:0;border:4px solid #ffffff2e;border-top-color:#ff5a2a;border-right-color:#ff5a2a;animation:spin 1s linear infinite}
+#spin::after{inset:8px;border:2px solid transparent;border-bottom-color:#fff;border-left-color:#ffffff80;animation:spin 1.6s linear infinite reverse}
+#spin.out{opacity:0}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style>
+<div id="spin" role="status">0%</div>
 <div id="intro"><video playsinline disablepictureinpicture></video><button id="introSkip">Lewati ▸</button></div>
 <script>
-// window.__intro resolves when the video is over, skipped or could not be played: the menu waits for it (js/main.js)
+// window.__intro resolves when the video is over, skipped or could not be played: the menu waits for it (js/main.js).
+// window.__introReady(): the game has loaded; window.__introStop(): away with the video at once (loading failed)
 (function () {
-  var I = document.getElementById('intro'), v = I.firstChild, o = {}, url = null, over = false, t0, end;
+  var I = document.getElementById('intro'), v = I.firstChild, o = {}, url = null, over = false, ready = false, t0, end;
   try { o = JSON.parse(localStorage.getItem('steelfront.v1')) || {}; } catch (e) {}
   window.__intro = new Promise(function (r) { end = r; });
   function done() {
-    if (over) return; over = true; v.pause(); clearTimeout(t0); document.removeEventListener('keydown', done); document.removeEventListener('visibilitychange', vis);
+    if (over) return; over = true; I.removeEventListener('click', tap); v.pause(); clearTimeout(t0); document.removeEventListener('keydown', tap); document.removeEventListener('visibilitychange', vis);
     I.classList.add('out'); setTimeout(function () { v.removeAttribute('src'); v.load(); if (url) URL.revokeObjectURL(url); I.remove(); }, 480); end();
   }
-  function vis() { if (document.hidden) v.pause(); else if (v.src) v.play().catch(done); } // home button, screen off
+  function tap() { if (ready) done(); else if (v.muted) v.muted = false; } // a browser that started it without sound: the first touch turns it on
+  window.__introReady = function () { ready = true; I.classList.add('ready'); if (v.ended) done(); };
+  window.__introStop = done;
+  function vis() { if (document.hidden) v.pause(); else if (v.src && !v.ended) v.play().catch(done); } // home button, screen off
   // off in the settings, or a page driven by a test (which asks for it with ?intro)
   if (o.intro === 0 || (navigator.webdriver && !/[?&]intro/.test(location.search))) { over = true; I.remove(); end(); return; }
   var l = o.lang || String(navigator.language || 'id').slice(0, 2).toLowerCase();
   document.getElementById('introSkip').textContent = (l === 'ru' ? 'Пропустить' : l === 'id' || l === 'in' || l === 'ms' ? 'Lewati' : 'Skip') + ' ▸';
-  I.addEventListener('click', done); document.addEventListener('keydown', done); document.addEventListener('visibilitychange', vis);
+  I.addEventListener('click', tap); document.addEventListener('keydown', tap); document.addEventListener('visibilitychange', vis);
   v.volume = o.vol === undefined ? .8 : Math.max(0, Math.min(1, +o.vol || 0));
-  v.addEventListener('ended', done); v.addEventListener('error', done); v.addEventListener('playing', function () { clearTimeout(t0); I.classList.add('on'); });
-  t0 = setTimeout(done, 8000); // slow connection: straight to the game
+  v.addEventListener('ended', function () { if (ready) done(); }); v.addEventListener('error', done); v.addEventListener('playing', function () { clearTimeout(t0); I.classList.add('on'); });
+  t0 = setTimeout(done, 12000); // slow connection: straight to the game
   // read as a whole first: the app's own file server cannot serve parts of a file, which a video tag asks for
   fetch('assets/video/intro.mp4').then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) {
     if (over) return; v.src = url = URL.createObjectURL(b);

@@ -58,7 +58,8 @@ import { ContactShadows } from './contact.js';
 
 const $ = id => document.getElementById(id);
 const bootBar = $('bootBar'), bootMsg = $('bootMsg');
-const progress = (f, m) => { bootBar.style.width = Math.round(f * 100) + '%'; if (m) bootMsg.textContent = m; };
+const spin = $('spin'); // the turning ring at the bottom right
+const progress = (f, m) => { bootBar.style.width = spin.textContent = Math.round(f * 100) + '%'; if (f >= 1) { spin.classList.add('out'); setTimeout(() => spin.remove(), 350); } if (m) bootMsg.textContent = m; };
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
 
 // ---------------------------------------------------------------- missions
@@ -165,11 +166,13 @@ class Game {
     this.rain = this.makeRain();
     this.setTime(13); this.setWeather('clear');
     this.initUI();
-    progress(1, 'Siap'); if (window.__intro) await window.__intro; // the opening video still plays over the loading screen
+    // the menu is drawn once behind the loading screen (shaders compile here), so that it is there at once when "ready" is shown
+    progress(0.96); await nextFrame();
+    this.menuScene(); this.last = performance.now() - 50; try { this.frame(performance.now()); } catch (e) { console.warn('first frame', e); }
+    progress(1, 'Siap'); if (window.__intro) { window.__introReady(); await window.__intro; } // the opening video still plays over the loading screen
     $('boot').classList.add('hidden');
     this.showScreen('scrMain'); this.audio.bgm('menu');
     for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => this.audio.resume(), { once: true }); // browsers start audio on the first touch
-    this.menuScene();
     this.last = performance.now();
     this.renderer.setAnimationLoop(t => this.frame(t));
   }
@@ -1880,4 +1883,4 @@ window.__game = game;
 document.addEventListener('visibilitychange', () => game.setBackground(document.hidden));
 addEventListener('pagehide', () => game.setBackground(true));
 window.__bg = bg => game.setBackground(!!bg); // called by the Android wrapper on onPause / onResume
-game.boot().catch(e => { console.error(e); bootMsg.textContent = 'Gagal memuat: ' + (e && e.message ? e.message : e); bootMsg.style.color = '#ff6a3d'; });
+game.boot().catch(e => { console.error(e); window.__introStop && window.__introStop(); spin.remove(); bootMsg.textContent = 'Gagal memuat: ' + (e && e.message ? e.message : e); bootMsg.style.color = '#ff6a3d'; });
