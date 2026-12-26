@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 145, title: 'Konvoi di lapangan tembak, howitzer lebih kuat', items: [
+    'Lapangan tembak: target bisa berupa konvoi 2 sampai 6 kendaraan. Atur formasinya (satu baris, dua baris, zigzag, baji, berjajar), spasinya, dan pilih jalan atau diam.',
+    'Tank yang hancur langsung hilang bersama api, asap, dan puingnya begitu tank baru muncul.',
+    'Ledakan howitzer 155 mm lebih kuat dan lebih luas: kru dan mesin di dekatnya lebih mudah kena, dan rantai bisa putus dari jarak sekitar 13 m.',
+  ] },
   { id: 144, title: 'Model tank baru', items: [
     'Tank utama kini memakai model buatan sendiri: roda ganda sewarna badan, panel samping berengsel, teropong komandan, pelontar asap, kisi mesin, dan lampu.',
     'Armor depan dan pipi turret mengikuti kemiringan pelat yang terlihat, jadi titik tembus sesuai dengan bentuk tank.',

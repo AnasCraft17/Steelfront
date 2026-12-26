@@ -572,7 +572,8 @@ class Game {
   testTypes() { return [{ id: 'b', name: 'Tank standar' }, ...Object.entries(BP_PRESETS).map(([id, p]) => ({ id, name: p.name }))]; }
   removeTank(t) {
     const i = this.tanks.indexOf(t); if (i < 0) return;
-    t.dispose(); this.tanks.splice(i, 1); this.ais = this.ais.filter(a => a.t !== t); this.spotted.delete(t);
+    t.dispose(); this.tanks.splice(i, 1); this.ais = this.ais.filter(a => a.t !== t); this.spotted.delete(t); this.fx.clearWreck(t);
+    for (const id of ['eng' + t.id, 'trk' + t.id]) this.audio.stopLoop(id);
   }
   // enemies come in every type the workshop offers (its preset designs) as well as the standard tank
   enemyType() {

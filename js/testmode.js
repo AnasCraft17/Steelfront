@@ -4,16 +4,29 @@
 //    road wheel samples): washboard, alternating bumps (roll), steps of 30/50/80 cm, logs, a jump ramp and three
 //    climbing ramps of 20/30/40 degrees. A live read-out shows speed, pitch, roll, vertical g (peak), wheels on the
 //    ground and the deepest spring travel.
-// 2) Armour range: one static target tank of any type (the standard tank and every workshop preset) at 100 / 250 /
+// 2) Armour range: a target tank (or a group, or a driving convoy) of any type (the standard tank and every workshop preset) at 100 / 250 /
 //    500 / 1000 m, turned 0-180 degrees to the shooter. Every shot is logged (round, zone, impact angle, effective
 //    armour vs remaining penetration, result) and the target is rebuilt undamaged a moment later.
 import * as THREE from 'three';
+import { S as CFG, save } from './config.js';
 
 const CZ = 0, CX0 = 3870; // course centre line (z) and start (x), on the suspension map
 const FP = { x: 0, z: 4000, yaw: 0 }; // the shooting range's firing point; the targets stand down the range (+z)
 const DISTS = [100, 250, 500, 1000, 1500, 2000], ANGLES = [0, 30, 45, 60, 90, 180];
 // the two maps' ground: flat, y 0 (well above the main map's water level), with their own edges
 export const ZONES = { susp: { x0: 3640, x1: 4400, z0: -260, z1: 260, y: 0 }, range: { x0: -380, x1: 380, z0: 3860, z1: 6220, y: 0 } };
+// the targets' formation on the shooting range (chosen in the panel, kept in CFG.range): how many vehicles, in what order,
+// how far apart, standing or driving. at(i, n, gap) -> [metres behind the first, metres to the side]
+const row2 = i => Math.ceil(i / 2), flank = i => (i % 2 ? 1 : -1);
+const ORDERS = [
+  { name: 'Satu baris', at: (i, n, g) => [i * g, 0] },
+  { name: 'Dua baris', at: (i, n, g) => [Math.floor(i / 2) * g, flank(i) * 4] },
+  { name: 'Zigzag', at: (i, n, g) => [i * g * 0.6, flank(i) * 5] },
+  { name: 'Baji', at: (i, n, g) => [row2(i) * g * 0.7, i ? flank(i) * row2(i) * 7 : 0] },
+  { name: 'Berjajar', at: (i, n, g) => [0, (i - (n - 1) / 2) * 7] },
+];
+const COUNTS = [1, 2, 3, 4, 5, 6], GAPS = [{ name: 'rapat', m: 16 }, { name: 'normal', m: 20 }, { name: 'renggang', m: 30 }], SPEED = 6.5; // m/s
+const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 // sections along +x from CX0: [length, name, half width, f(u along, w across) -> height above the ground]
 const SECTIONS = [
@@ -33,7 +46,9 @@ let x = CX0; for (const s of SECTIONS) { s.x0 = x; x += s[0] + 6; } const CX1 = 
 export const TEST_FP = FP; // (exported for the tests)
 export class TestMode {
   constructor(game, part = 'susp') {
-    this.part = part; this.g = game; this.group = new THREE.Group(); this.log = []; this.kind = 0; this.di = 1; this.ai = 0;
+    this.part = part; this.g = game; this.group = new THREE.Group(); this.log = []; this.kind = 0; this.di = 1; this.ai = 0; this.men = []; this.loop = null;
+    const R = CFG.range || {}, in_ = (v, l, d) => Number.isInteger(v) && v >= 0 && v < l ? v : d; // (which count, order and spacing; driving or not)
+    this.ni = in_(R.n, COUNTS.length, 0); this.oi = in_(R.o, ORDERS.length, 0); this.gi = in_(R.g, GAPS.length, 1); this.moving = !!R.move;
     this.prev = null; this.gPeak = 1; this.gMax = 1; this.travelMax = 0;
   }
   // height of the course surface (absolute y) at x,z, or -Infinity off it: world.groundAt takes the higher one
@@ -127,21 +142,79 @@ export class TestMode {
   toCourse() { this.teleport(CX0 - 22, CZ, Math.PI / 2); this.g.msg('Lintasan suspensi · maju ke timur', 2.5); }
   toRange() { this.teleport(FP.x, FP.z, FP.yaw); this.g.msg('Lapangan tembak · target di depan', 2.5); }
   types() { return this.g.testTypes(); }
+  // the targets: one tank or a whole convoy, standing or driving round a long loop at the chosen distance.
+  // this.men: { ty, t (tank), restT, x, z, yaw, back, lane (place in the formation, m), s (driving: metres along the loop) }
+  get target() { return this.men.length ? this.men[0].t : null; }
   placeTarget() {
-    const g = this.g; this.restT = 0; if (this.target) { g.removeTank(this.target); this.target = null; }
-    const d = DISTS[this.di], x = FP.x + Math.sin(FP.yaw) * d, z = FP.z + Math.cos(FP.yaw) * d, a = FP.yaw + Math.PI + ANGLES[this.ai] * Math.PI / 180, ty = this.types()[this.kind];
-    this.target = g.addEnemy(x, z, a, { static: true, passive: true, preset: ty.id });
-    this.target.testTarget = true; g.spotted.add(this.target); this.refresh();
+    for (const m of this.men) this.takeAway(m); this.men = [];
+    const d = DISTS[this.di], n = COUNTS[this.ni], gap = GAPS[this.gi].m, x = FP.x + Math.sin(FP.yaw) * d, z = FP.z + Math.cos(FP.yaw) * d, a = FP.yaw + Math.PI + ANGLES[this.ai] * Math.PI / 180, T = this.types();
+    const fx = Math.sin(a), fz = Math.cos(a), P = Array.from({ length: n }, (_, i) => ORDERS[this.oi].at(i, n, gap)), deep = Math.max(...P.map(p => p[0]));
+    if (this.moving) { const r = 34, L = d < 200 ? 25 : 80; this.loop = { x, z, fx, fz, r, L, len: 4 * L + 2 * Math.PI * r }; } else this.loop = null;
+    P.forEach(([back, lane], i) => {
+      const m = { ty: T[(this.kind + i) % T.length], t: null, restT: 0, back, lane, s: 0, x: x + fx * (deep / 2 - back) - fz * lane, z: z + fz * (deep / 2 - back) + fx * lane, yaw: a };
+      if (this.loop) { m.s = this.wrapS(this.loop.L + deep / 2 - back); const p = this.onLoop(m.s, lane); m.x = p.x; m.z = p.z; m.yaw = p.yaw; }
+      this.men.push(m); this.place(m);
+    });
+    this.refresh();
+  }
+  // a fresh tank for this place in the formation; the old one goes with its flames, smoke and loose parts
+  place(m) {
+    const g = this.g; this.takeAway(m); m.restT = 0; m.stuck = 0;
+    const t = m.t = g.addEnemy(m.x, m.z, m.yaw, { static: true, passive: true, preset: m.ty.id });
+    t.testTarget = true; t.testMan = m; g.spotted.add(t);
+    if (this.loop) t.ai.route = () => this.steer(m);
+  }
+  takeAway(m) {
+    const g = this.g, t = m.t; if (!t) return; m.t = null;
+    if (g.parts) for (const p of [...g.parts.list]) if (p.of === t) g.parts.remove(p);
+    for (const d of g.world.deb || []) if (d.on && !d.persist && Math.hypot(d.p.x - t.pos.x, d.p.z - t.pos.z) < 14) d.ttl = Math.min(d.ttl, d.life);
+    g.removeTank(t);
+  }
+  wrapS(s) { const l = this.loop.len; return ((s % l) + l) % l; }
+  // point and heading s metres along the loop: out on the near straight, round, back on the other one
+  onLoop(s, lane = 0) { // lane: metres to the right of the loop's own line
+    const { x, z, fx, fz, r, L } = this.loop, arc = Math.PI * r; let u, w, h; // u along the heading, w to its right
+    s = this.wrapS(s);
+    if (s < 2 * L) { u = s - L; w = -r; h = 0; }
+    else if (s < 2 * L + arc) { const b = (s - 2 * L) / r; u = L + Math.sin(b) * r; w = -Math.cos(b) * r; h = b; }
+    else if (s < 4 * L + arc) { u = L - (s - 2 * L - arc); w = r; h = Math.PI; }
+    else { const b = (s - 4 * L - arc) / r; u = -L - Math.sin(b) * r; w = Math.cos(b) * r; h = Math.PI + b; }
+    u -= Math.sin(h) * lane; w += Math.cos(h) * lane;
+    return { x: x + fx * u - fz * w, z: z + fz * u + fx * w, yaw: Math.atan2(fx, fz) - h };
+  }
+  // convoy driving: every vehicle follows its own lane of the loop and keeps its place behind the first one; it never
+  // closes up on a vehicle ahead in its lane (a wreck too: the ones behind halt until it has been taken away)
+  steer(m) {
+    const t = m.t, P = t.pos, V = Math.abs(t.v), at = s => this.onLoop(s, m.lane); let bs = m.s, bd = 1e9;
+    for (let k = -3; k <= 6; k += 0.5) { const p = at(m.s + k), d = Math.hypot(p.x - P.x, p.z - P.z); if (d < bd) { bd = d; bs = m.s + k; } }
+    m.s = this.wrapS(bs); m.x = P.x; m.z = P.z;
+    const { L, r, len } = this.loop, lead = this.men[0], arc = (m.s > 2 * L && m.s < 2 * L + Math.PI * r) || m.s > 4 * L + Math.PI * r, k = arc ? 1 - m.lane / r : 1; // (the inner lane of a bend is shorter)
+    let v = SPEED * (arc && lead.lane === m.lane ? 1 : k);
+    if (m !== lead) { const e = this.wrapS(lead.s - (m.back - lead.back) - m.s + len / 2) - len / 2; v = Math.max(0, Math.min(SPEED * 1.4 * Math.max(1, k), v + e * 0.5)); }
+    for (const o of this.men) { if (o === m || !o.t || Math.abs(o.lane - m.lane) > 4) continue; const g = this.wrapS(o.s - m.s); if (g < len / 2) v = Math.min(v, Math.sqrt(Math.max(0, o.t.alive ? o.t.v : 0) ** 2 + 7 * Math.max(0, g - 11.5))); }
+    const a = at(m.s + 7 + V * 0.8), err = angle(Math.atan2(a.x - P.x, a.z - P.z) - t.yaw), thr = v < 0.4 ? 0 : Math.max(0, Math.min(1, (v - t.v) * 0.6 + 0.12));
+    return [thr, thr || t.v > 1 ? Math.max(-1, Math.min(1, -err * 2.2)) : 0, t.v > v + 1.2];
   }
   // a shot result from Game.hitReport
   onShot(r) {
-    const P = this.g.player; if (!P) return;
-    const range = this.target ? Math.round(this.target.pos.distanceTo(P.pos)) : 0;
+    const P = this.g.player; if (!P) return; const m = r.target && r.target.testMan;
+    const at = r.target && r.target.testTarget ? r.target : this.target, range = at ? Math.round(at.pos.distanceTo(P.pos)) : 0;
     if ((r.target && r.target.testTarget) || !r.target) {
-      this.log.unshift({ type: r.type, zone: r.target ? r.zone || '' : r.result, angle: r.angle, eff: r.eff, pen: r.pen, res: r.target ? r.result : 'Meleset (' + r.result.toLowerCase() + ')', range });
+      this.log.unshift({ type: r.type, zone: r.target ? r.zone || '' : r.result, angle: r.angle, eff: r.eff, pen: r.pen, res: r.target ? r.result : 'Meleset', range });
       this.log.length = Math.min(this.log.length, 3); this.refresh();
     }
-    if (r.target && r.target.testTarget) this.restT = 2.5; // rebuilt undamaged 2.5 s (game time) after the last hit
+    if (m && m.t === r.target && !(m.restT > 0 && m.down)) { m.restT = 2.5; m.down = !r.target.alive; } // replaced 2.5 s (game time) after the last hit; hits on the wreck do not put it off
+  }
+  // every frame: whose loose parts are whose, and which target is due for a new tank
+  targets(dt) {
+    const g = this.g; if (dt <= 0) return;
+    if (g.parts) for (const p of g.parts.list) if (p.of === undefined) { let b = null, bd = 25; for (const m of this.men) if (m.t) { const d = Math.hypot(m.t.pos.x - p.obj.position.x, m.t.pos.z - p.obj.position.z); if (d < bd) { bd = d; b = m.t; } }
+      p.of = b || null; }
+    for (const m of this.men) { const t = m.t; if (!t) continue;
+      if (!t.alive && !m.down) { m.down = true; if (!(m.restT > 0)) m.restT = 2.5; } // (burnt out later, or caught by the blast next to it)
+      if (this.loop && t.alive && !(m.restT > 0)) { const mo = t.modules, off = k => mo[k] && mo[k].hp <= 0; if (off('trackL') || off('trackR') || off('engine') || off('trans') || off('driver')) m.restT = 2.5; } // cannot drive on: do not block the column
+      if (m.restT > 0 && (m.restT -= dt) <= 0) { m.down = false; if (this.loop) { const p = this.onLoop(m.s, m.lane); m.x = p.x; m.z = p.z; m.yaw = p.yaw; } this.place(m); }
+    }
   }
   makePanel() {
     const p = this.panel = document.createElement('div'); p.id = 'testPanel';
@@ -149,6 +222,7 @@ export class TestMode {
       <div class="tpRow tpNav"><button data-a="${this.part === 'susp' ? 'course' : 'range'}">${this.part === 'susp' ? 'Kembali ke awal lintasan' : 'Kembali ke garis tembak'}</button></div>
       <div id="tpSusp" class="tpData"></div>
       <div class="tpRow tpRange tpCtl"><button data-a="kind" id="tpKind"></button></div>
+      <div class="tpRow tpRange tpCtl"><button data-a="n" id="tpN"></button><button data-a="move" id="tpMove"></button><button data-a="order" id="tpOrder"></button><button data-a="gap" id="tpGap"></button></div>
       <div class="tpRow tpRange tpCtl"><button data-a="dist" id="tpDist"></button><button data-a="ang" id="tpAng"></button><button data-a="clr">Hapus log</button></div>
       <div id="tpLog" class="tpData tpRange"></div></div>`;
     p.addEventListener('pointerdown', e => e.stopPropagation()); p.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
@@ -156,6 +230,10 @@ export class TestMode {
       if (a === 'min') { p.classList.toggle('min'); e.target.textContent = p.classList.contains('min') ? '▸' : '▾'; }
       if (a === 'course') this.toCourse(); if (a === 'range') this.toRange();
       if (a === 'kind') { this.kind = (this.kind + 1) % this.types().length; this.placeTarget(); }
+      if (a === 'n' || a === 'order' || a === 'gap' || a === 'move') {
+        if (a === 'n') { this.ni = (this.ni + 1) % COUNTS.length; if (COUNTS[this.ni] === 2 && this.ai === 0) this.ai = ANGLES.indexOf(90); } // (a column is best seen from the side)
+        if (a === 'order') this.oi = (this.oi + 1) % ORDERS.length; if (a === 'gap') this.gi = (this.gi + 1) % GAPS.length; if (a === 'move') this.moving = !this.moving;
+        CFG.range = { n: this.ni, o: this.oi, g: this.gi, move: this.moving ? 1 : 0 }; save(); this.placeTarget(); }
       if (a === 'dist') { this.di = (this.di + 1) % DISTS.length; this.placeTarget(); }
       if (a === 'ang') { this.ai = (this.ai + 1) % ANGLES.length; this.placeTarget(); }
       if (a === 'clr') { this.log = []; this.refresh(); }
@@ -165,11 +243,13 @@ export class TestMode {
   refresh() {
     if (!this.panel) return; const q = id => this.panel.querySelector('#' + id);
     q('tpKind').textContent = 'Target: ' + this.types()[this.kind].name + ' ▸';
+    const one = COUNTS[this.ni] === 1; q('tpN').textContent = one ? 'Jumlah: 1 ▸' : 'Konvoi: ' + COUNTS[this.ni] + ' ▸'; q('tpMove').textContent = this.moving ? 'Gerak: jalan ▸' : 'Gerak: diam ▸';
+    q('tpOrder').textContent = 'Formasi: ' + ORDERS[this.oi].name + ' ▸'; q('tpGap').textContent = 'Spasi: ' + GAPS[this.gi].name + ' ▸'; q('tpOrder').hidden = q('tpGap').hidden = one;
     q('tpDist').textContent = 'Jarak ' + DISTS[this.di] + ' m ▸';
     const A = ANGLES[this.ai]; q('tpAng').textContent = 'Sudut ' + A + '°' + (A === 0 ? ' depan' : A === 90 ? ' samping' : A === 180 ? ' belakang' : '') + ' ▸';
     const col = s => s === 'Tembus' ? '#7dff8a' : s.startsWith('Ricochet') ? '#ffd24a' : s.startsWith('Meleset') ? '#aab0a6' : '#ff8a6a';
     q('tpLog').innerHTML = this.log.length ? this.log.map(e => `<div><span style="color:${col(e.res)}">${e.res}</span> · ${e.type} · ${e.range} m${e.zone ? ' · ' + e.zone : ''}${e.eff ? ` · ${Math.round(e.angle || 0)}° · armor ${Math.round(e.eff)} / pen ${Math.max(0, Math.round(e.pen || 0))} mm` : ''}</div>`).join('')
-      : '<div style="opacity:.6;white-space:normal">Tembak target: hasil tiap tembakan muncul di sini. Target dipulihkan 2,5 dtk setelah kena.</div>';
+      : '<div style="opacity:.6;white-space:normal">Tembak target: hasil tiap tembakan muncul di sini. Target diganti 2,5 dtk setelah kena.</div>';
   }
   section(x, z) {
     if (Math.abs(z - CZ) > 18) return null;
@@ -184,7 +264,7 @@ export class TestMode {
     const atC = this.part === 'susp';
     this.panel.classList.toggle('atCourse', atC); this.panel.classList.toggle('atRange', !atC);
     this.panel.classList.toggle('sight', g.view === 'gunner' || g.view === 'sight');
-    if (this.restT > 0 && dt > 0 && (this.restT -= dt) <= 0) this.placeTarget();
+    if (!atC) this.targets(dt);
     if (!P.alive || dt <= 0 || !atC) return;
     // vertical acceleration of the hull (g units, 1 = resting), peak over the last second
     const y = P.root.position.y;

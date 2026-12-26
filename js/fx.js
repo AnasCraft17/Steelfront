@@ -143,6 +143,8 @@ class PointPool {
     this.geo.setDrawRange(0, n);
     this.pa.needsUpdate = this.ca.needsUpdate = this.sa.needsUpdate = true;
   }
+  // everything within r metres (on the map) of x, z is gone a moment later
+  clear(x, z, r) { for (let i = 0; i < this.n; i++) if (Math.hypot(this.p[i * 3] - x, this.p[i * 3 + 2] - z) < r) this.ttl[i] = Math.min(this.ttl[i], this.life[i] + 0.15); }
   copy(from, to) {
     for (let k = 0; k < 3; k++) { this.p[to * 3 + k] = this.p[from * 3 + k]; this.v[to * 3 + k] = this.v[from * 3 + k]; }
     for (let k = 0; k < 4; k++) this.c[to * 4 + k] = this.c[from * 4 + k];
@@ -273,6 +275,12 @@ export class FX {
   smokeScreen(pos) {
     const f = { pos: pos.clone(), t: 0, ttl: 28, kind: 'screen', r: 0 };
     this.fires.push(f); return f;
+  }
+  // a wreck is taken away: its flames (on the hull, the turret, the blown-off turret) and the smoke over it go with it
+  clearWreck(t) {
+    const own = o => { for (; o; o = o.parent) if (o === t.root || (t.flyingTurret && o === t.flyingTurret.obj)) return true; return false; }, P = t.pos;
+    this.fires = this.fires.filter(f => f.kind !== 'fire' || !(f.obj ? own(f.obj) : Math.hypot(f.local.x - P.x, f.local.z - P.z) < 10));
+    if (!t.alive || t.fire) { this.smoke.clear(P.x, P.z, 22); this.glow.clear(P.x, P.z, 22); }
   }
   fire(obj, local, ttl = 20, scale = 1) { // attached fire emitter (obj may be null for world)
     const f = { obj, local: local.clone(), t: 0, ttl, kind: 'fire', scale };

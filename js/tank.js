@@ -62,7 +62,8 @@ export const AMMO = {
 // the 155 mm shell: fx = size of the explosion, area / pow = times the 120 mm's radius and force against buildings,
 // near = how close (m) to a tank's centre it matters, reach / shock = how far (m) it breaks tracks / hurts the crew
 // crew = harm to the crew right beside it, ex / exP = its crater's reach and force, snd = loudness
-export const HW = { fx: 3, area: 1.6, pow: 1.7, near: 23, reach: 17, shock: 11, crew: 130, ex: 11, exP: 900, snd: 1.8 };
+// (measured beside a tank's flank or end: destroyed by about 3 in 4 shells 2 m away and 1 in 3 at 4 m; tracks cut out to 13 m)
+export const HW = { fx: 3.4, area: 1.9, pow: 2.2, near: 31, reach: 23, shock: 16, crew: 190, ex: 14, exP: 1250, snd: 1.9 };
 // an M-13 rocket (4.9 kg of explosive): a little less than a 155 mm shell each, but sixteen of them come down together
 // (measured: a salvo on five tanks standing within 17 m destroys about three)
 export const HR = { fx: 2.3, area: 1.5, pow: 1.6, near: 22, reach: 14, shock: 10, crew: 125, ex: 10, exP: 820, snd: 1.4 };
@@ -2016,7 +2017,7 @@ export class Tank {
   detonateOutside(proj, point, A, report) {
     this.game.fx.explosion(point, proj.hw ? proj.hw.fx : A.kind === 'HE' ? 1.2 : 0.6); this.game.audio.explosion(point, proj.hw ? proj.hw.snd : A.kind === 'HE' ? 1 : 0.6);
     // blast damages external modules near the impact. A 155 mm shell (about 7 kg of explosive, twice the 120 mm's) breaks
-    // tracks from 9 m away, and its shock reaches the crew: game values, set by feel
+    // tracks from 13 m away, and its shock reaches the crew: game values, set by feel
     const hw = A.kind === 'HE' && proj.hw; let near = 99;
     for (const pl of this.M.plates) {
       if (pl.type !== 'ext' && !pl.skirt) continue;
