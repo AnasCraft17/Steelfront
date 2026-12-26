@@ -4,9 +4,15 @@
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
   { id: 138, title: 'Roket Katyusha untuk semua tank di mode build', items: [
-    'Mode build, tab Meriam: roket Katyusha (M-8, M-13, M-13UK, M-20, M-31) kini bisa dipasang di tank rancangan Anda, di atas turret atau langsung di atas hull, dalam tiga ukuran.',
+    'Mode build, tab Meriam: roket Katyusha (M-8, M-13, M-13UK, M-20, M-31) kini bisa dipasang di tank rancangan Anda, di atas turret atau langsung di atas hull, dan lebar peluncur (makin lebar makin banyak roket) serta jumlah tingkatnya (1–10) bisa diatur sendiri (juga untuk truk Katyusha).',
     'Meriam bisa dihilangkan sehingga turret hanya membawa roket, dan turretnya juga bisa dihilangkan sehingga roket berdiri di hull.',
     'Tombol baru ROKET (keyboard: N) meluncurkan salvo ke titik bidik; tekan lagi untuk berhenti.',
+    'Kalau peluncur roket dipasang di hull di belakang turret, putaran turret otomatis dibatasi supaya laras dan turret tidak menembus peluncur.',
+    'Peluncur di atas turret kini otomatis dihubungkan ke meriam dengan batang penyangga, seperti T34 Calliope: roket naik dan turun bersama meriam.',
+    'Dudukan peluncur di turret bisa dipilih: di tengah atap seperti Katyusha, atau dua tiang di sisi kiri dan kanan turret seperti T34 Calliope.',
+    'Berat roket kini memperlambat kendaraan, dan di PvP serta 10 vs 10 peluncur paling banyak 5 tingkat.',
+    'Isi ulang amunisi di base dibatasi 3 kali per kendaraan dalam satu ronde.',
+    'Ganti kendaraan kapan saja walau belum hancur (menu Jeda atau tombol E): kendaraan baru mulai dari base, kendaraan lama menyimpan kerusakan dan amunisinya.',
     'Asap roket kini berupa jejak utuh yang menempel di ekor setiap roket, mengikuti lintasannya, dan lebarnya sesuai ukuran roket.',
   ] },
   { id: 137, title: 'Slogan di layar loading ikut diterjemahkan', items: [

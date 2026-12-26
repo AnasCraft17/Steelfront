@@ -68,7 +68,7 @@ export class AI {
       const backOff = this.los && dist < 180;
       if (backOff) goal = t.pos.clone().addScaledVector(tmpA.subVectors(t.pos, tgt.pos).normalize(), 60); // back off
       // a casemate gun cannot look behind: it backs off in reverse, its nose (and gun) kept on the target
-      const casemate = !!t.M.travLim, revOff = casemate && backOff;
+      const casemate = t.M.travLim < 0.6 && t.M.travLim > 0, revOff = casemate && backOff;
       if (revOff) goal = null;
       if (this.passive && this.home) goal = this.home.distanceTo(t.pos) > 25 ? this.home : null;
       if (goal) this.lastGoal = goal;

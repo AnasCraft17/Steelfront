@@ -50,7 +50,7 @@ setLang(CFG.lang); // before anything is shown
 import { attachBushes, MAX_BUSHES } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
 import { Battle10, TIME as TIME10, SIZE as SIZE10, LIVES as LIVES10 } from './battle10.js';
-import { builderModel, sanitizeBP, newBlueprint, isLorry, LORRIES, PRESETS as BP_PRESETS } from './builder.js';
+import { builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, PRESETS as BP_PRESETS } from './builder.js';
 import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
@@ -322,7 +322,7 @@ class Game {
     $('pauseBtn').onclick = () => this.setPaused(true);
     this.bindCoopUI();
     $('pResume').onclick = () => this.setPaused(false);
-    $('pWs').onclick = () => this.openWorkshopInGame();
+    $('pWs').onclick = () => this.openWorkshopInGame(); $('pSwap').onclick = () => this.openSwitch();
     $('pRestart').onclick = () => { this.setPaused(false); this.startMode(this.modeKey, this.missionIdx); };
     $('pQuit').onclick = () => { this.setPaused(false); this.endGame(); };
     $('pSettings').onclick = () => { $('pause').classList.add('hidden'); this.settingsFromPause = true; this.showScreen('scrSettings'); };
@@ -471,14 +471,17 @@ class Game {
     const T = this.menuT; this.menuScene(); this.menuT = T;
   }
   // ---------------------------------------------------------------- tanks
+  pvpNow() { return this.mode === 'pvp' || (this.mode === 'coopc' && !!this.coop.pvp); }
   spawnTank(o) {
     const p = this.findLand(o.x, o.z);
     // a workshop design: the player's own, or another player's blueprint received over the network
     // o.preset: an enemy built from one of the workshop's preset designs (model + blueprint built once, then shared)
     const pre = o.preset && BP_PRESETS[o.preset] ? this.presetModel(o.preset) : null;
-    const mdl = pre ? pre.mdl : o.model === 'c' ? (o.bp ? builderModel(sanitizeBP(o.bp), this.models.b.parts.hull.geos[0].mat) : customModel(this)) : this.models[o.model] || this.models.b;
+    const own = !pre && o.model === 'c' ? (b => this.pvpNow() ? pvpDesign(b) : b)(o.bp ? sanitizeBP(o.bp) : blueprint()) : null; // (launchers have fewer tiers against players)
+    const mdl = pre ? pre.mdl : own ? builderModel(own, this.models.b.parts.hull.geos[0].mat) : this.models[o.model] || this.models.b;
     const t = new Tank(this, mdl, { ...o, x: p.x, z: p.z });
-    t.netBp = pre ? pre.bp : o.model === 'c' ? (o.bp ? sanitizeBP(o.bp) : blueprint()) : null; // (co-op clients rebuild it from this)
+    t.netBp = pre ? pre.bp : own; // (co-op clients rebuild it from this)
+    if (own && o.player && own.add.rkT === 5 && rkTiers2(blueprint()) > 5) setTimeout(() => this.running && this.msg('PvP: peluncur dibatasi 5 tingkat', 3), 1500);
     t.y = this.world.groundAt(p.x, p.z, 200); t.sync();
     if (!o.puppet) this.clearSpawn(t);
     // bushes: the player's own (also the menu backdrop tank), or another player's received over the network
@@ -603,7 +606,8 @@ class Game {
     if (CI) ps = [CI.x, CI.z, CI.yaw];
     if (mode === 'campaign') ps = MISSIONS[missionIdx].player;
     else if (!CI && mode !== 'pvp') { const p = this.spawnSpot(ps[0], ps[1]); ps = [p.x, p.z, ps[2]]; } // clear of water, slopes and buildings
-    this.home = { x: ps[0], z: ps[1] }; this.homes = null; this.supOn = false; // the base of the modes without teams: where the player started
+    this.home = { x: ps[0], z: ps[1], yaw: ps[2] }; this.parked = {}; // parked: vehicles left at the base (switchTo)
+    this.homes = null; this.supOn = false; // the base of the modes without teams: where the player started
     const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
     P.manual = CFG.gearMode === 'manual'; this.player = P; this.stress = 0; this.audio.mood = 'c'; this.crewVoice('ready', 1200);
     this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1; this.look = null;
@@ -756,7 +760,7 @@ class Game {
     }
     if (this.mode === 'pvp' && (t.isPlayer || t.remote || this.b10)) this.pvpKill(t);
     if (t === this.player) {
-      this.msg('Tank Anda hancur — ' + reason, 4);
+      if (this.swOpen) this.closeSwitch(); this.msg('Tank Anda hancur — ' + reason, 4);
       CFG.profile.deaths++; save();
       if (this.mode === 'training' || this.mode === 'free' || this.mode === 'sbox' || this.mode === 'test' || this.mode === 'range') this.respawnT = 5;
       else if (this.b10) this.b10.playerDown();
@@ -793,7 +797,7 @@ class Game {
   finish(win, draw = false) {
     if (this.hitCam) this.hitCam.hide();
     if (!this.running) return;
-    this.leaveWorkshop();
+    if (this.swOpen) this.closeSwitch(); this.leaveWorkshop();
     const net = this.coop.active;
     const s = this.stats, p = CFG.profile;
     const xp = s.kills * 100 + s.pens * 25 + (win ? 300 : 0);
@@ -832,7 +836,7 @@ class Game {
     else { this.audio.setBackground(false); if (!this.running || !this.paused) this.audio.resume(); }
   }
   setPaused(p) {
-    if (!this.running) return;
+    if (!this.running) return; if (p && this.swOpen) { this.closeSwitch(); return; }
     this.paused = p; $('pause').classList.toggle('hidden', !p);
     if (p) { document.exitPointerLock && document.exitPointerLock(); this.audio.ctx && this.audio.ctx.suspend(); } else this.audio.resume();
   }
@@ -905,6 +909,7 @@ class Game {
         case 'zoomOut': if (this.view === 'arty') { this.artyH = Math.min(260, this.artyH / 0.88); break; } if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(26, this.camDist + 1.2); break;
         case 'ammo': if (P.M.noGun) break; { const i = AMMO_ORDER.indexOf(P.selAmmo); for (let k = 1; k <= 4; k++) { const n = AMMO_ORDER[(i + k) % 4]; if (P.ammo[n] > 0) { P.selAmmo = n; break; } } this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); this.audio.click(); break; }
         case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': if (P.M.noGun) break; if (P.M.rocket) { this.msg('Katyusha hanya membawa roket HE', 1.5); break; } if (P.M.howitzer && +e.slice(-1) < 3) { this.msg('Howitzer hanya membawa HE dan asap', 1.5); break; } P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
+        case 'swap': this.openSwitch(); return;
         case 'rkt': if (P.ln) P.lnFire(this.aimPoint); break;
         case 'reload': if (P.M.noGun) break; P.manualReload(); this.msg('Isi ulang: ' + AMMO[P.selAmmo].name, 1.5); break;
         case 'engine': P.toggleEngine(); break;
@@ -1325,8 +1330,29 @@ class Game {
     const P = this.player, sb = this.sandboxMode, chg = this.designKey() !== this.wsKey;
     if (!P || !P.alive) return; // (online: the new design is used at the next respawn)
     if (!sb && !chg) { this.msg('Kembali ke medan', 1.5); return; }
-    const sx = this.sandboxNet || !this.coop.active; this.respawnPlayer(true, sb ? null : P);
+    const sx = this.sandboxNet || !this.coop.active; this.respawnPlayer(sb, sb ? null : P, !sb); // (in a battle the changed vehicle starts from the base)
     this.msg(sb ? 'Rancangan baru dipakai' : sx ? 'Rancangan baru dipakai · kerusakan dan amunisi terpakai ikut terbawa' : 'Rancangan baru dipakai · kerusakan ikut terbawa', 3);
+  }
+  // ---- another vehicle without losing this one: it is driven back to the base and the chosen one starts there. What is left behind
+  // keeps its damage, ammunition and refills, so changing back and forth repairs and fills up nothing
+  openSwitch() {
+    const P = this.player; if (!this.running || this.wsInGame) return;
+    if (this.ended || !P || !P.alive || this.respawnT > 0) { this.msg('Kendaraan hanya bisa diganti selama masih hidup', 2); return; }
+    document.exitPointerLock && document.exitPointerLock(); $('pause').classList.add('hidden'); this.paused = !this.coop.active; if (this.b10) this.b10.hide(); // (an online battle goes on)
+    const p = $('pick10'), el = (tag, txt) => { const e = document.createElement(tag); e.textContent = txt; return e; }, btn = (fn, on) => { const b = el('button', ''); b.className = 'mbtn' + (on ? ' pri' : ''); b.onclick = fn; return b; }, pics = [];
+    $('pick10T').textContent = 'Ganti kendaraan · mulai dari base'; $('pick10N').textContent = '';
+    const L = this.ownTanks().map(v => { const b = btn(() => v.on ? this.closeSwitch() : this.switchTo(v.id), v.on), pic = el('span', ''), k = this.parked[v.id], n = v.on ? P.refills || 0 : k ? k.refills || 0 : 0; pic.className = 'pic';
+      b.append(pic, el('b', v.name), el('small', v.on ? 'sedang dipakai' : k ? 'pernah dipakai: kondisi terakhir' : 'baru')); if (!this.sandboxMode) b.append(el('small', `isi ulang ${n}/${REFILLS}`)); pics.push([v, pic]); return b; });
+    $('pick10X').onclick = () => this.closeSwitch(); $('pick10X').classList.remove('hidden'); $('pick10B').replaceChildren(...L); p.classList.remove('spec', 'hidden'); this.swOpen = true; { const c = $('pick10B').querySelector('.pri'); c && c.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+    const next = () => { const q = pics.shift(); if (!q || !this.swOpen) return; try { q[1].replaceChildren(this.tankPic(q[0])); } catch (e) { console.warn('picture of ' + q[0].id, e); } setTimeout(next, 30); }; setTimeout(next, 30);
+  }
+  closeSwitch() { if (!this.swOpen) return; this.swOpen = false; $('pick10X').classList.add('hidden'); $('pick10').classList.add('hidden'); this.setPaused(false); this.last = performance.now(); }
+  switchTo(id) {
+    const P = this.player, was = this.ownTanks().find(v => v.on); this.closeSwitch(); if (!this.running || this.ended || !P || !P.alive) return;
+    const keep = { modules: Object.fromEntries(Object.entries(P.modules).map(([k, m]) => [k, { hp: m.hp, max: m.max }])), ammo: { ...P.ammo }, hullAmmo: { ...P.hullAmmo }, ln: P.ln ? { n: P.ln.n, res: P.ln.res } : null, M: { rocket: P.M.rocket }, rails: P.rails, engineOn: true, turretYaw: 0, hits: P.hits, lastHitBy: null, parked: true };
+    for (const k of [...KEEP, 'refills', 'loaded']) keep[k] = P[k]; if (was) this.parked[was.id] = keep;
+    this.pickVehicle(id); save(); const from = this.parked[id] || null; delete this.parked[id];
+    this.respawnPlayer(false, this.sandboxMode ? null : from, true); this.msg('Kendaraan diganti · mulai dari base', 2.5);
   }
   // the battle ended (online) while the player was still building
   leaveWorkshop() { if (!this.wsInGame) return; this.workshop.open = false; this.wsOpen = false; $('wsPanel').classList.add('hidden'); $('garagePanel').classList.remove('hidden'); $('wsBtn').classList.remove('hidden'); this.closeWorkshopInGame(true); }
@@ -1336,7 +1362,7 @@ class Game {
     let e = $('rkChips'); if (!e) { e = document.createElement('div'); e.id = 'rkChips'; $('modelChips').after(e); }
     const bp = CFG.useBp && CFG.bp, g = bp && GUNS[bp.gun.id], on = !!(g && g.rocket); e.classList.toggle('hidden', !on); if (!on) { e.replaceChildren(); return; }
     const el = (t, c, x) => { const q = document.createElement(t); if (c) q.className = c; q.textContent = x; return q; }, row = el('div', 'chips', ''), same = Object.keys(GUNS).filter(k => GUNS[k].rocket && GUNS[k].rk.lay === g.rk.lay);
-    for (const k of same) { const b = el('button', 'chip' + (k === bp.gun.id ? ' on' : ''), `${GUNS[k].short} · ${GUNS[k].rocket} roket`); b.dataset.k = k; b.onclick = () => { if (k === CFG.bp.gun.id) return; CFG.bp.gun.id = k; save(); this.setInspect('normal'); this.gBushSel = null; this.makeGTank(); this.bushRebuild(); this.drawGarage(); }; row.append(b); }
+    for (const k of same) { const b = el('button', 'chip' + (k === bp.gun.id ? ' on' : ''), `${GUNS[k].short} · ${addCount(GUNS[k], bp)} roket`); b.dataset.k = k; b.onclick = () => { if (k === CFG.bp.gun.id) return; CFG.bp.gun.id = k; save(); this.setInspect('normal'); this.gBushSel = null; this.makeGTank(); this.bushRebuild(); this.drawGarage(); }; row.append(b); }
     e.replaceChildren(el('small', '', 'Jenis roket'), row, el('p', 'note', g.note));
   }
   drawGarage() {
@@ -1631,15 +1657,19 @@ class Game {
     const P = this.player, B = this.base = this.basePoint(); let s = null;
     if (B && P && P.alive && !this.ended) {
       const d = this.baseDist = Math.hypot(P.pos.x - B.x, P.pos.z - B.z), short = P.ammoShort(), full = AMMO_ORDER.reduce((a, k) => a + P.fullLoad[k], 0) + (P.ln ? P.M.addRk.n : 0);
-      if (d < BASE_R && (short > 0 || P.mgAmmo < 2400)) {
+      // three refills in a round: one starts by itself once a good part is missing, and lasts until full or until the tank leaves
+      const lim = !this.sandboxMode, used = P.refills || 0, need = short >= full * 0.15 || P.mgAmmo < 1200; if (d >= BASE_R) P.refilling = false;
+      if (lim && d < BASE_R && !P.refilling && (short > 0 || P.mgAmmo < 2400) && (used >= REFILLS || !need)) { this.supOn = false; s = used >= REFILLS ? { t: `Jatah isi ulang habis (${used}/${REFILLS})`, f: 1 - short / full, low: true } : null; }
+      else if (d < BASE_R && (short > 0 || P.mgAmmo < 2400)) {
         if (Math.abs(P.v) > 2.5) s = { t: 'BASE · pelankan untuk isi amunisi', f: 1 - short / full };
         else {
+          if (lim && !P.refilling) { P.refilling = true; P.refills = used + 1; if (P.refills === REFILLS) this.msg('Isi ulang terakhir untuk kendaraan ini', 3); }
           if (!this.supOn) { this.supOn = true; if (short > 0) this.msg('Di base: amunisi diisi ulang', 2.5); }
-          this.supT = (this.supT || 0) - dt; if (this.supT <= 0) { this.supT = P.M.rocket ? 19 / P.M.rocket : P.M.howitzer ? 1.2 : 0.5; if (P.resupply()) this.audio.sfx('thump', null, { vol: 0.25, rate: 1.3, own: true }); }
-          const n = P.ammoShort(); s = { t: `ISI ULANG AMUNISI ${full - n}/${full}`, f: 1 - n / full, on: true };
+          this.supT = (this.supT || 0) - dt; if (this.supT <= 0) { this.supT = P.M.rocket ? 19 / P.M.rocket : P.M.howitzer ? 1.2 : Math.min(0.5, 25 / full); if (P.resupply()) this.audio.sfx('thump', null, { vol: 0.25, rate: 1.3, own: true }); }
+          const n = P.ammoShort(); if (!n && P.mgAmmo >= 2400) P.refilling = false; s = { t: `ISI ULANG AMUNISI ${full - n}/${full}` + (lim ? ` · ke-${P.refills} dari ${REFILLS}` : ''), f: 1 - n / full, on: true };
           if (!n && this.supOn && short > 0) { this.msg('Amunisi penuh', 2.5); this.crewVoice('restock', 300); }
         }
-      } else { this.supOn = false; if (d >= BASE_R && full > 0 && short >= full * 0.85) s = { t: short >= full ? `Amunisi habis · kembali ke base ${Math.round(d / 10) * 10} m` : `Amunisi menipis · base ${Math.round(d / 10) * 10} m`, f: 1 - short / full, low: true }; }
+      } else { this.supOn = false; if (d >= BASE_R && full > 0 && short >= full * 0.85) s = { t: lim && used >= REFILLS ? `Jatah isi ulang habis (${used}/${REFILLS})` : short >= full ? `Amunisi habis · kembali ke base ${Math.round(d / 10) * 10} m` : `Amunisi menipis · base ${Math.round(d / 10) * 10} m`, f: 1 - short / full, low: true }; }
     }
     const el = $('supply'); el.classList.toggle('hidden', !s); if (!s) return;
     el.classList.toggle('on', !!s.on); el.classList.toggle('low', !!s.low); if (el.firstElementChild.textContent !== s.t && this.supTxt !== s.t) el.firstElementChild.textContent = this.supTxt = s.t; el.lastElementChild.firstElementChild.style.transform = `scaleX(${Math.max(0, Math.min(1, s.f)).toFixed(3)})`;
@@ -1774,9 +1804,11 @@ class Game {
   }
   // here: at the same place; from: the tank it replaces in a mission, whose damage and spent supplies carry over
   // (rebuilding is no free repair)
-  respawnPlayer(here, from = null) {
+  // base: at the base also in the modes without teams
+  respawnPlayer(here, from = null, base = false) {
     const P = this.player; let x = P.pos.x + (here ? 0 : 20), z = P.pos.z + (here ? 0 : 20), yaw = P.yaw;
     if (this.mode === 'pvp' || (this.mode === 'coopc' && this.coop.pvp)) { const b = this.teamBase(this.mode === 'pvp' ? 0 : this.coop.myTeam, this.b10 ? 0 : Math.floor(Math.random() * 6), this.artyChosen()); x = b.x; z = b.z; yaw = b.yaw; }
+    else if (base && this.home) { const H = this.home; yaw = H.yaw; for (let k = 0; k < 24; k++) { const a = k * 2.4, r = 3.2 * Math.sqrt(k); x = H.x + Math.cos(a) * r * 2; z = H.z + Math.sin(a) * r * 2; if (!this.tanks.some(t => t !== P && !t.netHidden && Math.hypot(t.pos.x - x, t.pos.z - z) < 9)) break; } }
     P.dispose(); this.tanks.splice(this.tanks.indexOf(P), 1); const bought = this.extra;
     const np = this.spawnTank({ team: 0, x, z, yaw, player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(this.mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
     if (from) { this.extra = bought;
@@ -1784,9 +1816,10 @@ class Game {
       for (const k of AMMO_ORDER) { np.ammo[k] = Math.min(np.ammo[k], from.ammo[k]); np.hullAmmo[k] = Math.min(np.hullAmmo[k], from.hullAmmo[k]); }
       if (np.ln && from.ln) { np.ln.n = Math.min(np.ln.n, from.ln.n); np.ln.res = Math.min(np.ln.res, from.ln.res); }
       if (np.M.rocket && from.M.rocket) { np.rails = from.rails; np.loaded = np.loading = null; np.reloadT = 0; np.startReload(); }
-      for (const k of ['mgAmmo', 'extinguishers', 'repairKits', 'medkits', 'halonSpare', 'mgBelts', 'selAmmo']) np[k] = from[k]; np.hits = from.hits; np.lastHitBy = from.lastHitBy; np.engineOn = from.engineOn;
+      if (from.parked && !from.loaded && !np.M.rocket && np.loaded) { np.loaded = null; np.startReload(); }
+      np.refills = from.refills || 0; for (const k of KEEP) np[k] = from[k]; np.hits = from.hits; np.lastHitBy = from.lastHitBy; np.engineOn = from.engineOn;
       if (from.fire && np.ignite) np.ignite(from.fire.src);
-      np.turretYaw = from.turretYaw; np.aimYaw = from.aimYaw;
+      if (!from.parked && !base) { np.turretYaw = from.turretYaw; np.aimYaw = from.aimYaw; }
     }
     for (const a of this.ais) if (a.target === P) a.target = np;
     for (const id of ['eng' + P.id, 'trk' + P.id]) this.audio.stopLoop(id);
@@ -1795,7 +1828,10 @@ class Game {
   }
 }
 
+const KEEP = ['mgAmmo', 'extinguishers', 'repairKits', 'medkits', 'halonSpare', 'mgBelts', 'selAmmo']; // supplies a vehicle keeps when it is rebuilt or parked
 // bush camouflage is placed per tank model (the surfaces differ)
+const rkTiers2 = bp => { const g = GUNS[bp.tur.type === 'open' ? bp.gun.id : bp.add.rk]; return g && g.rocket ? rkTiers(g, bp) : 0; };
+export const REFILLS = 3; // times a vehicle can fill up its ammunition in a round (not limited where nothing is at stake)
 const BASE_R = 50; // metres round the base where ammunition is filled up
 const d1500 = (t, P) => t.pos.distanceTo(P.pos) < 1500; // a threat behind us close enough to matter
 function bushesFor(m) { return m === 'b' ? CFG.bushesB : m === 'c' ? (CFG.bushesC || (CFG.bushesC = [])) : CFG.bushes; }

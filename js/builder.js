@@ -223,7 +223,7 @@ export function sanitizeBP(bp0) {
   const A = bp.add && typeof bp.add === 'object' ? bp.add : {};
   bp.add = { era: ['none', 'k1', 'k5'].includes(A.era) ? A.era : 'none', slat: !!A.slat, app: Math.min(80, Math.max(0, Math.round(+A.app || 0))), spare: A.spare === undefined ? era === 'ww2' : !!A.spare, mg: A.mg === undefined ? true : !!A.mg, det: A.det === undefined ? true : !!A.det, smoke: A.smoke === undefined ? era !== 'ww2' : !!A.smoke,
     // rocket launcher besides the gun: kind, place (on the turret / on the hull behind it), size 0..2, moved forward and up; noGun: the turret has no cannon
-    rk: GUNS[A.rk] && GUNS[A.rk].rocket && bp.tur.type !== 'open' ? A.rk : 'none', rkPos: A.rkPos === 'hull' ? 'hull' : 'tur', rkS: [0, 1, 2].includes(+A.rkS) && A.rkS !== undefined ? +A.rkS : 1, rkZ: Math.min(2.5, Math.max(-2.5, +A.rkZ || 0)), rkH: Math.min(0.8, Math.max(0, +A.rkH || 0)) };
+    rk: GUNS[A.rk] && GUNS[A.rk].rocket && bp.tur.type !== 'open' ? A.rk : 'none', rkPos: A.rkPos === 'hull' ? 'hull' : 'tur', rkM: A.rkM === 'side' ? 'side' : 'mid', rkS: [0, 1, 2].includes(+A.rkS) && A.rkS !== undefined ? +A.rkS : 1, rkN: +A.rkN > 0 ? Math.min(99, Math.round(+A.rkN)) : null, rkT: +A.rkT > 0 ? Math.min(10, Math.max(1, Math.round(+A.rkT))) : null, rkZ: Math.min(2.5, Math.max(-2.5, +A.rkZ || 0)), rkH: Math.min(0.8, Math.max(0, +A.rkH || 0)) };
   bp.add.noGun = !!A.noGun && bp.add.rk !== 'none' && bp.tur.type !== 'casemate';
   if (A.prev && typeof A.prev === 'object' && A.prev.tur && A.prev.gun && bp.tur.type === 'open') bp.add.prev = { tur: A.prev.tur, gun: A.prev.gun }; // (the turret and gun a bare hull launcher replaced: Workshop.setArms)
   bp.crew.radio = !!bp.crew.radio;
@@ -822,43 +822,54 @@ function solidTris(faces) { // a convex solid's faces as outward triangles
 // rails lie RAIL_Y over the trunnions, from RAIL_Z0 behind them, joined by cross spars. pos: where each rocket sits
 // (the tail end of its rail), in the order they are launched: the lower row last
 const RAIL_Y = 0.42, RAIL_Z0 = -1.55, RAIL_L = 4.85, RAIL_DX = 0.262, RAIL_SPARS = [-0.8, 0.86, 1.7];
-// nr: rails (or cells) side by side, RL: length of the rails; smaller sets ride on tanks (ADD_N)
-function railGeo(gy, pz, g, nr0 = 0, RL = RAIL_L) {
-  if (g.rk.lay === 'twin') return twinGeo(gy, pz, g, nr0 || 12); if (g.rk.lay === 'cell') return cellGeo(gy, pz, g, nr0 || 6);
-  const o = [], y = gy + RAIL_Y, z = pz + RAIL_Z0 + RL / 2, nr = nr0 || 8, pos = [], x = i => (i - (nr - 1) / 2) * RAIL_DX;
+// nr: rails (or cells) side by side (rkCols), RL: length of the rails
+function railGeo(gy, pz, g, nr0 = 0, RL = RAIL_L, nt = TIERS[g.rk.lay]) {
+  if (g.rk.lay === 'twin') return twinGeo(gy, pz, g, nr0 || 12, nt); if (g.rk.lay === 'cell') return cellGeo(gy, pz, g, nr0 || 6, nt);
+  const two = g.rocket > 8, PT = two ? 0.5 : 0.4, o = [], yo = gy + RAIL_Y, z = pz + RAIL_Z0 + RL / 2, nr = nr0 || 8, pos = [], x = i => (i - (nr - 1) / 2) * RAIL_DX;
+  for (let j = 0; j < nt; j++) { const y = yo + j * PT;
   for (let i = 0; i < nr; i++) {
     o.push(boxM(0.075, 0.014, RL, x(i), y + 0.063, z, PAINT), boxM(0.075, 0.014, RL, x(i), y - 0.063, z, PAINT), boxM(0.014, 0.12, RL, x(i), y, z, PAINT));
     for (const s of [1, -1]) o.push(boxM(0.05, 0.05, 0.05, x(i), y + s * 0.09, pz + RAIL_Z0 + 0.03, METAL)); // rear stop with its contact
-    for (let k = 0; 2.3 + k * 0.38 < RL - 0.15; k++) o.push(cylX(0.028, 0.018, x(i), y, pz + RAIL_Z0 + 2.3 + k * 0.38, DARK, 10)); // lightening holes
+    if (nt < 4) for (let k = 0; 2.3 + k * 0.38 < RL - 0.15; k++) o.push(cylX(0.028, 0.018, x(i), y, pz + RAIL_Z0 + 2.3 + k * 0.38, DARK, 10)); // lightening holes
   }
-  for (const zs of [...RAIL_SPARS, 3.1]) if (zs - RAIL_Z0 < RL) o.push(boxM(RAIL_DX * (nr - 1) + 0.12, 0.05, 0.07, 0, y, pz + zs, PAINT)); o.push(cylX(0.02, RAIL_DX * (nr - 1) + 0.1, 0, y, pz + RAIL_Z0 + 0.02, METAL, 8));
-  for (const s of g.rocket > 8 ? [1, -1] : [1]) for (let i = 0; i < nr; i++) pos.push(V(x(s > 0 ? i : nr - 1 - i) * K, (y + s * 0.142) * K, (pz + RAIL_Z0 + 0.06) * K)); // (heavy rockets: the upper row only)
-  return { geo: toModel(merge(o)), rOut: 0.1 * K, muzzleZ: (pz + RAIL_Z0 + RL) * K, pos, x: x(nr - 1) + 0.1, z0: pz + RAIL_Z0, y, lo: y - 0.24, hi: y + 0.24, post: RAIL_Y, zl: 1.5 };
+  for (const zs of [...RAIL_SPARS, 3.1]) if (zs - RAIL_Z0 < RL) o.push(boxM(RAIL_DX * (nr - 1) + 0.12, 0.05, 0.07, 0, y, pz + zs, PAINT)); o.push(cylX(0.02, RAIL_DX * (nr - 1) + 0.1, 0, y, pz + RAIL_Z0 + 0.02, METAL, 8)); }
+  if (nt > 1) for (const s of [1, -1]) for (const dz of [0.35, 1.7, 3.1]) o.push(boxM(0.05, (nt - 1) * PT, 0.06, s * (RAIL_DX * (nr - 1) / 2 + 0.17), yo + (nt - 1) * PT / 2, pz + RAIL_Z0 + dz, PAINT), ...Array.from({ length: nt }, (_, j) => boxM(0.16, 0.05, 0.06, s * (RAIL_DX * (nr - 1) / 2 + 0.11), yo + j * PT, pz + RAIL_Z0 + dz, PAINT))); // posts that carry the upper tiers
+  for (let j = nt - 1; j >= 0; j--) for (const s of two ? [1, -1] : [1]) for (let i = 0; i < nr; i++) pos.push(V(x(s > 0 ? i : nr - 1 - i) * K, (yo + j * PT + s * 0.142) * K, (pz + RAIL_Z0 + 0.06) * K)); // (heavy rockets: the upper row only)
+  return { geo: toModel(merge(o)), rOut: 0.1 * K, muzzleZ: (pz + RAIL_Z0 + RL) * K, pos, x: x(nr - 1) + (nt > 1 ? 0.2 : 0.1), z0: pz + RAIL_Z0, y: yo + (nt - 1) * PT / 2, lo: yo - 0.24, hi: yo + (nt - 1) * PT + 0.24, post: RAIL_Y, zl: 1.5 };
 }
 // the BM-8-48's launcher: two tiers of twelve short light rails, a small rocket on top of and one under each
-function twinGeo(gy, pz, g, nr) {
-  const o = [], Lr = 2.6, z0 = pz - 1.0, z = z0 + Lr / 2, x = i => (i - (nr - 1) / 2) * 0.196, tiers = [gy + 0.74, gy + 0.32], w = x(nr - 1), pos = [];
+function twinGeo(gy, pz, g, nr, nt) {
+  const o = [], Lr = 2.6, z0 = pz - 1.0, z = z0 + Lr / 2, x = i => (i - (nr - 1) / 2) * 0.196, tiers = Array.from({ length: nt }, (_, j) => gy + 0.32 + (nt - 1 - j) * 0.42), top = tiers[0], low = gy + 0.32, w = x(nr - 1), pos = [];
   for (const y of tiers) {
     for (let i = 0; i < nr; i++) { o.push(boxM(0.045, 0.012, Lr, x(i), y + 0.036, z, PAINT), boxM(0.045, 0.012, Lr, x(i), y - 0.036, z, PAINT), boxM(0.012, 0.07, Lr, x(i), y, z, PAINT)); for (const s of [1, -1]) o.push(boxM(0.03, 0.035, 0.035, x(i), y + s * 0.055, z0 + 0.02, METAL)); }
     for (const dz of [0.2, 1.05, 1.9, Lr - 0.08]) o.push(boxM(2 * w + 0.1, 0.04, 0.05, 0, y, z0 + dz, PAINT)); o.push(cylX(0.014, 2 * w + 0.08, 0, y - 0.06, z0 + 0.03, METAL, 8));
     for (const s of [1, -1]) for (let i = 0; i < nr; i++) pos.push(V(x(s > 0 ? i : nr - 1 - i) * K, (y + s * 0.086) * K, (z0 + 0.05) * K));
   }
-  for (const s of [1, -1]) for (const dz of [0.2, 1.05, 1.9]) o.push(boxM(0.05, 0.46, 0.05, s * (w + 0.07), (tiers[0] + tiers[1]) / 2, z0 + dz, PAINT)); // side posts between the tiers
-  for (const s of [1, -1]) { const q = boxM(0.03, 0.03, 0.95, 0, 0, 0, PAINT); q.rotateX(-0.46 * s); q.translate(s * (w + 0.07), (tiers[0] + tiers[1]) / 2, z0 + 0.62); o.push(q); }
-  return { geo: toModel(merge(o)), rOut: 0.1 * K, muzzleZ: (z0 + Lr) * K, pos, x: w + 0.1, z0, y: (tiers[0] + tiers[1]) / 2, lo: tiers[1] - 0.14, hi: tiers[0] + 0.14, post: 0.32, zl: 0.9 };
+  for (const s of [1, -1]) for (const dz of [0.2, 1.05, 1.9]) o.push(boxM(0.05, top - low + 0.04, 0.05, s * (w + 0.07), (top + low) / 2, z0 + dz, PAINT)); // side posts between the tiers
+  for (let j = 0; j + 1 < nt; j++) for (const s of [1, -1]) { const q = boxM(0.03, 0.03, 0.95, 0, 0, 0, PAINT); q.rotateX(-0.46 * s); q.translate(s * (w + 0.07), low + (j + 0.5) * 0.42, z0 + 0.62); o.push(q); }
+  return { geo: toModel(merge(o)), rOut: 0.1 * K, muzzleZ: (z0 + Lr) * K, pos, x: w + 0.1, z0, y: (top + low) / 2, lo: low - 0.14, hi: top + 0.14, post: 0.32, zl: 0.9 };
 }
 // the BM-31-12's launcher: a welded frame of two tiers of six cells, a big rocket lying in each
-function cellGeo(gy, pz, g, nc) {
+function cellGeo(gy, pz, g, nc, nt) {
   const o = [], C = 0.365, Lr = 2.7, z0 = pz - 1.15, z = z0 + Lr / 2, y0 = gy + 0.16, gx = i => (i - nc / 2) * C, pos = [], w = nc * C;
-  for (let i = 0; i <= nc; i++) for (let j = 0; j <= 2; j++) o.push(boxM(0.032, 0.032, Lr, gx(i), y0 + j * C, z, PAINT)); // the long members the rockets slide between
-  for (const dz of [0.02, 0.68, 1.35, 2.02, Lr - 0.02]) { for (let j = 0; j <= 2; j++) o.push(boxM(w + 0.032, 0.036, 0.036, 0, y0 + j * C, z0 + dz, PAINT)); for (let i = 0; i <= nc; i++) o.push(boxM(0.03, 2 * C, 0.036, gx(i), y0 + C, z0 + dz, PAINT)); }
-  for (const s of [1, -1]) for (let k = 0; k < 4; k++) { const q = boxM(0.022, 0.022, 0.98, 0, 0, 0, PAINT); q.rotateX((k % 2 ? 1 : -1) * 0.83); q.translate(s * (w / 2 + 0.01), y0 + C, z0 + 0.35 + k * 0.67); o.push(q); } // side bracing
-  for (let i = 0; i < nc; i++) for (let j = 0; j < 2; j++) for (const s of [1, -1]) o.push(boxM(0.024, 0.024, Lr, gx(i) + C / 2 + s * 0.09, y0 + j * C + 0.05, z, METAL)); // guide bars under each rocket
-  for (const j of [1, 0]) for (let i = 0; i < nc; i++) pos.push(V((gx(i) + C / 2) * K, (y0 + (j + 0.5) * C + 0.012) * K, (z0 + 0.1) * K));
-  return { geo: toModel(merge(o)), rOut: 0.1 * K, muzzleZ: (z0 + Lr) * K, pos, x: w / 2 + 0.03, z0, y: y0 + C, lo: y0, hi: y0 + 2 * C, post: 0.16, zl: 1.9 };
+  for (let i = 0; i <= nc; i++) for (let j = 0; j <= nt; j++) o.push(boxM(0.032, 0.032, Lr, gx(i), y0 + j * C, z, PAINT)); // the long members the rockets slide between
+  for (const dz of [0.02, 0.68, 1.35, 2.02, Lr - 0.02]) { for (let j = 0; j <= nt; j++) o.push(boxM(w + 0.032, 0.036, 0.036, 0, y0 + j * C, z0 + dz, PAINT)); for (let i = 0; i <= nc; i++) o.push(boxM(0.03, nt * C, 0.036, gx(i), y0 + nt * C / 2, z0 + dz, PAINT)); }
+  for (let j = 0; j < nt; j += 2) for (const s of [1, -1]) for (let k = 0; k < 4; k++) { const tw = j + 1 < nt; const q = boxM(0.022, 0.022, tw ? 0.98 : 0.76, 0, 0, 0, PAINT); q.rotateX((k % 2 ? 1 : -1) * (tw ? 0.83 : 0.5)); q.translate(s * (w / 2 + 0.01), y0 + (j + (tw ? 1 : 0.5)) * C, z0 + 0.35 + k * 0.67); o.push(q); } // side bracing
+  for (let i = 0; i < nc; i++) for (let j = 0; j < nt; j++) for (const s of [1, -1]) o.push(boxM(0.024, 0.024, Lr, gx(i) + C / 2 + s * 0.09, y0 + j * C + 0.05, z, METAL)); // guide bars under each rocket
+  for (let j = nt - 1; j >= 0; j--) for (let i = 0; i < nc; i++) pos.push(V((gx(i) + C / 2) * K, (y0 + (j + 0.5) * C + 0.012) * K, (z0 + 0.1) * K));
+  return { geo: toModel(merge(o)), rOut: 0.1 * K, muzzleZ: (z0 + Lr) * K, pos, x: w / 2 + 0.03, z0, y: y0 + nt * C / 2, lo: y0, hi: y0 + nt * C, post: 0.16, zl: 1.9 };
 }
-// a launcher added to a tank: rails side by side for each size, and how far its trunnions lie from the rails' tail
-export const ADD_N = { rail: [4, 6, 8], twin: [6, 8, 12], cell: [3, 4, 6] }, addCount = (g, s) => ADD_N[g.rk.lay][s] * (g.rk.lay === 'twin' ? 4 : g.rk.lay === 'cell' || g.rocket > 8 ? 2 : 1);
+// how many rockets a launcher holds, chosen in the workshop: rockets on each tier (bp.add.rkN: the launcher's width) times tiers (bp.add.rkT, 1..10).
+// Not chosen: a lorry's (or bare hull's) own launcher, or a middle-sized one on a tank
+const ADD_N = { rail: [4, 6, 8], twin: [6, 8, 12], cell: [3, 4, 6] }, COLS = { rail: [2, 16], twin: [2, 20], cell: [2, 11] }, TIERS = { rail: 1, twin: 2, cell: 2 }, perCol = g => g.rk.lay === 'twin' ? 2 : g.rk.lay === 'cell' ? 1 : g.rocket > 8 ? 2 : 1;
+export const rkTiers = (g, bp) => { const n = +(bp.add || {}).rkT; return n > 0 ? Math.min(10, Math.max(1, Math.round(n))) : TIERS[g.rk.lay]; };
+export const PVP_TIERS = 5; // the most tiers in a battle between players
+export const pvpDesign = bp => { const g = bp && (bp.tur.type === 'open' ? gunOf(bp.gun.id) : bp.add && GUNS[bp.add.rk]); return g && g.rocket && rkTiers(g, bp) > PVP_TIERS ? { ...bp, add: { ...bp.add, rkT: PVP_TIERS } } : bp; };
+const rkCols = (g, bp) => { const A = bp.add || {}, [a, b] = COLS[g.rk.lay], n = +A.rkN; return n > 0 ? Math.min(b, Math.max(a, Math.round(n / perCol(g)))) : bp.tur.type === 'open' ? g.rocket / perCol(g) / TIERS[g.rk.lay] : ADD_N[g.rk.lay][A.rkS === undefined ? 1 : +A.rkS]; };
+export const rkWidth = (g, bp) => rkCols(g, bp) * { rail: RAIL_DX, twin: 0.196, cell: 0.365 }[g.rk.lay] + 0.1; // metres
+export const rkPerTier = (g, bp) => rkCols(g, bp) * perCol(g), addCount = (g, bp) => rkPerTier(g, bp) * rkTiers(g, bp), addRange = g => [...COLS[g.rk.lay].map(n => n * perCol(g)), perCol(g)];
+// a big launcher is fired and loaded quicker per rocket, so that a salvo and a refill still end
+const rkPace = (g, n) => ({ reload: Math.min(1, Math.max(24, g.rocket * 1.5) / n), ripple: g.rk.ripple * Math.max(0.35, Math.min(1, Math.max(24, g.rocket) / n)) });
 const HULL_NAMES = { floor: 'Lantai lambung', lf: 'Pelat depan bawah', uf: 'Glacis (depan atas)', roof: 'Atap lambung', deck: 'Atap lambung', ur: 'Pelat belakang atas', lr: 'Pelat belakang bawah', side: 'Samping lambung', sfloor: 'Lantai sponson' };
 const TUR_NAMES = { f: 'Depan', fc: 'Pipi', s: 'Samping', rc: 'Belakang', r: 'Belakang', u: 'Atap', d: 'Lantai' };
 const AREAL = 7.85 / 1000; // t per m2 per mm of steel
@@ -1409,9 +1420,9 @@ export function buildVehicle(bp0, opts = {}) {
     for (const [P1, P2] of [[A, B], [B, C]]) for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; faces.push({ pts: [P1[i], P1[j], P2[j], P2[i]], lab: 's' }); }
     if (!rkt && !noGun) mant.push(solidGeo(faces, PAINT)); }
   if (!open && !noGun) mant.push(cylZ(0.05, 0.16, gX - mw / 2 + 0.08, gy - 0.05, mz1 + 0.02, DARK, 8)); // coax port
-  const LN = rkt ? railGeo(gy, pivZ, g) : null; // the launcher
+  const LN = rkt ? railGeo(gy, pivZ, g, rkCols(g, bp), RAIL_L, rkTiers(g, bp)) : null, fw = rkt ? Math.min(0.54, LN.x - 0.1) : 0; // the launcher
   if (rkt) { // the tilting frame under the rails
-    for (const s of [1, -1]) { mant.push(boxM(0.07, 0.11, 2.7, s * 0.54, gy, pivZ + 0.45, PAINT)); for (const z of g.rk.lay === 'rail' ? RAIL_SPARS : [-0.8, 0.05, 0.9]) mant.push(boxM(0.05, LN.post, 0.06, s * 0.54, gy + LN.post / 2, pivZ + z, PAINT)); }
+    for (const s of [1, -1]) { mant.push(boxM(0.07, 0.11, 2.7, s * fw, gy, pivZ + 0.45, PAINT)); for (const z of g.rk.lay === 'rail' ? RAIL_SPARS : [-0.8, 0.05, 0.9]) mant.push(boxM(0.05, LN.post, 0.06, s * fw, gy + LN.post / 2, pivZ + z, PAINT)); }
     for (const z of [-0.8, 0, 0.86, 1.7]) mant.push(boxM(1.1, 0.07, 0.07, 0, gy, pivZ + z, PAINT)); mant.push(cylX(0.05, 1.3, 0, gy, pivZ, METAL, 14));
     mant.push(boxM(0.26, 0.2, 0.12, -0.7, gy + 0.08, pivZ - 0.72, DARK)); // the firing distributor box
   } else if (open) { // cradle, recoil and counter-recoil cylinders, breech block, loading tray (short enough to clear the bed at 70 degrees)
@@ -1570,38 +1581,78 @@ export function buildVehicle(bp0, opts = {}) {
     gg.translate(s * (Wt / 2 - 0.05), roofY - 0.08 + (i % 2) * 0.1, frontAt(roofY - 0.1) - 0.35 - Math.floor(i / 2) * 0.12); tGA.push(paint(gg, DARK));
   }
   // ---------------- a rocket launcher besides (or instead of) the gun: over the turret's roof, or on the hull behind the turret on
-  // its own turntable. It stands clear of everything the turret carries, is hinged near its tail and is raised to fire
+  // its own turntable. It stands clear of everything the turret carries, is hinged near its tail and is raised to fire. Over a turret
+  // with a gun it is linked to the gun as on the T34 Calliope: a rod from the gun's mantlet, both always at the same elevation
   let addRk = null;
   if (ad.rk !== 'none') {
-    const ag = GUNS[ad.rk], own = casemate || ad.rkPos === 'hull', deck = hullTris.filter(t => t.n.y > 0.3), topOf = (tr, x, z) => { let best = null;
+    const ag = GUNS[ad.rk], own = casemate || ad.rkPos === 'hull', link = !own && !noGun, deck = hullTris.filter(t => t.n.y > 0.3), topOf = (tr, x, z) => { let best = null;
       for (const { a, b, c } of tr) { const d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z); if (Math.abs(d) < 1e-9) continue; const l1 = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d, l2 = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d, l3 = 1 - l1 - l2;
         if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue; const y = l1 * a.y + l2 * b.y + l3 * c.y; if (best === null || y > best) best = y; } return best; };
     const onHull = ad.rkPos === 'hull', TZ = turTris.flatMap(t => [t.a.z, t.b.z, t.c.z]), DZ = deck.flatMap(t => [t.a.z, t.b.z, t.c.z]), tr0 = Math.min(...TZ) - (bl > 0.15 ? bl : 0), tr1 = Math.max(...TZ), dz0 = Math.min(...DZ), dz1 = Math.max(...DZ), sf = onHull ? deck : upT, base = (x, z) => topOf(sf, x, z);
-    const lo = (onHull ? dz0 : Math.min(...TZ)) + 0.42, hi = (onHull ? dz1 : tr1) - 0.42, zp = clampR((onHull ? (dz0 + Math.max(dz0 + 1, Math.min(tr0, dz0 + 2.4))) / 2 : tr0 + (bl > 0.15 ? bl : 0) + 0.55) + ad.rkZ, Math.min(lo, hi), Math.max(lo, hi)), TAIL = 0.45;
+    const lo = (onHull ? dz0 : Math.min(...TZ)) + 0.42, hi = (onHull ? dz1 : tr1) - 0.42, zp = clampR((onHull ? dz0 + 0.46 : link ? Math.min(tz, pivZ - 0.45) : tr0 + (bl > 0.15 ? bl : 0) + 0.55) + ad.rkZ, Math.min(lo, hi), Math.max(lo, hi)), TAIL = link ? 1.25 : 0.45;
     // how high: over whatever it could touch, all round when it turns by itself
-    const nr = ADD_N[ag.rk.lay][ad.rkS], RL = 3.5, Q = railGeo(0, 0, ag, nr, RL), len = Q.muzzleZ / K - Q.z0, w = Q.x + 0.05, rMax = Math.hypot(len - TAIL, w); let top = -1;
+    const nr = rkCols(ag, bp), nt = rkTiers(ag, bp), RL = 3.5, Q = railGeo(0, 0, ag, nr, RL, nt), len = Q.muzzleZ / K - Q.z0, w = Q.x + 0.05, rMax = Math.hypot(len - TAIL, w); let top = -1;
     for (const q of [...turG, ...(casemate ? hullG : [])]) { const P = q.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), y = P.getY(i), z = P.getZ(i); if (y <= top) continue; if (own ? Math.max(0, Math.abs(tz - zp) * (casemate ? 0 : 1) - (casemate ? -Math.hypot(x, z - zp) : Math.hypot(x, z - tz))) < rMax : Math.abs(x) < w && z > zp - TAIL - 0.1 && z < zp + len) top = y; } }
-    const bs = base(0, zp), y0 = bs === null ? (onHull ? yt : roofY) : bs, py = Math.max(y0 + 0.3, top + 0.16) + ad.rkH, LA = railGeo(py, zp - TAIL - (Q.z0), ag, nr, RL), bx = Math.min(0.54, LA.x - 0.14);
+    if (link) { const dn = Math.tan((g.era === 'ww2' ? 8 : 10) * D2R), upA = Math.tan(20 * D2R); top = -1; // it tips with the gun: down over the roof ahead of it, up at the gun's highest with its tail behind
+      for (const q of turG) { const P = q.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i) - zp; if (Math.abs(x) < w && z > -TAIL - 0.15 && z < len - TAIL + 0.1) top = Math.max(top, P.getY(i) + (z > 0 ? z * dn : -z * upA)); } } }
+    const bs = base(0, zp), y0 = bs === null ? (onHull ? yt : roofY) : bs, py = Math.max(y0 + 0.3, top + 0.16) + ad.rkH, LA = railGeo(py, zp - TAIL - (Q.z0), ag, nr, RL, nt), bx = Math.min(0.54, LA.x - 0.14);
     // the static part: base plate (a turntable when it turns by itself), four braced legs carrying the trunnions
     const tw0 = [], tube = (a, b, rr, col = PAINT) => { const d = V(0, 0, 0).subVectors(b, a), q = new THREE.CylinderGeometry(rr, rr, d.length(), 10); q.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize())); const m = a.clone().add(b).multiplyScalar(0.5); q.translate(m.x, m.y, m.z); tw0.push(paint(q, col)); };
-    if (own) { hullG.push(cylY(bx + 0.16, 0.08, 0, y0 + 0.03, zp, PAINT, 30)); tw0.push(cylY(bx + 0.1, 0.05, 0, y0 + 0.09, zp, METAL, 30)); }
-    const foot = (x, z) => { if (own) return y0 + 0.1; const y = base(x, z); return y === null ? y0 : y; }, fx = own ? bx * 0.72 : bx;
+    if (own) { hullG.push(cylY(0.45, 0.08, 0, y0 + 0.03, zp, PAINT, 30)); tw0.push(cylY(0.41, 0.05, 0, y0 + 0.09, zp, METAL, 30)); }
+    const foot = (x, z) => { if (own) return y0 + 0.1; const y = base(x, z); return y === null ? y0 : y; }, fx = own ? 0.27 : bx, fz1 = own ? 0.27 : 0.36; // (slim on the hull: the turret has to get past it)
+    // or two posts up the turret's sides (T34 Calliope), bolted to its walls, with the trunnion shaft across the roof
+    const side = !own && ad.rkM === 'side'; let xt = bx + 0.05;
+    if (side) {
+      const wall = (y, z) => { let m = 0; for (const { a, b, c } of turTris) { const d = (b.z - c.z) * (a.y - c.y) + (c.y - b.y) * (a.z - c.z); if (Math.abs(d) < 1e-9) continue; const l1 = ((b.z - c.z) * (y - c.y) + (c.y - b.y) * (z - c.z)) / d, l2 = ((c.z - a.z) * (y - c.y) + (a.y - c.y) * (z - c.z)) / d, l3 = 1 - l1 - l2; if (l1 < -1e-4 || l2 < -1e-4 || l3 < -1e-4) continue; m = Math.max(m, Math.abs(l1 * a.x + l2 * b.x + l3 * c.x)); } return m; };
+      const yA = ty0 + H * 0.3, yB = ty0 + H * 0.72, zs = [zp - 0.2, zp + 0.2]; xt = Math.max(bx + 0.05, ...zs.flatMap(z => [wall(yA, z), wall((yA + yB) / 2, z), wall(yB, z)])) + 0.07;
+      for (const s of [1, -1]) { for (const z of zs) { tw0.push(boxM(0.07, py - 0.12 - yA + 0.1, 0.09, s * xt, (py - 0.12 + yA - 0.1) / 2, z, PAINT)); for (const y of [yA, yB]) { const x = Math.max(0.1, wall(y, z)) - 0.04; tw0.push(boxM(xt - x + 0.03, 0.1, 0.12, s * (x + xt) / 2, y, z, PAINT), cylX(0.03, 0.03, s * (xt + 0.045), y, z, METAL, 8)); } }
+        tw0.push(boxM(0.06, 0.1, 0.46, s * xt, yA + 0.02, zp, PAINT), boxM(0.06, 0.08, 0.46, s * xt, (py + yB) / 2, zp, PAINT), boxM(0.08, 0.22, 0.3, s * xt, py - 0.05, zp, PAINT), cylX(0.09, 0.12, s * xt, py, zp, METAL, 18)); tube(V(s * xt, yB, zp - 0.2), V(s * xt, (py + yB) / 2, zp + 0.2), 0.02); }
+      tw0.push(boxM(0.14, 0.24, 0.2, xt + 0.08, yB + 0.2, zp - 0.05, DARK)); // junction box
+    } else {
     for (const s of [1, -1]) {
-      const h = V(s * bx, py, zp), a = V(s * fx, foot(s * fx, zp - 0.36), zp - 0.36), b = V(s * fx, foot(s * fx, zp + 0.36), zp + 0.36);
-      tube(a, h, 0.036); tube(b, h, 0.036); tube(V(s * fx, Math.max(a.y, b.y) + 0.05, zp - 0.36), V(s * fx, Math.max(a.y, b.y) + 0.05, zp + 0.36), 0.03);
+      const h = V(s * bx, py, zp), a = V(s * fx, foot(s * fx, zp - fz1), zp - fz1), b = V(s * fx, foot(s * fx, zp + fz1), zp + fz1);
+      tube(a, h, 0.036); tube(b, h, 0.036); tube(V(s * fx, Math.max(a.y, b.y) + 0.05, zp - fz1), V(s * fx, Math.max(a.y, b.y) + 0.05, zp + fz1), 0.03);
       if (py - y0 > 0.5) { const k = 0.5, la = a.clone().lerp(h, k), lb = b.clone().lerp(h, k); tube(la, lb, 0.022); }
       tw0.push(cylX(0.075, 0.09, s * bx, py, zp, METAL, 16)); if (!own) for (const q of [a, b]) tw0.push(boxM(0.16, 0.05, 0.16, q.x, q.y + 0.01, q.z, METAL)); }
-    { const ym = (y0 + py) / 2; tube(V(-fx, y0 + 0.12, zp - 0.36), V(bx, py - 0.05, zp), 0.02); tube(V(fx, y0 + 0.12, zp - 0.36), V(-bx, py - 0.05, zp), 0.02); if (py - y0 > 0.5) tw0.push(boxM(0.2, 0.24, 0.16, fx + 0.02, ym - 0.1, zp - 0.3, DARK)); } // cross braces, junction box
+    { const ym = (y0 + py) / 2; tube(V(-fx, y0 + 0.12, zp - fz1), V(bx, py - 0.05, zp), 0.02); tube(V(fx, y0 + 0.12, zp - fz1), V(-bx, py - 0.05, zp), 0.02); if (py - y0 > 0.5) tw0.push(boxM(0.2, 0.24, 0.16, fx + 0.02, ym - 0.1, zp - 0.3, DARK)); } // cross braces, junction box
+    }
     // the part that is raised: two beams under the rails, posts, the elevating arcs
     const fr = [LA.geo], bm = [], bl1 = Math.min(2.5, len * 0.8);
     for (const s of [1, -1]) { bm.push(boxM(0.06, 0.09, bl1, s * bx, py, zp - TAIL + 0.1 + bl1 / 2, PAINT)); for (const f of [0.12, 0.5, 0.92]) bm.push(boxM(0.05, LA.post, 0.05, s * bx, py + LA.post / 2, zp - TAIL + 0.1 + bl1 * f, PAINT)); }
-    for (const f of [0.02, 0.5, 0.98]) bm.push(boxM(2 * bx, 0.06, 0.06, 0, py, zp - TAIL + 0.1 + bl1 * f, PAINT)); bm.push(cylX(0.04, 2 * bx + 0.16, 0, py, zp, METAL, 12));
+    for (const f of [0.02, 0.5, 0.98]) bm.push(boxM(2 * bx, 0.06, 0.06, 0, py, zp - TAIL + 0.1 + bl1 * f, PAINT)); bm.push(cylX(side ? 0.05 : 0.04, side ? 2 * xt : 2 * bx + 0.16, 0, py, zp, METAL, 14));
+    // the linkage: a clamp round the gun's root, a lug under the rails at the same place seen from the trunnions, a rod between them.
+    // The four pivots make a parallelogram, so the rod only shifts and the launcher's angle is exactly the gun's
+    let rod = null;
+    if (link) {
+      const S = br.geo.attributes.position, radAt = z => { let r = 0.05; for (let i = 0; i < S.count; i++) if (Math.abs(S.getZ(i) / K - z) < 0.16) r = Math.max(r, Math.hypot(S.getX(i) / K - gX, S.getY(i) / K - gy)); return Math.min(r, cal * 1.6 + 0.05); };
+      const P = turTris.flatMap(t => [[t.a, t.b], [t.b, t.c], [t.c, t.a]]).flatMap(([a, b]) => Array.from({ length: 9 }, (_, i) => a.clone().lerp(b, i / 9))).concat(turG.flatMap(q => { const p = q.attributes.position; return Array.from({ length: Math.ceil(p.count / 3) }, (_, i) => V(p.getX(i * 3), p.getY(i * 3), p.getZ(i * 3))); })).filter(v => Math.abs(v.x - gX) < 0.35 && v.y > gy);
+      const E = [-(g.era === 'ww2' ? 8 : 10), 0, 10, 20].map(a => a * D2R), dY = py - gy, dZ = zp - pivZ, end = Math.max(0.5, Math.min(len - TAIL - 0.3, br.muzzleZ / K - pivZ - 0.3)); let o = null;
+      for (let oz = Math.min(end, mz1 - pivZ + 0.12); ; oz += 0.05) { const oy = radAt(pivZ + oz) + 0.09; o = [oy, oz]; if (oz >= end) break;
+        if (E.every(e => { const ay = gy + oy * Math.cos(e) + oz * Math.sin(e), az = pivZ + oz * Math.cos(e) - oy * Math.sin(e); return P.every(v => { const t = (v.z - az) / (Math.abs(dZ) < 0.05 ? -0.05 : dZ); return t <= 0 || t >= 1 || v.y < ay + dY * t - 0.07; }); })) break; }
+      const [oy, oz] = o, A = V(gX, gy + oy, pivZ + oz), B = V(gX, py + oy, zp + oz), gs1 = [], keep = tw0.length, bh = LA.lo - py;
+      gs1.push(cylZ(oy - 0.03, 0.2, gX, gy, A.z, PAINT, 22)); for (const s of [1, -1]) gs1.push(boxM(0.03, 0.17, 0.12, gX + s * 0.06, A.y - 0.03, A.z, PAINT), boxM(0.05, 0.06, 0.16, gX + s * (oy + 0.0), gy, A.z, METAL)); gs1.push(cylX(0.022, 0.2, gX, A.y, A.z, METAL, 10));
+      mant.push(...gs1);
+      // on the launcher: a cross tube between the beams with the lug, the beams reach that far
+      const zb = zp - TAIL + 0.1 + bl1; if (B.z > zb - 0.05) for (const s of [1, -1]) bm.push(boxM(0.06, 0.09, B.z - zb + 0.1, s * bx, py, (zb + B.z) / 2 + 0.02, PAINT));
+      bm.push(boxM(2 * bx, 0.07, 0.07, 0, py, B.z, PAINT)); for (const s of [1, -1]) bm.push(boxM(0.03, oy + 0.06, 0.1, gX + s * 0.06, py + oy / 2, B.z, PAINT)); bm.push(cylX(0.022, 0.2, gX, B.y, B.z, METAL, 10));
+      const u = B.clone().sub(A), at = f => A.clone().addScaledVector(u, f); tube(A, B, 0.032, METAL); tube(at(0.1), at(0.62), 0.05); tube(at(0.6), at(0.65), 0.062, METAL); // rod with the length adjuster's sleeve
+      parts.lnL = { geos: [{ geo: toModel(merge(tw0.splice(keep))), mat, mi: 0 }] }; rod = V(0, oy * K, oz * K); }
     fr.push(toModel(merge(bm)));
     parts.lnT = { geos: [{ geo: toModel(merge(tw0)), mat, mi: 0 }] }; parts.lnF = { geos: fr.map(geo => ({ geo, mat, mi: 0 })) };
     { const q = rocketGeo(ag.rk); q.scale(K, K, K); parts.lnR = { geos: [{ geo: q, mat, mi: 0 }] }; }
-    const n = LA.pos.length, x = LA.x * K, m = 0.22 + nr * (ag.rk.lay === 'cell' ? 0.12 : ag.rk.lay === 'twin' ? 0.03 : 0.05) + n * ag.rk.kg / 1000; mass.launcher = m;
+    const n = LA.pos.length, x = LA.x * K, m = 0.22 + nr * nt * (ag.rk.lay === 'cell' ? 0.06 : ag.rk.lay === 'twin' ? 0.015 : 0.05) + n * ag.rk.kg / 1000; mass.launcher = m;
     plates.push({ id: 'launcher', part: 'launcher', min: [-x, LA.lo * K, LA.z0 * K], max: [x, LA.hi * K, LA.muzzleZ], t: { f: 6, b: 6, s: 6, u: 6, d: 6 }, type: 'ext', module: 'launcher', zone: 'Peluncur roket' });
-    addRk = { id: ad.rk, short: ag.short, n, rk: ag.rk, blastMul: ag.heP, reload: ag.reload * 1.5, pos: LA.pos, y: LA.y * K, z0: LA.z0 * K, muzzleZ: LA.muzzleZ, pivot: V(0, py * K, zp * K), own, onHull, top: LA.hi, m, z: zp, py };
+    addRk = { id: ad.rk, short: ag.short, n, rk: ag.rk, blastMul: ag.heP, reload: ag.reload * 1.5 * rkPace(ag, n).reload, ripple: rkPace(ag, n).ripple, pos: LA.pos, y: LA.y * K, z0: LA.z0 * K, muzzleZ: LA.muzzleZ, pivot: V(0, py * K, zp * K), own, onHull, link, rod, top: LA.hi, m, z: zp, py };
+    // standing on the hull it is in the turret's way: how far round the turret gets before its body or the gun touches it (null: all the way)
+    if (onHull && !casemate) {
+      const D = zp - tz, rb = 0.47, rg = Math.max(rb, Math.hypot(TAIL, LA.x)) + br.rOut / K, gl = noGun ? 0 : br.muzzleZ / K - tz, pts = [], put = (x, y, z) => { if (y > y0 + 0.02 && Math.hypot(x, z - zp) > rb) pts.push([x, z - tz]); };
+      for (const { a, b, c } of turTris) for (const [p, q] of [[a, b], [b, c], [c, a]]) for (let i = 0; i < 8; i++) { const f = i / 8; put(p.x + (q.x - p.x) * f, p.y + (q.y - p.y) * f, p.z + (q.z - p.z) * f); }
+      for (const g of turG) { const P = g.attributes.position; for (let i = 0; i < P.count; i += 3) put(P.getX(i), P.getY(i), P.getZ(i)); }
+      const hits = th => { for (const s of [1, -1]) { const S = Math.sin(s * th), C = Math.cos(th); for (const [x, z] of pts) if (Math.hypot(x * C + z * S, z * C - x * S - D) < rb) return true;
+        if (gl > 0) { const ox = gX * C, oz = -gX * S, t = clampR(-ox * S + (D - oz) * C, 0, gl); if (t > 0.6 && Math.hypot(ox + S * t, oz + C * t - D) < rg) return true; } } return false; };
+      addRk.lim = null; for (let d = 1; d <= 180; d++) if (hits(d * D2R)) { addRk.lim = Math.max(10, d - 2) * D2R; break; }
+      if (addRk.lim && addRk.lim < 100 * D2R) warn.push(`Turret hanya bisa berputar ±${Math.round(addRk.lim / D2R)}°, terhalang peluncur roket: kecilkan bustle atau majukan turret.`);
+    }
   }
   // ---------------- parts (model units)
   parts.hull = { geos: [{ geo: toModel(merge(hullG)), mat, mi: 0 }] };
@@ -1633,10 +1684,12 @@ export function buildVehicle(bp0, opts = {}) {
   // ---------------- masses & mobility
   mass.gun = noGun ? 0.05 : gs.mass; mass.turret = casemate ? 0.3 : 0.2 + tu.ring * tu.ring * 0.35;
   mass.ammo = noGun ? addRk.n * addRk.rk.kg / 1000 : 60 * (0.004 + Math.pow(cal * 10, 3) * 0.012); // a 120 mm round ~ 21 kg, 75 mm ~ 6 kg
-  if (rkt) { mass.ammo = g.rocket * g.rk.kg / 1000; mass.fuel = 0.2; mass.misc -= 0.7; }
+  if (rkt) { mass.ammo = LN.pos.length * g.rk.kg / 1000; mass.fuel = 0.2; mass.misc -= 0.7; mass.turret += Math.max(0, LN.pos.length / g.rocket - 1) * 0.4; }
   const total = Object.values(mass).reduce((a, b) => a + b, 0);
   const kW = E.kW, hpT = kW * 1.36 / total;
-  const vmaxGear = bp.vmax / 3.6;
+  // a heavy load of rockets makes it slower at the top too, not only in picking up speed (a lorry's usual salvo is what it is built for)
+  const rkM = addRk ? addRk.m : rkt ? Math.max(0, LN.pos.length / g.rocket - 1) * (g.rocket * g.rk.kg / 1000 + 0.4) : 0, rkSlow = Math.max(0.4, Math.pow((total - rkM) / total, 1.4));
+  const vmaxGear = bp.vmax * rkSlow / 3.6;
   const nF = TR.f, nR = TR.r, gears = [];
   for (let i = nR; i >= 1; i--) gears.push(-vmaxGear * 0.35 / Math.pow(TR.span, (nR - i) / Math.max(1, nR))); // index 0 = fastest reverse
   gears.push(0);
@@ -1645,7 +1698,7 @@ export function buildVehicle(bp0, opts = {}) {
   // turret drive: traverse slows down with the turret's mass (an M1 turret, ~ 20 t, does 40 deg/s); WWII hand / hydraulic drives are slow
   const turT = mass.turret + mass.gun + (addRk && !addRk.own ? addRk.m : 0) + (casemate ? 0 : turTris.reduce((a, t) => a + t.area * (t.th !== undefined ? t.th : tth(t.cat)) * AREAL * matK(tu.mat), 0));
   const trav = casemate ? 4 : rkt ? 16 : open ? 16 : Math.max(5, Math.min(45, (g.era === 'ww2' ? 22 : 40) * Math.sqrt(16 / Math.max(2, turT + 4))));
-  let reload = g.reload; if (bp.crew.auto) reload = Math.max(4.5, Math.min(9, 5 + cal * 15));
+  let reload = rkt ? g.reload * rkPace(g, LN.pos.length).reload : g.reload; if (LN && LN.hi > 5.2 || addRk && addRk.top > 5.2) warn.push('Peluncur sangat tinggi: titik berat naik, kendaraan lebih mudah oleng dan mudah terlihat.'); if (bp.crew.auto) reload = Math.max(4.5, Math.min(9, 5 + cal * 15));
   const minRing = 0.6 + gs.cal * 0.011;
   if (!casemate && !open && tu.ring < minRing) { if (!bp.crew.auto) reload *= 1.3; warn.push(`Cincin turret sempit untuk meriam ${g.short} (butuh ≥ ${minRing.toFixed(2)} m): ruang kru sesak${bp.crew.auto ? '' : ', isi ulang +30%'}.`); }
   if (hpT < 8) warn.push('Tenaga per ton sangat rendah (< 8 hp/t): kendaraan akan sangat lambat dan sulit menanjak.');
@@ -1663,8 +1716,8 @@ export function buildVehicle(bp0, opts = {}) {
   const armH = mass.armour * hmA / Math.max(1e-6, hmA + tmA), armT = mass.armour - armH;
   const modC = id => { const q = modules.find(q => q.id === id); return q ? [(q.min[2] + q.max[2]) / 2 / K, (q.min[1] + q.max[1]) / 2 / K] : [0, yb + 0.5]; };
   const muzM = br.muzzleZ / K, tube = mass.gun * 0.45, [ez, ey] = modC('engine'), [xz, xy] = modC('trans');
-  const rest = total - mass.armour - mass.engine - mass.trans - mass.gun - mass.turret - (addRk ? addRk.m : 0);
-  const W8 = [[armH, hzA, hyA], [armT, tzA, tyA], [mass.engine, ez, ey], [mass.trans, xz, xy], [mass.gun - tube, pivZ, gy], [tube, (pivZ + muzM) / 2, gy], [mass.turret, tz, ty0 + 0.3], ...(addRk ? [[addRk.m, addRk.z + 0.8, addRk.py + 0.3]] : []), [rest, (zN + zR0) / 2, yb + 0.35]];
+  const rest = total - mass.armour - mass.engine - mass.trans - mass.gun - mass.turret - (addRk ? addRk.m : 0) - (rkt ? mass.ammo : 0);
+  const W8 = [[armH, hzA, hyA], [armT, tzA, tyA], [mass.engine, ez, ey], [mass.trans, xz, xy], [mass.gun - tube, pivZ, gy], [tube, (pivZ + muzM) / 2, gy], [mass.turret, tz, ty0 + 0.3], ...(rkt ? [[mass.ammo, pivZ, (LN.lo + LN.hi) / 2]] : []), ...(addRk ? [[addRk.m, addRk.z + 0.8, (addRk.py + addRk.top) / 2]] : []), [rest, (zN + zR0) / 2, yb + 0.35]];
   const cgZ = W8.reduce((a, [m, z]) => a + m * z, 0) / total, cgY = W8.reduce((a, [m, , y]) => a + m * y, 0) / total;
   // pitch / roll inertia per kg (m^2) of a box of the vehicle's size, plus the gun's overhang
   const Lv = Math.max(zN, muzM * 0.6) - zR0, Hv = yt + (casemate ? 0 : tu.H) - 0.2, Wv = 2 * (trackX + tw / 2);
@@ -1676,7 +1729,7 @@ export function buildVehicle(bp0, opts = {}) {
   // an M1 Abrams gets ~0.066 rad/s; from ~0.14 the front road wheels leave the ground
   if (kick > 0.12) warn.push(`Rekoil terlalu besar untuk lambung ini (${(kick / 0.066).toFixed(1)}× M1 Abrams): bagian depan akan terangkat setiap kali menembak lurus ke depan, dan kendaraan bergoyang keras bila menembak ke samping. Perpanjang lambung, tambah bobot, atau pilih meriam lebih kecil / dengan rem moncong.`);
   if (cgZ > zfW - 0.15 || cgZ < zrW + 0.15) warn.push(`Titik berat (${cgZ.toFixed(2)} m) hampir di luar roda ${cgZ > 0 ? 'terdepan' : 'terbelakang'}: kendaraan akan menungging.`);
-  const stats = { ...gs, massT: total, mass, hpT, cgZ, cgY, kick, kW, groundP: gp, trav, reload, gunName: noGun ? addRk.short + ' × ' + addRk.n : rkt ? g.short + ' × ' + g.rocket : g.short + ' L/' + Math.round(bp.gun.L), addRk, noGun, losHull: losRay(hullTris, (yn + yt) / 2 + 0.1), losTur: losRay(turTris, gy + 0.15), warn };
+  const stats = { ...gs, massT: total, mass, hpT, cgZ, cgY, kick, kW, groundP: gp, trav, reload, gunName: noGun ? addRk.short + ' × ' + addRk.n : rkt ? g.short + ' × ' + LN.pos.length : g.short + ' L/' + Math.round(bp.gun.L), addRk, noGun, losHull: losRay(hullTris, (yn + yt) / 2 + 0.1), losTur: losRay(turTris, gy + 0.15), warn };
   const sightP = V(camP[0] * K, camP[1] * K, camP[2] * K);
   const prof = {
     id: 'c', name: bp.name, custom: true, drive,
@@ -1687,7 +1740,7 @@ export function buildVehicle(bp0, opts = {}) {
     gears, gearN: nR, gearNames, eng: { kW, type: E.type }, tcStall: TR.tc, eff: TR.eff, pivot: TR.pivot,
     massKg: total * 1000, cgZ: cgZ * K, cgY, Ip, Ir, gunH: gy, susp: { name: SU.name, f: SU.f, z: SU.z, bump: SU.bump, droop: SU.droop }, groundY: 0,
     hl: Math.max(L / 2, zN, -zR0) * K, hw: (drive === 'wheel' ? trackX + tw / 2 : trackX + tw / 2) * K, hh: (yt + H + 0.3) * K,
-    trav, travLim: casemate ? 12 * D2R : rkt ? 110 * D2R : null, elev: rkt ? [-6, 45] : [g.era === 'ww2' ? -8 : -10, casemate ? 15 : g.howitzer ? 70 : 20], howitzer: !!g.howitzer, rocket: rkt ? g.rocket : 0, rk: rkt ? g.rk : null, rails: rkt ? br.pos : null, addRk, noGun, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
+    trav, travLim: casemate ? 12 * D2R : rkt ? 110 * D2R : addRk && addRk.lim || null, elev: rkt ? [-6, 45] : [g.era === 'ww2' ? -8 : -10, casemate ? 15 : g.howitzer ? 70 : 20], howitzer: !!g.howitzer, rocket: rkt ? LN.pos.length : 0, rk: rkt ? g.rk : null, ripple: rkt ? rkPace(g, LN.pos.length).ripple : 0, rails: rkt ? br.pos : null, addRk, noGun, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
     wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.steer), fixed = st.filter(q => !q.steer); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr) * K; })(),
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan', ...(rkt ? { barrel: 'Rel roket', optics: 'Panorama bidik' } : {}) } : null,
     rollers: rollerZ.map(q => q.map(v => v * K)), slack: drive === 'half' ? 0.005 : g.era === 'ww2' ? 0.01 : 0.007, // spare length of the tracks
