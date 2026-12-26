@@ -1,5 +1,7 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Hapus akun dan tentang game", "Delete account and About", "Удаление аккаунта и «Об игре»"],
+  ["Layar Akun: akun cloud kini bisa dihapus beserta datanya, dan ada kartu Tentang game berisi kredit musik dan kebijakan privasi.", "Account screen: the cloud account can now be deleted with its data, and a new About card shows the music credits and the privacy policy.", "Экран аккаунта: облачный аккаунт теперь можно удалить вместе с данными; в разделе «Об игре» — авторы музыки и политика конфиденциальности."],
   ["Menu utama baru", "New main menu", "Новое главное меню"],
   ["Menu utama kini lebih sederhana: tombol berada dalam satu baris di bawah, sehingga kendaraan Anda terlihat jelas.", "The main menu is simpler: the buttons are in one row at the bottom, so your vehicle is in clear view.", "Главное меню стало проще: кнопки в один ряд внизу, и вашу машину хорошо видно."],
   ["Intro menjadi layar loading", "The intro is the loading screen", "Заставка стала экраном загрузки"],

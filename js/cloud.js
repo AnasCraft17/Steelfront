@@ -18,6 +18,7 @@ const ERR = {
   TOO_MANY_ATTEMPTS_TRY_LATER: 'Terlalu banyak percobaan. Coba lagi nanti.',
   OPERATION_NOT_ALLOWED: 'Metode login ini belum diaktifkan di Firebase.',
   CONFIGURATION_NOT_FOUND: 'Login belum diaktifkan di Firebase (Authentication → Get started).',
+  CREDENTIAL_TOO_OLD_LOGIN_AGAIN: 'Demi keamanan: keluar, masuk lagi, lalu tekan Hapus akun sekali lagi.',
   TOKEN_EXPIRED: 'Sesi berakhir, silakan masuk lagi.',
   INVALID_REFRESH_TOKEN: 'Sesi berakhir, silakan masuk lagi.',
   PERMISSION_DENIED: 'Server menolak akses (cek aturan Firestore, lihat README).',
@@ -54,6 +55,14 @@ export class Cloud {
       .then(j => this.signed(j, 'google'));
   }
   logout() { this.auth = null; this.keep(); }
+  // deletes the saved progress first, then the account itself; if either fails it throws and the player stays signed in
+  async deleteAccount() {
+    const t = await this.token(); let r;
+    try { r = await fetch(this.docUrl(), { method: 'DELETE', headers: { Authorization: 'Bearer ' + t } }); } catch (e) { throw new Error('Tidak ada koneksi internet.'); }
+    if (!r.ok && r.status !== 404) { const j = await r.json().catch(() => ({})); throw new Error(msg(j.error && j.error.status)); }
+    await this.idt('delete', { idToken: t });
+    this.logout();
+  }
 
   async token() {
     const a = this.auth; if (!a) throw new Error('Belum masuk.');

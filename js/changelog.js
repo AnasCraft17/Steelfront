@@ -3,6 +3,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 143, title: 'Hapus akun dan tentang game', items: [
+    'Layar Akun: akun cloud kini bisa dihapus beserta datanya, dan ada kartu Tentang game berisi kredit musik dan kebijakan privasi.',
+  ] },
   { id: 142, title: 'Menu utama baru', items: [
     'Menu utama kini lebih sederhana: tombol berada dalam satu baris di bawah, sehingga kendaraan Anda terlihat jelas.',
   ] },

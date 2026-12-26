@@ -358,7 +358,7 @@ class Game {
   // in the Android app: compare the installed versionCode with the latest CI build (GitHub release notes carry
   // "versionCode=N") and offer an in-app update (download + system installer; same signing key, so it updates)
   checkUpdate() {
-    const A = window.Android; if (!A || !A.versionCode || !A.downloadUpdate) return;
+    const A = window.Android; if (!A || !A.versionCode || !A.downloadUpdate || (A.isStore && A.isStore())) return; // (Google Play updates its own version)
     const APK = 'https://github.com/AnasCraft17/Steelfront/releases/download/apk-latest/SteelFront.apk';
     let mine = 0; try { mine = A.versionCode(); } catch (e) { return; }
     fetch('https://api.github.com/repos/AnasCraft17/Steelfront/releases/tags/apk-latest', { headers: { Accept: 'application/vnd.github+json' } })
@@ -435,6 +435,13 @@ class Game {
     $('btnRegister').onclick = () => { const [e, p] = cred(); st('Mendaftar…'); signed(C.register(e, p)); };
     $('btnReset').onclick = () => { const [e] = cred(); if (!e) return st('Isi email dulu.'); C.resetPassword(e).then(() => st('Link reset kata sandi dikirim ke ' + e)).catch(x => st(x.message)); };
     $('btnLogout').onclick = () => { upload().finally(() => { C.logout(); LS('steelfront.sync', null); draw(); st('Keluar. Progres tetap ada di perangkat ini.'); }); };
+    // delete the account: the second tap within 6 s does it; progress on this device stays (guest)
+    let sure = 0; const del = $('btnDelAcc'), calm = () => { clearTimeout(sure); sure = 0; del.textContent = 'Hapus akun'; };
+    del.onclick = () => {
+      if (!sure) { del.textContent = 'Yakin? Ketuk lagi untuk menghapus'; sure = setTimeout(calm, 6000); return; }
+      calm(); clearTimeout(timer); choosing = null; del.disabled = true; st('Menghapus akun…');
+      C.deleteAccount().then(() => { LS('steelfront.sync', null); draw(); st('Akun dan data cloud sudah dihapus. Progres di perangkat ini tetap ada.'); }).catch(e => { draw(); st(e.message); }).finally(() => { del.disabled = false; });
+    };
     $('btnSyncNow').onclick = () => { st('Menyimpan…'); upload(); };
     $('btnLoadCloud').onclick = () => { st('Memuat…'); C.load().then(r => { if (!r) return st('Belum ada data di cloud.'); apply(r.data); this.menuRefresh(); LS('steelfront.sync', String(r.savedAt)); st('Progres dimuat dari cloud.'); }).catch(e => st(e.message)); };
     // Google: native account picker in the Android app, Google Identity Services button in a browser
@@ -448,6 +455,7 @@ class Game {
       };
       $('btnGoogleCloud').onclick = () => { st('Membuka akun Google…'); window.Android.googleIdToken(CLOUD.googleClientId); };
     } else if (C.configured) browserGoogleButton($('gBtnWrap'), tok => { st('Masuk…'); signed(C.google(tok)); });
+    $('btnPrivacy').onclick = () => { const u = 'https://github.com/AnasCraft17/Steelfront/blob/main/PRIVACY.md'; if (window.Android && window.Android.openUrl) window.Android.openUrl(u); else window.open(u, '_blank', 'noopener'); };
     draw();
     if (C.configured && C.signedIn) reconcile(false).catch(e => st(e.message));
   }

@@ -6,12 +6,12 @@ plugins {
 
 android {
     namespace = "com.steelfront.tank"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.steelfront.tank"
         minSdk = 26            // Android 8.0: WebGL2 + ES modules in System WebView
-        targetSdk = 35
+        targetSdk = 36
         // grows with every CI build so a newly installed APK is always an update of the previous one
         val build = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInt()
         versionCode = 100 + build
@@ -42,13 +42,16 @@ android {
         }
     }
 
+    buildFeatures { buildConfig = true }
     buildTypes {
         // the APK handed to players: same fixed key (installs as an update), but not marked debuggable, which
         // phone security scanners treat as a developer build and may refuse
-        debug { signingConfig = signingConfigs.getByName("debug"); isDebuggable = false; isJniDebuggable = false }
+        debug { signingConfig = signingConfigs.getByName("debug"); isDebuggable = false; isJniDebuggable = false; buildConfigField("boolean", "STORE", "false") }
+        // Google Play: no in-app APK installer (the permission is only in src/debug), updates come from the store.
+        // Not minified: the same code as the APK the players have already tried
         release {
-            isMinifyEnabled = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            isMinifyEnabled = false
+            buildConfigField("boolean", "STORE", "true")
             if (rootProject.file("keystore.properties").exists()) signingConfig = signingConfigs.getByName("release")
         }
     }

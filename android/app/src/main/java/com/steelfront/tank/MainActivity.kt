@@ -138,6 +138,9 @@ class MainActivity : AppCompatActivity() {
         }
         @JavascriptInterface fun isAndroid(): Boolean = true
 
+        /** true in the Google Play version: updates come from the store, the game does not look for an APK. */
+        @JavascriptInterface fun isStore(): Boolean = BuildConfig.STORE
+
         /** versionCode of the installed app, compared by the game with the latest CI build. */
         @JavascriptInterface
         fun versionCode(): Int {
@@ -154,6 +157,7 @@ class MainActivity : AppCompatActivity() {
          */
         @JavascriptInterface
         fun downloadUpdate(url: String) {
+            if (BuildConfig.STORE) return
             runOnUiThread {
                 try {
                     val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager

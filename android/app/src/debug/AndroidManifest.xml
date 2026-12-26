@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- only the APK handed out directly: in-app update, the downloaded APK goes to the system installer (the user confirms).
+     Google Play forbids this for apps from the store, so the release bundle does not have it -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+</manifest>
