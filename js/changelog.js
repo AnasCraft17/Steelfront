@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 151, title: 'Rak peluru ikut berkurang', items: [
+    'Tank 183 mm sekarang mengisi dalam dua tahap seperti aslinya: proyektil dari drum, lalu selongsong pendorong dari rak 9 tabung. Tiap pengisian mengosongkan satu tempat di drum dan satu tabung di rak.',
+    'Drum peluru sekarang maju tepat satu tempat untuk setiap peluru, berurutan, dan tidak lagi berputar terlalu jauh.',
+    'Pengisian howitzer diperbaiki: peluru dan bubuk mesiu masuk sepenuhnya ke laras dan tidak lagi ikut keluar bersama baki.',
+  ] },
   { id: 150, title: 'Palka pengemudi tidak terhalang lagi', items: [
     'Pada tank 183 mm, palka pengemudi digeser ke samping. Sekarang bebas dari kaki penyangga laras dan dudukan meriam.',
   ] },

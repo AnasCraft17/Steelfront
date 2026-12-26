@@ -15,7 +15,7 @@
 // values that are not published are estimates.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { casingOf, findPort, portGeo, howitzerGeo, drumGeo, drumDims } from './breech.js';
+import { casingOf, findPort, portGeo, howitzerGeo, drumGeo, drumDims, rackDims } from './breech.js';
 import { GUNS, gunOf, gunStats, buildBarrel, rocketGeo } from './design.js';
 
 const S = 0.92, K = 1 / S; // model units <-> metres (tank.js)
@@ -909,7 +909,7 @@ const matK = m => m === 'comp' ? 0.5 : 1; // composite: about half the weight fo
 export function buildVehicle(bp0, opts = {}) {
   const bp = sanitizeBP(bp0), h = bp.hull, r = bp.run, tu = bp.tur, drive = bp.drive;
   const E = ENGINES[bp.eng], TR = TRANS[bp.trans], SU = drive === 'wheel' && r.susp !== 'hydro' ? SUSP.coil : SUSP[r.susp];
-  let lockers = null, spade = null, tlock = null; // (a lorry's)
+  let lockers = null, spade = null, tlock = null, rackAt = null; // (a lorry's)
   const hullG = [], turG = [], parts = {}, plates = [], modules = [], stations = [], warn = [];
   const mass = { armour: 0, structure: 0, engine: E.t, trans: TR.t, susp: 0, tracks: 0, wheels: 0, gun: 0, turret: 0, crew: 0.4, ammo: 0, fuel: 0.9, misc: 1.2 };
   const mat = opts.mat || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.12 });
@@ -1368,7 +1368,7 @@ export function buildVehicle(bp0, opts = {}) {
       o.push(cylX(0.15, 0.13, s * xc, gyM, tz, METAL, 20), cylX(0.07, 0.16, s * xc, gyM, tz, DARK, 14)); for (const [dy, dz] of [[-0.35, 0.28], [-0.35, -0.28], [-0.55, 0]]) o.push(cylX(0.03, 0.11, s * xc, gyM + dy, tz + dz, METAL, 8));
       const a = new THREE.CylinderGeometry(0.06, 0.075, 0.62, 12); a.rotateX(0.5); a.translate(s * 0.4, ty0 + 0.55, tz + 0.52); o.push(paint(a, METAL));
     }
-    if (drum) { o.push(...drumGeo('table', cal, PAINT, METAL, { xc, ring: tu.ring }).map(q => (q.translate(0, ty0, tz), q))); return o; }
+    if (drum) { o.push(...drumGeo('table', cal, PAINT, METAL, { xc, ring: tu.ring }).map(q => (q.translate(0, ty0, tz), q))); rackAt = rackDims(cal, xc); rackAt.y += ty0; rackAt.z += tz; rackAt.e += tz; return o; }
     o.push(boxM(0.36, 0.46, 0.3, xc + 0.26, ty0 + 0.62, tz + 0.3, PAINT), boxM(0.28, 0.2, 0.02, xc + 0.26, ty0 + 0.7, tz + 0.14, GLASS), boxM(0.5, 0.04, 0.9, xc + 0.24, ty0 + 0.24, tz - 0.05, METAL), boxM(0.34, 0.07, 0.34, xc + 0.26, ty0 + 0.52, tz - 0.32, DARK), boxM(0.34, 0.34, 0.06, xc + 0.26, ty0 + 0.7, tz - 0.5, DARK), cylY(0.03, 0.26, xc + 0.26, ty0 + 0.37, tz - 0.32, METAL, 8));
     o.push(boxM(0.5, 0.04, 0.9, -xc - 0.24, ty0 + 0.24, tz - 0.05, METAL), boxM(0.3, 0.5, 0.5, -xc - 0.22, ty0 + 0.52, tz + 0.1, PAINT)); // rammer's hydraulic pack
     return o;
@@ -1871,7 +1871,7 @@ export function buildVehicle(bp0, opts = {}) {
     massKg: total * 1000, cgZ: cgZ * K, cgY, Ip, Ir, gunH: gy, susp: { name: SU.name, f: SU.f, z: SU.z, bump: SU.bump, droop: SU.droop }, groundY: 0,
     hl: Math.max(L / 2, zN, -zR0) * K, hw: (drive === 'wheel' ? trackX + tw / 2 : trackX + tw / 2) * K, hh: (yt + H + 0.3) * K,
     trav, travLim: casemate ? 12 * D2R : rkt ? 110 * D2R : addRk && addRk.lim || null, elev: rkt ? [-6, 45] : [drum ? -6 : g.era === 'ww2' ? -8 : -10, casemate || drum ? 15 : g.howitzer ? 70 : 20], howitzer: !!g.howitzer, rocket: rkt ? LN.pos.length : 0, rk: rkt ? g.rk : null, ripple: rkt ? rkPace(g, LN.pos.length).ripple : 0, rails: rkt ? br.pos : null, addRk, noGun, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
-    steering: steerGeo, casing, port, portHull: casemate, hbr: casing && open ? { cal, drum: drum ? drumDims(cal) : null } : null,
+    steering: steerGeo, casing, port, portHull: casemate, hbr: casing && open ? { cal, drum: drum ? drumDims(cal) : null, rack: rackAt } : null,
     wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.fr), fixed = st.filter(q => !q.fr); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr) * K; })(),
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan', ...(rkt ? { barrel: 'Rel roket', optics: 'Panorama bidik' } : {}) } : null,
     rollers: rollerZ.map(q => q.map(v => v * K)), slack: drive === 'half' ? 0.005 : g.era === 'ww2' ? 0.01 : 0.007, // spare length of the tracks
