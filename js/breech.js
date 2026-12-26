@@ -139,7 +139,7 @@ export function drumGeo(what, cal, paint, metal, q = {}) {
     return out;
   }
 }
-const FREE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.55 });
+const FREE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.55 }), FREE_IN = FREE.clone(); // (its own for the instanced ones: see roadside.js)
 const GEO = new Map(), geo = (k, f) => GEO.get(k) || (GEO.set(k, f()), GEO.get(k));
 const caseGeo = c => geo('c' + [c.r, c.len, c.brass], () => { const { r, len } = c, col = c.brass ? BRASS : STEEL, h = len / 2, neck = c.full ? c.cal * 0.52 : r * 0.96, sh = c.full ? h - len * 0.24 : h - 0.01;
   const inner = turn([[neck * 0.93, h], [neck * 0.93, h - Math.min(0.16, len * 0.5)], [0.001, h - Math.min(0.16, len * 0.5)]], DARK);
@@ -170,10 +170,10 @@ const drumCharge = c => geo('dp' + c.cal, () => { const r = c.r * 0.97, h = char
 function setupDrum(t, H, mk) {
   const K = 1 / S, D = H.drum, o = t.M.gunPivot, grp = (k, par) => { const g = new THREE.Group(); par.add(g); mk(k, g); return g; }, h = t.hbr = { D, K, block: grp('hblock', t.barrelRecoil), tray: grp('htray', t.gunFrame), drum: new THREE.Group(), step: 0, F: -1 };
   h.drum.position.set(o.x + D.x * K, o.y + D.y * K, o.z); t.gunFrame.add(h.drum); grp('hdrum', h.drum).children.forEach(m => m.position.copy(h.drum.position).negate());
-  const c = t.M.casing, g = drumShell(c, D), I = h.rounds = new THREE.InstancedMesh(g, FREE, D.n); I.scale.setScalar(K); I.frustumCulled = false; I.castShadow = I.receiveShadow = true; I.userData.extra = true; h.drum.add(I);
+  const c = t.M.casing, g = drumShell(c, D), I = h.rounds = new THREE.InstancedMesh(g, FREE_IN, D.n); I.scale.setScalar(K); I.frustumCulled = false; I.castShadow = I.receiveShadow = true; I.userData.extra = true; h.drum.add(I);
   const free = (q, par) => { const m = new THREE.Mesh(q, FREE); m.scale.setScalar(K); m.castShadow = m.receiveShadow = true; m.userData.extra = true; m.visible = false; par.add(m); return m; }; h.round = free(g, t.gunFrame);
   const q = drumCharge(c), R = h.R = H.rack; h.Ls = shellLen(c, D); h.Lc = chargeLen(c); h.charge = free(q, t.turretMesh); // (the rack stands on the turntable, it does not follow the gun up and down)
-  const J = h.charges = new THREE.InstancedMesh(q, FREE, 9); J.scale.setScalar(K); J.frustumCulled = false; J.receiveShadow = true; J.userData.extra = true; t.turretMesh.add(J); h.tube = i => V(R.x + (i % 3 - 1) * R.p, R.y + (1 - (i / 3 | 0)) * R.p, R.e + 0.045 + h.Lc / 2); // (tube 0..8 from the top)
+  const J = h.charges = new THREE.InstancedMesh(q, FREE_IN, 9); J.scale.setScalar(K); J.frustumCulled = false; J.receiveShadow = true; J.userData.extra = true; t.turretMesh.add(J); h.tube = i => V(R.x + (i % 3 - 1) * R.p, R.y + (1 - (i / 3 | 0)) * R.p, R.e + 0.045 + h.Lc / 2); // (tube 0..8 from the top)
   const rod = new THREE.CylinderGeometry(0.03, 0.03, 1, 8); rod.rotateX(Math.PI / 2); rod.translate(0, 0, -0.5); h.rod = free(tint(rod, STEEL), t.gunFrame); const hd = new THREE.CylinderGeometry(H.cal * 0.4, H.cal * 0.4, 0.05, 14); hd.rotateX(Math.PI / 2); h.head = free(tint(hd, DARK), t.gunFrame);
 }
 const _m = new THREE.Matrix4();

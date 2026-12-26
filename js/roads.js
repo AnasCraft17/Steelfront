@@ -147,6 +147,7 @@ function roadSurface(T, parts) {
       const key = cj * n + ci; let a = cells.get(key); if (!a) cells.set(key, a = []); a.push(t);
     }
   }
+  T.roadCells = f => { for (const k of cells.keys()) f((k % n) * C - HALF, Math.floor(k / n) * C - HALF, C); };
   T.roadAt = (x, z) => {
     const a = cells.get(Math.floor((z + HALF) / C) * n + Math.floor((x + HALF) / C)); if (!a) return -Infinity;
     let best = -Infinity;

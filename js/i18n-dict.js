@@ -576,6 +576,7 @@ export const DICT = [
   ["Kesempatan Anda di pertempuran ini sudah habis", "You have no chances left in this battle", "У вас не осталось попыток в этом бою"],
   ["PvP tim", "Team PvP", "Командный PvP"],
   ["Mabar sandbox", "Sandbox together", "Песочница вместе"],
+  ["Menyiapkan kendaraan tempur…", "Preparing the combat vehicles…", "Подготовка боевых машин…"],
   ["Menyiapkan renderer…", "Preparing the renderer…", "Подготовка графики…"],
   ["Membangun medan # km…", "Building a # km battlefield…", "Создание местности # км…"],
   ["Membangun kota, desa, jembatan…", "Building cities, villages, bridges…", "Создание городов, деревень, мостов…"],

@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 153, title: 'Lebih lancar, patah-patah berkurang', items: [
+    'Tembakan, ledakan, pohon tumbang, dan tank yang baru terlihat tidak lagi membuat game tersendat: semuanya disiapkan saat pertempuran dimuat.',
+    'Mode dengan gelombang musuh dan 10 lawan 10 menampilkan layar persiapan kendaraan saat pertama kali dimainkan. Setelah itu musuh baru muncul tanpa jeda.',
+    'Beban prosesor lebih rendah. Kualitas grafik, resolusi dan jarak pandang tetap.',
+  ] },
   { id: 152, title: 'Game lebih ringan untuk HP low end', items: [
     'Beban prosesor dan jumlah gambar per frame turun jauh, paling terasa di 10 lawan 10. Kualitas grafik, resolusi dan jarak pandang tidak dikurangi.',
     'Roda dan rantai tank berputar sesuai kecepatan aslinya. Sebelumnya bisa berputar dua kali terlalu cepat pada FPS rendah.',

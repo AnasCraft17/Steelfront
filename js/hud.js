@@ -139,13 +139,16 @@ export class HUD {
   // crossed = crew member out), tracks, gun barrel, STAB (stabiliser) and fire / knocked-out warnings
   drawDamage() {
     const P = this.g.player, c = this.dmg; if (!c || !P) return;
+    // drawn again only when something on it has changed (redrawing it costs the phone a new picture upload)
+    const cam = this.g.camYaw - P.yaw - P.turretYaw; let sg = P.root.id + (P.alive ? 'a' : '') + (P.fire ? 'f' : '') + (P.engineOn ? 'e' : '') + Math.round(cam * 500) + ',' + Math.round(P.turretYaw * 500);
+    for (const k in P.modules) { const h = P.modules[k].hp; sg += h <= 0 ? 'x' : h < 50 ? 'd' : 'o'; } sg += P.modules.turretDrive.hp > 30 ? 's' : '';
+    if (this.icon && this.icon.t === P && sg === this._dmgS && (this._dmgN = (this._dmgN || 0) + 1) < 30) return; this._dmgS = sg; this._dmgN = 0; // (every half second in any case)
     const W = 240, R = 116; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, W);
     c.save(); c.translate(W / 2, W / 2);
     c.fillStyle = 'rgba(16,26,44,.5)'; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill();
     c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, R - 1, 0, 7); c.stroke();
     c.strokeStyle = 'rgba(255,255,255,.14)'; c.beginPath(); c.arc(0, 0, R * 0.72, 0, 7); c.stroke();
     // turret-up view: the turret always points up, the hull turns under it (camera cone relative to the turret)
-    const cam = this.g.camYaw - P.yaw - P.turretYaw;
     c.save(); c.rotate(-cam); const gr = c.createRadialGradient(0, 0, 10, 0, 0, R); gr.addColorStop(0, 'rgba(255,255,255,.32)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = gr; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R - 3, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42); c.closePath(); c.fill(); c.restore();
     if (!this.icon || this.icon.t !== P) this.icon = new TankIcon(P, R); const I = this.icon; // the tank's own shape, from its 3D model
@@ -235,6 +238,7 @@ export class HUD {
     const c = this.cmp, W = 600, H = 64, P = this.g.player; if (this.mmYaw === undefined) return;
     const toDeg = y => ((180 - y * 180 / Math.PI) % 360 + 360) % 360;
     const deg = toDeg(this.mmYaw), px = 5.2; // pixels per degree on the canvas (±57° visible)
+    const sg = Math.round(deg * 40) + (P ? ',' + Math.round(toDeg(P.yaw + P.turretYaw) * 20) : ''); if (sg === this._cmpS && (this._cmpN = (this._cmpN || 0) + 1) < 30) return; this._cmpS = sg; this._cmpN = 0;
     c.clearRect(0, 0, W, H);
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 4;
     const NAMES = pick(DIRS.id, DIRS.en, DIRS.ru);

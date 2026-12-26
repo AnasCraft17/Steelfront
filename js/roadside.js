@@ -156,11 +156,13 @@ export class Roadside {
     const L = lampGeometries(), G = signGeometries(), atlas = signAtlas(false), atlasB = signAtlas(true); if (atlas) langHooks.push(() => signAtlas(false, atlas));
     const steel = new THREE.MeshStandardMaterial({ color: 0x8e9396, roughness: 0.45, metalness: 0.7 });
     const dark = new THREE.MeshStandardMaterial({ color: 0x3a3d40, roughness: 0.5, metalness: 0.6 });
-    this.lensMat = new THREE.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffc98a, emissiveIntensity: 0, roughness: 0.2 });
+    this.lensMat = new THREE.MeshStandardMaterial({ color: 0xfff4e0, emissive: 0xffc98a, emissiveIntensity: 0, roughness: 0.2 }); this.lensOne = this.lensMat.clone();
     this.poolMat = new THREE.MeshBasicMaterial({ map: poolTexture(), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 });
     const front = atlas ? cellMaterial(atlas) : new THREE.MeshStandardMaterial({ color: 0xc8141c });
     const back = atlasB ? cellMaterial(atlasB, { roughness: 0.6 }) : new THREE.MeshStandardMaterial({ color: 0x8a8c8e });
-    this.mats = { steel, dark, front, back, atlas, atlasB };
+    // (a material drawn both instanced and by itself makes the renderer look up its program again at every change: the pieces
+    // that were knocked over have their own)
+    this.mats = { steel: steel.clone(), dark: dark.clone(), front, back, atlas, atlasB };
     this.geo = { L, G };
     const IM = (geo, mat, n, shadow) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n)); m.count = n; m.castShadow = !!shadow; m.receiveShadow = true; this.group.add(m); return m; };
     const nl = this.lamps.length, ns = this.signs.length;
@@ -198,7 +200,7 @@ export class Roadside {
     const g = new THREE.Group(); g.position.set(o.x, o.y, o.z);
     const inner = new THREE.Group(); inner.rotation.y = o.rot; g.add(inner);
     if (o.what === 'lamp') {
-      const L = this.geo.L; inner.add(new THREE.Mesh(L.metal, this.mats.steel), new THREE.Mesh(L.head, this.mats.dark), new THREE.Mesh(L.lens, this.lensMat));
+      const L = this.geo.L; inner.add(new THREE.Mesh(L.metal, this.mats.steel), new THREE.Mesh(L.head, this.mats.dark), new THREE.Mesh(L.lens, this.lensOne));
     } else {
       const G = this.geo.G, c = cellOf(o.type), plate = (geo, atlas, col) => { const gg = geo.clone(); gg.deleteAttribute('aCell'); const uv = gg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.25 + c[0], uv.getY(i) * 0.5 + c[1]); return new THREE.Mesh(gg, atlas ? new THREE.MeshStandardMaterial({ map: atlas, alphaTest: 0.5, roughness: 0.55 }) : new THREE.MeshStandardMaterial({ color: col })); };
       inner.add(new THREE.Mesh(G.post, this.mats.steel), plate(G.front, this.mats.atlas, 0xc8141c), plate(G.back, this.mats.atlasB, 0x8a8c8e));
@@ -215,7 +217,7 @@ export class Roadside {
   }
   // street lights on at dusk / night
   setNight(on, k = 1) {
-    this.lensMat.emissiveIntensity = on ? 3.2 * k : 0;
+    this.lensMat.emissiveIntensity = this.lensOne.emissiveIntensity = on ? 3.2 * k : 0;
     this.im.pool.visible = on; this.poolMat.opacity = Math.min(1, k);
   }
 }

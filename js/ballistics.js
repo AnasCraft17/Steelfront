@@ -258,7 +258,7 @@ export class Ballistics {
   simulateDrop(A, ang, r) { // height at horizontal distance r for launch angle ang
     let x = 0, y = 0, vx = Math.cos(ang) * A.v0, vy = Math.sin(ang) * A.v0; const dt = 0.01;
     for (let i = 0; i < 2000 && x < r; i++) {
-      const sp = Math.hypot(vx, vy), k = Math.max(0, 1 - A.drag * sp * dt);
+      const k = Math.max(0, 1 - A.drag * Math.sqrt(vx * vx + vy * vy) * dt);
       vx *= k; vy = vy * k - G * dt; x += vx * dt; y += vy * dt;
     }
     return y;

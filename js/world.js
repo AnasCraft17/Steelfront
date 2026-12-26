@@ -718,10 +718,23 @@ export class World {
     for (let i = x0; i <= x1; i++) for (let k = z0; k <= z1; k++) { const a = this.phash.get(hkey(i, k)); if (a) for (const o of a) if (o.alive && !seen.has(o)) { seen.add(o); out.push(o); } }
     return out;
   }
+  // 1 for every 8 m cell a road, path, pad, deck or bridge approach reaches into (see groundAt)
+  builtGrid() {
+    const GN = 2 * HALF / HC, B = this._built = new Uint8Array(GN * GN); this._builtP = this.pads; this._builtA = this.approach; this._builtR = this.T.roadAt; this._builtH = this.paths;
+    const mark = (x0, x1, z0, z1) => { for (let k = Math.max(0, Math.floor((z0 + HALF) / HC)); k <= Math.min(GN - 1, Math.floor((z1 + HALF) / HC)); k++) for (let i = Math.max(0, Math.floor((x0 + HALF) / HC)); i <= Math.min(GN - 1, Math.floor((x1 + HALF) / HC)); i++) B[k * GN + i] = 1; };
+    for (const l of [this.paths, this.pads]) if (l) for (const p of l) mark(p.x - p.hx, p.x + p.hx, p.z - p.hz, p.z + p.hz);
+    if (this.approach) for (const a of this.approach) mark(Math.min(a.xe, a.xf), Math.max(a.xe, a.xf), BRIDGE.z - a.half, BRIDGE.z + a.half);
+    if (this.T.roadCells) this.T.roadCells((x, z, s) => mark(x, x + s - 0.01, z, z + s - 0.01));
+    for (const l of this.hash.values()) for (const b of l) if (b.deck) mark(b.x - b.hx, b.x + b.hx, b.z - b.hz, b.z + b.hz);
+    return B;
+  }
   // Highest walkable support (terrain or bridge deck / rubble-free slab) below refY + step
   // bare: without the rubble lying on it (where falling pieces come to rest)
   groundAt(x, z, refY, bare = false) {
     let h = this.T.heightAt(x, z);
+    // most of the map is bare ground: one look at an 8 m grid tells whether anything built can lie here at all
+    const gi = Math.floor((x + HALF) / HC), gk = Math.floor((z + HALF) / HC), GN = 2 * HALF / HC;
+    if (!this.testCourse && gi >= 0 && gk >= 0 && gi < GN && gk < GN && !(this._built && this._builtP === this.pads && this._builtA === this.approach && this._builtR === this.T.roadAt && this._builtH === this.paths ? this._built : this.builtGrid())[gk * GN + gi]) return !bare && this.rub ? h + this.rub.at(x, z) : h;
     if (this.T.roadAt) { const r = this.T.roadAt(x, z); if (r > h) h = r; } // the drawn road surface (see roads.js)
     if (this.mb && this.mb.mounds.length) { const m = this.mb.heightAt(x, z); if (m > h) h = m; } // rubble heaps
     if (this.paths) { // house paths: the stones lie PATH_LIFT above the terrain, sloping with it

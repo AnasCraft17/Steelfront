@@ -543,12 +543,15 @@ ${lk ? `{ float n = sN(vSt * 16.0), m = sN(vSt * 70.0 + 5.0), k = clamp(vColor.g
 const LINK_Y = ['0.015', '0.085'];
 const beltK = M => (M.stations.length - 1) * 3 + 1;
 function beltShader(mat, U, M) {
-  const ST = M.stations, n = ST.length, stZ = ST.map(s => s.z.toFixed(3)).join(', '), lk = !!M.links;
-  const KD = beltK(M), z0 = ST[0].z, dz = (ST[n - 1].z - z0) / (KD - 1);
+  // (the tank's own measures are uniforms, not numbers in the source: one program serves every tank, or the game would stand
+  // still for a new one each time a model it has not drawn yet drives into view)
+  const ST = M.stations, n = ST.length, lk = !!M.links;
+  const KD = beltK(M), z0 = ST[0].z, dz = (ST[n - 1].z - z0) / (KD - 1), KM = KD <= 48 ? 48 : KD;
+  const uB = { value: new THREE.Vector4(z0, dz, KD - 1, 0) }, uE = { value: new THREE.Vector2(M.beltFade ? M.beltFade[0] : M.trackTop + 0.1, M.beltFade ? M.beltFade[1] : M.trackTop + 0.53) };
   mat.onBeforeCompile = sh => {
-    sh.uniforms.uTrD = U.uTrD; sh.uniforms.uSag = U.uSag; sh.uniforms.uSagP = U.uSagP; if (lk) sh.uniforms.uF = U.uF;
+    sh.uniforms.uTrD = U.uTrD; sh.uniforms.uBelt = uB; sh.uniforms.uBeltE = uE; sh.uniforms.uSag = U.uSag; sh.uniforms.uSagP = U.uSagP; if (lk) sh.uniforms.uF = U.uF;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-uniform float uTrD[${KD}];
+uniform float uTrD[${KM}]; uniform vec4 uBelt; uniform vec2 uBeltE;
 ${SAG_PARS}${lk ? `
 uniform float uF; varying vec3 vSt; attribute vec3 _lc0; attribute vec3 _lc1;` : ''}`).replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>${lk ? `
 { float da = (_lc1.z - _lc0.z) * uF, c = cos(da), s = sin(da); objectNormal.zy = vec2(objectNormal.z * c - objectNormal.y * s, objectNormal.z * s + objectNormal.y * c); }` : ''}
@@ -561,13 +564,13 @@ ${lk ? `{
 }` : ''}
 {
   float sag = sagAt(transformed.z, transformed.y).x; // the slack top run
-  float tr = 0.0; float u = (transformed.z - ${z0.toFixed(4)}) / ${dz.toFixed(5)};
-  if (u >= 0.0 && u <= ${(KD - 1).toFixed(1)}) { int i = int(min(floor(u), ${(KD - 2).toFixed(1)})); tr = mix(uTrD[i], uTrD[i + 1], u - float(i)); }
-  transformed.y += tr * (1.0 - smoothstep(${(M.beltFade ? M.beltFade[0] : M.trackTop + 0.1).toFixed(3)}, ${(M.beltFade ? M.beltFade[1] : M.trackTop + 0.53).toFixed(3)}, transformed.y)) + sag;
+  float tr = 0.0; float u = (transformed.z - uBelt.x) / uBelt.y;
+  if (u >= 0.0 && u <= uBelt.z) { int i = int(min(floor(u), uBelt.z - 1.0)); tr = mix(uTrD[i], uTrD[i + 1], u - float(i)); }
+  transformed.y += tr * (1.0 - smoothstep(uBeltE.x, uBeltE.y, transformed.y)) + sag;
 }`);
     sh.fragmentShader = steelFrag(sh.fragmentShader, lk);
   };
-  mat.customProgramCacheKey = () => 'belt2' + M.id + (M.custom ? stZ + (M.beltFade || '') : '');
+  mat.customProgramCacheKey = () => 'belt3' + (lk ? 'L' : '') + KM;
 }
 // fragments of a skirt panel's geometry: triangles grouped into a 3 (along) x 2 (high) grid by their centre
 const fragCache = new WeakMap();
@@ -1240,10 +1243,14 @@ export class Tank {
   }
   // ground height under every road wheel, into wheelGround; returns the mean
   sampleGround() {
+    // standing still the ground under the wheels stays what it was: looked at again only every 8th step (rubble may land there)
+    const q = this._gs || (this._gs = { x: NaN, z: 0, y: 0, yaw: 0, p: 0, r: 0, n: 0, v: 0 }), E = 2e-4;
+    if (Math.abs(q.x - this.pos.x) < E && Math.abs(q.z - this.pos.z) < E && Math.abs(q.yaw - this.yaw) < E && Math.abs(q.y - this.y) < 0.01 && Math.abs(q.p - this.pitch) < E && Math.abs(q.r - this.roll) < E && ++q.n < 8) return q.v;
+    if (this.unseen && !this.isPlayer && q.x === q.x && (q.skip = !q.skip)) return q.v; // off the screen: every other step (1/60 s) is plenty
+    q.x = this.pos.x; q.z = this.pos.z; q.yaw = this.yaw; q.y = this.y; q.p = this.pitch; q.r = this.roll; q.n = 0;
     const w = this.game.world, f = this.forward, r = this.right;
     // sample ground under each road wheel (both tracks)
     let n = 0, sx = 0, sz = 0, sy = 0, sxx = 0, szz = 0, sxy = 0, szy = 0, sxz = 0;
-    const pts = [];
     for (let i = 0; i < this.M.stations.length; i++) {
       if (!this.M.stations[i].road) continue;
       for (const side of [1, -1]) {
@@ -1270,7 +1277,7 @@ export class Tank {
         n++; sx += lx; sz += lz; sy += gy; sxx += lx * lx; szz += lz * lz; sxy += lx * gy; szy += lz * gy; sxz += lx * lz;
       }
     }
-    return sy / n;
+    return q.v = sy / n;
   }
   suspension(dt) {
     const a = this.sampleGround(), n = this.M.stations.filter(q => q.road).length * 2;
