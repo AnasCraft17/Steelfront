@@ -68,6 +68,11 @@ export class Audio {
     this.duck = c.createGain(); this.duck.connect(this.master);
     this.world.connect(this.lp); this.lp.connect(this.duck);
     this.own = c.createGain(); this.ownLp = c.createBiquadFilter(); this.ownLp.type = 'lowpass'; this.ownLp.frequency.value = 20000; this.own.connect(this.ownLp); this.ownLp.connect(this.duck);
+    // the player's own gun goes past the duck stage: a crew member speaking never turns the shot down. The soft clipper gives
+    // it body (a longer, denser bang at the same peak), which is what a phone's small speaker can still make loud
+    this.gun = c.createGain(); this.gunLp = c.createBiquadFilter(); this.gunLp.type = 'lowpass'; this.gunLp.frequency.value = 20000;
+    { const sh = c.createWaveShaper(), k = new Float32Array(1024); for (let i = 0; i < 1024; i++) k[i] = Math.tanh((i / 511.5 - 1) * 2.4) * 0.86; sh.curve = k; const pre = c.createGain(); pre.gain.value = 0.5; // (the shaper's input range is +-1)
+      this.gun.connect(pre); pre.connect(sh); sh.connect(this.gunLp); this.gunLp.connect(this.master); }
     // crew intercom chain: cut the rumble below the voice, lift speech presence (2.5-3.5 kHz) and compress so
     // quiet syllables stay audible over the engine
     const vhp = c.createBiquadFilter(); vhp.type = 'highpass'; vhp.frequency.value = 220;
@@ -163,7 +168,7 @@ export class Audio {
     if (!this.ctx || this.interior === on) return; this.interior = on;
     const t = this.ctx.currentTime;
     this.lp.frequency.setTargetAtTime(on ? 700 : 20000, t, 0.08);
-    this.ownLp.frequency.setTargetAtTime(on ? 1800 : 20000, t, 0.08);
+    this.ownLp.frequency.setTargetAtTime(on ? 1800 : 20000, t, 0.08); this.gunLp.frequency.setTargetAtTime(on ? 2400 : 20000, t, 0.08);
   }
   setListener(cam) {
     if (!this.ctx) return; const L = this.ctx.listener; const p = cam.position;
@@ -191,21 +196,21 @@ export class Audio {
     return loud > (this.live < 14 ? 0.015 : this.live < 24 ? 0.06 : this.live < 36 ? 0.2 : 0.6);
   }
   count(s) { this.live++; s.onended = () => { this.live--; }; }
-  play(name, pos, { vol = 1, rate = 1, ref = 15, own = false, delay = true, from = 0 } = {}) {
+  play(name, pos, { vol = 1, rate = 1, ref = 15, own = false, delay = true, from = 0, bus = this.own } = {}) {
     if (!this.ready || !this.buf[name] || !this.room(pos, vol, ref, own)) return;
     const c = this.ctx, s = c.createBufferSource(); this.count(s); s.buffer = this.buf[name]; s.playbackRate.value = rate;
     const g = c.createGain(); g.gain.value = vol; s.connect(g);
-    if (pos && !own) { const p = this.panner(pos, ref); g.connect(p); p.connect(this.world); } else g.connect(own ? this.own : this.world);
+    if (pos && !own) { const p = this.panner(pos, ref); g.connect(p); p.connect(this.world); } else g.connect(own ? bus : this.world);
     s.start(c.currentTime + (delay && pos && !own ? this.delayFor(pos) : 0), from);
     return s;
   }
-  noise(pos, { dur = 1, f0 = 800, f1 = 100, q = 0.7, vol = 1, attack = 0.005, type = 'lowpass', own = false, ref = 20 } = {}) {
+  noise(pos, { dur = 1, f0 = 800, f1 = 100, q = 0.7, vol = 1, attack = 0.005, type = 'lowpass', own = false, ref = 20, bus = this.own } = {}) {
     if (!this.ctx || !this.room(pos, vol, ref, own)) return; const c = this.ctx, t = c.currentTime + (pos && !own ? this.delayFor(pos) : 0);
     const s = c.createBufferSource(); this.count(s); s.buffer = this.noiseBuf; s.loop = true;
     const f = c.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
     const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     s.connect(f); f.connect(g);
-    if (pos && !own) { const p = this.panner(pos, ref); g.connect(p); p.connect(this.world); } else g.connect(own ? this.own : this.world);
+    if (pos && !own) { const p = this.panner(pos, ref); g.connect(p); p.connect(this.world); } else g.connect(own ? bus : this.world);
     s.start(t, Math.random()); s.stop(t + dur + 0.05);
   }
   tone(pos, { freqs = [440], dur = 0.5, vol = 0.3, type = 'sine', sweep = 1, own = false, ref = 15 } = {}) {
@@ -215,10 +220,20 @@ export class Audio {
     for (const fq of freqs) { const o = c.createOscillator(); o.type = type; o.frequency.setValueAtTime(fq, t); o.frequency.exponentialRampToValueAtTime(fq * sweep, t + dur); o.connect(out); o.start(t); o.stop(t + dur + 0.05); }
   }
   // ---------- game sounds ----------
-  cannon(pos, own) {
-    this.play('cannon', pos, { vol: own ? 1.0 : 1.6, ref: 60, own });
-    this.noise(pos, { dur: 0.6, f0: 3000, f1: 60, vol: own ? 0.6 : 0.8, own, ref: 60 });
-    if (own) this.noise(null, { dur: 1.4, f0: 220, f1: 30, vol: 0.9, own: true }); // recoil rumble in hull
+  // big: a 155 mm howitzer: deeper, louder and longer than the tank's gun, with a heavy blast rolling after the crack
+  cannon(pos, own, big = false) {
+    const bus = this.gun;
+    if (big) {
+      const o = { own, bus, ref: 95 };
+      this.play('cannon', pos, { ...o, vol: own ? 4.5 : 2.2, rate: 0.8 });
+      this.sfx('expl', pos, { ...o, vol: own ? 3.2 : 1.3, rate: 0.68 }); this.sfx('boom_low', pos, { ...o, vol: own ? 1.3 : 1.6, rate: 0.75 });
+      this.noise(pos, { ...o, dur: 1.2, f0: 2600, f1: 220, vol: own ? 3.2 : 1.2 });
+      if (own) this.noise(null, { ...o, dur: 2.2, f0: 260, f1: 30, vol: 1.0 });
+      return;
+    }
+    this.play('cannon', pos, { vol: own ? 1.7 : 1.6, ref: 60, own, bus });
+    this.noise(pos, { dur: 0.6, f0: 3000, f1: 60, vol: own ? 1.0 : 0.8, own, ref: 60, bus });
+    if (own) this.noise(null, { dur: 1.4, f0: 220, f1: 30, vol: 0.9, own: true, bus }); // recoil rumble in hull
   }
   // a rocket leaving its rail: a recorded launch (CC0) with a howl that slides down as it flies away
   // s: size of the rocket (1 = M-13): small ones hiss higher and softer, big ones roar deeper
@@ -328,7 +343,7 @@ export class Audio {
     if (kind === 'fire') { // the call that goes with our own shot: at once or not at all. It breaks into chatter and laying
       // calls (which used to keep it silent), and only gives way to a damage report or a result being spoken
       if (t - (V.last.fire ?? -99) < VGAP.fire || (t < V.end && V.pri >= 4)) return false;
-      V.last.fire = t; V.seq = null; V.q = V.q.filter(e => VPRI[e.k] >= 4); return this.sayNow('fire', 0.3); // (after the crack of the gun)
+      V.last.fire = t; V.seq = null; V.q = V.q.filter(e => VPRI[e.k] >= 4); return this.sayNow('fire', 0.02); // (with the shot itself: the bang is louder than the call, which carries on over its tail)
     }
     if (t - (V.last[grp] ?? -99) < (VGAP[grp] ?? 2)) return false;
     if (CHATTER(kind) && t < V.end + (kind.startsWith('dir_') ? 0.6 : QUIET)) return false; // the intercom was busy just now: let it go (laying calls follow each other closely)
@@ -350,6 +365,11 @@ export class Audio {
     if (t < V.end) { V.seq = [first, ...L]; return true; } // after the current line
     for (const k of kinds) V.last[k.startsWith('clk') ? 'enemy' : k] = t;
     return this.sayNow(first);
+  }
+  // seconds of near-silence before the voice starts in a recording
+  onset(b) {
+    if (b._on !== undefined) return b._on; const d = b.getChannelData(0); let p = 0, i = 0; for (let k = 0; k < d.length; k += 4) p = Math.max(p, Math.abs(d[k]));
+    while (i < d.length && Math.abs(d[i]) < p * 0.12) i++; return (b._on = Math.max(0, i / b.sampleRate - 0.008));
   }
   setRadio(on) { this.radio = on; this.voiceIn = on ? this.radioIn : this.cleanIn; }
   // radio: carrier hiss for the whole transmission and the squelch "kssh" when the key is let go
@@ -374,10 +394,11 @@ export class Audio {
     const b = this.buf['v_' + id + '_' + i]; if (!b) return false;
     if (V.cur && t < V.end) { try { V.cur.g.gain.setTargetAtTime(0, t, 0.02); V.cur.s.stop(t + 0.1); } catch (e) { /* ended */ } }
     const c = this.ctx, s = c.createBufferSource(); s.buffer = b; const g = c.createGain(); g.gain.value = 1.0 * S.voice;
-    s.connect(g); g.connect(this.voiceIn || this.master); const at = t + lead; s.start(at);
-    if (this.radio && this.noiseBuf) try { this.radioNoise(at, at + b.duration); } catch (e) { /* no noise */ }
+    const shot = kind === 'fire', skip = shot ? this.onset(b) : 0, vg = this.voiceBus.gain; vg.cancelScheduledValues(t); vg.setValueAtTime(shot ? 0.85 : 1.9, t); // (the call with the shot stays under the bang)
+    s.connect(g); g.connect(this.voiceIn || this.master); const at = t + lead; s.start(at, skip);
+    if (this.radio && this.noiseBuf) try { this.radioNoise(at, at + b.duration - skip); } catch (e) { /* no noise */ }
     // duck the battle (-6 dB) and the music (-9 dB) while the line plays, then bring them back smoothly
-    const end = at + b.duration;
+    const end = at + b.duration - skip;
     for (const [node, lv] of [[this.duck, 0.5], [this.musicDuck, 0.35]]) if (node) { node.gain.cancelScheduledValues(t); node.gain.setTargetAtTime(lv, at - 0.05, 0.04); node.gain.setTargetAtTime(1, end + 0.05, 0.25); }
     V.cur = { s, g }; V.pri = kind === 'fire' ? 6 : VPRI[kind]; /* (what follows a shot waits for the short call to end) */ V.end = end; (V.lastI = V.lastI || {})[id] = i;
     s.onended = () => { // the next queued line, after a short breath

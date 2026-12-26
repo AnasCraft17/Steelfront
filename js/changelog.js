@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 146, title: 'Suara tembakan lebih kuat dan serempak', items: [
+    'Howitzer 155 mm punya dentuman sendiri yang lebih berat, keras, dan panjang.',
+    'Teriakan "Fire" kini keluar bersamaan dengan tembakan dan tidak lagi menutupi suara meriam.',
+  ] },
   { id: 145, title: 'Konvoi di lapangan tembak, howitzer lebih kuat', items: [
     'Lapangan tembak: target bisa berupa konvoi 2 sampai 6 kendaraan. Atur formasinya (satu baris, dua baris, zigzag, baji, berjajar), spasinya, dan pilih jalan atau diam.',
     'Tank yang hancur langsung hilang bersama api, asap, dan puingnya begitu tank baru muncul.',

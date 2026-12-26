@@ -1734,7 +1734,7 @@ export class Tank {
     // ground blast
     const g = new THREE.Vector3(mz.x, this.game.world.groundAt(mz.x, mz.z, mz.y), mz.z);
     if (!aim) this.game.fx.dust(g, SURF[this.game.world.T.surfaceAt(g.x, g.z)].dust, this.game.fx.n(10), 4, 2, 6);
-    this.game.audio.cannon(mz, this.isPlayer && this.game.isOwnView());
+    this.game.audio.cannon(mz, this.isPlayer && this.game.isOwnView(), !!this.M.howitzer);
     if (this.isPlayer) { this.shake(0.6); this.game.stats.shots++; }
     this.startReload();
     this.game.onShot && this.game.onShot(this);

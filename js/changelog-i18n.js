@@ -1,5 +1,8 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Suara tembakan lebih kuat dan serempak", "Louder shots, call on time", "Выстрел громче, команда вовремя"],
+  ["Howitzer 155 mm punya dentuman sendiri yang lebih berat, keras, dan panjang.", "The 155 mm howitzer has its own heavier, louder and longer blast.", "У 155-мм гаубицы свой, более тяжёлый, громкий и долгий звук выстрела."],
+  ["Teriakan \"Fire\" kini keluar bersamaan dengan tembakan dan tidak lagi menutupi suara meriam.", "The \"Fire\" call now comes with the shot itself and no longer drowns out the gun.", "Команда «Огонь» звучит одновременно с выстрелом и больше не заглушает орудие."],
   ["Konvoi di lapangan tembak, howitzer lebih kuat", "Convoys on the range, stronger howitzer", "Колонны на полигоне, гаубица мощнее"],
   ["Lapangan tembak: target bisa berupa konvoi 2 sampai 6 kendaraan. Atur formasinya (satu baris, dua baris, zigzag, baji, berjajar), spasinya, dan pilih jalan atau diam.", "Shooting range: the target can be a convoy of 2 to 6 vehicles. Set its formation (single file, two files, zigzag, wedge, line abreast), its spacing, and whether it drives or stands still.", "Полигон: целью может быть колонна из 2–6 машин. Настройте строй (в один ряд, в два ряда, зигзаг, клин, шеренга), дистанцию и выберите, едет она или стоит."],
   ["Tank yang hancur langsung hilang bersama api, asap, dan puingnya begitu tank baru muncul.", "A destroyed tank disappears with its fire, smoke and debris as soon as the new one appears.", "Подбитый танк исчезает вместе с огнём, дымом и обломками, как только появляется новый."],
