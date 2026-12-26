@@ -7,6 +7,7 @@ export const CHANGES = [
     'Mode build, tab Gerak: setiap gandar roda bisa dibuat lurus, belok, atau belok terbalik, dan besar sudut beloknya bisa diatur. Berlaku untuk kendaraan roda, truk, dan roda depan half-track.',
     'Pilihan cepat: depan saja, depan + belakang terbalik, belakang saja, semua roda dengan radius kecil, dan semua searah (bergerak menyamping seperti kepiting).',
     'Knalpot kini dipasang di sisi lambung, bukan lagi di atas dek, saat mesin berada di depan atau di tengah, sehingga tidak menghalangi turret dan meriam.',
+    'Kotak peralatan di dek tidak lagi menembus turret: letaknya otomatis di luar jalur putar turret, atau di sisi lambung bila dek tidak cukup.',
   ] },
   { id: 138, title: 'Roket Katyusha untuk semua tank di mode build', items: [
     'Mode build, tab Meriam: roket Katyusha (M-8, M-13, M-13UK, M-20, M-31) kini bisa dipasang di tank rancangan Anda, di atas turret atau langsung di atas hull, dan lebar peluncur (makin lebar makin banyak roket) serta jumlah tingkatnya (1–10) bisa diatur sendiri (juga untuk truk Katyusha).',

@@ -168,6 +168,7 @@ export const DICT = [
   ["Tidak ada gandar yang bisa belok: kendaraan hanya bisa berjalan lurus.", "No axle steers: the vehicle can only drive straight.", "Ни одна ось не поворачивается: машина едет только прямо."],
   ["Kemudi terbalik: kendaraan berbelok berlawanan dengan arah stik.", "Reversed steering: the vehicle turns against the stick.", "Обратное управление: машина поворачивает против стика."],
   ["Semua roda belok searah: kendaraan bergerak menyamping (kepiting), hampir tidak bisa berputar arah.", "All wheels steer the same way: the vehicle moves sideways (crab) and can hardly change its heading.", "Все колёса поворачивают в одну сторону: машина идёт боком (краб) и почти не меняет курс."],
+  ["Kotak selalu berada di luar jalur putar turret. Bila dek tidak cukup, kotak digantung di sisi lambung.", "The boxes always stay out of the turning turret's way. If the deck has no room, they hang on the hull sides.", "Ящики всегда вне зоны вращения башни. Если на крыше нет места, они висят на бортах."],
   ["Tidak terjangkau", "Out of reach", "Недосягаемо"],
   ["Di luar jangkauan", "Out of range", "Вне дальности"],
   ["White #AX (bensin, # hp)", "White #AX (petrol, # hp)", "White #AX (бензин, # л.с.)"],

@@ -1210,7 +1210,7 @@ export function buildVehicle(bp0, opts = {}) {
         const cw = new THREE.CylinderGeometry(pr + 0.05, pr + 0.05, 0.2, 14, 1, false, Math.PI * 0.5, Math.PI); cw.translate(px + s * 0.02, py, z - 0.2); hullG.push(paint(cw, PAINT)); }
     }
   }
-  for (const s of [1, -1]) {
+  if (truck) for (const s of [1, -1]) {
     hullG.push(boxM(0.25, 0.22, 0.9, s * bx, topAt(bz) + 0.11, bz, PAINT), boxM(0.26, 0.02, 0.91, s * bx, topAt(bz) + 0.2, bz, METAL));
   }
   // fenders over the tracks when there are no sponsons; mud flaps; wheel arches for wheels
@@ -1571,13 +1571,36 @@ export function buildVehicle(bp0, opts = {}) {
       mass.armour += areaOf(tl) * 0.1;
     }
   }
+  // tool boxes on the deck, at the free place nearest to the wanted one: a turning turret, its bustle and what hangs on it
+  // sweep a circle there, a fixed superstructure only its own outline. No room left: they hang on the hull sides instead
+  let boxInfo = null;
+  if (!truck) {
+    const yb1 = topAt(bz) + 0.27, lowR = f => { let m = 0; for (const t of turTris) for (const [p, q] of [[t.a, t.b], [t.b, t.c], [t.c, t.a]]) { if (p.y <= yb1) m = Math.max(m, f(p.x, p.z)); if ((p.y - yb1) * (q.y - yb1) < 0) { const u = (yb1 - p.y) / (q.y - p.y); m = Math.max(m, f(p.x + (q.x - p.x) * u, p.z + (q.z - p.z) * u)); } } return m; };
+    let ban = null, R = 0; const xi = bx - 0.13;
+    if (casemate) { const X = lowR(x => Math.abs(x)); if (X > xi) { const f = lowR((x, z) => z + 50) - 50, b = 50 - lowR((x, z) => 50 - z); ban = [b, f]; } }
+    else { R = Math.max(ringR, lowR((x, z) => Math.hypot(x, z - tz)) + (ad.det ? 0.2 : 0.03));
+      for (const g of turG) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) if (P.getY(i) <= yb1) R = Math.max(R, Math.hypot(P.getX(i), P.getZ(i) - tz)); }
+      R += 0.04; if (R > xi) { const c = Math.sqrt(R * R - xi * xi); ban = [tz - c, tz + c]; } }
+    const lo = zrT + 0.45, hi = zfT - 0.45, cz = !ban || bz + 0.45 < ban[0] || bz - 0.45 > ban[1] ? [bz] : [ban[0] - 0.46, ban[1] + 0.46].filter(z => z >= lo && z <= hi).sort((p, q) => Math.abs(p - bz) - Math.abs(q - bz));
+    if (cz.length) { const z = cz[0], y = topAt(z); boxInfo = { side: false, x: bx, z, R, tz, y };
+      for (const s of [1, -1]) hullG.push(boxM(0.25, 0.22, 0.9, s * bx, y + 0.11, z, PAINT), boxM(0.26, 0.02, 0.91, s * bx, y + 0.2, z, METAL)); }
+    else { // on the side: under the roof's edge, over the running gear, clear of the exhaust
+      const E = exhTop && exhTop.deck ? exhTop.box : null, zc = [bz]; for (let d = 0.1; d < 6; d += 0.1) zc.push(bz + d, bz - d);
+      for (const z of zc) { if (z < lo || z > hi || E && Math.abs(z - E.z) < E.w / 2 + 0.5) continue;
+        const zz = [-0.45, 0, 0.45].map(q => z + q), yr1 = Math.min(...zz.map(topAt)) - 0.05, y = yr1 - 0.11, ws = zz.flatMap(q => [y - 0.11, y, y + 0.11].map(v => wallAt(v, q))), x0 = Math.max(...ws); if (Math.min(...ws) < 0.3 || x0 - Math.min(...zz.map(q => wallAt(y, q))) > 0.15) continue;
+        if (trackX + tw / 2 + 0.04 > x0 && y - 0.11 < runTop + 0.06) continue;
+        const x = x0 + 0.105, xw = wallAt(y - 0.1, z); boxInfo = { side: true, x, z, R, tz, y: y + 0.11, roof: yr1 + 0.05, box: { y, z, w: 0.96, h: 0.26 } };
+        for (const s of [1, -1]) { hullG.push(boxM(0.2, 0.22, 0.9, s * x, y, z, PAINT), boxM(0.215, 0.02, 0.91, s * x, y + 0.09, z, METAL)); for (const q of [-0.3, 0.3]) { const w0 = Math.min(xw, wallAt(y - 0.1, z + q) || xw), bl = x + 0.08 - w0 + 0.03; hullG.push(boxM(bl, 0.025, 0.05, s * (w0 - 0.03 + bl / 2), y - 0.12, z + q, METAL)); } }
+        break; } }
+    if (boxInfo) { mv.box.p = [boxInfo.x, boxInfo.y + (boxInfo.side ? 0.03 : 0.24), boxInfo.z]; mv.box.v[1] = boxInfo.z - bz0; if (boxInfo.side) mv.box.x = null; } else delete mv.box;
+  }
   if (ad.det) { // stowage and fittings on the sides of the hull and the turret (not over reactive armour bricks)
     const seams = f => f.flatMap(q => [['seam', 1, q], ['seam', -1, q]]);
     hullG.push(...dressSides(hullTris, Math.max(runTop + 0.05, yb + 0.1), [
       ['vent', 1, 0, 0.5, 0.75, 0.36, gc], ['vent', -1, 0, 0.5, 0.75, 0.36, gc], ['lamp', 1, 0.88, 0.25, 0.13, 0.07], ['lamp', -1, 0.88, 0.25, 0.13, 0.07], ['lamp', 1, 0.02, 0.75, 0.13, 0.07], ['lamp', -1, 0.02, 0.75, 0.13, 0.07],
       ['cable', 1, 0.45, 0.86, 2.2, 0.1], ['bin', 1, 0.14, 0.42, 0.85, 0.36], ['tools', 1, 0.42, 0.4, 1.15, 0.24], ['port', 1, 0.28, 0.45, 0.2, 0.2], ['step', 1, 0.62, 0.25, 0.32, 0.05], ['step', 1, 0.62, 0.65, 0.32, 0.05], ['vision', 1, 0.72, 0.6, 0.24, 0.13],
       ['cans', -1, 0.13, 0.45, 0.64, 0.44], ['bin', -1, 0.42, 0.42, 0.95, 0.36], ['cable', -1, 0.4, 0.88, 1.7, 0.1], ['port', -1, 0.27, 0.45, 0.2, 0.2], ['step', -1, 0.62, 0.25, 0.32, 0.05], ['step', -1, 0.62, 0.65, 0.32, 0.05], ['vision', -1, 0.72, 0.6, 0.24, 0.13],
-      ...seams([0.08, 0.33, 0.55, 0.78])], exhTop && exhTop.deck ? [exhTop.box] : [])); // (nothing where the exhaust hangs)
+      ...seams([0.08, 0.33, 0.55, 0.78])], [exhTop && exhTop.deck && exhTop.box, boxInfo && boxInfo.box].filter(Boolean))); // (nothing where the exhaust or a tool box hangs)
     if (ad.era === 'none') { const sy = roofY - 0.08 + 0.05, sz = frontAt(roofY - 0.1) - 0.41, keep = ad.smoke ? [{ y: sy, z: sz, w: 0.42, h: 0.3 }] : [];
       tGA.push(...dressSides(turTris, casemate ? ty0 + 0.04 : ty0 + 0.1, [
         ['rail', 1, 0.45, 0.86, 0.9, 0.06], ['rail', -1, 0.45, 0.86, 0.9, 0.06], ['bin', 1, 0.2, 0.42, 0.75, 0.32], ['roll', -1, 0.22, 0.45, 0.85, 0.22], ['port', 1, 0.55, 0.45, 0.2, 0.2], ['cans', -1, 0.55, 0.4, 0.42, 0.42], ['port', -1, 0.5, 0.45, 0.18, 0.18],
@@ -1771,7 +1794,7 @@ export function buildVehicle(bp0, opts = {}) {
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan', ...(rkt ? { barrel: 'Rel roket', optics: 'Panorama bidik' } : {}) } : null,
     rollers: rollerZ.map(q => q.map(v => v * K)), slack: drive === 'half' ? 0.005 : g.era === 'ww2' ? 0.01 : 0.007, // spare length of the tracks
     beltFade: [trackT * K + 0.1, Math.min(0.53, (trackT + wheelR * 1.6) * K)],
-    design: { stats, d, bp, shape, mv, exh: exhTop },
+    design: { stats, d, bp, shape, mv, exh: exhTop, box: boxInfo },
   };
   return { parts, trackUV: belt ? { axis: 'x', k: 1 / (0.17 * K) } : null, prof };
 }
