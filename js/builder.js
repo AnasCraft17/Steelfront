@@ -198,6 +198,7 @@ export function stagCount(bp) { const w = rollerLayout(bp); return Math.min(LIMI
 // wheeled vehicles: the spacing between neighbouring axles. run.gap 0 = automatic; a set value is kept between
 // tyres touching (diameter + 6 cm) and the axles reaching the hull ends
 // the steering in use, front to rear, and the automatic one: the front axle(s), the second one turning less
+export const UNIT = K; // model units per metre
 export const autoSteer = bp => bp.drive === 'half' ? [1] : Array.from({ length: bp.run.n }, (_, i) => i < bp.run.steerAx ? (i ? 0.55 : 1) : 0);
 export const steerOf = bp => bp.run.st || autoSteer(bp);
 export function wheelGap(bp) {
@@ -794,6 +795,22 @@ function dressSides(tris, yMin, items, keep = []) {
     if (!c) continue; used.push({ s, y: pos[0], z: pos[1], w, h }); FIT[kind](at(s, c), w, h); }
   return out;
 }
+// a wheel well: takes everything between |x| = xw and xo, z0 and z1, below yt out of the given parts, both sides
+function cutWell(geos, { xw, xo, z0, z1, yt }) {
+  const A = ['position', 'normal', 'color'];
+  return geos.map(g => { if (!g || !g.attributes.color) return g; g.computeBoundingBox(); const b = g.boundingBox; if (b.max.z <= z0 || b.min.z >= z1 || b.min.y >= yt || Math.max(b.max.x, -b.min.x) <= xw) return g;
+    const src = A.map(k => g.attributes[k].array), out = []; let cut = false;
+    const emit = P => { for (let i = 1; i + 1 < P.length; i++) out.push(P[0], P[i], P[i + 1]); };
+    for (let t = 0; t < src[0].length; t += 9) { let polys = [[0, 1, 2].map(k => src.flatMap(a => [a[t + k * 3], a[t + k * 3 + 1], a[t + k * 3 + 2]]))];
+      for (const s of [1, -1]) { const next = []; for (const P0 of polys) { let P = P0; const outs = [];
+        for (const f of [v => s * v[0] - xw, v => xo - s * v[0], v => yt - v[1], v => v[2] - z0, v => z1 - v[2]]) { const D = P.map(f); if (D.every(d => d <= 1e-6)) { outs.push(P); P = null; break; } if (D.every(d => d >= -1e-6)) continue;
+          const I = [], O = []; P.forEach((v, i) => { const j = (i + 1) % P.length, w = P[j]; (D[i] >= 0 ? I : O).push(v); if (D[i] * D[j] < 0) { const u = D[i] / (D[i] - D[j]), m = v.map((q, k) => q + (w[k] - q) * u); I.push(m); O.push(m); } });
+          if (O.length > 2) outs.push(O); P = I; if (P.length < 3) { P = null; break; } }
+        if (P) { cut = true; next.push(...outs); } else next.push(P0); }
+        polys = next; }
+      polys.forEach(emit); }
+    if (!cut) return g; const h = new THREE.BufferGeometry(); A.forEach((k, j) => { const a = new Float32Array(out.length * 3); out.forEach((v, i) => a.set(v.slice(j * 3, j * 3 + 3), i * 3)); h.setAttribute(k, new THREE.BufferAttribute(a, 3)); }); return h; }).filter(g => g.attributes.position.count);
+}
 const CANVAS = [0.1, 0.105, 0.055];
 const FIT = {
   bin(F, w, h) { const d = 0.17; F.box(0, -0.01, d / 2, w, h - 0.03, d, PAINT); F.box(0, h / 2 - 0.02, d / 2 + 0.005, w + 0.02, 0.035, d + 0.025, PAINT); F.box(0, h / 2 - 0.043, d / 2 + 0.003, w + 0.006, 0.01, d + 0.008, DARK);
@@ -1218,6 +1235,26 @@ export function buildVehicle(bp0, opts = {}) {
   const tyres = stations.filter(q => q.kind === 'tyre');
   // a tyre stops short of its fender, or without one of the hull over it (3 cm: tread blocks and a gap)
   for (const st of tyres) st.bump = Math.max(0.05, Math.min(SU.bump, r.fender !== 'none' ? FC - 0.03 : bonnet ? 0.13 : h.spon && !freeH ? ys - st.y - st.r - 0.03 : SU.bump));
+  // steered wheels turn into the hull side: a well is cut there, as deep as the tyre reaches at full lock, and lined with plate
+  const wells = []; for (const st of tyres) { const a = Math.abs(st.steer || 0) * 0.6; if (!a) continue; const tw1 = drive === 'half' ? 0.28 : tw, xw = trackX - st.r * Math.sin(a) - tw1 / 2 * Math.cos(a) - 0.045;
+    wells.push({ xw: Math.max(0.2, xw), xo: W / 2 + 0.03, z0: st.z - st.r - 0.04, z1: st.z + st.r + 0.04, yt: Math.min(h.spon && !freeH ? ys : 99, st.y + st.r + 0.02 > yt - 0.1 ? st.y + st.r + 0.05 : Math.min(yt - 0.1, st.y + st.r + st.bump + 0.025)), st: [st] }); }
+  wells.sort((a, b) => a.z0 - b.z0); for (let i = 0; i + 1 < wells.length;) { const a = wells[i], b = wells[i + 1]; if (b.z0 - a.z1 < 0.08) { a.z1 = Math.max(a.z1, b.z1); a.xw = Math.min(a.xw, b.xw); a.yt = Math.max(a.yt, b.yt); a.st.push(...b.st); wells.splice(i + 1, 1); } else i++; }
+  for (const w of wells) { const zs = [w.z0, (w.z0 + w.z1) / 2, w.z1]; w.xo = Math.max(w.xo, freeH ? Math.max(...zs.map(z => wallAt(w.yt - 0.05, z))) + 0.03 : 0); if (w.xw > w.xo - 0.05) continue; w.cut = true;
+    hullG.splice(0, hullG.length, ...cutWell(hullG, w));
+    const span = (x, z) => { let lo = 1e9, hi = -1e9; for (const t of hullTris) { const [a, b, c] = [t.a, t.b, t.c], d = (b.z - c.z) * (a.x - c.x) + (c.x - b.x) * (a.z - c.z); if (Math.abs(d) < 1e-9) continue;
+      const u = ((b.z - c.z) * (x - c.x) + (c.x - b.x) * (z - c.z)) / d, v = ((c.z - a.z) * (x - c.x) + (a.x - c.x) * (z - c.z)) / d; if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue; const y = a.y * u + b.y * v + c.y * (1 - u - v); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi > lo ? [lo, Math.min(hi, w.yt)] : null; };
+    const pos = [], quad = (a, b, c, d, n) => { const f = new THREE.Vector3().subVectors(b, a).cross(new THREE.Vector3().subVectors(c, a)).dot(n) || new THREE.Vector3().subVectors(c, a).cross(new THREE.Vector3().subVectors(d, a)).dot(n); pos.push(...(f > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c])); };
+    const nz = 20, ny = 10, Z = Array.from({ length: nz + 1 }, (_, i) => w.z0 + (w.z1 - w.z0) * i / nz), wx = (y, z) => Math.min(w.xo, wallAt(y, z)); w.depth = 0;
+    for (const s of [1, -1]) {
+      for (let i = 0; i < nz; i++) { const za = Z[i], zb = Z[i + 1], p = span(w.xw, za), q = span(w.xw, zb); if (!p || !q) continue;
+        if (p[1] > p[0] || q[1] > q[0]) quad(V(s * w.xw, p[0], za), V(s * w.xw, Math.max(p[0], p[1]), za), V(s * w.xw, Math.max(q[0], q[1]), zb), V(s * w.xw, q[0], zb), V(s, 0, 0));
+        const xa = wx(w.yt - 0.002, za), xb = wx(w.yt - 0.002, zb); if (p[1] > w.yt - 0.01 && q[1] > w.yt - 0.01 && xa > w.xw && xb > w.xw) quad(V(s * w.xw, w.yt, za), V(s * xa, w.yt, za), V(s * xb, w.yt, zb), V(s * w.xw, w.yt, zb), V(0, -1, 0)); }
+      for (const [z, n] of [[w.z0, 1], [w.z1, -1]]) { const zi = z - n * 0.001, ps = [w.xw, w.xo - 0.031].map(x => span(x, zi)).filter(Boolean); if (!ps.length) continue; const y0 = Math.min(...ps.map(q => q[0])), y1 = Math.max(...ps.map(q => q[1])); if (y1 - y0 < 0.01) continue;
+        for (let j = 0; j < ny; j++) { const ya = y0 + (y1 - y0) * j / ny, yb1 = y0 + (y1 - y0) * (j + 1) / ny, xa = wx(ya + 0.001, zi), xb = wx(yb1 - 0.001, zi); if (xa <= w.xw && xb <= w.xw) continue;
+          quad(V(s * w.xw, ya, z), V(s * Math.max(w.xw, xa), ya, z), V(s * Math.max(w.xw, xb), yb1, z), V(s * w.xw, yb1, z), V(0, 0, n)); } }
+      for (const st of w.st) hullG.push(cylX(0.055, trackX - w.xw + 0.03, s * (trackX + w.xw - 0.03) / 2, st.y, st.z, METAL, 12), cylY(0.05, st.r * 0.75, s * (trackX - 0.02), st.y, st.z, METAL, 10)); // drive shaft and steering knuckle
+    }
+    if (pos.length) hullG.push(paint(new THREE.BufferGeometry().setFromPoints(pos), PAINT.map(v => v * 0.7))); }
   if (drive === 'wheel' && r.kit !== 'none') { // the hull side between the wheels
     const Z = tyres.slice().sort((a, b) => b.z - a.z), Rr = wheelR + FC + 0.012, top = r.D + FC, y1 = h.spon && !freeH ? ys + 0.01 : top + 0.022;
     for (let i = 0; i + 1 < Z.length; i++) { const near = Z[i].z - Z[i + 1].z, Rb = wheelR + 0.06, hl = Math.min(Rb * 0.95, near / 2 - 0.01), e0f = hl * 0.65, dyf = Math.min(wheelR * 0.5, (hl - e0f) * 1.3);
@@ -1794,7 +1831,7 @@ export function buildVehicle(bp0, opts = {}) {
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan', ...(rkt ? { barrel: 'Rel roket', optics: 'Panorama bidik' } : {}) } : null,
     rollers: rollerZ.map(q => q.map(v => v * K)), slack: drive === 'half' ? 0.005 : g.era === 'ww2' ? 0.01 : 0.007, // spare length of the tracks
     beltFade: [trackT * K + 0.1, Math.min(0.53, (trackT + wheelR * 1.6) * K)],
-    design: { stats, d, bp, shape, mv, exh: exhTop, box: boxInfo },
+    design: { stats, d, bp, shape, mv, exh: exhTop, box: boxInfo, wells },
   };
   return { parts, trackUV: belt ? { axis: 'x', k: 1 / (0.17 * K) } : null, prof };
 }

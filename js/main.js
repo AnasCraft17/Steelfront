@@ -165,7 +165,7 @@ class Game {
     this.rain = this.makeRain();
     this.setTime(13); this.setWeather('clear');
     this.initUI();
-    progress(1, 'Siap');
+    progress(1, 'Siap'); if (window.__intro) await window.__intro; // the opening video still plays over the loading screen
     $('boot').classList.add('hidden');
     this.showScreen('scrMain'); this.audio.bgm('menu');
     for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => this.audio.resume(), { once: true }); // browsers start audio on the first touch
@@ -294,6 +294,7 @@ class Game {
     $('selReal').value = CFG.realistic === 1 ? '1' : '0'; $('selReal').onchange = e => { CFG.realistic = +e.target.value; if (CFG.realistic) CFG.cmdDir = 1; $('selCmdDir').value = '1'; save(); };
     $('selRadio').value = CFG.radio === 0 ? '0' : '1'; $('selRadio').onchange = e => { CFG.radio = +e.target.value; save(); this.audio.setRadio(CFG.radio !== 0); };
     $('selCmdDir').value = CFG.cmdDir === 0 ? '0' : '1'; $('selCmdDir').onchange = e => { CFG.cmdDir = +e.target.value; save(); };
+    $('selIntro').value = CFG.intro === 0 ? '0' : '1'; $('selIntro').onchange = e => { CFG.intro = +e.target.value; save(); };
     $('selBgm').value = CFG.bgm ? '1' : '0'; $('selBgm').onchange = e => { CFG.bgm = +e.target.value; save(); this.audio.resume(); this.audio.bgmApply(); };
     $('musFile').onchange = e => { const f = e.target.files[0]; if (f) { this.audio.resume(); this.audio.setMusicFile(f); $('musName').textContent = 'Diputar: ' + f.name; } };
     // HUD Kustom: from settings returns to settings, from the pause menu returns to the (still paused) game

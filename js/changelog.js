@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 140, title: 'Video pembuka dan rongga roda', items: [
+    'Game kini dibuka dengan video K17 Project Studio sambil memuat. Ketuk layar untuk melewati; bisa dimatikan di Pengaturan.',
+    'Roda yang belok penuh tidak lagi masuk ke lambung: lambung kini punya rongga roda sedalam jangkauan bannya, lengkap dengan poros penggeraknya.',
+  ] },
   { id: 139, title: 'Kemudi roda yang bisa diatur per gandar', items: [
     'Mode build, tab Gerak: setiap gandar roda bisa dibuat lurus, belok, atau belok terbalik, dan besar sudut beloknya bisa diatur. Berlaku untuk kendaraan roda, truk, dan roda depan half-track.',
     'Pilihan cepat: depan saja, depan + belakang terbalik, belakang saja, semua roda dengan radius kecil, dan semua searah (bergerak menyamping seperti kepiting).',

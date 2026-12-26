@@ -31,6 +31,42 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 <body>
 <canvas id="gl"></canvas>
 
+<!-- the studio's opening video: plays while the game loads behind it. Tap or key = skip; Settings can turn it off -->
+<style>
+#intro{position:fixed;inset:0;z-index:300;background:#000;transition:opacity .45s}
+#intro video{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .25s}
+#intro.on video{opacity:1}#intro.out{opacity:0;pointer-events:none}
+@media (max-aspect-ratio:16/10){#intro video{object-fit:contain}}
+#introSkip{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));min-height:44px;padding:8px 18px;border:1px solid #ffffff55;border-radius:999px;background:#0008;color:#fff;font:600 16px "Barlow Condensed",sans-serif;letter-spacing:.04em}
+</style>
+<div id="intro"><video playsinline disablepictureinpicture></video><button id="introSkip">Lewati ▸</button></div>
+<script>
+// window.__intro resolves when the video is over, skipped or could not be played: the menu waits for it (js/main.js)
+(function () {
+  var I = document.getElementById('intro'), v = I.firstChild, o = {}, url = null, over = false, t0, end;
+  try { o = JSON.parse(localStorage.getItem('steelfront.v1')) || {}; } catch (e) {}
+  window.__intro = new Promise(function (r) { end = r; });
+  function done() {
+    if (over) return; over = true; v.pause(); clearTimeout(t0); document.removeEventListener('keydown', done); document.removeEventListener('visibilitychange', vis);
+    I.classList.add('out'); setTimeout(function () { v.removeAttribute('src'); v.load(); if (url) URL.revokeObjectURL(url); I.remove(); }, 480); end();
+  }
+  function vis() { if (document.hidden) v.pause(); else if (v.src) v.play().catch(done); } // home button, screen off
+  // off in the settings, or a page driven by a test (which asks for it with ?intro)
+  if (o.intro === 0 || (navigator.webdriver && !/[?&]intro/.test(location.search))) { over = true; I.remove(); end(); return; }
+  var l = o.lang || String(navigator.language || 'id').slice(0, 2).toLowerCase();
+  document.getElementById('introSkip').textContent = (l === 'ru' ? 'Пропустить' : l === 'id' || l === 'in' || l === 'ms' ? 'Lewati' : 'Skip') + ' ▸';
+  I.addEventListener('click', done); document.addEventListener('keydown', done); document.addEventListener('visibilitychange', vis);
+  v.volume = o.vol === undefined ? .8 : Math.max(0, Math.min(1, +o.vol || 0));
+  v.addEventListener('ended', done); v.addEventListener('error', done); v.addEventListener('playing', function () { clearTimeout(t0); I.classList.add('on'); });
+  t0 = setTimeout(done, 8000); // slow connection: straight to the game
+  // read as a whole first: the app's own file server cannot serve parts of a file, which a video tag asks for
+  fetch('assets/video/intro.mp4').then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) {
+    if (over) return; v.src = url = URL.createObjectURL(b);
+    return v.play().catch(function (e) { if (e.name !== 'NotAllowedError') throw e; v.muted = true; return v.play(); }); // browsers allow no sound before the first touch
+  }).catch(done);
+})();
+</script>
+
 <style>
 #boot{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 30%,#2a3524,#070a08 70%);z-index:50}
 #boot h1{font:700 clamp(38px,8vw,64px)/1 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.02em}
@@ -227,6 +263,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
       <div class="row"><label for="selReal">Mode realistis<small style="display:block;opacity:.65;font-weight:400">musuh tidak tampil di peta mini; hanya komandan yang memandu lewat suara</small></label><select id="selReal"><option value="0">Mati</option><option value="1">Aktif</option></select></div>
       <div class="row"><label for="selRadio">Suara kru</label><select id="selRadio"><option value="1">Radio</option><option value="0">Interkom bersih</option></select></div>
       <div class="row"><label for="selCmdDir">Arahan komandan ke target</label><select id="selCmdDir"><option value="1">Aktif</option><option value="0">Mati</option></select></div>
+      <div class="row"><label for="selIntro">Video pembuka saat game dibuka</label><select id="selIntro"><option value="1">Aktif</option><option value="0">Mati</option></select></div>
       <div class="row"><label for="selBgm">Musik bawaan (menu & pertempuran)</label><select id="selBgm"><option value="1">Aktif</option><option value="0">Mati</option></select></div>
       <div class="row"><label>Musik latar</label><label class="chip" style="display:inline-flex;align-items:center">Pilih file<input type="file" id="musFile" accept="audio/*" class="hidden"></label></div>
       <p class="note" id="musName">Belum ada musik. Pilih file audio dari perangkat Anda.</p>
