@@ -3,6 +3,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 150, title: 'Palka pengemudi tidak terhalang lagi', items: [
+    'Pada tank 183 mm, palka pengemudi digeser ke samping. Sekarang bebas dari kaki penyangga laras dan dudukan meriam.',
+  ] },
   { id: 149, title: 'Penyangga laras dan drum yang berkurang', items: [
     'Tank 183 mm punya penyangga laras di depan. Penyangga terbuka dan terlipat sendiri saat laras digerakkan atau menembak, lalu naik lagi setelah tank berjalan 5 detik dengan laras lurus ke depan.',
     'Drum peluru berputar jelas pada setiap pengisian, dan satu tempatnya menjadi kosong. Setelah 8 peluru habis, drum berputar sekali lagi dan diisi ulang satu per satu dari persediaan tank.',

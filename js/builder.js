@@ -1013,8 +1013,10 @@ export function buildVehicle(bp0, opts = {}) {
   const mv = { ...mvRol }, clampR = (v, a, b) => b < a ? (a + b) / 2 : Math.min(b, Math.max(a, v)); // mv: the movable parts for the garage
   const zin0 = Math.max(zrB, zrT), zin1 = Math.min(zfB, zfT), front = zin1 - 0.15, rear = zin0 + 0.15;
   const cabin = h.cab === 'cabin', cW = 0.98, cL = 1.15, cH = 0.4, dq = bp.crew.pos.driver || [0, 0];
-  const dx0 = (h.engFront ? -1 : 1) * 0.42 * (W / 2), dz0 = zfT - (cabin ? cL / 2 + 0.05 : 0.55);
-  const dxm = Math.max(0, Math.min(hw(yt), Math.max(W / 2, 0.6)) - (cabin ? cW / 2 : 0.34)), dzm = cabin ? cL / 2 : 0.4;
+  // (beside the drum gun's travel lock and clear of its turntable: further out, over the track if the deck is that wide)
+  const dxm = Math.max(0, Math.min(hw(yt), drum ? 9 : Math.max(W / 2, 0.6)) - (cabin ? cW / 2 : 0.34));
+  const dx0 = (h.engFront ? -1 : 1) * (drum ? Math.min(dxm, 0.52 + (cabin ? cW / 2 : 0.36)) : 0.42 * (W / 2)), dz0 = zfT - (cabin ? cL / 2 + 0.05 : 0.55);
+  const dzm = cabin ? cL / 2 : 0.4;
   const dx = clampR(dx0 + dq[0], -dxm, dxm), dz = clampR(dz0 + dq[1], zrT + dzm, zfT - dzm + 0.02);
   bp.crew.pos.driver = [dx - dx0, dz - dz0];
   mv.driver = { p: [dx, topAt(dz) + (cabin ? cH : 0.08), dz], v: [dx - dx0, dz - dz0], x: [-dxm - dx0, dxm - dx0], z: [zrT + dzm - dz0, Math.max(zrT + dzm, zfT - dzm + 0.02) - dz0] };
