@@ -120,7 +120,7 @@ export class Coop {
         break; }
       case 'fire': { const t = P.tank; if (!t) return; const pos = new THREE.Vector3(m.p[0], m.p[1], m.p[2]), vel = new THREE.Vector3(m.v[0], m.v[1], m.v[2]);
         g.ballistics.spawn(t, m.type, pos, vel, m.tr !== 0);
-        if (m.type === 'RKT') t.lnAway(pos, vel.clone().normalize()); else if (t.M.rocket && m.type !== 'MG') t.rocketAway(pos, vel.clone().normalize()); else if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false, !!t.M.howitzer); } else if (m.tr) g.audio.mg(pos, false);
+        if (m.type === 'RKT') t.lnAway(pos, vel.clone().normalize()); else if (t.M.rocket && m.type !== 'MG') t.rocketAway(pos, vel.clone().normalize()); else if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false, !!t.M.howitzer); if (t.recoilImpulse) t.recoilImpulse(); } else if (m.tr) g.audio.mg(pos, false);
         break; }
       case 'w': this.hostWorldReq(m); break;
       case 'ram': { // a player drove into a tank: ours or an AI's here, or passed on to the player who has it

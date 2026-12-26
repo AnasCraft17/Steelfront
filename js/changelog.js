@@ -3,6 +3,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 148, title: 'Meriam 183 mm dan animasi isi ulang', items: [
+    'Penghancur tank baru dengan meriam raksasa 183 mm (terinspirasi FV4005), ada di Bengkel. Pelurunya diambil dari drum berputar: drum berputar satu langkah, peluru dipindah ke belakang meriam, didorong masuk, lalu blok menutup.',
+    'Pengisian howitzer sekarang terlihat: laras turun, blok terbuka, selongsong keluar, lalu peluru dan isian pendorong didorong masuk.',
+    'Semua turret punya lubang pembuangan selongsong. Tempat dan ukurannya menyesuaikan meriam secara otomatis, dan selongsong terlempar keluar setelah menembak.',
+    'Tombol baru di editor semak: Jaring laras. Jaring kamuflase melilit laras dan ikut bergerak bersamanya. Semak lama yang menempel di laras otomatis menjadi jaring.',
+    'Terjemahan Inggris dan Rusia dilengkapi: menu jeda, bengkel, misi, dan HUD.',
+  ] },
   { id: 147, title: 'Menu jeda baru', items: [
     'Menu jeda lebih sederhana: satu tombol Lanjut dan enam tombol berikon. Semuanya terlihat sekaligus di HP, termasuk tombol Menu utama yang dulu terpotong layar.',
   ] },

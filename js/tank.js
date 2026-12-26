@@ -1799,7 +1799,7 @@ export class Tank {
       const total = this.reloadDuration(), f = 1 - this.reloadT / total;
       if (this.M.rocket) { while (this.railF < this.railN && f * this.railN >= this.railF + 1 - 1e-6) { this.railF++; if (this.ammo.HE > 0) { this.ammo.HE--; this.rails++; } if (this.isPlayer) this.game.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.5, own: true }); } }
       else if (this.isPlayer) {
-        const Q = this.hbr ? [0.05, 0.33, 0.71] : [0.15, 0.55, 0.92];
+        const Q = this.hbr ? this.hbr.D ? [0.03, 0.39, 0.66] : [0.05, 0.33, 0.71] : [0.15, 0.55, 0.92];
         if (this.reloadStage === 0 && f > Q[0]) { this.reloadStage = 1; this.game.audio.reload(0); }
         if (this.reloadStage === 1 && f > Q[1]) { this.reloadStage = 2; this.game.audio.reload(1); }
         if (this.reloadStage === 2 && f > Q[2]) { this.reloadStage = 3; this.game.audio.reload(2); }

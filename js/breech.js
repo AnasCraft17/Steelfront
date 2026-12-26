@@ -20,7 +20,7 @@ const turn = (prof, col, seg = 20) => { const g = new THREE.LatheGeometry(prof.m
 // stub; the howitzer's charge comes in a short brass case.
 export function casingOf(g) {
   const cal = g.cal / 1000, full = g.era === 'ww2' || g.era === 'cold' || g.cal <= 105;
-  return { cal, full, r: cal * 0.6, len: g.howitzer ? cal * 3.2 : full ? Math.min(0.85, cal * 6.6) : cal * 1.7, brass: full || !!g.howitzer };
+  return { cal, full, r: cal * 0.6, len: g.howitzer || cal > 0.15 ? cal * 3.2 : full ? Math.min(0.85, cal * 6.6) : cal * 1.7, brass: full || !!g.howitzer };
 }
 
 // ---------------------------------------------------------------- where the port goes
@@ -93,6 +93,50 @@ export function howitzerGeo(cal, paint, metal, rb) {
       return [tint(t, paint), tint(i, metal), arm(-0.85), arm(-1.38), tint(pin, metal), B(0.08, 0.1, 0.1, 0, -r * 0.2, -1.54, paint)]; })(),
   };
 }
+// ---------------------------------------------------------------- the drum autoloader (after the FV4005 Stage I)
+// A revolving drum of rounds hangs beside the breech. It turns the next round to its inner side, a cradle carries that across
+// to the bore, a rammer drives it in. All in metres from the trunnions; the drum's rounds are drawn by setupReload.
+export function drumDims(cal) { const n = cal > 0.14 ? 8 : 10, s = Math.max(0.06, cal * 0.66), Rp = s * 1.03 / Math.sin(Math.PI / n), o = Math.max(0.09, cal * 0.72) + 0.15, len = Math.min(1, cal * 5.4), z1 = -0.8; return { n, s, Rp, R: Rp + s + 0.03, x: -(o + 0.06 + 2 * s * 0.2 + Rp + s), y: 0, len, z1, zc: z1 - len / 2 }; }
+export function drumGeo(what, cal, paint, metal, q = {}) {
+  const D = drumDims(cal), B = (w, h, l, x, y, z, c = paint) => { const g = new THREE.BoxGeometry(w, h, l); g.translate(x, y, z); return tint(g, c); }, T = (prof, c, x = 0, y = 0, z = 0, seg = 28) => { const g = turn(prof, c, seg); g.translate(x, y, z); return g; }, z0 = D.z1 - D.len - 0.06, zE = D.z1 + 0.06, r = D.s, o = Math.max(0.09, cal * 0.72) + 0.15;
+  const rod = (rr, l, x, y, z, c = metal, ax = 'z') => { const g = new THREE.CylinderGeometry(rr, rr, l, 10); if (ax === 'z') g.rotateX(Math.PI / 2); else if (ax === 'x') g.rotateZ(Math.PI / 2); g.translate(x, y, z); return tint(g, c); };
+  if (what === 'cradle') { // the thick jacket round the breech end of the tube, trunnions, the recoil gear, the arms that carry the drum
+    const j = cal * 2, out = [T([[0.001, -0.17], [j * 0.86, -0.17], [j, -0.1], [j, 0.52], [j * 1.05, 0.54], [j * 1.05, 0.62], [j * 0.97, 0.64], [j * 0.9, 1.0], [j * 0.72, 1.24], [j * 0.72, 1.3], [0.001, 1.3]], paint)];
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; out.push(rod(0.016, 0.03, Math.sin(a) * j * 0.97, Math.cos(a) * j * 0.97, 0.645)); }
+    for (const s of [1, -1]) out.push(rod(0.06, 1.1, s * 0.14, j + 0.05, 0.42, paint), rod(0.035, 0.3, s * 0.14, j + 0.05, 1.08), B(0.05, 0.12, 0.08, s * 0.14, j - 0.01, 0.1, paint), B(0.05, 0.12, 0.08, s * 0.14, j - 0.01, 0.8, paint));
+    out.push(rod(0.12, 1.16, 0, 0, 0, metal, 'x'));
+    const yb = -o - 0.09; out.push(B(0.12, 0.16, 0.9, 0.18, yb, -0.4), B(0.12, 0.16, 0.9, -0.18, yb, -0.4), B(0.1, 0.12, 1.5, -0.18, yb, zE - 0.75), B(0.1, 0.12, 1.5, 0.18, yb, zE - 0.75)); // two girders to the rear
+    for (const z of [zE - 0.2, z0 + 0.22]) { const w = D.R * 2 - D.x - D.R + 0.3; out.push(B(w, 0.05, 0.09, 0.26 - w / 2, yb + 0.085, z, metal), B(w, 0.02, 0.05, 0.26 - w / 2, yb + 0.12, z, metal)); } // rails across for the loading cradle
+    for (const z of [zE + 0.05, z0 - 0.05]) { out.push(B(0.1, Math.abs(yb) + 0.06, 0.05, D.x, yb / 2, z), B(0.24, 0.24, 0.05, D.x, D.y, z), rod(0.07, 0.1, D.x, D.y, z)); const h = new THREE.BoxGeometry(0.09, 0.5, 0.045); h.rotateZ(-0.75); h.translate(D.x + 0.2, yb + 0.2, z); out.push(tint(h, paint)); }
+    out.push(B(0.2, 0.2, 0.26, D.x - 0.02, D.y + 0.02, zE + 0.2), rod(0.05, 0.2, D.x + 0.14, D.y, zE + 0.18), rod(0.02, 0.7, D.x + 0.3, yb + 0.16, zE - 0.1, DARK)); // the motor that turns the drum
+    return out;
+  }
+  if (what === 'drum') { // rings, spokes, the shaft and the bars between the rounds (about the drum's own axis, put in its place)
+    const out = [rod(0.05, D.len + 0.2, D.x, D.y, D.zc)], hub = Math.max(0.09, D.Rp - r - 0.02);
+    for (const z of [zE, D.zc, z0]) { out.push(T([[D.R - 0.045, z - 0.025], [D.R, z - 0.025], [D.R, z + 0.025], [D.R - 0.045, z + 0.025], [D.R - 0.045, z - 0.025]], paint, D.x, D.y, 0, 36), T([[0.001, z - 0.022], [hub, z - 0.022], [hub, z + 0.022], [0.001, z + 0.022]], z === D.zc ? metal : paint, D.x, D.y, 0, 24)); }
+    for (let i = 0; i < D.n; i++) { const a = (i + 0.5) / D.n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); // (a slot lies at angle i/n, the bars half-way)
+      const bar = new THREE.BoxGeometry(0.03, 0.055, D.len + 0.12); bar.rotateZ(a); bar.translate(D.x + c * (D.R - 0.015), D.y + s * (D.R - 0.015), D.zc); out.push(tint(bar, paint));
+      for (const z of [zE, z0]) { const l = D.R - hub, sp = new THREE.BoxGeometry(l, 0.045, 0.03); sp.rotateZ(a); sp.translate(D.x + c * (hub + l / 2 - 0.01), D.y + s * (hub + l / 2 - 0.01), z); out.push(tint(sp, metal)); }
+      const rail = new THREE.BoxGeometry(0.02, 0.03, D.len + 0.08); rail.rotateZ(a); rail.translate(D.x + c * hub, D.y + s * hub, D.zc); out.push(tint(rail, metal)); }
+    return out;
+  }
+  if (what === 'tray') { // drawn with its trough under the bore; two claws, the rammer's housing behind it
+    const R = r + 0.018, t = new THREE.CylinderGeometry(R, R, D.len * 0.92, 16, 1, true, Math.PI * 0.5 + 0.55 - Math.PI, Math.PI - 1.1), i = t.clone(); i.scale(0.94, 1, 0.94); { const x = i.index.array; for (let k = 0; k < x.length; k += 3) { const w = x[k]; x[k] = x[k + 1]; x[k + 1] = w; } const N = i.attributes.normal.array; for (let k = 0; k < N.length; k++) N[k] *= -1; }
+    for (const g of [t, i]) { g.rotateX(Math.PI / 2); g.translate(0, 0, D.zc); } const yb = -o - 0.09, h = -R - yb - 0.1, out = [tint(t, paint), tint(i, metal)];
+    for (const z of [zE - 0.2, z0 + 0.22]) out.push(B(0.24, 0.05, 0.16, 0, yb + 0.15, z, metal), B(0.1, h, 0.07, 0, yb + 0.12 + h / 2, z));
+    out.push(B(0.06, 0.05, 0.5, 0, -R - 0.03, z0 - 0.05), B(0.24, 0.26, 0.3, 0, 0.02, z0 - 0.3), rod(cal * 0.3, 0.12, 0, 0, z0 - 0.12, metal), rod(0.045, 0.36, 0.15, 0.06, z0 - 0.28, paint), rod(0.045, 0.36, -0.15, 0.06, z0 - 0.28, paint));
+    return out;
+  }
+  if (what === 'table') { // on the turntable (from its middle, on the ring): the platform behind, the rack of spare rounds, the gunner's seat and sight
+    const w = Math.max(1.5, q.ring), zb = -q.ring / 2 - 0.35, x0 = q.xc + 0.1, out = [B(w * 0.62, 0.04, 1.15, 0.12, 0.2, zb - 0.15, metal), B(w * 0.64, 0.05, 0.05, 0.12, 0.19, zb - 0.72), B(0.05, 0.05, 1.15, 0.12 + w * 0.31, 0.19, zb - 0.15), B(0.05, 0.05, 1.15, 0.12 - w * 0.31, 0.19, zb - 0.15)];
+    for (let a = 0; a < 9; a++) for (let b = 0; b < 8; b++) { const g = new THREE.CircleGeometry(0.022, 6); g.rotateX(-Math.PI / 2); g.translate(0.12 + (a - 4) * w * 0.062, 0.222, zb + 0.32 - b * 0.13); out.push(tint(g, DARK)); } // chequered with holes
+    const p = 2 * r + 0.045, rx = x0 + p * 1.5 - 0.06, ry = 0.3 + p * 1.5, rz = -0.72, L = Math.max(0.6, D.len * 0.72); // three by three tubes
+    out.push(B(p * 3 + 0.03, 0.03, L, rx, ry + p * 1.5, rz), B(p * 3 + 0.03, 0.03, L, rx, ry - p * 1.5, rz), B(0.03, p * 3, L, rx - p * 1.5, ry, rz), B(0.03, p * 3, L, rx + p * 1.5, ry, rz), B(p * 3, p * 3, 0.03, rx, ry, rz + L / 2), B(p * 3, p * 3, 0.02, rx, ry, rz - L / 2 + 0.09), B(0.3, 0.12, 0.5, rx - 0.1, 0.24, rz + 0.05));
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const e = rz - L / 2 + 0.005; out.push(T([[r * 1.0, 0.075], [r * 1.0, 0], [r * 1.1, 0], [r * 1.1, 0.075]], metal, rx + a * p, ry + b * p, e, 18)); if ((a + 2 * b + 5) % 4) out.push(T([[0.001, 0.05], [r * 0.3, 0.05], [r * 0.32, 0.056], [r * 0.9, 0.05], [r * 0.95, 0.07]].map(([u, v]) => [u, v]), BRASS, rx + a * p, ry + b * p, e, 18)); else { const g = new THREE.CircleGeometry(r, 18); g.rotateY(Math.PI); g.translate(rx + a * p, ry + b * p, e + 0.07); out.push(tint(g, DARK)); } }
+    out.push(B(0.3, 0.4, 0.26, x0 + 0.2, 0.5, 0.42), B(0.24, 0.16, 0.02, x0 + 0.2, 0.58, 0.28, DARK), B(0.32, 0.06, 0.3, x0 + 0.2, 0.42, 0, DARK), B(0.32, 0.3, 0.05, x0 + 0.2, 0.6, -0.17, DARK), rod(0.03, 0.24, x0 + 0.2, 0.3, 0, metal, 'y'), B(0.46, 0.04, 0.85, x0 + 0.18, 0.2, 0.14, metal)); // the gunner beside the gun
+    return out;
+  }
+}
 const FREE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.55 });
 const GEO = new Map(), geo = (k, f) => GEO.get(k) || (GEO.set(k, f()), GEO.get(k));
 const caseGeo = c => geo('c' + [c.r, c.len, c.brass], () => { const { r, len } = c, col = c.brass ? BRASS : STEEL, h = len / 2, neck = c.full ? c.cal * 0.52 : r * 0.96, sh = c.full ? h - len * 0.24 : h - 0.01;
@@ -105,6 +149,7 @@ const shellGeo = cal => geo('s' + cal, () => { const r = cal / 2, P = [[0.001, -
 export function setupReload(t, model, mk) {
   const P = t.M.port, H = t.M.hbr; t.rl = null;
   if (P && model.parts.port) { const g = new THREE.Group(), par = t.M.portHull ? t.body : t.turretMesh; g.position.copy(P.hinge); par.add(g); mk('port', g).position.copy(P.hinge).negate(); t.portFlap = g; t.portAt = par; }
+  if (H && H.drum) { setupDrum(t, H, mk); poseReload(t, 1); return; }
   if (H && model.parts.hblock) { // block and barrel recoil together, the tray hangs on the cradle
     const K = 1 / S, o = t.M.gunPivot, part = (k, par) => { const g = new THREE.Group(); par.add(g); mk(k, g); return g; }, free = g => { const m = new THREE.Mesh(g, FREE); m.scale.setScalar(K); m.castShadow = m.receiveShadow = true; m.userData.extra = true; m.visible = false; return m; };
     const h = t.hbr = { block: part('hblock', t.barrelRecoil), swing: new THREE.Group(), K };
@@ -114,10 +159,34 @@ export function setupReload(t, model, mk) {
   }
   poseReload(t, 1);
 }
+// a whole round for the drum: brass case with the shell in it, as long as the drum's slots
+const roundGeo = (c, D) => geo('r' + c.cal, () => { const r = c.r * 0.97, h = D.len / 2, k = D.len * 0.55, q = c.cal / 2, P = [[q, -h + k], [q, -h + k + D.len * 0.12]]; for (let i = 1; i <= 6; i++) { const t = i / 6; P.push([q * (1 - 0.8 * Math.pow(t, 1.9)), -h + k + D.len * (0.12 + 0.31 * t)]); }
+  return mergeGeometries([turn([[0.001, -h], [r * 0.3, -h], [r * 0.32, -h + 0.005], [r * 1.07, -h], [r * 1.07, -h + 0.014], [r * 0.95, -h + 0.02], [r, -h + 0.035], [r * 0.95, -h + k - 0.03], [q * 1.01, -h + k]], BRASS, 16), turn(P, OLIVE, 16), turn([[q * 1.012, -h + k + 0.02], [q * 1.012, -h + k + 0.045]], BRASS, 16), turn([[q * 0.22, h - D.len * 0.03], [q * 0.12, h], [0.001, h]], [0.35, 0.33, 0.28], 10)], false); });
+function setupDrum(t, H, mk) {
+  const K = 1 / S, D = H.drum, o = t.M.gunPivot, grp = (k, par) => { const g = new THREE.Group(); par.add(g); mk(k, g); return g; }, h = t.hbr = { D, K, block: grp('hblock', t.barrelRecoil), tray: grp('htray', t.gunFrame), drum: new THREE.Group(), step: 0, F: null };
+  h.drum.position.set(o.x + D.x * K, o.y + D.y * K, o.z); t.gunFrame.add(h.drum); grp('hdrum', h.drum).children.forEach(m => m.position.copy(h.drum.position).negate());
+  const g = roundGeo(t.M.casing, D), I = h.rounds = new THREE.InstancedMesh(g, FREE, D.n); I.scale.setScalar(K); I.frustumCulled = false; I.castShadow = I.receiveShadow = true; I.userData.extra = true; h.drum.add(I);
+  const free = (q, par) => { const m = new THREE.Mesh(q, FREE); m.scale.setScalar(K); m.castShadow = m.receiveShadow = true; m.userData.extra = true; m.visible = false; par.add(m); return m; }; h.round = free(g, t.gunFrame);
+  const rod = new THREE.CylinderGeometry(0.03, 0.03, 1, 8); rod.rotateX(Math.PI / 2); rod.translate(0, 0, -0.5); h.rod = free(tint(rod, STEEL), t.gunFrame); const hd = new THREE.CylinderGeometry(H.cal * 0.4, H.cal * 0.4, 0.05, 14); hd.rotateX(Math.PI / 2); h.head = free(tint(hd, DARK), t.gunFrame);
+}
+const _m = new THREE.Matrix4();
+function poseDrum(t, f) {
+  const h = t.hbr, K = h.K, D = h.D, o = t.M.gunPivot, fed = t.puppet || !!t.loading || !!t.loaded, w = fed ? 1 : 0, da = Math.PI * 2 / D.n;
+  h.block.position.x = 0.3 * K * Math.max(1, t.M.hbr.cal / 0.155) * sm(f, 0.03, 0.07) * (1 - sm(f, 0.66, 0.7));
+  if (f < h.f0) h.step = (h.step + 1) % D.n; h.f0 = f; // every loading takes the next slot
+  const turned = sm(f, 0.12, 0.24) * w; h.drum.rotation.z = (h.step - 1 + (f >= 1 ? 1 : turned)) * da;
+  const go = sm(f, 0.26, 0.37) * (1 - sm(f, 0.56, 0.65)) * w, x = (D.x + D.Rp) * (1 - go); h.tray.position.x = x * K;
+  const ram = sm(f, 0.39, 0.5), out = sm(f, 0.505, 0.555), taken = f > 0.255 && f < 0.93 && w; // the round on the cradle; its slot is filled again from the rack
+  // the slot that stands at the inner side once the drum has turned: angle 0 in the gun's frame
+  const at = ((-h.step) % D.n + D.n) % D.n, left = t.puppet || !t.ammo ? D.n : Math.min(D.n, Object.values(t.ammo).reduce((a, b) => a + b, 0) + Object.values(t.hullAmmo || {}).reduce((a, b) => a + b, 0)), key = at + (taken ? 100 : 0) + left * 1000;
+  if (h.F !== key) { h.F = key; for (let i = 0; i < D.n; i++) { const a = i * da, q = (at - i + D.n) % D.n, s = q >= left || i === at && taken ? 0 : 1; h.rounds.setMatrixAt(i, _m.makeScale(s, s, s).setPosition(Math.cos(a) * D.Rp, Math.sin(a) * D.Rp, D.zc)); } h.rounds.instanceMatrix.needsUpdate = true; }
+  const inZ = -0.42 + D.len * 0.02 + D.len / 2 - 0.02, gone = f < 0.68; h.round.visible = !!(taken && f < 0.7); h.round.position.set(o.x + (f < 0.39 ? x : 0) * K, o.y, o.z + (D.zc + (inZ - D.zc) * ram) * K);
+  h.rod.visible = h.head.visible = f > 0.385 && f < 0.56 && !!w; const z = D.zc - D.len / 2 - 0.03 + (inZ - D.zc) * ram * (1 - out), zr = D.zc - D.len / 2 - 0.2; h.head.position.set(o.x, o.y, o.z + z * K); h.rod.position.copy(h.head.position); h.rod.scale.set(K, K, Math.max(0.02, z - zr) * K);
+}
 // f: 0 the gun has just fired .. 1 loaded
 function poseReload(t, f) {
   if (t.portFlap) { const P = t.M.port, a = sm(f, 0.1, 0.16) * (1 - sm(f, 0.3, 0.38)); t.portFlap.quaternion.setFromAxisAngle(P.axis, P.sign * a * 1.95); }
-  const h = t.hbr; if (!h) return; const K = h.K, fed = t.puppet || !!t.loading || !!t.loaded;
+  const h = t.hbr; if (!h) return; if (h.D) return poseDrum(t, f); const K = h.K, fed = t.puppet || !!t.loading || !!t.loaded;
   h.block.position.x = 0.3 * K * sm(f, 0.05, 0.1) * (1 - sm(f, 0.71, 0.75));
   // the tray: back along the gun, then over to the bore; half out again to take the charge
   const e = t.gunElev / D2R, low = Math.max(0, Math.min(1, (34 - e) / 10)), w = fed ? low : 0, back = sm(f, 0.14, 0.22) * (1 - sm(f, 0.72, 0.8)) * w, over = sm(f, 0.21, 0.29) * (1 - sm(f, 0.655, 0.73)) * (1 - 0.75 * sm(f, 0.44, 0.49) * (1 - sm(f, 0.5, 0.56))) * w;
@@ -129,7 +198,7 @@ function poseReload(t, f) {
   h.rod.visible = h.head.visible = on && w > 0.5; h.head.position.z = z * K; h.rod.position.z = z * K; h.rod.scale.set(K, K, Math.max(0.02, z + 1.58) * K);
 }
 // the howitzer's crew loads at a low angle; the gun is raised again behind the charge
-export const loadElev = t => t.hbr && t.loading && t.rlF > 0.03 && t.rlF < 0.7 ? 17 * D2R : null;
+export const loadElev = t => t.hbr && !t.hbr.D && t.M.howitzer && t.loading && t.rlF > 0.03 && t.rlF < 0.7 ? 17 * D2R : null;
 export const startCycle = t => { t.rl = { t: 0, out: false }; t.rlF = 0; };
 const _p = new THREE.Vector3(), _n = new THREE.Vector3(), _q = new THREE.Quaternion();
 export function updateReload(t, dt) {
@@ -138,7 +207,7 @@ export function updateReload(t, dt) {
   const T = t.puppet ? t.M.reload || 6 : t.reloadDuration(); if (R) R.t += dt;
   const f = t.rlF = load ? Math.max(0, Math.min(1, 1 - t.reloadT / T)) : R ? Math.min(1, R.t / T) : 1;
   const cam = t.game.camera; if (!cam || cam.position.distanceToSquared(t.root.position) < 160 * 160 || f >= 1) poseReload(t, f);
-  if (R && !R.out && f > (t.hbr ? 0.105 : 0.17)) { R.out = true; if (t.game.casings) t.game.casings.throwOut(t); }
+  if (R && !R.out && f > (t.hbr ? t.hbr.D ? 0.072 : 0.105 : 0.17)) { R.out = true; if (t.game.casings) t.game.casings.throwOut(t); }
   if (f >= 1) t.rl = null;
 }
 
