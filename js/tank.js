@@ -7,6 +7,7 @@ import { TrackSag, SAG_PARS, SAG_N } from './tracksag.js';
 import { LUX, LUX_PARS, CAUSTICS, WATER_LEVEL, RIM } from './lux.js';
 import { SURF, WATER_Y, HALF } from './terrain.js';
 import { rayAABB } from './world.js';
+import { PartBatch } from './partbatch.js';
 
 export const WATER_LIMIT = 20;         // seconds a tank can stay in deep water (> 1.2 m) before it floods and sinks (crew lost)
 export const S = 0.92;                 // model units -> metres
@@ -831,6 +832,10 @@ const CAMOS = {
 };
 export { CAMOS };
 
+// world matrices of a tank's moving frames only (groups), not of its meshes, wheels and side panels
+function frameChain(o) {
+  const w = o.matrixWorld; for (const c of o.children) { if (c.isMesh || c.userData.still) continue; if (c.matrixAutoUpdate) c.updateMatrix(); c.matrixWorld.multiplyMatrices(w, c.matrix); if (c.children.length) frameChain(c); }
+}
 const _xp = new THREE.Vector3(), _xd = new THREE.Vector3();
 // the M1's turbine blows out through the grille across its tail
 const EXH_M1 = [-0.55, 0, 0.55].map(x => ({ p: new THREE.Vector3(x, 1.18, -4.02), d: new THREE.Vector3(0, 0.15, -1).normalize(), r: 0.16 }));
@@ -844,7 +849,7 @@ export class Tank {
     this.hull = new THREE.Group(); this.root.add(this.hull);
     this.body = new THREE.Group(); this.body.scale.setScalar(S); this.hull.add(this.body);
     this.mats = [];
-    this.M = model.prof || PROF_A; this.modelId = this.M.id;
+    this.model = model; this.M = model.prof || PROF_A; this.modelId = this.M.id;
     this.camo = opts.camo || 'desert';
     this.camoU = { uBush: { value: Array.from({ length: 24 }, () => new THREE.Vector4(0, 0, 0, 1)) }, uBushN: { value: 0 }, uGrime: { value: this.M.id === 'b' || this.M.grime ? 1 : 0 }, uCamoMode: { value: 0 }, uCamoScale: { value: 1 }, uCamoA: { value: new THREE.Color() }, uCamoB: { value: new THREE.Color() }, uCamoC: { value: new THREE.Color() } };
     this.paint = opts.paint || null;
@@ -854,7 +859,7 @@ export class Tank {
       for (const { geo, mat, mi, noShadow, plain } of P.geos) {
         let m = mat;
         if (plain) m = mat.clone(); // rubber tyres: not painted
-        else if (!m.transparent) { m = mat.clone(); const track = key.startsWith('track'); this.mats.push({ m, mi, base: mat.color.clone(), track }); if (!track) camoShader(m, this.camoU, key.startsWith('wheel') && P.pivot ? new THREE.Vector4(P.pivot.y, P.pivot.z, P.rad || 0.4, P.pivot.x) : null, P.tyre ? (grp.userData.tyre || (grp.userData.tyre = { v: new THREE.Vector4(), room: new Float32Array(17).fill(9) })) : null, /^(turret|mantlet|barrel|gun)/.test(key) ? 1 : 0); } // paint everything but the track belts (wheels included)
+        else if (!m.transparent) { m = mat.clone(); const track = key.startsWith('track'); this.mats.push({ m, mi, base: mat.color.clone(), track, key: mat.uuid }); if (!track) camoShader(m, this.camoU, key.startsWith('wheel') && P.pivot ? new THREE.Vector4(P.pivot.y, P.pivot.z, P.rad || 0.4, P.pivot.x) : null, P.tyre ? (grp.userData.tyre || (grp.userData.tyre = { v: new THREE.Vector4(), room: new Float32Array(17).fill(9) })) : null, /^(turret|mantlet|barrel|gun)/.test(key) ? 1 : 0); } // paint everything but the track belts (wheels included)
         const mesh = new THREE.Mesh(geo, m); mesh.castShadow = !m.transparent && !noShadow; mesh.receiveShadow = true;
         grp.add(mesh);
       }
@@ -880,12 +885,12 @@ export class Tank {
     for (const k of ['trackL', 'trackR']) { const P = model.parts[k]; if (P) for (const g of P.geos) { if (!g.geo.boundingBox) g.geo.computeBoundingBox(); this.trackBot = Math.min(this.trackBot, g.geo.boundingBox.min.y); } }
     if (!isFinite(this.trackBot)) this.trackBot = 0;
     this.skirts = {};
-    for (const id of SKIRT_IDS) this.skirts[id] = { g: mk(id, this.body), hp: 100, gone: false };
+    for (const id of SKIRT_IDS) { const g = mk(id, this.body); if (g) g.userData.still = true; this.skirts[id] = { g, hp: 100, gone: false }; }
     // road wheels, sprocket & idler: individual pivots for rotation and per-wheel suspension travel
     this.wheels = []; const roadS = this.M.stations.map((q, i) => q.kind === 'road' ? i : -1).filter(i => i >= 0);
     for (const side of ['L', 'R']) for (let s = 0; s < this.M.stations.length; s++) {
       const key = 'wheel' + side + s; const P = model.parts[key]; if (!P) continue;
-      const pivot = new THREE.Group(); pivot.position.copy(P.pivot); this.body.add(pivot);
+      const pivot = new THREE.Group(); pivot.position.copy(P.pivot); pivot.userData.still = true; this.body.add(pivot);
       if (this.M.stations[s].steer) pivot.rotation.order = 'YXZ'; // steered wheel: turn, then spin
       const inner = mk(key, pivot); inner.position.copy(P.pivot).negate();
       // road wheels are lowered onto the inner face of the track pads (the model leaves a ~4 cm gap) and spin
@@ -1386,7 +1391,8 @@ export class Tank {
     this.gun.rotation.x = -this.gunElev - (this.stab ? (this.vib || 0) * Math.cos(this.turretYaw) : 0); if (this.ln && this.ln.rod) this.lnLink();
     this.barrelRecoil.position.z = -this.recoil;
     if (this.rocketMesh) this.rocketMesh.count = this.rails;
-    this.root.updateMatrixWorld(true);
+    this.root.updateMatrix(); this.root.matrixWorld.copy(this.root.matrix); frameChain(this.root); // the frames hits, guns and cameras work in; the meshes follow when they are drawn
+    if (this.game.midStep || (!this.root.visible && this.unseen)) return; // wheels and tracks are only for the eye: once per picture, and not for a tank that is off the screen (Game.cullView)
     // per-wheel suspension travel & rotation
     const inv = this.body.matrixWorld.clone().invert(), p = new THREE.Vector3();
     for (const wh of this.wheels) {
@@ -1403,7 +1409,7 @@ export class Tank {
         travel = Math.max(-(this.M.susp ? this.M.susp.droop : 0.34) / S, Math.min((this.M.stations[wh.s].bump || (this.M.susp ? this.M.susp.bump : 0.38)) / S, want)); // the lower track run follows (see beltShader)
       }
       // the wheel is pushed up fast, comes back down a little slower (rebound damping)
-      wh.travel += (travel - wh.travel) * (travel > wh.travel ? 1 : 0.3); // up at once: a lagging wheel sinks into a step edge
+      wh.travel += (travel - wh.travel) * (travel > wh.travel || this.reseen ? 1 : 0.3); // up at once: a lagging wheel sinks into a step edge
       wh.pivot.position.y = wh.rest.y + wh.travel + wh.seat;
       // trailing arm (~0.5 m, pivot ahead of the wheel): the wheel swings on an arc, moving forward as it travels
       if (wh.road) { const arm = 0.5 / S, t = Math.min(Math.abs(wh.travel), arm * 0.95); wh.pivot.position.z = wh.rest.z + (arm - Math.sqrt(arm * arm - t * t)); }
@@ -1413,6 +1419,7 @@ export class Tank {
       if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = wh.travel; }
       if (wh.inner.userData.tyre) this.flexTyre(wh, want);
     }
+    this.reseen = false; if (this.batch) this.batch.update();
     // dense lower-run profile: the wheels' travel joined up, and between the road wheels lifted onto any ground that
     // stands higher (a bump's crest, a step edge between two wheels), so the belt never cuts into it. Only near the
     // camera: further off nobody sees the difference and the ground samples are saved.
@@ -1490,7 +1497,7 @@ export class Tank {
     const skip = new Set(); this.turret.traverse(o => skip.add(o)); if (this.tl) this.tl.g.traverse(o => skip.add(o)); // (the travel lock gives way)
     const key = (x, z) => Math.round(x / G) + ',' + Math.round(z / G);
     this.body.traverse(o => {
-      if (!o.isMesh || skip.has(o) || !o.visible || o.material.transparent) return;
+      if (!o.isMesh || skip.has(o) || !o.visible || o.material.transparent || o.userData.batch) return;
       const pos = o.geometry.attributes.position, idx = o.geometry.index, M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
       const n = idx ? idx.count : pos.count;
       for (let t = 0; t < n; t += 3) {
@@ -2023,7 +2030,7 @@ export class Tank {
     this.root.updateMatrixWorld(true); // where it came off, in the tank's own frame (sent to the other players)
     tile.lp = this.root.worldToLocal(point.clone()); tile.ld = dir.clone().transformDirection(this.root.matrixWorld.clone().invert());
     const meshes = []; this.root.traverse(o => { if (o.isMesh && o.visible && !o.userData.decal && !o.material.transparent) meshes.push(o); });
-    const rc = this._rc || (this._rc = new THREE.Raycaster()); rc.set(point.clone().addScaledVector(dir, -3), dir); rc.near = 0; rc.far = 4.5;
+    const rc = this._rc || (this._rc = new THREE.Raycaster()); rc.set(point.clone().addScaledVector(dir, -3), dir); rc.layers.enable(PartBatch.LAYER); rc.near = 0; rc.far = 4.5;
     this.root.updateMatrixWorld(true);
     const hit = rc.intersectObjects(meshes, false)[0];
     let col = new THREE.Color(0.62, 0.56, 0.42), at = point.clone();
@@ -2278,6 +2285,7 @@ export class Tank {
   // tear a wheel off: its own mesh flies off as a loose body, spinning, and the track on that side comes off with it
   detachWheel(wh, dir, quiet) {
     if (!wh || wh.gone) return; wh.gone = true; wh.hp = 0;
+    if (this.batch) this.batch.free(this.batch.parts.find(p => p.wh === wh));
     const g = wh.inner; wh.inner = null;
     if (g && this.game.parts) {
       this.root.updateMatrixWorld(true);
@@ -2316,7 +2324,7 @@ export class Tank {
   // break a skirt panel into pieces of its own geometry (2 rows x 3 columns), thrown outward, plus small debris
   shatterSkirt(id, dir, from) {
     const s = this.skirts[id]; if (!s || s.gone) return; s.gone = true; s.hp = 0;
-    const grp = s.g; s.g = null; if (!grp) return;
+    const grp = s.g; s.g = null; if (!grp) return; if (this.batch) this.batch.free(this.batch.parts.find(p => p.key === id));
     this.root.updateMatrixWorld(true);
     const info = panelInfo(id), sideSign = info.side;
     const out = new THREE.Vector3(sideSign, info.fender ? 0.6 : 0, 0).normalize().transformDirection(this.body.matrixWorld);
@@ -2351,7 +2359,7 @@ export class Tank {
     const out = new THREE.Vector3(id[5] === 'L' ? 1 : -1, 0, 0).transformDirection(this.body.matrixWorld);
     const v = out.multiplyScalar(2.5 + Math.random() * 3); v.y = (id.startsWith('fendr') ? 3.5 : 2) + Math.random() * 3;
     if (dir) v.addScaledVector(dir, 3);
-    const g = s.g; s.g = null;
+    const g = s.g; s.g = null; if (this.batch) this.batch.free(this.batch.parts.find(p => p.key === id));
     this.game.parts && this.game.parts.detach(g, { v, w: new THREE.Vector3((Math.random() - .5) * 5, (Math.random() - .5) * 3, (Math.random() - .5) * 5), out: id[5] === 'L' ? 1 : -1, owner: this });
   }
   // lost armour panels for the other players: 'key,x,y,z,dx,dy,dz' per panel (tank frame), ';'-separated; '' if none
@@ -2402,7 +2410,7 @@ export class Tank {
   // hit) and project the decal onto it; nothing is drawn where the shot only passes through a gap
   addDecal(point, dir, size, kind, burn, back = 2) {
     const meshes = []; this.root.traverse(o => { if (o.isMesh && o.visible && !o.userData.decal && !o.material.transparent) meshes.push(o); });
-    const rc = this._rc || (this._rc = new THREE.Raycaster()); rc.set(point.clone().addScaledVector(dir, -back), dir); rc.near = 0; rc.far = back + 1.5;
+    const rc = this._rc || (this._rc = new THREE.Raycaster()); rc.set(point.clone().addScaledVector(dir, -back), dir); rc.layers.enable(PartBatch.LAYER); rc.near = 0; rc.far = back + 1.5;
     this.root.updateMatrixWorld(true);
     const hit = rc.intersectObjects(meshes, false)[0]; if (!hit || !hit.face) return;
     const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld); if (n.dot(dir) > 0) n.negate();
@@ -2494,7 +2502,15 @@ export class Tank {
   serialize() { // compact state snapshot for networking / replays
     return { id: this.id, x: +this.pos.x.toFixed(2), z: +this.pos.z.toFixed(2), y: +this.y.toFixed(2), yaw: +this.yaw.toFixed(3), ty: +this.turretYaw.toFixed(3), ge: +this.gunElev.toFixed(3), v: +this.v.toFixed(2), alive: this.alive, m: Object.fromEntries(Object.values(this.modules).map(m => [m.id, Math.round(m.hp)])) };
   }
-  dispose() { this.game.scene.remove(this.root); if (this.flyingTurret) this.game.scene.remove(this.flyingTurret.obj); }
+  // the road wheels and side panels drawn together (partbatch.js): for tanks in the field, the first time one is on screen
+  makeBatch(model) {
+    this.batched = true; const P = model.parts, ok = k => P[k] && !P[k].tyre && P[k].geos.every(q => !q.plain && !q.mat.transparent && !Array.isArray(q.mat)), L = [];
+    for (const wh of this.wheels) if (!wh.gone && ok(wh.key)) L.push({ key: wh.key, holder: wh.pivot, wh });
+    for (const id of SKIRT_IDS) { const s = this.skirts[id]; if (s.g && !s.gone && ok(id)) L.push({ key: id, holder: s.g, wh: null }); }
+    if (L.length < 3 || L.length > PartBatch.MAX || this.decals.length) return;
+    this.batch = new PartBatch(this, model, L, m => camoShader(m, this.camoU, null, null, 0)); this.batch.update();
+  }
+  dispose() { this.game.scene.remove(this.root); if (this.batch) this.batch.dispose(); if (this.flyingTurret) this.game.scene.remove(this.flyingTurret.obj); }
 }
 export function wrap(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
 export { MODULES, PLATES, SKIRT_SEG, REPAIR_TIME };

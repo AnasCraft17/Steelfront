@@ -2,6 +2,7 @@
 // civilian vehicles, fuel tanks, a bridge, and a pooled rigid-body debris system.
 import * as THREE from 'three';
 import { Trees } from './trees.js';
+import { Fleet } from './fleet.js';
 import { RubbleField } from './rubble.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuildings, BLD_TYPES, mergedClone } from './modelbld.js';
@@ -440,7 +441,7 @@ export class World {
       car.g.add(g); car.mats = [...mats.values()]; car.body = { material: car.mats[0] }; car.model = t.slug;
       if (car.wreck) { this.burnMats(car); for (const m of car.mats) if (!m.transparent) m.color.setHex(m.map ? 0x4a3a30 : 0x3b2c22); }
     }
-    return k;
+    this.newCars = true; return k;
   }
   // destructible model buildings (loaded after the world is generated; see modelbld.js)
   // where every building stands (deterministic: same on all co-op peers); the meshes come with the GLB (attach)
@@ -530,19 +531,19 @@ export class World {
     for (const p of pads) for (let x = p.x - p.hx; x <= p.x + p.hx; x += 0.8) for (let z = p.z - p.hz; z <= p.z + p.hz; z += 0.8) {
       const i = Math.floor((x + HALF) * k), j = Math.floor((z + HALF) * k); if (i >= 0 && j >= 0 && i < TRAMPLE_N && j < TRAMPLE_N) d[j * TRAMPLE_N + i] = 255; }
     TRAMPLE.needsUpdate = true;
-    // one mesh: each piece a grid (~1 m cells) laid on the terrain + 7 cm, cobbles mapped in world metres
-    const gs = [];
+    // each piece a grid (~1 m cells) laid on the terrain + 7 cm, cobbles mapped in world metres
+    let gs; const cells = new Map();
     for (const p of pads) {
       const nx = Math.max(1, Math.ceil(p.hx * 2 / 1.0)), nz = Math.max(1, Math.ceil(p.hz * 2 / 1.0));
       const g = new THREE.PlaneGeometry(p.hx * 2, p.hz * 2, nx, nz); g.rotateX(-Math.PI / 2); g.translate(p.x, 0, p.z);
       const P = g.attributes.position, uv = g.attributes.uv;
       for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, T.heightAt(x, z) + PATH_LIFT); uv.setXY(i, x / 1.4, z / 1.4); }
-      g.computeVertexNormals(); gs.push(g.toNonIndexed()); g.dispose();
+      g.computeVertexNormals(); const k = Math.floor(p.x / 200) + ',' + Math.floor(p.z / 200); if (!cells.has(k)) cells.set(k, gs = []); else gs = cells.get(k); gs.push(g);
     }
     const mat = new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     if (typeof document !== 'undefined' && document.createElementNS) new THREE.TextureLoader().load('assets/tex/paving.jpg', t => {
       t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; mat.map = t; mat.needsUpdate = true; });
-    const m = new THREE.Mesh(mergeGeometries(gs), mat); m.receiveShadow = true; m.name = 'housePaths'; this.group.add(m);
+    for (const l of cells.values()) { const m = new THREE.Mesh(mergeGeometries(l), mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.name = 'housePaths'; m.renderOrder = 0.4; this.group.add(m); l.forEach(g => g.dispose()); } // in squares: only those on screen are drawn
     return pads.length;
   }
   layoutBuildings() {
@@ -695,6 +696,7 @@ export class World {
     if (!vc) return;
     if (this.mb) this.mb.cull(vc);
     for (const c of this.cars) if (c.kind === 'car') vc.object(c.g, 3);
+    if (this.newCars) { this.newCars = false; if (this.fleet) this.fleet.dispose(); this.fleet = new Fleet(this.group, this.cars); } if (this.fleet) this.fleet.update();
     // settled rubble: per-cell instanced meshes
     if (this.rCells) for (const c of this.rCells.values()) c.im.visible = c.n > 0 && vc.sphere(c.bs.center, c.bs.radius, 2);
     // flying debris: one mesh whose bounds are refitted every frame in update()

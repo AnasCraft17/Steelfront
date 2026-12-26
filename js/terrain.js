@@ -326,9 +326,10 @@ export class Terrain {
   }
 }
 
-// plain tiles more than 450 m from the camera switch to the coarse mesh
+// plain tiles more than 450 m from the camera switch to the coarse mesh; and the ground is drawn after everything that
+// stands on it, near tiles first (renderOrder), so the pixels behind tanks, houses and hills are not shaded for nothing
 export function terrainLod(group, cam) {
-  for (const m of group.children) { const L = m.userData.lod; if (!L) continue; const b = L[0].boundingBox, dx = Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), dz = Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), g = L[dx * dx + dz * dz > 202500 ? 1 : 0]; if (m.geometry !== g) m.geometry = g; }
+  for (const m of group.children) { const L = m.userData.lod, b = m.geometry.boundingBox, dx = Math.max(b.min.x - cam.x, 0, cam.x - b.max.x), dz = Math.max(b.min.z - cam.z, 0, cam.z - b.max.z), d2 = dx * dx + dz * dz; m.renderOrder = 1 + Math.sqrt(d2) * 1e-4; if (!L) continue; const g = L[d2 > 202500 ? 1 : 0]; if (m.geometry !== g) m.geometry = g; }
 }
 export function makeWater() {
   const geo = new THREE.PlaneGeometry(WORLD, WORLD, 1, 1); geo.rotateX(-Math.PI / 2);

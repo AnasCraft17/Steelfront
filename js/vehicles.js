@@ -8,7 +8,7 @@
 // All of them are world 'car' props: shells and blasts set them on fire, tanks crush them.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ROADS, AREAS } from './terrain.js';
+import { dirtDist, roadDist, ROADS, AREAS } from './terrain.js';
 import { mergedClone } from './modelbld.js';
 import { inOtherRoad, onBridge } from './roads.js';
 
@@ -179,13 +179,19 @@ function motorPool(world) {
   const B = AREAS.find(a => a.id === 'base');
   // keep clear of where the model buildings (hangar, workshop, containers) go: see World.addModelBuildings
   const avoid = [[B.x + 60, B.z + 45, 40], [B.x - 70, B.z + 60, 34], [B.x + 22, B.z - 75, 26]];
-  const clear = (x, z, hx, hz) => world.dry(x, z, hx + 1, hz + 1) && !avoid.some(([ax, az, r]) => Math.abs(ax - x) < r + hx && Math.abs(az - z) < r + hz) && !blocked(world, x, z, hx + 0.6, hz + 0.6);
+  // never on a road or in the way of one: the whole footprint stays 3 m off the asphalt and 1.5 m off a dirt track
+  const offRoad = (x, z, hx, hz) => { for (const i of [-1, -0.5, 0, 0.5, 1]) for (const k of [-1, -0.5, 0, 0.5, 1]) if (roadDist(x + i * hx, z + k * hz, true).d < 3 || dirtDist(x + i * hx, z + k * hz) < 1.5) return false; return true; };
+  const free = (x, z, hx, hz) => !world.reserved.some(q => Math.abs(q.x - x) < q.hx + hx && Math.abs(q.z - z) < q.hz + hz);
+  const clear = (x, z, hx, hz) => offRoad(x, z, hx, hz) && free(x, z, hx, hz) && world.dry(x, z, hx + 1, hz + 1) && !avoid.some(([ax, az, r]) => Math.abs(ax - x) < r + hx && Math.abs(az - z) < r + hz) && !blocked(world, x, z, hx + 0.6, hz + 0.6);
   const out = { trucks: 0, jeeps: [], truckList: [] };
   // two rows of trucks side by side (3.6 m apart), nose out, plus a row of jeeps; try a few anchor points
   const anchors = [[B.x - 30, B.z - 20], [B.x + 10, B.z + 5], [B.x - 50, B.z - 45], [B.x + 30, B.z - 30], [B.x - 10, B.z + 30]];
   for (let r = 20; r <= 90; r += 14) for (let a = 0; a < 12; a++) anchors.push([B.x + Math.cos(a * 0.52) * r, B.z + Math.sin(a * 0.52) * r]); // fallback spots
   let rows = 0;
-  for (const [ax, az] of anchors) {
+  const jeepsAt = [[B.x - 7, B.z + 48], [B.x - 20, B.z + 48], [B.x - 30, B.z + 52]]; // behind the trucks, clear of the hangar doors
+  for (let i = 0; i < anchors.length; i++) {
+    if (rows === 2 && jeepsAt.length) { anchors.splice(i, 0, ...jeepsAt); jeepsAt.length = 0; }
+    const [ax, az] = anchors[i];
     if (rows >= 3) break;
     const kind = rows === 2 ? 'jeep' : 'truck', n = kind === 'jeep' ? 6 : 7, pitch = kind === 'jeep' ? 3.0 : 3.6, len = kind === 'jeep' ? 4.0 : 8.0, wid = kind === 'jeep' ? 1.8 : 2.4;
     const spots = []; for (let i = 0; i < n; i++) spots.push([ax + (i - (n - 1) / 2) * pitch, az]);
@@ -223,6 +229,7 @@ export class Vehicles {
       o.g.add(g); o.mats = [...mats.values()]; o.body = { material: o.mats[0] }; o.h = f.h;
       const along = Math.abs(Math.cos(o.rot)) > 0.7, L = o.row === 0 ? 6.9 : 8.0; o.hx = along ? f.w / 2 : L / 2; o.hz = along ? L / 2 : f.w / 2; k++;
     }
+    this.w.newCars = true;
     return k;
   }
   // the UAZ model arrives later (uaz.glb): put it into the placeholder jeeps
@@ -238,6 +245,6 @@ export class Vehicles {
       for (const c of [...o.g.children]) o.g.remove(c);
       o.g.add(holder); o.mats = [...mats.values()]; o.body = { material: o.mats[0] };
     }
-    return this.pool.jeeps.length;
+    this.w.newCars = true; return this.pool.jeeps.length;
   }
 }

@@ -363,6 +363,7 @@ export class FX {
     geo.applyMatrix4(new THREE.Matrix4().copy(mesh.matrixWorld).invert()); // into the mesh's own space
     const mats = this.decalMats[kind] || this.decalMats.hit;
     const m = new THREE.Mesh(geo, mats[Math.floor(Math.random() * mats.length)]); m.userData.decal = true; m.renderOrder = 1; m.receiveShadow = true;
+    if (mesh.userData.free) mesh.userData.free(); // a wheel or side panel drawn in its tank's batch: by itself from now on
     mesh.add(m);
     if (burn) {
       const b = new THREE.Mesh(geo, this.burnMat.clone()); b.userData.decal = true; b.renderOrder = 2; b.scale.setScalar(1); mesh.add(b); this.burns.push({ m: b, t: 0 });

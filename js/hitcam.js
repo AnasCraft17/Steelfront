@@ -95,7 +95,7 @@ export class HitCam {
     T.root.updateMatrixWorld(true);
     const inv = T.root.matrixWorld.clone().invert();
     this.T = T; this.lp = r.point.clone().applyMatrix4(inv); this.ld = r.dir.clone().transformDirection(inv).normalize();
-    T.root.traverse(o => o.layers.enable(LAYER));
+    T.root.traverse(o => { if (!o.userData.batch) o.layers.enable(LAYER); }); // (wheels and panels as their own meshes)
     const grp = this.group = new THREE.Group(); grp.layers.set(LAYER); T.root.add(grp);
     const put = o => { o.layers.set(LAYER); o.userData.hc = true; return o; };
     // modules / crew as boxes in their part's frame (model units, like the garage's module view)

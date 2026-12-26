@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 152, title: 'Game lebih ringan untuk HP low end', items: [
+    'Beban prosesor dan jumlah gambar per frame turun jauh, paling terasa di 10 lawan 10. Kualitas grafik, resolusi dan jarak pandang tidak dikurangi.',
+    'Roda dan rantai tank berputar sesuai kecepatan aslinya. Sebelumnya bisa berputar dua kali terlalu cepat pada FPS rendah.',
+    'Truk dan jip di pangkalan dipindah dari jalan, sehingga jalan bebas dilewati.',
+  ] },
   { id: 151, title: 'Rak peluru ikut berkurang', items: [
     'Tank 183 mm sekarang mengisi dalam dua tahap seperti aslinya: proyektil dari drum, lalu selongsong pendorong dari rak 9 tabung. Tiap pengisian mengosongkan satu tempat di drum dan satu tabung di rak.',
     'Drum peluru sekarang maju tepat satu tempat untuk setiap peluru, berurutan, dan tidak lagi berputar terlalu jauh.',

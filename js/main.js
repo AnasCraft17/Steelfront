@@ -111,7 +111,7 @@ class Game {
     this.applyGfx();
     addEventListener('resize', () => this.onResize());
     // sky & light
-    this.sky = new Sky(); this.sky.scale.setScalar(10000); this.scene.add(this.sky);
+    this.sky = new Sky(); this.sky.scale.setScalar(10000); this.sky.renderOrder = 5; /* after everything solid: only where the sky really shows */ this.scene.add(this.sky);
     this.skyfx = new SkyFX(this); // drifting clouds + sun flare
     this.sun = new THREE.DirectionalLight(0xfff1dc, 3); this.scene.add(this.sun); this.scene.add(this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xd9dccf, 0x4a4030, 0.9); this.scene.add(this.hemi);
@@ -1572,7 +1572,7 @@ class Game {
       for (const ai of this.ais) ai.update(simDt);
       // physics sub-steps
       const steps = Math.max(1, Math.ceil(simDt / (1 / 60))); const h = simDt / steps;
-      for (let s = 0; s < steps; s++) { for (const t of this.tanks) if (!t.puppet) t.update(h); this.tankCollisions(); }
+      for (let s = 0; s < steps; s++) { this.midStep = s < steps - 1; for (const t of this.tanks) if (!t.puppet) t.update(h); this.tankCollisions(); }
       this.ballistics.update(simDt);
       this.world.update(simDt);
       if (this.trackMarks) this.trackMarks.update(this.tanks, simDt);
@@ -1625,10 +1625,12 @@ class Game {
     vc.update(this.camera, this.night ? null : this.lightDir, this.sun.castShadow);
     this.world.cull(this.camera.position, vc, this.camera.fov);
     terrainLod(this.terrainMesh, this.camera.position);
-    const c = new THREE.Vector3();
+    const c = this._cv || (this._cv = new THREE.Vector3());
     for (const t of this.tanks) {
-      if (t === this.player || t.netHidden) continue;
-      c.copy(t.root.position); c.y += 1.5; t.root.visible = vc.sphere(c, 6.5, 3.5);
+      if (t.netHidden) continue; if (t === this.player) { t.root.matrixWorldAutoUpdate = true; if (t.unseen) { t.unseen = false; t.reseen = true; t.sync(); } if (!t.batched) t.makeBatch(t.model); continue; }
+      c.copy(t.root.position); c.y += 1.5; const v = t.root.visible = vc.sphere(c, 6.5, 3.5);
+      t.root.matrixWorldAutoUpdate = v; // (its frames are kept up to date by Tank.sync)
+      if (v) { if (t.unseen) { t.unseen = false; t.reseen = true; t.sync(); } if (!t.batched) t.makeBatch(t.model); } else t.unseen = true; // back on screen: wheels and tracks take their places at once
       if (t.flyingTurret) vc.object(t.flyingTurret.obj, 3);
     }
     if (this.parts) for (const p of this.parts.list) vc.object(p.obj);
