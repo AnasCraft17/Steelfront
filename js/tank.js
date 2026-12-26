@@ -1079,7 +1079,7 @@ export class Tank {
     const Fs = mut * W * Lc / 4 / B * skid; // Bekker turning resistance, as an equivalent track force
     const diff = this.vL - this.vR;
     if (P > 0 && this.engineOn && !brokenL && !brokenR && skid > 0) {
-      const want = skid * steer * maxDiff * (dv0 === 'half' && vMean0 < -0.05 ? -1 : 1);
+      const want = skid * steer * (this.M.steering ? this.M.steering.aid : 1) * maxDiff * (dv0 === 'half' && vMean0 < -0.05 ? -1 : 1);
       const cap = Fs + 0.3 * W;
       const Fst = THREE.MathUtils.clamp((want - diff) * m * 12, -cap, cap);
       FL += Fst * 0.5; FR -= Fst * 0.5;
@@ -1133,10 +1133,11 @@ export class Tank {
       // right and the tail goes right, so the nose swings left (a tank's nose follows the stick instead)
       const vm = (this.vL + this.vR) * 0.5, lock = 0.6 / (1 + Math.abs(vm) / 9), ang = steer * lock;
       this.steerAng = ang;
-      const yr = Math.abs(vm) > 0.05 ? vm * Math.tan(ang) / ((this.M.wb || 3) * S) : 0;
+      const SG = this.M.steering, yr = Math.abs(vm) > 0.05 ? vm * Math.tan(ang) * (SG ? SG.turn : 1 / ((this.M.wb || 3) * S)) : 0; // (steering: axles set in the workshop)
+      this.crab = SG && !this.airborne ? vm * Math.tan(ang) * SG.side : 0;
       const dvW = yr * B, cur = this.vL - this.vR, k = Math.min(1, dt * 6);
-      const nd = cur + (dvW + (skid ? Math.sign(vm) * steer * 0.15 * Math.min(1, Math.abs(vm) / 2) : 0) - cur) * k; this.vL = vm + nd / 2; this.vR = vm - nd / 2;
-    } else if (skid < 1) this.steerAng = steer * 0.5;
+      const nd = cur + (dvW + (skid ? Math.sign(vm) * steer * (SG ? SG.aid : 1) * 0.15 * Math.min(1, Math.abs(vm) / 2) : 0) - cur) * k; this.vL = vm + nd / 2; this.vR = vm - nd / 2;
+    } else if (skid < 1) { this.steerAng = steer * 0.5; this.crab = 0; }
     const prevV = this.v;
     this.v = (this.vL + this.vR) * 0.5;
     this.accel = (this.v - prevV) / dt;
@@ -1153,7 +1154,7 @@ export class Tank {
     if (!this.airborne && Math.abs(lat) > lfr) this.vs += (lat - Math.sign(lat) * lfr) * dt;
     this.vs -= this.vs * Math.min(1, (this.drift ? 2.2 : 4.5) * dt);
     const r = this.right;
-    this.pos.addScaledVector(fwd, this.v * dt).addScaledVector(r, this.vs * dt);
+    this.pos.addScaledVector(fwd, this.v * dt).addScaledVector(r, (this.vs + (this.crab || 0)) * dt); // crab: axles steered the same way carry it sideways
     { // the map ends at ±HALF (no ground beyond it): stop at the edge instead of driving off into the air
       const Z = this.game.world.T.zone;
       if (Z && this.pos.x > Z.x0 - 50 && this.pos.x < Z.x1 + 50 && this.pos.z > Z.z0 - 50 && this.pos.z < Z.z1 + 50) { // on a test map: its own edges

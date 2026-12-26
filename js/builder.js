@@ -197,6 +197,9 @@ export function rollerLayout(bp) {
 export function stagCount(bp) { const w = rollerLayout(bp); return Math.min(LIMITS['run.n'][1], Math.max(3, Math.round((w.zB - w.zA) / (bp.run.D * 0.65)) + 1)); }
 // wheeled vehicles: the spacing between neighbouring axles. run.gap 0 = automatic; a set value is kept between
 // tyres touching (diameter + 6 cm) and the axles reaching the hull ends
+// the steering in use, front to rear, and the automatic one: the front axle(s), the second one turning less
+export const autoSteer = bp => bp.drive === 'half' ? [1] : Array.from({ length: bp.run.n }, (_, i) => i < bp.run.steerAx ? (i ? 0.55 : 1) : 0);
+export const steerOf = bp => bp.run.st || autoSteer(bp);
 export function wheelGap(bp) {
   const r = bp.run, L = bp.hull.L, R = r.D / 2, n = Math.max(1, r.n);
   const zA = -L / 2 + R + 0.45, zB = L / 2 - R - Math.max(0.6, L * 0.12), mid = (zA + zB) / 2;
@@ -229,6 +232,8 @@ export function sanitizeBP(bp0) {
   bp.crew.radio = !!bp.crew.radio;
   bp.run.rn = Number.isFinite(+bp.run.rn) && bp.run.rn !== null && +bp.run.rn >= 0 ? Math.min(8, Math.round(+bp.run.rn)) : -1; // return rollers, see rollerLayout
   for (const [k, a, b] of [['tl', 0, 14], ['tz', -5, 5], ['bgap', 0, 8], ['bz', -5, 5], ['bpair', 0, 4], ['rgap', 0, 6], ['rz', -5, 5], ['rh', 0, 0.35]]) bp.run[k] = Math.min(b, Math.max(a, +bp.run[k] || 0));
+  // run.st: steering of every tyred axle, front to rear: 0 fixed, 1 turns with the stick, below 0 the other way (size = how far); null = automatic (run.steerAx)
+  { const m = bp.drive === 'half' ? 1 : bp.run.n; bp.run.st = Array.isArray(bp.run.st) && bp.drive !== 'track' ? Array.from({ length: m }, (_, i) => Math.round(Math.min(1, Math.max(-1, +bp.run.st[i] || 0)) * 100) / 100) : null; }
   bp.run.bsz = Math.min(1.6, Math.max(0.6, +bp.run.bsz || 1));
   bp.run.ro = Array.isArray(bp.run.ro) ? bp.run.ro.slice(0, 8).map(v => Math.min(8, Math.max(-8, +v || 0))) : [];
   if (!LAYS[bp.run.lay]) bp.run.lay = 'single';
@@ -901,7 +906,7 @@ export function buildVehicle(bp0, opts = {}) {
     const st = [{ z: zR, y: circ[1].y, r: 0, rr: circ[1].r, road: false, kind: sprFront ? 'idler' : 'sprocket' }];
     for (const z of roadZ) st.push({ z, y: trackT + wheelR, r: wheelR, road: true, kind: 'road' });
     st.push({ z: zF, y: circ[0].y, r: 0, rr: circ[0].r, road: false, kind: sprFront ? 'sprocket' : 'idler' });
-    if (drive === 'half') st.push({ z: L / 2 - Math.max(0.5, h.L * 0.13), y: 0.46, r: 0.46, road: true, kind: 'tyre', steer: 1 });
+    if (drive === 'half') st.push({ z: L / 2 - Math.max(0.5, h.L * 0.13), y: 0.46, r: 0.46, road: true, kind: 'tyre', steer: steerOf(bp)[0], fr: true });
     stations.push(...st);
     for (const ro of rollers) for (const s of [1, -1]) { // rubber-tyred double roller on a stub axle from the hull side
       for (const q of [-1, 1]) hullG.push(cylX(ro.r, tw * 0.17, s * trackX + q * tw * 0.17, ro.y, ro.z, RUBBER, 20), cylX(ro.r * 0.74, tw * 0.17 + 0.02, s * trackX + q * tw * 0.17, ro.y, ro.z, METAL, 18), cylX(ro.r * 0.34, tw * 0.17 + 0.06, s * trackX + q * tw * 0.17, ro.y, ro.z, PAINT, 12));
@@ -922,7 +927,7 @@ export function buildVehicle(bp0, opts = {}) {
       else if (truck && n >= 3) { const g2 = r.D + 0.18, nf = n >= 4 ? 2 : 1; roadZ = roadZ.map((z, i) => i >= n - nf ? L / 2 - 1.32 - (n - 1 - i) * g2 : -L / 2 + 1.5 + i * g2); } // lorry: front axle(s) under the cab, the others together at the back
       else if (n >= 4) { const mid = (wg.zA + wg.zB) / 2; roadZ = roadZ.map(z => z + Math.sign(z - mid) * 0.15); }
     } else for (let i = 0; i < n; i++) roadZ.push(wg.mid + (i - (n - 1) / 2) * wg.gap); // the garage's axle spacing, centred where the auto layout is
-    roadZ.forEach((z, i) => stations.push({ z, y: wheelR, r: wheelR, road: true, kind: 'tyre', steer: i >= n - r.steerAx ? (i === n - 1 ? 1 : 0.55) : 0 }));
+    roadZ.forEach((z, i) => stations.push({ z, y: wheelR, r: wheelR, road: true, kind: 'tyre', steer: steerOf(bp)[n - 1 - i], fr: i >= n - r.steerAx }));
     // room over the tyres for the suspension: the arch goes up into the side of the hull where that is tall enough
     // (a hull shaped by hand keeps its own underside)
     if (!(h.free && h.free.sec && h.free.sec.length >= 2)) FC += h.spon ? Math.max(0, Math.min(0.09, yt - 0.2 - (r.D + 0.11))) : 0.09;
@@ -1061,7 +1066,7 @@ export function buildVehicle(bp0, opts = {}) {
     for (let z = b1 - 0.15; z > b0; z -= 0.56) hullG.push(boxM(2 * bw, 0.08, 0.07, 0, D - 0.01, z, CHASSIS));
     for (const s of [1, -1]) { hullG.push(boxM(0.035, 0.13, b1 - b0, s * (bw + 0.01), D + 0.01, (b0 + b1) / 2, PAINT)); for (let z = b1 - 0.4; z > b0; z -= 0.8) hullG.push(boxM(0.03, 0.09, 0.05, s * (bw + 0.03), D + 0.01, z, METAL)); }
     hullG.push(boxM(2 * bw + 0.05, 0.13, 0.035, 0, D + 0.01, b0 - 0.01, PAINT));
-    const rz = stations.filter(q => !q.steer).map(q => q.z), r0 = Math.min(...rz), r1 = Math.max(...rz), hy = 0.52, hz = b0 - 0.1;
+    const rz = stations.filter(q => !q.fr).map(q => q.z), r0 = Math.min(...rz), r1 = Math.max(...rz), hy = 0.52, hz = b0 - 0.1;
     for (const s of [1, -1]) { hullG.push(boxM(tw + 0.04, 0.4, 0.018, s * trackX, D - 0.32, r0 - wheelR - 0.08, RUBBER), boxM(tw + 0.04, 0.3, 0.018, s * trackX, D - 0.22, r1 + wheelR + 0.1, PAINT), boxM(0.05, 0.05, 0.34, s * trackX, D - 0.07, r0 - wheelR + 0.06, METAL));
       hullG.push(boxM(0.11, 0.09, 0.04, s * (bw - 0.12), D - 0.12, b0 - 0.02, RED), boxM(0.09, 0.09, 0.045, s * (bw - 0.24), D - 0.12, b0 - 0.02, AMBER)); }
     // between the axles: fuel tank with straps on the left, ammunition tools' chest and exhaust on the right
@@ -1168,16 +1173,23 @@ export function buildVehicle(bp0, opts = {}) {
   const stack = h.engFront || engOff > 0.6; // away from the tail the exhausts come up through the deck
   const bq = bp.off.box || [0, 0], bxm = hw(yt) - 0.15, bx = clampR(bxm + bq[0], 0.3, bxm + 0.12), bz0 = (zrT + zfT) / 2 - 0.4, bz = clampR(bz0 + bq[1], zrT + 0.45, zfT - 0.45);
   mv.box = { p: [bx, topAt(bz) + 0.24, bz], v: [bx - bxm, bz - bz0], x: [0.3 - bxm, 0.12], z: [zrT + 0.45 - bz0, zfT - 0.45 - bz0] };
-  // Exhausts: out through the tail plate, or on the deck beside the grille when the engine is not in the tail. Both
-  // places are points of one range (bp.off.exh = [outward, forward]): pushed forward off the tail they climb onto the
-  // deck, pulled back they go through the tail plate again.
+  // Exhausts: out through the tail plate, or along both hull sides when the engine is not in the tail. Both places are
+  // points of one range (bp.off.exh = [outward, forward]). Everything stays below the roof, so turret and gun turn freely.
+  let exhTop = null; // highest point of the exhausts and the roof over them, for the tests
+  const wallAt = (y, z) => { let x = 0; for (const t of hullTris) { const [a, b, c] = [t.a, t.b, t.c], d = (b.y - c.y) * (a.z - c.z) + (c.z - b.z) * (a.y - c.y); if (Math.abs(d) < 1e-9) continue; // the hull's outer face at this height
+    const u = ((b.y - c.y) * (z - c.z) + (c.z - b.z) * (y - c.y)) / d, v = ((c.y - a.y) * (z - c.z) + (a.z - c.z) * (y - c.y)) / d; if (u >= -1e-6 && v >= -1e-6 && u + v <= 1 + 1e-6) x = Math.max(x, a.x * u + b.x * v + c.x * (1 - u - v)); } return x; };
   const pr = 0.045 + 0.02 * Math.min(1.5, E.kW / 700), eq = bp.off.exh || [0, 0];
   if (!truck) {
-    const rs = 0.095 + pr * 0.4, len = Math.min(0.8, gl * 0.8), tailZ = zrT - 0.1, dk = stack || freeH, turb = E.type === 'turbine' && !dk, py = (yr + yt) / 2, tw0 = turb ? Math.min(1.5, W * 0.72) : 0;
-    const tz9 = y => zR0 + (yt - y) * Math.tan(h.urA * D2R), xm = hw(yt) - rs - 0.05, zd0 = zrT + len / 2 + 0.28, zd1 = zfT - len / 2 - 0.1;
-    const x0 = dk ? freeH ? gw / 2 + rs + 0.07 : xm : 0.45, z0 = dk ? clampR(gc, zd0, zd1) : tailZ, zw = z0 + eq[1], deck = freeH ? true : zw > tailZ + (dk ? 0.1 : 0.2);
-    const zc = deck ? clampR(zw, zd0, zd1) : tailZ, xa = clampR(x0 + eq[0], 0.14, deck ? Math.max(xm, x0) : hw(py) - 0.17), one = freeH && h.engFront && !eq[0] && !eq[1]; // one: the driver sits on the other side
-    mv.exh = { p: [deck && freeH ? gx + xa : xa, deck ? topAt(zc) + rs + 0.1 : py, deck ? zc : tz9(py) - 0.15], v: [xa - x0, zc - z0], x: turb && !deck ? null : [0.14 - x0, (deck ? Math.max(xm, x0) : hw(py) - 0.17) - x0], z: [(freeH ? zd0 : tailZ) - z0, zd1 - z0] };
+    const len = Math.min(0.8, gl * 0.8), tailZ = zrT - 0.1, dk = stack || freeH, turb = E.type === 'turbine' && !dk, py = (yr + yt) / 2, tw0 = turb ? Math.min(1.5, W * 0.72) : 0;
+    const tz9 = y => zR0 + (yt - y) * Math.tan(h.urA * D2R), zd0 = zrT + len / 2 + 0.28, zd1 = zfT - len / 2 - 0.1;
+    const x0 = 0.45, z0 = dk ? clampR(gc, zd0, zd1) : tailZ, zw = z0 + eq[1], deck = freeH ? true : zw > tailZ + (dk ? 0.1 : 0.2);
+    const zc = deck ? clampR(zw, zd0, zd1) : tailZ, xa = clampR(x0 + eq[0], 0.14, hw(py) - 0.17);
+    // on the side: the drum hangs under the roof's edge, clear of tracks, tyres and fenders below it
+    const zs = [-0.7, -0.35, 0, 0.35, 0.5].map(q => zc + q * len), roof = Math.min(...zs.map(topAt)), gear = runTop + 0.09, wl = y => Math.max(...zs.map(z => wallAt(y, z))) || hw(yt);
+    let rs = 0.095 + pr * 0.4, ye = roof - rs - 0.09; const over = trackX + tw / 2 + 0.06 > wl(ye); if (over) { rs = clampR((roof - 0.07 - gear) / 2.2, 0.06, rs); ye = Math.max(roof - rs - 0.09, Math.min(gear + rs, roof - rs - 0.045)); }
+    const xw = wl(ye), xs0 = Math.max(xw, wl(ye + rs), wl(ye - rs)) + rs + 0.03;
+    exhTop = { deck, top: deck ? ye + rs + 0.045 : py + pr + clampR(yt - pr - 0.05 - py, 0.02, 0.19), roof: deck ? roof : yt, r: rs, y: ye, x: xs0, xw, box: { y: ye, z: zc - 0.12, w: len + 0.4, h: 2 * rs + 0.12 } };
+    mv.exh = { p: [deck ? xs0 : xa, deck ? ye : py, deck ? zc : tz9(py) - 0.15], v: [xa - x0, zc - z0], x: turb || deck ? null : [0.14 - x0, hw(py) - 0.17 - x0], z: [(freeH ? zd0 : tailZ) - z0, zd1 - z0] };
     if (turb && !deck) { // a gas turbine blows through a wide louvred duct in the tail
       const w = tw0, hh = Math.min(0.42, (yt - yr) * 1.1 + 0.16), y = yt - hh / 2 - 0.1, z = tz9(y) - 0.03;
       hullG.push(boxM(w + 0.1, hh + 0.1, 0.1, 0, y, z + 0.02, PAINT), boxM(w, hh, 0.03, 0, y, z - 0.03, SOOT));
@@ -1185,15 +1197,16 @@ export function buildVehicle(bp0, opts = {}) {
       for (const q of [-0.5, -0.17, 0.17, 0.5]) hullG.push(boxM(0.022, hh, 0.08, q * (w - 0.02), y, z - 0.06, METAL));
       for (const q of [-0.3, 0, 0.3]) outlets.push({ p: V(q * w, y, z - 0.14), d: V(0, 0.12, -1).normalize(), r: 0.16 });
       mv.exh.p = [0, y, z - 0.14]; }
-    else for (const s of one ? [1] : [1, -1]) {
-      if (deck) { // a silencer under its heat shield, the pipe turned up and back
-        const xs = (freeH ? gx : 0) + s * xa, y = topAt(zc) + rs + 0.035, zb = zc - len / 2;
-        silencer(rs, len, xs, y, zc, s, hullG); hullG.push(boxM(0.09, 0.05, 0.12, xs - s * (rs + 0.02), y - 0.03, zc + len * 0.3, METAL)); // where it leaves the engine deck
-        outlets.push(pipeGeo([V(xs, y, zb + 0.02), V(xs, y + 0.01, zb - 0.08), V(xs + s * 0.01, y + 0.09, zb - 0.16), V(xs + s * 0.02, y + 0.24, zb - 0.22)], pr, hullG)); }
+    else for (const s of [1, -1]) {
+      if (deck) { // a silencer under its heat shield on two brackets, the pipe turned back and outwards
+        const xs = s * xs0, y = ye, zb = zc - len / 2;
+        silencer(rs, len, xs, y, zc, s, hullG); for (const q of [-0.3, 0.3]) { const x1 = wallAt(y, zc + q * len) || xw, bl = xs0 - x1 + 0.04; hullG.push(boxM(bl, 0.05, 0.05, s * (x1 - 0.02 + bl / 2), y, zc + q * len, METAL)); }
+        hullG.push(cylX(pr * 1.15, 0.05 + xs0 - xw, s * ((xs0 + xw) / 2 - 0.02), y, zc + len * 0.42, HEAT, 14), cylX(pr * 1.7, 0.025, s * (xw + 0.008), y, zc + len * 0.42, METAL, 14)); // where it leaves the engine bay
+        outlets.push(pipeGeo([V(xs, y, zb + 0.02), V(xs, y, zb - 0.08), V(xs + s * 0.015, y + 0.005, zb - 0.17), V(xs + s * 0.06, y + 0.015, zb - 0.27)], pr, hullG)); }
       else { // flange with bolts, armoured cowl, pipe bent outwards and up
-        const px = s * xa, z = tz9(py) - 0.06; hullG.push(boxM(0.3, 0.3, 0.035, px, py, z, PAINT), cylZ(pr * 1.7, 0.06, px, py, z - 0.03, HEAT, 18));
+        const px = s * xa, z = tz9(py) - 0.06, rise = clampR(yt - pr - 0.05 - py, 0.02, 0.19); hullG.push(boxM(0.3, 0.3, 0.035, px, py, z, PAINT), cylZ(pr * 1.7, 0.06, px, py, z - 0.03, HEAT, 18));
         for (const a of [-1, 1]) for (const b of [-1, 1]) hullG.push(cylZ(0.014, 0.03, px + a * 0.12, py + b * 0.12, z - 0.02, METAL, 6));
-        outlets.push(pipeGeo([V(px, py, z), V(px, py, z - 0.12), V(px + s * 0.02, py + 0.04, z - 0.22), V(px + s * 0.03, py + 0.19, z - 0.27)], pr, hullG));
+        outlets.push(pipeGeo([V(px, py, z), V(px, py, z - 0.12), V(px + s * 0.02, py + rise * 0.2, z - 0.22), V(px + s * 0.03, py + rise, z - 0.27 - (0.19 - rise) * 0.5)], pr, hullG));
         const cw = new THREE.CylinderGeometry(pr + 0.05, pr + 0.05, 0.2, 14, 1, false, Math.PI * 0.5, Math.PI); cw.translate(px + s * 0.02, py, z - 0.2); hullG.push(paint(cw, PAINT)); }
     }
   }
@@ -1564,7 +1577,7 @@ export function buildVehicle(bp0, opts = {}) {
       ['vent', 1, 0, 0.5, 0.75, 0.36, gc], ['vent', -1, 0, 0.5, 0.75, 0.36, gc], ['lamp', 1, 0.88, 0.25, 0.13, 0.07], ['lamp', -1, 0.88, 0.25, 0.13, 0.07], ['lamp', 1, 0.02, 0.75, 0.13, 0.07], ['lamp', -1, 0.02, 0.75, 0.13, 0.07],
       ['cable', 1, 0.45, 0.86, 2.2, 0.1], ['bin', 1, 0.14, 0.42, 0.85, 0.36], ['tools', 1, 0.42, 0.4, 1.15, 0.24], ['port', 1, 0.28, 0.45, 0.2, 0.2], ['step', 1, 0.62, 0.25, 0.32, 0.05], ['step', 1, 0.62, 0.65, 0.32, 0.05], ['vision', 1, 0.72, 0.6, 0.24, 0.13],
       ['cans', -1, 0.13, 0.45, 0.64, 0.44], ['bin', -1, 0.42, 0.42, 0.95, 0.36], ['cable', -1, 0.4, 0.88, 1.7, 0.1], ['port', -1, 0.27, 0.45, 0.2, 0.2], ['step', -1, 0.62, 0.25, 0.32, 0.05], ['step', -1, 0.62, 0.65, 0.32, 0.05], ['vision', -1, 0.72, 0.6, 0.24, 0.13],
-      ...seams([0.08, 0.33, 0.55, 0.78])]));
+      ...seams([0.08, 0.33, 0.55, 0.78])], exhTop && exhTop.deck ? [exhTop.box] : [])); // (nothing where the exhaust hangs)
     if (ad.era === 'none') { const sy = roofY - 0.08 + 0.05, sz = frontAt(roofY - 0.1) - 0.41, keep = ad.smoke ? [{ y: sy, z: sz, w: 0.42, h: 0.3 }] : [];
       tGA.push(...dressSides(turTris, casemate ? ty0 + 0.04 : ty0 + 0.1, [
         ['rail', 1, 0.45, 0.86, 0.9, 0.06], ['rail', -1, 0.45, 0.86, 0.9, 0.06], ['bin', 1, 0.2, 0.42, 0.75, 0.32], ['roll', -1, 0.22, 0.45, 0.85, 0.22], ['port', 1, 0.55, 0.45, 0.2, 0.2], ['cans', -1, 0.55, 0.4, 0.42, 0.42], ['port', -1, 0.5, 0.45, 0.18, 0.18],
@@ -1729,6 +1742,18 @@ export function buildVehicle(bp0, opts = {}) {
   // an M1 Abrams gets ~0.066 rad/s; from ~0.14 the front road wheels leave the ground
   if (kick > 0.12) warn.push(`Rekoil terlalu besar untuk lambung ini (${(kick / 0.066).toFixed(1)}× M1 Abrams): bagian depan akan terangkat setiap kali menembak lurus ke depan, dan kendaraan bergoyang keras bila menembak ke samping. Perpanjang lambung, tambah bobot, atau pilih meriam lebih kecil / dengan rem moncong.`);
   if (cgZ > zfW - 0.15 || cgZ < zrW + 0.15) warn.push(`Titik berat (${cgZ.toFixed(2)} m) hampir di luar roda ${cgZ > 0 ? 'terdepan' : 'terbelakang'}: kendaraan akan menungging.`);
+  // own steering: every axle wants to go its own way, the vehicle follows the straight line that fits them best. turn = yaw per metre
+  // driven and side = sideways per metre driven, both per tan(lock); the automatic layout keeps the turn its wheelbase gives
+  let steerGeo = null;
+  if (r.st && drive !== 'track') {
+    const T = stations.filter(q => q.road && (q.kind === 'tyre' || drive === 'half')), mz = T.reduce((a, q) => a + q.z, 0) / T.length, vz = T.reduce((a, q) => a + (q.z - mz) ** 2, 0) || 1, fit = f => T.reduce((a, q) => a + (q.z - mz) * f(q), 0) / vz;
+    const A = autoSteer(bp), au = q => q.kind !== 'tyre' ? 0 : drive === 'half' ? 1 : A[T.length - 1 - T.indexOf(q)], F = T.filter(q => q.fr), N = T.filter(q => !q.fr), av = l => l.reduce((a, q) => a + q.z, 0) / l.length;
+    const own = N.length ? 1 / Math.max(1, av(F) - av(N)) / fit(au) : 1, turn = fit(q => q.steer || 0) * own, side = T.reduce((a, q) => a + (q.steer || 0), 0) / T.length - turn * mz;
+    steerGeo = { turn, side, aid: drive === 'half' ? steerOf(bp)[0] : 1 }; // aid: a half-track's tracks help the front wheels, whichever way those turn
+    if (!T.some(q => q.steer)) warn.push('Tidak ada gandar yang bisa belok: kendaraan hanya bisa berjalan lurus.');
+    else if (turn < -0.02) warn.push('Kemudi terbalik: kendaraan berbelok berlawanan dengan arah stik.');
+    else if (turn < 0.03 && drive === 'wheel') warn.push('Semua roda belok searah: kendaraan bergerak menyamping (kepiting), hampir tidak bisa berputar arah.');
+  }
   const stats = { ...gs, massT: total, mass, hpT, cgZ, cgY, kick, kW, groundP: gp, trav, reload, gunName: noGun ? addRk.short + ' × ' + addRk.n : rkt ? g.short + ' × ' + LN.pos.length : g.short + ' L/' + Math.round(bp.gun.L), addRk, noGun, losHull: losRay(hullTris, (yn + yt) / 2 + 0.1), losTur: losRay(turTris, gy + 0.15), warn };
   const sightP = V(camP[0] * K, camP[1] * K, camP[2] * K);
   const prof = {
@@ -1741,11 +1766,12 @@ export function buildVehicle(bp0, opts = {}) {
     massKg: total * 1000, cgZ: cgZ * K, cgY, Ip, Ir, gunH: gy, susp: { name: SU.name, f: SU.f, z: SU.z, bump: SU.bump, droop: SU.droop }, groundY: 0,
     hl: Math.max(L / 2, zN, -zR0) * K, hw: (drive === 'wheel' ? trackX + tw / 2 : trackX + tw / 2) * K, hh: (yt + H + 0.3) * K,
     trav, travLim: casemate ? 12 * D2R : rkt ? 110 * D2R : addRk && addRk.lim || null, elev: rkt ? [-6, 45] : [g.era === 'ww2' ? -8 : -10, casemate ? 15 : g.howitzer ? 70 : 20], howitzer: !!g.howitzer, rocket: rkt ? LN.pos.length : 0, rk: rkt ? g.rk : null, ripple: rkt ? rkPace(g, LN.pos.length).ripple : 0, rails: rkt ? br.pos : null, addRk, noGun, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
-    wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.steer), fixed = st.filter(q => !q.steer); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr) * K; })(),
+    steering: steerGeo,
+    wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.fr), fixed = st.filter(q => !q.fr); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr) * K; })(),
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan', ...(rkt ? { barrel: 'Rel roket', optics: 'Panorama bidik' } : {}) } : null,
     rollers: rollerZ.map(q => q.map(v => v * K)), slack: drive === 'half' ? 0.005 : g.era === 'ww2' ? 0.01 : 0.007, // spare length of the tracks
     beltFade: [trackT * K + 0.1, Math.min(0.53, (trackT + wheelR * 1.6) * K)],
-    design: { stats, d, bp, shape, mv },
+    design: { stats, d, bp, shape, mv, exh: exhTop },
   };
   return { parts, trackUV: belt ? { axis: 'x', k: 1 / (0.17 * K) } : null, prof };
 }

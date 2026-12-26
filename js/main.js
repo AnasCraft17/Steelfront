@@ -1522,7 +1522,7 @@ class Game {
   }
   renderGarage(dt) {
     if (this.gPicL && this.gPicL.length && !this.wsOpen && (this.gPicT -= dt) <= 0) { const [v, e] = this.gPicL.shift(); try { const cv = this.tankPic(v); if (cv.parentNode !== e) e.replaceChildren(cv); } catch (x) { console.warn('picture of ' + v.id, x); } }
-    const c = this.gCam, cam = this.camera; this.gTank.turretYaw = this.gBushMode || this.wsOpen ? 0 : Math.sin(performance.now() / 3000) * Math.min(0.4, this.gTank.M.travLim || 9); this.gTank.restGun(); this.gTank.sync();
+    const c = this.gCam, cam = this.camera; this.gTank.turretYaw = this.gBushMode || this.wsOpen ? 0 : Math.sin(performance.now() / 3000) * Math.min(0.4, this.gTank.M.travLim || 9); this.gTank.steerAng = this.wsOpen && this.workshop.steerShow > performance.now() ? Math.sin((this.workshop.steerShow - performance.now()) / 7000 * Math.PI * 4) * 0.6 : 0; /* the steering just set is shown moving */ this.gTank.restGun(); this.gTank.sync();
     const tx = c.pan.x, ty = 1.4 + c.pan.y, tz = c.pan.z;
     cam.position.set(tx + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, ty + 0.2 + Math.sin(c.pitch) * c.dist, tz + Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist);
     cam.lookAt(tx, ty, tz); cam.fov = 45;

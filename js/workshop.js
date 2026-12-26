@@ -2,7 +2,7 @@
 // shows its numbers (mass, power to weight, line-of-sight armour, penetration, ground pressure) and warnings.
 import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
-import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, rollerLayout, stagCount, LAYS, WHEELS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS } from './builder.js';
+import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, rollerLayout, stagCount, LAYS, WHEELS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS } from './builder.js';
 import { GUNS, gunOf } from './design.js';
 import { AMMO } from './tank.js';
 import { askConfirm } from './confirm.js';
@@ -85,7 +85,7 @@ export class Workshop {
       ${id === 'driver' ? this.chips('hull.cab', CABS, 'Bentuk kabin pengemudi') + '<p class="note">Kursi pengemudi ikut bergeser bersama kabinnya. Kabin menonjol punya armor sendiri dan bisa ditembak.</p>' : ''}
       ${id === 'engine' ? this.toggle('hull.engFront', 'Mesin di depan') + '<p class="note">Kisi mesin, knalpot, dan titik berat ikut bergeser. Mesin di depan melindungi kru, tapi mudah rusak saat tertembus.</p>' : ''}
       ${id === 'trans' ? '<p class="note">Angkanya dihitung dari tengah lambung. ' + (bp.drive === 'wheel' ? '' : 'Roda gigi penggerak rantai selalu ada di ujung yang lebih dekat dengan transmisi. ') + 'Transmisi di depan mudah kena tembakan dari depan; di belakang mudah kena dari belakang. Titik berat kendaraan ikut bergeser.</p>' : ''}
-      ${id === 'exh' ? '<p class="note">' + (bp.hull.cab === 'truck' ? 'Cerobong berdiri di belakang kabin; digeser mundur ia naik ke atas peti amunisi. Asap selalu keluar dari ujungnya.' : 'Kiri dan kanan bergeser bersama. Digeser maju, knalpot pindah dari pelat belakang ke atas dek; digeser mundur sampai habis, kembali ke pelat belakang. Asap selalu keluar dari ujung pipanya.') + '</p>' : ''}
+      ${id === 'exh' ? '<p class="note">' + (bp.hull.cab === 'truck' ? 'Cerobong berdiri di belakang kabin; digeser mundur ia naik ke atas peti amunisi. Asap selalu keluar dari ujungnya.' : 'Kiri dan kanan bergeser bersama. Digeser maju, knalpot pindah dari pelat belakang ke sisi lambung, di bawah atap supaya turret dan meriam bebas berputar; digeser mundur sampai habis, kembali ke pelat belakang. Asap selalu keluar dari ujung pipanya.') + '</p>' : ''}
       ${id === 'tur' ? `<p class="note">Seluruh turret bergeser bersama cincin, meriam, dan krunya.${bp.tur.free ? ' Bila badan turret jauh dari cincinnya, pusatkan porosnya.' : ''}</p>` + (bp.tur.free ? '<div class="chips wsc"><button class="chip" id="wsMvCtr">Pusatkan poros di badan turret</button></div>' : '') : ''}
       <div class="chips wsc"><button class="chip" id="wsMvRst">Kembalikan posisi bagian ini</button></div>`;
   }
@@ -205,6 +205,19 @@ export class Workshop {
     return `${label ? `<div class="wsl">${label}</div>` : ''}<div class="chips wsc">${Object.entries(opts).map(([id, o]) => `<button class="chip ${String(v) === String(id) ? 'on' : ''}" data-c="${k}" data-v="${id}" title="${esc(o.note || '')}">${esc(o.name || o)}</button>`).join('')}</div>`;
   }
   rkSum(g, bp) { return `Lebar ${rkWidth(g, bp).toFixed(1)} m · ${rkPerTier(g, bp)} roket × ${rkTiers(g, bp)} tingkat = ${addCount(g, bp)} roket`; }
+  // steering of each axle: fixed, with the stick, the other way round; how far it turns
+  steerBody(bp) {
+    const S = steerOf(bp), n = S.length, same = f => S.every((v, i) => Math.abs(v - f[i]) < 0.02), set = this.steerSets(n);
+    const row = (v, i) => `<div class="wsl">Gandar ${i + 1}${n > 1 && !i ? ' (depan)' : n > 1 && i === n - 1 ? ' (belakang)' : ''}</div><div class="chips wsc">${[['0', 'Lurus', !v], ['1', 'Belok', v > 0], ['-1', 'Belok terbalik', v < 0]].map(([k, t, on]) => `<button class="chip ${on ? 'on' : ''}" data-st="${i}:${k}">${t}</button>`).join('')}</div>`
+      + (v ? `<div class="wsr"><label>Sudut belok</label><b id="wsSt${i}">${Math.round(Math.abs(v) * 34)}°</b><input type="range" data-sta="${i}" min="0.15" max="1" step="0.05" value="${Math.abs(v)}"></div>` : '');
+    return `<div class="wsl">Kemudi roda</div>${n > 1 ? `<div class="chips wsc"><button class="chip ${bp.run.st ? '' : 'on'}" data-sts="auto">Otomatis</button>${Object.entries(set).map(([k, q]) => `<button class="chip ${bp.run.st && same(q.f) ? 'on' : ''}" data-sts="${k}">${q.name}</button>`).join('')}</div>` : ''}${S.map(row).join('')}
+      <p class="note">Roda belakang yang dibalik membuat radius putar lebih kecil. Semua roda searah membuat kendaraan bergerak menyamping.</p>`;
+  }
+  steerSets(n) {
+    const f = g => Array.from({ length: n }, (_, i) => g(i)), mid = (n - 1) / 2;
+    return { f1: { name: 'Depan saja', f: f(i => i ? 0 : 1) }, ...(n > 1 ? { fr: { name: 'Depan + belakang terbalik', f: f(i => i === 0 ? 1 : i === n - 1 ? -1 : 0) }, r1: { name: 'Belakang saja', f: f(i => i === n - 1 ? -1 : 0) }, crab: { name: 'Semua searah (kepiting)', f: f(() => 1) } } : {}), ...(n > 3 ? { all: { name: 'Semua roda, radius kecil', f: f(i => Math.round((mid - i) / mid * 100) / 100) } } : {}) };
+  }
+  setSteer(st) { CFG.bp.run.st = st; this.steerShow = performance.now() + 7000; save(); const B = $('wsBody'), y = B.scrollTop; this.changed(true); B.scrollTop = y; }
   countSlider(g, bp) { return this.slider('add.rkN', 'Lebar peluncur', ' roket', 'makin lebar makin banyak roket di tiap tingkat', addRange(g), rkPerTier(g, bp)) + this.slider('add.rkT', 'Jumlah tingkat', '', '', [1, 10, 1], rkTiers(g, bp)) + `<p class="note" id="wsRkSum">${this.rkSum(g, bp)}</p><p class="note">Makin banyak roket makin berat: kendaraan berjalan lebih pelan. Di PvP dan 10 vs 10 paling banyak 5 tingkat.</p>`; }
   // what the vehicle is armed with: a gun, a gun and rockets, rockets on a turret without a gun, or rockets on the bare hull
   rkOnly(bp) { return bp.tur.type === 'open' && !!gunOf(bp.gun.id).rocket; }
@@ -240,7 +253,7 @@ export class Workshop {
         ${d === 'wheel' ? this.slider('run.n', 'Jumlah gandar', '', `${bp.run.n * 2}x${bp.run.n * 2} · semua roda penggerak`, [2, 6, 1]) : bp.run.lay === 'bogie' ? this.slider('run.n', 'Jumlah roda bogie per sisi', '', `${bp.run.n / 2} bogie × 2 roda · tiap langkah menambah atau mengurangi satu bogie · bila tidak muat, diameter roda mengecil sendiri`, [2, 10, 2]) : this.slider('run.n', 'Roda jalan per sisi', '', '', [2, 10, 1])}
         ${d !== 'wheel' ? this.chips('run.wm', WHEELS, 'Model roda jalan') + '<div class="chips wsc"><button class="chip" id="wsSherman">Pasang set Sherman (roda jari-jari + bogie)</button></div>' + this.chips('run.lay', LAYS, 'Susunan roda jalan') + this.layNote(bp) : ''}
         ${d !== 'wheel' && bp.run.lay === 'bogie' ? this.bogieSize(bp) : this.slider('run.D', d === 'wheel' ? 'Diameter ban' : 'Diameter roda jalan', ' m')}${this.slider('run.tw', d === 'wheel' ? 'Lebar ban' : 'Lebar rantai', ' m', d === 'wheel' ? '' : 'lebih lebar = tekanan tanah lebih kecil')}
-        ${d === 'wheel' ? this.gapSlider(bp) + this.slider('run.side', 'Jarak samping (roda keluar)', ' m', `lebar jejak kiri–kanan ${(bp.hull.W + 0.08 + bp.run.tw + 2 * (bp.run.side || 0)).toFixed(2)} m · lebih lebar = lebih stabil, tidak mudah terguling`) + this.slider('run.steerAx', 'Gandar kemudi', '') : ''}${d !== 'wheel' ? this.trackSliders(bp) : ''}${d !== 'wheel' ? this.rollerSliders(bp) : ''}
+        ${d === 'wheel' ? this.gapSlider(bp) + this.slider('run.side', 'Jarak samping (roda keluar)', ' m', `lebar jejak kiri–kanan ${(bp.hull.W + 0.08 + bp.run.tw + 2 * (bp.run.side || 0)).toFixed(2)} m · lebih lebar = lebih stabil, tidak mudah terguling`) : ''}${d !== 'track' ? this.steerBody(bp) : ''}${d !== 'wheel' ? this.trackSliders(bp) : ''}${d !== 'wheel' ? this.rollerSliders(bp) : ''}
         ${d !== 'track' ? this.chips('run.fender', FENDERS, 'Model fender roda') : ''}${d === 'wheel' ? this.chips('run.kit', SIDEKITS, 'Detail samping di sekitar roda (panel, pintu, kisi, lampu)') : ''}
         ${d === 'wheel' ? '<p class="note">Kendaraan roda memakai suspensi koil independen (atau hidropneumatik).</p>' + this.chips('run.susp', { coil: SUSP.coil, hydro: SUSP.hydro }, 'Suspensi') : this.chips('run.susp', Object.fromEntries(Object.entries(SUSP).filter(([k]) => k !== 'coil')), 'Suspensi')}
         <p class="note">${esc(SUSP[bp.run.susp].note)} Frekuensi ${SUSP[bp.run.susp].f} Hz, travel +${Math.round(SUSP[bp.run.susp].bump * 100)}/−${Math.round(SUSP[bp.run.susp].droop * 100)} cm.</p>
@@ -318,6 +331,9 @@ export class Workshop {
         const R = CFG.bp.run, w = rollerLayout(CFG.bp); if (v === 'bogie') R.n = Math.min(R.n, 2 * Math.max(1, Math.floor(((w.zB - w.zA) / (R.D + 0.04) + 1) / 2))); else R.n = v === 'single' ? Math.max(2, Math.min(R.n, Math.floor((w.zB - w.zA) / (R.D + 0.01)) + 1)) : Math.max(R.n, stagCount(CFG.bp)); }
       save(); this.changed(true);
     });
+    B.querySelectorAll('[data-sts]').forEach(b => b.onclick = () => this.setSteer(b.dataset.sts === 'auto' ? null : this.steerSets(steerOf(CFG.bp).length)[b.dataset.sts].f));
+    B.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const [i, v] = b.dataset.st.split(':').map(Number), S = [...steerOf(CFG.bp)]; S[i] = v * (Math.abs(S[i]) || 1); this.setSteer(S); });
+    B.querySelectorAll('[data-sta]').forEach(el => { el.oninput = () => { $('wsSt' + el.dataset.sta).textContent = Math.round(el.value * 34) + '°'; }; el.onchange = () => { const i = +el.dataset.sta, S = [...steerOf(CFG.bp)]; S[i] = Math.sign(S[i]) * +el.value; this.setSteer(S); }; });
     B.querySelectorAll('[data-arms]').forEach(b => b.onclick = () => this.setArms(b.dataset.arms));
     B.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.dataset.tg; setK(CFG.bp, k, !getK(CFG.bp, k)); save(); this.changed(true); });
     B.querySelectorAll('[data-crew]').forEach(b => b.onclick = () => { this.crewSel = b.dataset.crew; this.draw(); });
