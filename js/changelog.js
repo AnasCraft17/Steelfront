@@ -3,6 +3,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 137, title: 'Slogan di layar loading ikut diterjemahkan', items: [
+    'Slogan di logo layar loading kini mengikuti bahasa yang dipilih: Indonesia, Inggris, atau Rusia, sejak layar pertama muncul.',
+  ] },
   { id: 136, title: 'Kendaraan Anda di layar menu', items: [
     'Layar menu kini menampilkan kendaraan yang sedang Anda pakai (tank, truk artileri, Katyusha, atau rancangan bengkel), lengkap dengan cat dan semaknya, dan langsung berganti setelah keluar dari garasi.',
   ] },

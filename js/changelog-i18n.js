@@ -1,5 +1,7 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Slogan di layar loading ikut diterjemahkan", "The loading screen's slogan is translated", "Девиз на экране загрузки переведён"],
+  ["Slogan di logo layar loading kini mengikuti bahasa yang dipilih: Indonesia, Inggris, atau Rusia, sejak layar pertama muncul.", "The slogan in the loading screen's logo now follows the chosen language (Indonesian, English or Russian) from the very first moment.", "Девиз на логотипе экрана загрузки теперь на выбранном языке (индонезийском, английском или русском) с первого мгновения."],
   ["Kendaraan Anda di layar menu", "Your vehicle on the menu screen", "Ваша машина в главном меню"],
   ["Layar menu kini menampilkan kendaraan yang sedang Anda pakai (tank, truk artileri, Katyusha, atau rancangan bengkel), lengkap dengan cat dan semaknya, dan langsung berganti setelah keluar dari garasi.", "The menu screen now shows the vehicle you are using (tank, artillery truck, Katyusha or workshop design) with its paint and bushes, and changes as soon as you leave the garage.", "В главном меню теперь видна машина, которую вы используете (танк, артиллерийский грузовик, «Катюша» или проект мастерской), с её окраской и кустами; она меняется сразу после выхода из гаража."],
   ["Keluarga Katyusha: peluncur dan roket baru", "The Katyusha family: new launchers and rockets", "Семейство «Катюш»: новые установки и снаряды"],

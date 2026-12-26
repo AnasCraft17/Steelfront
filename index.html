@@ -37,12 +37,26 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 #boot p{color:var(--dim);margin:.4em 0 1.4em}
 .bar{width:min(420px,80vw);height:6px;background:#1d2620;border-radius:3px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+/* the slogan is text over the picture (not part of it), so that it can be translated */
+#bootLogo{--w:min(300px,52vmin);position:relative;width:var(--w);margin:0 auto 26px}
+#bootLogo img{width:100%;border-radius:22px;box-shadow:0 10px 40px #000a;display:block}
+#bootTag{position:absolute;left:0;right:0;top:81.6%;height:5.2%;display:flex;align-items:center;justify-content:center;gap:calc(var(--w)*.026);font:600 calc(var(--w)*.043)/1 "Barlow Condensed",sans-serif;letter-spacing:.17em;word-spacing:.22em;color:#c4c6bb;white-space:nowrap}
+#bootTag i{width:calc(var(--w)*.04);height:calc(var(--w)*.028);background:linear-gradient(#cc2828 50%,#dcdcd6 50%)}
 #bootMsg{margin-top:10px;font-size:13px;color:var(--dim)}
 </style>
 <div id="boot"><div style="text-align:center;padding:20px">
-  <img src="assets/ui/logo.webp" alt="STEEL FRONT" style="width:min(300px,52vmin);border-radius:22px;box-shadow:0 10px 40px #000a;display:block;margin:0 auto 26px">
+  <div id="bootLogo"><img src="assets/ui/logo.webp" alt="STEEL FRONT"><div id="bootTag"><i></i><span>RANCANG · TEMBUS · TAKLUKKAN</span></div></div>
   <div class="bar"><i id="bootBar"></i></div><div id="bootMsg">Memuat mesin grafis…</div>
 </div></div>
+<script>
+// the loading screen in the player's language from its first frame (js/i18n.js is not loaded yet; same choice as js/config.js)
+(function () {
+  var l; try { var o = JSON.parse(localStorage.getItem('steelfront.v1')); l = o && (o.lang || 'id'); } catch (e) {}
+  if (!l) { l = String(navigator.language || 'id').slice(0, 2).toLowerCase(); l = l === 'ru' ? 'ru' : l === 'id' || l === 'in' || l === 'ms' ? 'id' : 'en'; }
+  var T = { en: ['DESIGN · PENETRATE · CONQUER', 'Loading the graphics engine…'], ru: ['СОЗДАЙ · ПРОБЕЙ · ПОБЕДИ', 'Загрузка графики…'] }[l];
+  if (T) { document.querySelector('#bootTag span').textContent = T[0]; document.getElementById('bootMsg').textContent = T[1]; }
+})();
+</script>
 
 <style>
 .screen{position:fixed;inset:0;z-index:20;display:flex;flex-direction:column;background:linear-gradient(90deg,rgba(6,9,7,.94) 0,rgba(6,9,7,.75) 46%,rgba(6,9,7,.15) 100%);padding:max(18px,env(safe-area-inset-top)) 22px 18px max(22px,env(safe-area-inset-left));overflow:auto}

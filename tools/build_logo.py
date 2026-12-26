@@ -119,6 +119,6 @@ def make(S, tank, tagline=True, safe=1.0):
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8)).convert('RGB')
 
 tank = tank_rgba(sys.argv[1])
-make(1024, tank).save('logo_1024.png')
+make(1024, tank, tagline=False).save('logo_1024.png') # the slogan is text in index.html (#bootTag), in the player's language
 make(1024, tank, tagline=False, safe=0.66).save('icon_1024.png')
 make(1024, tank, tagline=False, safe=0.5).save('icon_fg_1024.png')
