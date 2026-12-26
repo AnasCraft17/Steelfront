@@ -423,7 +423,7 @@ class Game {
       $('cloudIn').classList.toggle('hidden', !C.configured || !C.signedIn);
       if (C.signedIn) $('cloudWho').textContent = (C.auth.email || C.auth.name || 'akun Google') + (C.auth.provider === 'google' ? ' (Google)' : '');
       $('acctMode').textContent = C.signedIn ? 'Progres tersimpan di perangkat ini dan di akun cloud Anda.' : 'Akun tamu: progres (XP, upgrade, kamuflase, statistik) tersimpan di perangkat ini.';
-      $('acctLabel').textContent = CFG.profile.name + (C.signedIn ? ' ☁' : '');
+      if ($('acctLabel')) $('acctLabel').textContent = CFG.profile.name + (C.signedIn ? ' ☁' : '');
     };
     this.drawCloud = draw;
     const signed = p => p.then(a => {
@@ -452,7 +452,7 @@ class Game {
     if (C.configured && C.signedIn) reconcile(false).catch(e => st(e.message));
   }
   drawAccount() {
-    const p = CFG.profile; $('acctLabel').textContent = p.name + (this.cloud && this.cloud.signedIn ? ' ☁' : '');
+    const p = CFG.profile; if ($('acctLabel')) $('acctLabel').textContent = p.name + (this.cloud && this.cloud.signedIn ? ' ☁' : '');
     const acc = p.shots ? Math.round(p.hits / p.shots * 100) : 0;
     $('statsBox').innerHTML = `XP ${p.xp} · Pertempuran ${p.matches} · Menang ${p.wins}<br>Tank dihancurkan ${p.kills} · Gugur ${p.deaths}<br>Tembakan ${p.shots} · Kena ${p.hits} (${acc}%) · Rekor bertahan: gelombang ${p.best}`;
   }

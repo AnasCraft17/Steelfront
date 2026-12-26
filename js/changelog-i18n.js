@@ -1,5 +1,7 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Menu utama baru", "New main menu", "Новое главное меню"],
+  ["Menu utama kini lebih sederhana: tombol berada dalam satu baris di bawah, sehingga kendaraan Anda terlihat jelas.", "The main menu is simpler: the buttons are in one row at the bottom, so your vehicle is in clear view.", "Главное меню стало проще: кнопки в один ряд внизу, и вашу машину хорошо видно."],
   ["Intro menjadi layar loading", "The intro is the loading screen", "Заставка стала экраном загрузки"],
   ["Video intro kini diputar sebagai layar loading, dengan ikon bulat yang berputar dan persentase di kanan bawah selama data game dimuat. Setelah siap, ikon berubah menjadi tombol Lewati.", "The opening video is now the loading screen, with a turning ring and the percentage at the bottom right while the game data loads. When it is ready, the ring becomes the Skip button.", "Заставка теперь служит экраном загрузки: справа внизу вращается кольцо с процентами, пока загружаются данные. Когда всё готово, вместо него появляется кнопка «Пропустить»."],
   ["Video pembuka dan rongga roda", "Opening video and wheel wells", "Заставка и колёсные ниши"],

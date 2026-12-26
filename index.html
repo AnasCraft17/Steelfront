@@ -152,22 +152,34 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
   <div class="chips" style="margin-top:10px"><button class="chip" id="wnOk">OK</button></div>
 </div></div>
 
+<style>
+/* main menu: name on top, one row of buttons at the bottom, the player's vehicle in clear view between them */
+#scrMain{align-items:center;text-align:center;background:linear-gradient(180deg,rgba(6,9,7,.72) 0,rgba(6,9,7,0) 40%,rgba(6,9,7,0) 62%,rgba(6,9,7,.8) 100%)}
+#scrMain>*{flex-shrink:0}
+#scrMain h2{display:flex;align-items:center;gap:12px;font-size:34px;text-shadow:0 2px 12px #000a}
+#scrMain h2 img{width:46px;height:46px;border-radius:11px;box-shadow:0 4px 14px #0008}
+#scrMain .tagline{margin:0;align-items:center}
+#scrMain .tagline b{font-size:17px}
+#scrMain .corner{position:absolute;top:max(16px,env(safe-area-inset-top))}
+#scrMain .menu{margin-top:auto;display:grid;grid-template-columns:repeat(6,1fr);gap:8px;width:min(860px,100%)}
+#scrMain .mbtn{justify-content:center;text-align:center;min-height:52px;padding:8px 6px}
+@media (max-width:620px){#scrMain .menu{grid-template-columns:repeat(2,1fr)}#scrMain h2{margin-top:56px}}
+</style>
 <div id="scrMain" class="screen hidden">
-  <label class="chip" style="position:absolute;right:max(16px,env(safe-area-inset-right));top:max(16px,env(safe-area-inset-top));display:inline-flex;align-items:center;gap:6px;padding-top:0;padding-bottom:0">🌐 <select id="mainLang" aria-label="Bahasa / Language / Язык" style="background:#141c17;color:inherit;border:0;font:inherit;min-height:32px"></select></label>
-  <h2 style="display:flex;align-items:center;gap:12px"><img src="assets/ui/logo_icon.webp" alt="" style="width:64px;height:64px;border-radius:14px;box-shadow:0 4px 14px #0008">STEEL FRONT</h2>
-  <p class="sub tagline"><b>RANCANG. TEMBUS. TAKLUKKAN.</b><span>Setiap derajat kemiringan baja menentukan siapa yang pulang.</span></p>
+  <button class="chip corner" id="btnChanges" style="left:max(16px,env(safe-area-inset-left))">Catatan update</button>
+  <label class="chip corner" style="right:max(16px,env(safe-area-inset-right));display:inline-flex;align-items:center;gap:6px;padding-top:0;padding-bottom:0">🌐 <select id="mainLang" aria-label="Bahasa / Language / Язык" style="background:#141c17;color:inherit;border:0;font:inherit;min-height:32px"></select></label>
+  <h2><img src="assets/ui/logo_icon.webp" alt="">STEEL FRONT</h2>
+  <p class="sub tagline"><b>RANCANG. TEMBUS. TAKLUKKAN.</b></p>
   <div id="updBox" class="warnbox hidden" style="max-width:420px"><span id="updTxt"></span><ul id="updList" class="hidden"></ul>
     <div class="chips" style="margin-top:6px"><button class="chip" id="btnUpdate">Update sekarang</button><button class="chip" id="btnUpdLater">Nanti</button></div></div>
   <div class="menu">
-    <button class="mbtn pri" data-go="scrPlay">Main <small>Single player</small></button>
-    <button class="mbtn" data-go="scrMP">Multiplayer <small>LAN / Online</small></button>
-    <button class="mbtn" data-go="garage">Garasi tank <small>Inspeksi · kamuflase · upgrade</small></button>
-    <button class="mbtn" data-go="scrShop">Toko <small id="shopLabel">Perlengkapan · kredit</small></button>
-    <button class="mbtn" data-go="scrSettings">Pengaturan <small>Grafis · kontrol · audio</small></button>
-    <button class="mbtn" data-go="scrAccount">Akun <small id="acctLabel">Tamu</small></button>
+    <button class="mbtn pri" data-go="scrPlay">Main</button>
+    <button class="mbtn" data-go="scrMP">Multiplayer</button>
+    <button class="mbtn" data-go="garage">Garasi tank</button>
+    <button class="mbtn" data-go="scrShop">Toko</button>
+    <button class="mbtn" data-go="scrSettings">Pengaturan</button>
+    <button class="mbtn" data-go="scrAccount">Akun</button>
   </div>
-  <div class="chips" style="margin-top:10px;align-items:center"><button class="chip" id="btnChanges">Catatan update</button></div>
-  <p class="note" style="margin-top:16px">Kontrol: joystick kiri = jalan, geser layar kanan = turret, atau WASD + mouse, atau gamepad.</p>
 </div>
 
 <div id="scrPlay" class="screen hidden">
