@@ -909,7 +909,7 @@ const matK = m => m === 'comp' ? 0.5 : 1; // composite: about half the weight fo
 export function buildVehicle(bp0, opts = {}) {
   const bp = sanitizeBP(bp0), h = bp.hull, r = bp.run, tu = bp.tur, drive = bp.drive;
   const E = ENGINES[bp.eng], TR = TRANS[bp.trans], SU = drive === 'wheel' && r.susp !== 'hydro' ? SUSP.coil : SUSP[r.susp];
-  let lockers = null, spade = null; // (a lorry's)
+  let lockers = null, spade = null, tlock = null; // (a lorry's)
   const hullG = [], turG = [], parts = {}, plates = [], modules = [], stations = [], warn = [];
   const mass = { armour: 0, structure: 0, engine: E.t, trans: TR.t, susp: 0, tracks: 0, wheels: 0, gun: 0, turret: 0, crew: 0.4, ammo: 0, fuel: 0.9, misc: 1.2 };
   const mat = opts.mat || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0.12 });
@@ -1738,12 +1738,22 @@ export function buildVehicle(bp0, opts = {}) {
       if (addRk.lim && addRk.lim < 100 * D2R) warn.push(`Turret hanya bisa berputar ±${Math.round(addRk.lim / D2R)}°, terhalang peluncur roket: kecilkan bustle atau majukan turret.`);
     }
   }
-  if (drum) { // as on the FV4005: the barrel's travel lock, folded forward on the front plate, and a blade at the tail
-    const a = h.ufA * D2R, hw = 0.42, len = Math.min(1.5, (yt - yn) / Math.max(0.2, Math.cos(a)) - 0.12), on = g => { g.rotateX(Math.PI / 2 - a); g.translate(0, yt + 0.05 * Math.sin(a), zfT + 0.05 * Math.cos(a)); hullG.push(g); }; // (drawn lying flat, its foot at the top edge)
-    if (len > 0.5) {
-      for (const s of [1, -1]) { const g = new THREE.CylinderGeometry(0.035, 0.035, Math.hypot(hw - 0.06, len), 10); g.rotateX(Math.PI / 2); g.rotateY(-s * Math.atan2(hw - 0.06, len)); g.translate(s * (hw + 0.06) / 2, 0.04, len / 2); on(paint(g, PAINT)); on(boxM(0.12, 0.1, 0.12, s * hw, 0.03, 0.02, PAINT)); }
-      on(boxM(hw * 1.05, 0.03, 0.04, 0, 0.04, len * 0.45, METAL));
-      const c = new THREE.TorusGeometry(Math.max(0.1, cal * 0.95), 0.03, 8, 18, Math.PI); c.rotateX(Math.PI / 2); c.rotateY(Math.PI); c.translate(0, 0.04, len + 0.14); on(paint(c, PAINT));
+  if (drum) { // as on the FV4005: the barrel's travel lock, and a blade at the tail
+    // it stands on the edge of the front plate and holds the barrel at elevation 0; Tank.lockUpdate folds it forward on the plate
+    const zF = zfT - 0.07, yF = yt + 0.05, H = gy - yF, lean = 0.2, R = H / Math.cos(lean), zc = zF + H * Math.tan(lean), zs = new Map(), bp0 = br.geo.attributes.position;
+    for (let i = 0; i < bp0.count; i++) { const z = Math.round(bp0.getZ(i) / K * 100) / 100, r = Math.hypot(bp0.getX(i) / K - gX, bp0.getY(i) / K - gy); zs.set(z, Math.max(zs.get(z) || 0, r)); }
+    const Z = [...zs.keys()].sort((p, q) => p - q), z0 = Z.filter(z => z <= zc).pop(), z1 = Z.find(z => z > zc);
+    if (H > 0.3 && H < 2.4 && zc > pivZ + 1.42 && z0 !== undefined && z1 !== undefined && br.muzzleZ / K > zc + 0.3) {
+      const r = Math.max(zs.get(z0), zs.get(z1)) + 0.012, ro = r + 0.05, hw = Math.min(0.38, h.W * 0.2), g = [], up = q => { q.rotateX(lean); q.translate(gX, yF, zF); g.push(q); }, ringAt = q => { q.translate(gX, gy, zc); return q; };
+      const top = R - r * 0.82, half = (a0, wd) => { const s = new THREE.Shape(); s.absarc(0, 0, ro, a0, a0 + Math.PI, false); s.absarc(0, 0, r, a0 + Math.PI, a0, true); const e = new THREE.ExtrudeGeometry(s, { depth: wd, bevelEnabled: false, curveSegments: 14 }); e.translate(0, 0, -wd / 2); const o = e.index ? e.toNonIndexed() : e; return paint(o, PAINT); };
+      for (const s of [1, -1]) { const x1 = r * 0.72, l = Math.hypot(hw - x1, top), an = Math.atan2(hw - x1, top), leg = (rr, a, b, c) => { const q = new THREE.CylinderGeometry(rr, rr, (b - a) * l, 12); q.translate(0, (a + b) / 2 * l, 0); q.rotateZ(s * an); q.translate(s * hw, 0, 0); up(paint(q, c)); };
+        leg(0.036, 0, 0.56, PAINT); leg(0.026, 0.5, 1, METAL); leg(0.05, 0.5, 0.58, PAINT); // two tubes sliding in each other, with a collar
+        const pin = new THREE.CylinderGeometry(0.045, 0.045, 0.16, 12); pin.rotateZ(Math.PI / 2); pin.translate(s * hw, 0, 0); up(paint(pin, METAL));
+        hullG.push(boxM(0.03, 0.13, 0.13, gX + s * hw + 0.075, yF - 0.01, zF, PAINT), boxM(0.03, 0.13, 0.13, gX + s * hw - 0.075, yF - 0.01, zF, PAINT)); }
+      up(boxM(2 * (hw + (r * 0.72 - hw) * 0.42), 0.035, 0.035, 0, top * 0.42, 0, METAL));
+      const low = ringAt(half(Math.PI, 0.1)), cap = ringAt(half(0, 0.09)); g.push(low, boxM(0.07, 0.09, 0.11, gX - ro - 0.025, gy - 0.03, zc, PAINT), boxM(0.07, 0.09, 0.11, gX + ro + 0.025, gy - 0.03, zc, PAINT));
+      const bolt = new THREE.CylinderGeometry(0.018, 0.018, 0.2, 8); bolt.translate(gX + ro + 0.03, gy + 0.03, zc);
+      tlock = { g, cap: [cap, boxM(0.07, 0.05, 0.1, gX + ro + 0.025, gy + 0.045, zc, PAINT), boxM(0.07, 0.05, 0.1, gX - ro - 0.025, gy + 0.045, zc, PAINT), paint(bolt, METAL)], pivot: V(gX * K, yF * K, zF * K), hinge: V((gX - ro - 0.025) * K, (gy + 0.02) * K, zc * K), down: Math.PI - h.ufA * D2R - lean - 0.03 };
     }
     const w = h.W * 1.35, zb = -L / 2 - 0.1, yB = yb + 0.36;
     hullG.push(boxM(w, 0.34, 0.035, 0, yB + 0.22, zb - 0.12, PAINT, 0, 0.35), boxM(w, 0.3, 0.035, 0, yB - 0.06, zb - 0.28, PAINT, 0, 0.8), boxM(w, 0.05, 0.06, 0, yB + 0.4, zb - 0.06, PAINT));
@@ -1766,6 +1776,7 @@ export function buildVehicle(bp0, opts = {}) {
   parts.mantlet = { geos: [{ geo: toModel(merge(mant)), mat, mi: 0 }] };
   parts.barrel = { geos: [{ geo: br.geo, mat, mi: 0 }] }; if (parts.hring) { parts.barrel.geos.push({ geo: parts.hring, mat, mi: 0 }); delete parts.hring; }
   if (rkt) { const q = rocketGeo(g.rk); q.scale(K, K, K); parts.rocket = { geos: [{ geo: q, mat, mi: 0 }], pos: br.pos }; }
+  if (tlock) { const T = { pivot: tlock.pivot, hinge: tlock.hinge, down: tlock.down }; parts.tlock = { geos: [{ geo: toModel(merge(tlock.g)), mat, mi: 0 }], ...T }; parts.tlcap = { geos: [{ geo: toModel(merge(tlock.cap)), mat, mi: 0 }] }; }
   if (spade) parts.spade = { geos: [{ geo: toModel(merge(spade.g)), mat, mi: 0 }], pivot: spade.pivot, down: -(Math.PI - Math.acos(Math.min(1, (spade.y + 0.06) / spade.len))) }; // angle that puts its edge 6 cm into the ground
   if (belt) {
     const tm = new THREE.MeshStandardMaterial({ map: trackTexture(), roughness: 0.92, metalness: 0.35, color: 0xffffff, side: THREE.DoubleSide });

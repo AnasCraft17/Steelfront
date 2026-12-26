@@ -1317,5 +1317,6 @@ export const DICT = [
   ["Tim Biru", "Blue team", "Синие"],
   ["Penghancur tank 183 mm (drum)", "183 mm tank destroyer (drum)", "Истребитель танков 183 мм (барабан)"],
   ["Meriam raksasa FV4005: peluru HE 72,5 kg. Di dudukan terbuka dengan autoloader, pelurunya diambil dari drum berputar.", "The giant gun of the FV4005: its HE shell weighs 72.5 kg. On the open mount with the autoloader it is fed from a revolving drum.", "Гигантское орудие FV4005: фугасный снаряд весит 72,5 кг. На открытом лафете с автоматом заряжания снаряды подаются из вращающегося барабана."],
+  ["Penyangga laras dibuka", "Travel lock released", "Стопор ствола открыт"],
   ["105 mm L7 (beralur)", "105 mm L7 (rifled)", "105 мм L7 (нарезное)"],
 ];

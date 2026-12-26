@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 149, title: 'Penyangga laras dan drum yang berkurang', items: [
+    'Tank 183 mm punya penyangga laras di depan. Penyangga terbuka dan terlipat sendiri saat laras digerakkan atau menembak, lalu naik lagi setelah tank berjalan 5 detik dengan laras lurus ke depan.',
+    'Drum peluru berputar jelas pada setiap pengisian, dan satu tempatnya menjadi kosong. Setelah 8 peluru habis, drum berputar sekali lagi dan diisi ulang satu per satu dari persediaan tank.',
+  ] },
   { id: 148, title: 'Meriam 183 mm dan animasi isi ulang', items: [
     'Penghancur tank baru dengan meriam raksasa 183 mm (terinspirasi FV4005), ada di Bengkel. Pelurunya diambil dari drum berputar: drum berputar satu langkah, peluru dipindah ke belakang meriam, didorong masuk, lalu blok menutup.',
     'Pengisian howitzer sekarang terlihat: laras turun, blok terbuka, selongsong keluar, lalu peluru dan isian pendorong didorong masuk.',

@@ -163,25 +163,33 @@ export function setupReload(t, model, mk) {
 const roundGeo = (c, D) => geo('r' + c.cal, () => { const r = c.r * 0.97, h = D.len / 2, k = D.len * 0.55, q = c.cal / 2, P = [[q, -h + k], [q, -h + k + D.len * 0.12]]; for (let i = 1; i <= 6; i++) { const t = i / 6; P.push([q * (1 - 0.8 * Math.pow(t, 1.9)), -h + k + D.len * (0.12 + 0.31 * t)]); }
   return mergeGeometries([turn([[0.001, -h], [r * 0.3, -h], [r * 0.32, -h + 0.005], [r * 1.07, -h], [r * 1.07, -h + 0.014], [r * 0.95, -h + 0.02], [r, -h + 0.035], [r * 0.95, -h + k - 0.03], [q * 1.01, -h + k]], BRASS, 16), turn(P, OLIVE, 16), turn([[q * 1.012, -h + k + 0.02], [q * 1.012, -h + k + 0.045]], BRASS, 16), turn([[q * 0.22, h - D.len * 0.03], [q * 0.12, h], [0.001, h]], [0.35, 0.33, 0.28], 10)], false); });
 function setupDrum(t, H, mk) {
-  const K = 1 / S, D = H.drum, o = t.M.gunPivot, grp = (k, par) => { const g = new THREE.Group(); par.add(g); mk(k, g); return g; }, h = t.hbr = { D, K, block: grp('hblock', t.barrelRecoil), tray: grp('htray', t.gunFrame), drum: new THREE.Group(), step: 0, F: null };
+  const K = 1 / S, D = H.drum, o = t.M.gunPivot, grp = (k, par) => { const g = new THREE.Group(); par.add(g); mk(k, g); return g; }, h = t.hbr = { D, K, block: grp('hblock', t.barrelRecoil), tray: grp('htray', t.gunFrame), drum: new THREE.Group(), step: 0, F: -1 };
   h.drum.position.set(o.x + D.x * K, o.y + D.y * K, o.z); t.gunFrame.add(h.drum); grp('hdrum', h.drum).children.forEach(m => m.position.copy(h.drum.position).negate());
   const g = roundGeo(t.M.casing, D), I = h.rounds = new THREE.InstancedMesh(g, FREE, D.n); I.scale.setScalar(K); I.frustumCulled = false; I.castShadow = I.receiveShadow = true; I.userData.extra = true; h.drum.add(I);
   const free = (q, par) => { const m = new THREE.Mesh(q, FREE); m.scale.setScalar(K); m.castShadow = m.receiveShadow = true; m.userData.extra = true; m.visible = false; par.add(m); return m; }; h.round = free(g, t.gunFrame);
   const rod = new THREE.CylinderGeometry(0.03, 0.03, 1, 8); rod.rotateX(Math.PI / 2); rod.translate(0, 0, -0.5); h.rod = free(tint(rod, STEEL), t.gunFrame); const hd = new THREE.CylinderGeometry(H.cal * 0.4, H.cal * 0.4, 0.05, 14); hd.rotateX(Math.PI / 2); h.head = free(tint(hd, DARK), t.gunFrame);
 }
 const _m = new THREE.Matrix4();
+const stock = (t, n) => t.puppet || !t.ammo ? n : Math.min(n, Object.values(t.ammo).reduce((a, b) => a + b, 0) + Object.values(t.hullAmmo || {}).reduce((a, b) => a + b, 0));
+// Every loading turns the drum by more than half a turn to a full slot and empties it. Once the last slot is empty, the drum goes
+// round once more and is filled again from the rack, slot after slot at its outer side.
+const PICK = 0.35, FILL = 0.78;
 function poseDrum(t, f) {
-  const h = t.hbr, K = h.K, D = h.D, o = t.M.gunPivot, fed = t.puppet || !!t.loading || !!t.loaded, w = fed ? 1 : 0, da = Math.PI * 2 / D.n;
-  h.block.position.x = 0.3 * K * Math.max(1, t.M.hbr.cal / 0.155) * sm(f, 0.03, 0.07) * (1 - sm(f, 0.66, 0.7));
-  if (f < h.f0) h.step = (h.step + 1) % D.n; h.f0 = f; // every loading takes the next slot
-  const turned = sm(f, 0.12, 0.24) * w; h.drum.rotation.z = (h.step - 1 + (f >= 1 ? 1 : turned)) * da;
-  const go = sm(f, 0.26, 0.37) * (1 - sm(f, 0.56, 0.65)) * w, x = (D.x + D.Rp) * (1 - go); h.tray.position.x = x * K;
-  const ram = sm(f, 0.39, 0.5), out = sm(f, 0.505, 0.555), taken = f > 0.255 && f < 0.93 && w; // the round on the cradle; its slot is filled again from the rack
-  // the slot that stands at the inner side once the drum has turned: angle 0 in the gun's frame
-  const at = ((-h.step) % D.n + D.n) % D.n, left = t.puppet || !t.ammo ? D.n : Math.min(D.n, Object.values(t.ammo).reduce((a, b) => a + b, 0) + Object.values(t.hullAmmo || {}).reduce((a, b) => a + b, 0)), key = at + (taken ? 100 : 0) + left * 1000;
-  if (h.F !== key) { h.F = key; for (let i = 0; i < D.n; i++) { const a = i * da, q = (at - i + D.n) % D.n, s = q >= left || i === at && taken ? 0 : 1; h.rounds.setMatrixAt(i, _m.makeScale(s, s, s).setPosition(Math.cos(a) * D.Rp, Math.sin(a) * D.Rp, D.zc)); } h.rounds.instanceMatrix.needsUpdate = true; }
-  const inZ = -0.42 + D.len * 0.02 + D.len / 2 - 0.02, gone = f < 0.68; h.round.visible = !!(taken && f < 0.7); h.round.position.set(o.x + (f < 0.39 ? x : 0) * K, o.y, o.z + (D.zc + (inZ - D.zc) * ram) * K);
-  h.rod.visible = h.head.visible = f > 0.385 && f < 0.56 && !!w; const z = D.zc - D.len / 2 - 0.03 + (inZ - D.zc) * ram * (1 - out), zr = D.zc - D.len / 2 - 0.2; h.head.position.set(o.x, o.y, o.z + z * K); h.rod.position.copy(h.head.position); h.rod.scale.set(K, K, Math.max(0.02, z - zr) * K);
+  const h = t.hbr, K = h.K, D = h.D, n = D.n, o = t.M.gunPivot, fed = t.puppet || !!t.loading || !!t.loaded, da = Math.PI * 2 / n, slot = k => ((-k) % n + n) % n;
+  if (!h.full) { h.full = Array.from({ length: n }, (_, i) => i < stock(t, n)); h.from = h.step = 0; h.took = true; h.f0 = 1; }
+  if (f < h.f0) { if (h.took && h.f0 < 0.7 && !h.idle) h.full[slot(h.step)] = true; h.need = true; h.took = h.refill = false; h.idle = true; h.from = h.step; } h.f0 = f; // (broken off half-way: the round goes back)
+  if (h.need && fed) { h.need = h.idle = false; if (!h.full.some(Boolean)) h.full.fill(true); let k = h.step + (n === 8 ? 5 : 7); while (!h.full[slot(k)]) k++; h.step = k; }
+  const at = slot(h.step), w = h.idle ? 0 : 1;
+  if (w && !h.took && f >= PICK) { h.took = true; h.full[at] = false; h.refill = !h.full.some(Boolean); }
+  h.block.position.x = 0.3 * K * Math.max(1, t.M.hbr.cal / 0.155) * sm(f, 0.03, 0.07) * (1 - sm(f, 0.72, 0.76));
+  const p = h.refill ? sm(f, FILL, 0.99) : 0; h.drum.rotation.z = (h.from + (h.step - h.from) * sm(f, 0.08, PICK - 0.01) + p * n) * da;
+  if (h.refill && f > FILL) { const s = stock(t, n); for (let i = 0; i < n; i++) { const u = ((0.5 - (i - at) / n) % 1 + 1) % 1; if (u <= p && Math.round(u * n) % n < s) h.full[i] = true; } if (f >= 1) h.refill = false; }
+  let key = 0; for (let i = 0; i < n; i++) if (h.full[i]) key |= 1 << i;
+  if (h.F !== key) { h.F = key; for (let i = 0; i < n; i++) { const a = i * da, s = h.full[i] ? 1 : 0; h.rounds.setMatrixAt(i, _m.makeScale(s, s, s).setPosition(Math.cos(a) * D.Rp, Math.sin(a) * D.Rp, D.zc)); } h.rounds.instanceMatrix.needsUpdate = true; }
+  const x = (D.x + D.Rp) * (1 - sm(f, 0.37, 0.46) * (1 - sm(f, 0.63, 0.71)) * w); h.tray.position.x = x * K;
+  const ram = sm(f, 0.47, 0.57), out = sm(f, 0.575, 0.625), inZ = -0.44 + D.len * 0.52; h.round.visible = h.took && w && f < 0.75;
+  h.round.position.set(o.x + (f < 0.47 ? x : 0) * K, o.y, o.z + (D.zc + (inZ - D.zc) * ram) * K);
+  h.rod.visible = h.head.visible = f > 0.465 && f < 0.63 && !!w; const z = D.zc - D.len / 2 - 0.03 + (inZ - D.zc) * ram * (1 - out), zr = D.zc - D.len / 2 - 0.2; h.head.position.set(o.x, o.y, o.z + z * K); h.rod.position.copy(h.head.position); h.rod.scale.set(K, K, Math.max(0.02, z - zr) * K);
 }
 // f: 0 the gun has just fired .. 1 loaded
 function poseReload(t, f) {

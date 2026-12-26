@@ -896,6 +896,8 @@ export class Tank {
     // an artillery lorry's rear spade: folded up on the move, let down on the ground to fire (deploy 0..1)
     this.deploy = 0; this.deployWant = false; this.artyAim = null;
     if (model.parts.spade) { const P = model.parts.spade; this.spade = new THREE.Group(); this.spade.position.copy(P.pivot); this.body.add(this.spade); mk('spade', this.spade).position.copy(P.pivot).negate(); this.spadeDown = P.down; }
+    // the barrel's travel lock on the front plate: up 1 = it holds the barrel, 0 = folded down
+    if (model.parts.tlock) { const P = model.parts.tlock, g = new THREE.Group(), c = new THREE.Group(); g.position.copy(P.pivot); this.body.add(g); mk('tlock', g).position.copy(P.pivot).negate(); c.position.copy(P.hinge).sub(P.pivot); g.add(c); mk('tlcap', c).position.copy(P.hinge).negate(); this.tl = { g, c, down: P.down, on: true, up: 1, still: 0, fire: 0, ref: null }; }
     // turret & gun
     this.turret = new THREE.Group(); this.turret.position.copy(this.M.turretPivot); this.body.add(this.turret);
     this.turretMesh = mk('turret', this.turret); this.turretMesh.position.copy(this.M.turretPivot).negate();
@@ -1485,7 +1487,7 @@ export class Tank {
     // hull height map in hull-local metres: highest triangle point per 15 cm cell, turret and gun excluded
     this.root.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(this.hull.matrixWorld).invert(), hm = new Map(), A = new THREE.Vector3(), B = new THREE.Vector3(), Cv = new THREE.Vector3(), P = new THREE.Vector3();
-    const skip = new Set(); this.turret.traverse(o => skip.add(o));
+    const skip = new Set(); this.turret.traverse(o => skip.add(o)); if (this.tl) this.tl.g.traverse(o => skip.add(o)); // (the travel lock gives way)
     const key = (x, z) => Math.round(x / G) + ',' + Math.round(z / G);
     this.body.traverse(o => {
       if (!o.isMesh || skip.has(o) || !o.visible || o.material.transparent) return;
@@ -1534,6 +1536,23 @@ export class Tank {
   }
   // a workshop gun's muzzle velocity multiplier for a round (the fire control / sight / AI lead must use it)
   vMul(type) { const DS = this.M.design && this.M.design.stats; return (DS && type && DS.vMul[type]) || 1; }
+  // The travel lock: holds the barrel straight ahead until the gun is to move or fire, folds down, and comes up again on the
+  // road once the gun has looked ahead for 5 s. Returns 1: the barrel is held, 2: the lock is just letting go, 0: free.
+  lockUpdate(dt, yaw) {
+    const L = this.tl, g = this.game; if (L.no === undefined) L.no = this.depressionAt(0) > 0.01; if (L.no || !this.alive) { L.on = false; return 0; }
+    const me = this.isPlayer, look = me && g.look, ref = me && !look ? [g.camYaw, g.camPitch] : null, a = Math.abs(wrap(yaw)), sight = me && g.view === 'gunner';
+    const moved = !!(ref && L.ref && Math.hypot(wrap(ref[0] - L.ref[0]), ref[1] - L.ref[1]) > 0.012) || sight || !!this.artyAim || a > (me ? 0.045 : 0.0005);
+    if (L.on) { if (ref && !L.ref) L.ref = ref; if (moved) this.lockOpen(); }
+    else { L.ref = L.ref && !moved ? L.ref : ref; L.still = moved || Math.abs(this.v) < 1.5 ? 0 : L.still + dt; if (L.still > 5) { L.on = true; L.ref = ref; } }
+    return L.on ? 1 : L.up > 0.4 ? 2 : 0;
+  }
+  lockOpen() { const L = this.tl; L.on = false; L.still = 0; L.ref = null; }
+  lockFx(dt) { // the cap opens first, then the frame folds forward
+    const L = this.tl; if (this.puppet) { L.t = Math.abs(wrap(this.turretYaw)) < 0.002 && Math.abs(this.gunElev) < 0.003 ? (L.t || 0) + dt : 0; L.on = L.on ? L.t > 0 : L.t > 0.6; } // (another player's: seen from the barrel)
+    const ready = Math.abs(wrap(this.turretYaw)) < 0.004 && Math.abs(this.gunElev) < 0.006; if (L.on ? ready || L.up > 0.95 : true) L.up = Math.max(0, Math.min(1, L.up + (L.on ? dt / 1.3 : -dt / 0.9)));
+    const s = (a, b) => { const x = Math.max(0, Math.min(1, (L.up - a) / (b - a))); return x * x * (3 - 2 * x); }; L.g.rotation.x = L.down * (1 - s(0, 0.75)); L.c.rotation.z = 2.5 * (1 - s(0.7, 1));
+    if (L.fire > 0 && L.up <= 0.4) { L.fire -= dt; if (!this.alive || !this.loaded) L.fire = 0; else if (L.fire < 2.4 && Math.abs(this.turretRate || 0) + Math.abs(this.elevRate || 0) < 0.02 || L.fire <= 0) { L.fire = 0; if (this.fireMain() && this.isPlayer) this.game.crewVoice('fire'); } }
+  }
   turretUpdate(dt) {
     const drive = this.modules.turretDrive.hp, gunnerOK = this.modules.gunner.hp > 0 || this.swap.gunner > 0;
     let rate = THREE.MathUtils.degToRad(this.M.trav || 40) * (drive <= 0 ? 0.12 : drive < 50 ? 0.5 : 1) * (gunnerOK ? 1 : 0) * (this.modules.gunner.hp <= 0 ? 0.7 : 1);
@@ -1548,8 +1567,9 @@ export class Tank {
     let AL = null; if (this.artyAim) { AL = this.artyAim.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()); }
     // desired local angles from world aim
     const desiredYaw = AL ? Math.atan2(AL.x, AL.z) : wrap(this.aimYaw - this.yaw);
+    const LO = this.tl ? this.lockUpdate(dt, desiredYaw) : 0; if (LO === 2) rate = erate = 0;
     if (this.isPlayer && this.M.addRk && this.M.addRk.lim) { const off = Math.abs(wrap(desiredYaw)) > this.M.addRk.lim + 0.03; if (off && !this.limSaid && Math.abs(this.turretYaw) > this.M.addRk.lim - 0.02) { this.limSaid = true; this.game.msg('Turret terhalang peluncur roket', 1.8); } else if (!off) this.limSaid = false; }
-    const TL = this.M.travLim, dy = TL ? THREE.MathUtils.clamp(desiredYaw, -TL, TL) - this.turretYaw : wrap(desiredYaw - this.turretYaw); // (a limited mount never takes the way round the back)
+    const TL = this.M.travLim, dy = LO === 1 ? wrap(-this.turretYaw) : TL ? THREE.MathUtils.clamp(desiredYaw, -TL, TL) - this.turretYaw : wrap(desiredYaw - this.turretYaw); // (a limited mount never takes the way round the back)
     if (!this.gunSet) { this.gunSet = true; if (this.depressionAt(this.turretYaw) > this.gunElev) this.restGun(); }
     let st = THREE.MathUtils.clamp(dy, -rate * dt, rate * dt);
     // the gun is lifted over whatever stands in its way (a cab, a hatch, the engine deck) before the turret swings it there
@@ -1561,7 +1581,7 @@ export class Tank {
     const hullPitchAlong = this.pitch * Math.cos(this.turretYaw) + this.roll * Math.sin(this.turretYaw);
     const LK = this.ln && this.ln.on && this.M.addRk.link && this.ln.we !== undefined; // the salvo lays the gun: the rockets are linked to it
     const low = loadElev(this); if (this.hbr && this.loading) erate *= 1.7; // (a howitzer is let down to load it)
-    const desiredElev = THREE.MathUtils.clamp(Math.min(low === null ? 9 : low, LK ? this.ln.we : AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong), Math.max(way, THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
+    const desiredElev = THREE.MathUtils.clamp(Math.min(low === null ? 9 : low, LO === 1 ? 0 : LK ? this.ln.we : AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong), Math.max(way, THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
     const de = THREE.MathUtils.clamp(desiredElev - this.gunElev, -erate * dt, erate * dt);
     this.gunElev += de; this.elevRate = de / dt;
     if (!stab) this.aimPitch = this.gunElev + hullPitchAlong + (this.aimPitch - this.gunElev - hullPitchAlong) * 0.98;
@@ -1718,6 +1738,7 @@ export class Tank {
     if (this.M.noGun) return this.lnFire(this.game.aimPoint);
     if (this.M.rocket) return this.fireRockets();
     if (!this.canFire()) return false;
+    if (this.tl && this.tl.up > 0.4 && this.alive) { this.lockOpen(); this.tl.fire = 2.5; if (this.isPlayer) this.game.msg('Penyangga laras dibuka', 1.2); return false; } // (the shot follows as soon as the gun is laid)
     const IS = this.indirect ? this.artyAim : null; if (this.indirect) { const w = this.artyWait(); if (w) { if (this.isPlayer) this.game.msg(w, 1.4); return false; } }
     const type = this.loaded; this.loaded = null;
     const A = AMMO[type];
@@ -1774,7 +1795,7 @@ export class Tank {
   }
   // barrel run-out & counter-recoil and the lingering bore smoke; also used for network puppets
   gunFx(dt) {
-    this.lnUpdate(dt); updateReload(this, dt);
+    this.lnUpdate(dt); updateReload(this, dt); if (this.tl) this.lockFx(dt);
     if (this.puppet && this.rails < this.M.rocket) { this.railIdle = (this.railIdle || 0) + dt; if (this.railIdle > 6) { this.railIdle -= this.M.reload || 2.2; this.rails++; } } // another player's lorry: about when its rails fill again
     if (this.recoilT !== undefined && this.recoilT < 1.2) {
       this.recoilT += dt; const t = this.recoilT, L = this.hbr ? Math.min(0.8, Math.max(0.2, 0.85 / Math.max(0.1, Math.sin(this.gunElev)) - 0.7)) : this.M.howitzer ? 0.8 : 0.36; // model units (~0.33 m stroke; a raised howitzer's is shorter, clear of the bed)
@@ -1799,7 +1820,7 @@ export class Tank {
       const total = this.reloadDuration(), f = 1 - this.reloadT / total;
       if (this.M.rocket) { while (this.railF < this.railN && f * this.railN >= this.railF + 1 - 1e-6) { this.railF++; if (this.ammo.HE > 0) { this.ammo.HE--; this.rails++; } if (this.isPlayer) this.game.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.5, own: true }); } }
       else if (this.isPlayer) {
-        const Q = this.hbr ? this.hbr.D ? [0.03, 0.39, 0.66] : [0.05, 0.33, 0.71] : [0.15, 0.55, 0.92];
+        const Q = this.hbr ? this.hbr.D ? [0.03, 0.47, 0.72] : [0.05, 0.33, 0.71] : [0.15, 0.55, 0.92];
         if (this.reloadStage === 0 && f > Q[0]) { this.reloadStage = 1; this.game.audio.reload(0); }
         if (this.reloadStage === 1 && f > Q[1]) { this.reloadStage = 2; this.game.audio.reload(1); }
         if (this.reloadStage === 2 && f > Q[2]) { this.reloadStage = 3; this.game.audio.reload(2); }
