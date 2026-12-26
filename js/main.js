@@ -400,7 +400,7 @@ class Game {
       choosing = remote; st(''); $('cloudChoice').classList.remove('hidden');
       $('cloudChoiceTxt').textContent = `Akun ini sudah punya progres di cloud (${sum(remote.data)}), berbeda dengan perangkat ini (${sum(snap())}). Pilih yang dipakai:`;
     };
-    $('btnUseCloud').onclick = () => { const r = choosing; choosing = null; $('cloudChoice').classList.add('hidden'); if (r) { apply(r.data); LS('steelfront.sync', String(r.savedAt)); st('Progres cloud dipakai.'); } };
+    $('btnUseCloud').onclick = () => { const r = choosing; choosing = null; $('cloudChoice').classList.add('hidden'); if (r) { apply(r.data); this.menuRefresh(); LS('steelfront.sync', String(r.savedAt)); st('Progres cloud dipakai.'); } };
     $('btnUseLocal').onclick = () => { choosing = null; $('cloudChoice').classList.add('hidden'); upload(); };
     // after sign-in or at start-up: bring this device and the cloud in line
     const reconcile = async fresh => {
@@ -408,7 +408,7 @@ class Game {
       const lp = CFG.profile, blank = !lp.xp && !lp.matches && !lp.kills;
       if (!r) { await upload(); st('Progres perangkat ini disimpan ke akun.'); return; }
       const dirty = LS('steelfront.dirty') === '1', newer = r.savedAt > +(LS('steelfront.sync') || 0);
-      if (blank || (!dirty && newer)) { apply(r.data); LS('steelfront.sync', String(r.savedAt)); st('Progres dimuat dari cloud.'); }
+      if (blank || (!dirty && newer)) { apply(r.data); this.menuRefresh(); LS('steelfront.sync', String(r.savedAt)); st('Progres dimuat dari cloud.'); }
       else if (dirty && (fresh || newer) && JSON.stringify(r.data) !== JSON.stringify(snap())) ask(r);
       else if (dirty) await upload();
       else st('Tersinkron.');
@@ -432,7 +432,7 @@ class Game {
     $('btnReset').onclick = () => { const [e] = cred(); if (!e) return st('Isi email dulu.'); C.resetPassword(e).then(() => st('Link reset kata sandi dikirim ke ' + e)).catch(x => st(x.message)); };
     $('btnLogout').onclick = () => { upload().finally(() => { C.logout(); LS('steelfront.sync', null); draw(); st('Keluar. Progres tetap ada di perangkat ini.'); }); };
     $('btnSyncNow').onclick = () => { st('Menyimpan…'); upload(); };
-    $('btnLoadCloud').onclick = () => { st('Memuat…'); C.load().then(r => { if (!r) return st('Belum ada data di cloud.'); apply(r.data); LS('steelfront.sync', String(r.savedAt)); st('Progres dimuat dari cloud.'); }).catch(e => st(e.message)); };
+    $('btnLoadCloud').onclick = () => { st('Memuat…'); C.load().then(r => { if (!r) return st('Belum ada data di cloud.'); apply(r.data); this.menuRefresh(); LS('steelfront.sync', String(r.savedAt)); st('Progres dimuat dari cloud.'); }).catch(e => st(e.message)); };
     // Google: native account picker in the Android app, Google Identity Services button in a browser
     if (!C.googleReady) $('gBtnWrap').classList.add('hidden');
     else if (window.Android && window.Android.googleIdToken) {
@@ -452,15 +452,23 @@ class Game {
     const acc = p.shots ? Math.round(p.hits / p.shots * 100) : 0;
     $('statsBox').innerHTML = `XP ${p.xp} · Pertempuran ${p.matches} · Menang ${p.wins}<br>Tank dihancurkan ${p.kills} · Gugur ${p.deaths}<br>Tembakan ${p.shots} · Kena ${p.hits} (${acc}%) · Rekor bertahan: gelombang ${p.best}`;
   }
-  showScreen(id) { this.hideScreens(); if (id) $(id).classList.remove('hidden'); if (id === 'scrAccount') this.drawAccount(); if (id === 'scrShop') this.drawShop(); if (id === 'scrMain' && $('shopLabel')) $('shopLabel').textContent = 'Perlengkapan · ' + CFG.profile.cr + ' Kr'; }
+  showScreen(id) { this.hideScreens(); if (id) $(id).classList.remove('hidden'); if (id === 'scrAccount') this.drawAccount(); if (id === 'scrShop') this.drawShop(); if (id === 'scrMain') this.menuRefresh(); if (id === 'scrMain' && $('shopLabel')) $('shopLabel').textContent = 'Perlengkapan · ' + CFG.profile.cr + ' Kr'; }
   hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden')); }
   msg(t, d) { this.hud.msg(t, d); }
   // ---------------------------------------------------------------- menu backdrop
+  // the vehicle the player has chosen in the garage, in its paint and with its bushes
   menuScene() {
     this.clearTanks();
-    const t = this.spawnTank({ team: 0, x: 14, z: 30, yaw: -2.4, camo: CFG.camo, paint: CFG.paint, bushes: true, model: CFG.tankModel });
-    t.engineOn = true; this.menuTank = t;
+    const o = { team: 0, x: 14, z: 30, yaw: -2.4, camo: CFG.camo, paint: CFG.paint, bushes: true, upg: CFG.upg, load: CFG.load, rack: CFG.rack }; let t;
+    try { t = this.spawnTank({ ...o, model: this.playerModel() }); } catch (e) { console.warn('menu vehicle', e); this.clearTanks(); t = this.spawnTank({ ...o, model: CFG.tankModel }); } // (a broken design must not keep the menu from opening)
+    t.restGun(); t.sync(); t.engineOn = true; this.menuTank = t; this.menuKey = this.menuLook();
     this.menuT = 0;
+  }
+  menuLook() { return JSON.stringify([this.designKey(), CFG.camo, CFG.paint, bushesFor(this.gKey())]); }
+  // back in the menu with another vehicle, paint or bushes: show that one (the camera goes on where it was)
+  menuRefresh() {
+    if (this.running || this.player || this.inGarage || !this.menuTank || !this.tanks.includes(this.menuTank) || this.menuKey === this.menuLook()) return;
+    const T = this.menuT; this.menuScene(); this.menuT = T;
   }
   // ---------------------------------------------------------------- tanks
   spawnTank(o) {
