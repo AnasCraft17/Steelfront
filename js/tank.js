@@ -79,8 +79,9 @@ export const BOOM = { m13: HR,
 Object.assign(BOOM, { h170: { ...HW, fx: 3.7, area: 2.05, pow: 2.5, near: 34, reach: 26, shock: 18, crew: 205, ex: 15.5, exP: 1420, snd: 2.0 },
   h175: { ...HW, fx: 3.8, area: 2.1, pow: 2.6, near: 35, reach: 27, shock: 18.5, crew: 210, ex: 16, exP: 1480, snd: 2.05 },
   h203: { ...HW, fx: 4.4, area: 2.35, pow: 3.1, near: 40, reach: 31, shock: 21, crew: 240, ex: 18.5, exP: 1800, snd: 2.2 } });
+BOOM.h600 = { ...HW, fx: 6.5, area: 3.4, pow: 5, near: 62, reach: 48, shock: 32, crew: 420, ex: 28, exP: 3600, snd: 2.8 }; // Karl-Gerät: 2.2 t
 export const HMG = 1.6; // the half-tracks' .50 cal against the coaxial 7.62 mm: ~22 mm of plate at short range
-export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31, BOOM.h170, BOOM.h175, BOOM.h203]; // as sent over the network (number + 1)
+export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31, BOOM.h170, BOOM.h175, BOOM.h203, BOOM.h600]; // as sent over the network (number + 1)
 export const rocketSig = M => M.rk ? M.rk.sig : ROCKET_SIG;
 export const bigShell = t => t && t.M.rocket ? (t.M.rk && BOOM[t.M.rk.boom]) || HR : t && t.M.howitzer ? BOOM[t.M.boom] || HW : null; // which of the two a vehicle fires
 export const warhead = (t, type) => type === 'RKT' ? (t && t.M.addRk && BOOM[t.M.addRk.rk.boom]) || HR : type === 'MG' ? null : bigShell(t);
@@ -1399,11 +1400,12 @@ export class Tank {
     if (this.crewV) this.crewV.update();
     this.root.position.set(this.pos.x, this.y, this.pos.z);
     this.root.rotation.set(0, this.yaw, 0);
-    this.hull.rotation.set(-this.pitch + (this.vib || 0), 0, this.roll, 'YXZ');
+    const HA = this.M.hullAim ? this.gunElev : 0; // (Strv 103: the gun is fixed, the suspension tips the whole hull)
+    this.hull.rotation.set(-this.pitch - HA + (this.vib || 0), 0, this.roll, 'YXZ');
     this.turret.rotation.y = this.turretYaw;
     // the stabiliser also holds the gun against the hull vibration (the part along the gun's line), so the
     // barrel stays steady in the world while the hull rumbles; without stabiliser it shakes with the hull
-    this.gun.rotation.x = -this.gunElev - (this.stab ? (this.vib || 0) * Math.cos(this.turretYaw) : 0); if (this.ln && this.ln.rod) this.lnLink();
+    this.gun.rotation.x = HA - this.gunElev - (this.stab ? (this.vib || 0) * Math.cos(this.turretYaw) : 0); if (this.ln && this.ln.rod) this.lnLink();
     this.barrelRecoil.position.z = -this.recoil;
     if (this.rocketMesh) this.rocketMesh.count = this.rails;
     this.root.updateMatrix(); this.root.matrixWorld.copy(this.root.matrix); frameChain(this.root); // the frames hits, guns and cameras work in; the meshes follow when they are drawn
@@ -1497,6 +1499,7 @@ export class Tank {
   // (deck, fenders, tracks, engine deck) for this turret bearing. Over the sides the barrel reaches past the hull
   // edge and can dip further, down to the mount's mechanical stop. Computed once per model from its geometry.
   depressionAt(yaw) {
+    if (this.M.hullAim) return -0.26; // (the gun does not move in the hull: nothing on it can be in the way)
     const tab = this.M._depr || (this.M._depr = this.buildDepression());
     const f = ((yaw / (Math.PI * 2)) % 1 + 1) % 1 * tab.length, i = Math.floor(f) % tab.length, u = f - Math.floor(f);
     return tab[i] + (tab[(i + 1) % tab.length] - tab[i]) * u;

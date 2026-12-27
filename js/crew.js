@@ -183,7 +183,7 @@ export class CrewView {
     const T = this.t, tot = T.reloadTime || T.M.reload || 7, busy = T.puppet ? s.since < tot : T.reloadT > 0; c.busy = busy ? 1 : 0; if (!busy) { c.round.visible = false; c.rl = Math.max(0, (c.rl || 0) - 0.05); return [mix(s.jolt > 0.02 ? mix(POSES.stand, POSES.duck, s.jolt * 0.6) : POSES.stand, POSES.loader, 0), 0]; }
     const f = clamp(T.puppet ? s.since / tot : 1 - T.reloadT / Math.max(tot, T.reloadT), 0, 0.9999), n = Math.max(1, Math.round(tot / 7)), u = f * n % 1, seg = (a, b) => ease((u - a) / (b - a)), A = 2.0; let P, by;
     if (u < 0.32) { P = mix(POSES.stand, POSES.grab, seg(0.06, 0.32)); by = A * seg(0, 0.2); } else if (u < 0.5) { P = mix(POSES.grab, POSES.loader, seg(0.36, 0.5)); by = A; } else if (u < 0.72) { P = mix(POSES.loader, POSES.ram, seg(0.64, 0.72) * 0.45); by = A * (1 - seg(0.48, 0.66)); } else if (u < 0.84) { P = mix(POSES.loader, POSES.ram, 0.45 + 0.55 * seg(0.72, 0.8)); by = 0; } else { P = mix(POSES.ram, POSES.stand, seg(0.84, 0.98)); by = 0; }
-    c.round.visible = u > 0.31 && u < 0.81; c.push = u > 0.68; return [P, by];
+    c.round.visible = u > 0.31 && u < 0.81 && !(T.M.hbr && T.M.hbr.cal > 0.3); /* (a 2 t shell comes by crane) */ c.push = u > 0.68; return [P, by];
   }
 }
 // what of him stands clear: chest and head, in his part's frame -> [{ id, part, min, max }]

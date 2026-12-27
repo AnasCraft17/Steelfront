@@ -3,7 +3,7 @@
 // Each function is given the builder's own shape makers (q) and returns lists of coloured geometries.
 import * as THREE from 'three';
 
-export const HALF_CABS = { m3: 'M3', m3a1: 'M3A1', m2: 'M2' };
+export const HALF_CABS = { m3: 'M3', m3a1: 'M3A1', m2: 'M2', sdkfz8: 'Sd.Kfz. 8 lapis baja' };
 const V = (x, y, z) => new THREE.Vector3(x, y, z), D2R = Math.PI / 180;
 const LEATHER = [0.12, 0.062, 0.032], CANVAS = [0.1, 0.105, 0.055];
 

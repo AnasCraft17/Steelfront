@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 160, title: 'Karl-Gerät, Bufla, dan Strv 103', items: [
+    'Karl-Gerät 040 "Eva": mortir raksasa 600 mm di atas rantai, 123 ton. Peluru 2,2 ton dengan ledakan terbesar di game, tetapi sangat lambat dan isi ulangnya 32 detik. Dibidik dari kamera artileri.',
+    'Bufla: meriam 88 mm Flak 18 di half-track Sd.Kfz. 8 berlapis baja, dengan perisai besar, roda berselang-seling, dan peti amunisi anyaman. Kru meriamnya terbuka.',
+    'Strv 103 (S-Tank): tank Swedia tanpa turret. Meriam 105 mm terpasang tetap, jadi seluruh badan tank yang berputar dan menunduk atau mendongak untuk membidik. Saat berhenti, tank berputar sendiri ke arah bidikan.',
+  ] },
   { id: 159, title: 'Kru terlihat, bergerak, dan kill cam', items: [
     'Model kru baru berseragam lapangan dan berhelm baja: pengemudi, penembak, komandan, dan pengisi. Komandan berdiri di palka terbuka; kru half-track dan meriam terbuka terlihat semua. Kru di dalam tank terlihat di x-ray garasi dan kamera tembakan.',
     'Kru bergerak: pengisi mengambil dan mendorong peluru saat isi ulang, penembak memutar roda bidik, kru tersentak saat meriam menembak, dan komandan memakai teropong.',
