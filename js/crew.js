@@ -43,7 +43,9 @@ export const POSES = {
   stand: pose({ lean: 3, h: [0.25, 0.93, 0.13], p: [0.5, -0.1, -1], d: [-0.05, -1, 0.25], n: [-1, 0, 0] }),
   loader: null, // = stand
   sit: pose({ lean: 3, ...KNEE, h: [0.15, 1.017, 0.33], p: [1, -0.4, -0.7], d: [-0.25, -0.15, 1], n: [0, -1, 0] }),
-  deadstand: pose({ lean: 52, side: 14, neck: [22, 0, 0], head: [18, 0, 10], k: [0.12, -1, 0.28], a: [0.02, -1, -0.3], rel: 1, hL: [0.09, -0.50, 0.16], hR: [0.07, -0.46, 0.24], p: [1, 0.1, -0.6], d: [-0.1, -1, 0.3], n: [-0.2, 0, -1], dy: -0.1 }),
+  // he sinks into his hatch: chest and head on the front of the ring, the arms hang down inside it, clear of roof and walls
+  slump: pose({ lean: 12, neck: [16, 0, 0], head: [10, 0, 6], k: [0.12, -0.95, 0.4], a: [0.02, -1, -0.4], h: [0.13, 1.30, 0.17], p: [0.25, -1, -0.5], d: [-0.3, 0.2, 1], n: [0, -1, 0], dy: -0.06 }),
+  deadstand: pose({ lean: 21, side: 5, neck: [30, 0, 4], head: [22, 0, 12], k: [0.12, -0.8, 0.62], a: [0.02, -0.85, -0.6], rel: 1, hL: [-0.055, -0.50, -0.05], hR: [-0.06, -0.49, -0.02], p: [0.1, -0.2, -1], d: [-0.05, -1, 0.1], n: [-1, 0, -0.2], dy: -0.09 }),
   deadsit: pose({ lean: 24, side: -12, tw: 8, neck: [26, 0, 0], head: [16, 0, -14], k: [0.42, 0, 1], a: [0.1, -1, 0.2], rel: 1, h: [0.035, -0.53, 0.05], p: [1, 0, -0.7], d: [0, -1, 0.2], n: [-1, 0, 0.1] }),
 };
 POSES.loader = POSES.stand;
@@ -117,6 +119,8 @@ export function crewSpots(M) {
 // men besides the stations' (prof.helpers): drawn and hit like the others in the open
 const helperSpots = M => M._helpSpots || (M._helpSpots = (M.helpers || []).map(({ id, role, q }) => ({ id, role, pose: q.pose, part: q.part, p: q.p.map(v => v * K), yaw: q.yaw || 0, s: 1, out: true, y0: q.p[1] * K })));
 const deadPose = q => q.pose === 'commander' || q.pose === 'mg' ? POSES.deadstand : POSES.deadsit;
+// in a hatch the hands first come off the rim, over it, then drop inside
+const fallPose = (A, q, u) => q.pose !== 'commander' ? mix(A, deadPose(q), u) : u < 0.45 ? mix(A, POSES.slump, u / 0.45) : mix(POSES.slump, POSES.deadstand, (u - 0.45) / 0.55);
 // a loader who falls sits on the floor
 function settle(o, q, k) { o.position.set(...q.p); if (q.pose === 'loader') o.position.y -= 0.72 * q.s * K * k; o.position.y -= (o.userData.sink || 0) * K; o.scale.setScalar(K * q.s); }
 const man = (q, material) => { const o = new Man(SEATED.has(q.pose), material, q.pose === 'commander'); settle(o.m, q, 0); o.m.rotation.y = q.yaw; o.m.userData.spot = q; return o; };
@@ -137,7 +141,7 @@ export function crewInner(M, id, k, solid = false) {
 }
 export function crewSink(m, d) { m.userData.sink = d; settle(m, m.userData.spot, 0); } // the commander down in his turret
 export function crewState(m, k) { m.material = crewXray(k); }
-export function crewFall(m, u) { const q = m.userData.spot; u = ease(u); m.userData.man.set(mix(POSES[q.pose], deadPose(q), u)); settle(m, q, u); } // u 0..1: collapsing
+export function crewFall(m, u) { const q = m.userData.spot; u = ease(u); m.userData.man.set(fallPose(POSES[q.pose], q, u)); settle(m, q, u); } // u 0..1: collapsing
 export const crewWarm = () => RIG ? ['crew', 'dmg', 'dead'].map(k => { const o = new Man(true, crewXray(k)); o.set(POSES.sit); return o.m; }) : [];
 
 // ---------------------------------------------------------------- the men who can be seen on a tank in the field
@@ -176,7 +180,7 @@ export class CrewView {
     const { q, o, m } = c, { T, now, since, jolt } = s, M = T.modules[q.id], dead = !M || M.hp <= 0 || !T.alive, mv = (a, b, v) => a + clamp(b - a, -v * h, v * h), first = !c.n++;
     m.geometry = s.far ? RIG.far : o.geo; const mt = skin(!T.alive); if (m.material !== mt) m.material = mt;
     const cf = q.pose === 'commander' && T.lid ? T.cmdF : 0, sink = sinkAt(cf); m.userData.sink = sink; if (cf >= 0.99) { m.visible = false; if (c.glass) c.glass.visible = false; return; } // (down in the turret, the hatch shut)
-    if (dead) { if (c.down >= 1) return; c.down = first ? 1 : Math.min(1, c.down + h / 0.55); if (c.glass) c.glass.visible = false; const u = ease(c.down); o.set(mix(c.P || POSES[q.pose], deadPose(q), u)); settle(m, q, u); if (c.at) { m.position.x = c.at.x * K; m.position.z = c.at.z * K; if (T.hbr.A.kind !== 'karl') T.hbr.cs.visible = T.hbr.cc.visible = false; } return; }
+    if (dead) { if (c.down >= 1) return; c.down = first ? 1 : Math.min(1, c.down + h / 0.55); if (c.glass) c.glass.visible = false; const u = ease(c.down); o.set(fallPose(c.P || POSES[q.pose], q, u)); settle(m, q, u); if (c.at) { m.position.x = c.at.x * K; m.position.z = c.at.z * K; if (T.hbr.A.kind !== 'karl') T.hbr.cs.visible = T.hbr.cc.visible = false; } return; }
     if (c.down) { c.down = 0; settle(m, q, 0); }
     // where the enemy is, seen from his place
     let yaw = 26 * Math.sin(now * 0.31 + s.id + c.q.p[0] * 3) + 9 * Math.sin(now * 0.83 + s.id), pit = 2, foe = this.foe && this.foe.alive ? this.foe : null, dist = 0;

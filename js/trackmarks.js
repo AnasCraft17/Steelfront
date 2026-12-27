@@ -113,13 +113,13 @@ attribute float aBirth; attribute vec2 aTint; varying float vFade; uniform float
       if (!t.root || (t.inWater > 0.5)) continue;
       const M = t.M, lx = M.trackX * S, back = (M.stations[1].z) * S; // under the rearmost road wheel
       let st = this.last.get(t);
-      const pts = [-1, 1].map(sd => t.root.localToWorld(new THREE.Vector3(sd * lx, 0, back)));
+      const pts = (M.trackX2 ? [-lx, lx, -M.trackX2 * S, M.trackX2 * S] : [-lx, lx]).map(x => t.root.localToWorld(new THREE.Vector3(x, 0, back)));
       if (!st) { this.last.set(t, st = pts); continue; }
       if (Math.abs(t.y - (st.y ?? t.y)) > 3) { this.last.set(t, pts); continue; } // teleported / respawned
-      for (let k = 0; k < 2; k++) {
+      for (let k = 0; k < pts.length; k++) {
         const a = st[k], b = pts[k], d = Math.hypot(b.x - a.x, b.z - a.z);
         if (d > 8) { st[k] = b; continue; }
-        if (d >= SEG) { if (t.alive || t.puppet) this.lay(a, b, k ? 1 : -1, t); st[k] = b; }
+        if (d >= SEG) { if (t.alive || t.puppet) this.lay(a, b, k % 2 ? 1 : -1, t); st[k] = b; }
       }
       st.y = t.y;
     }

@@ -2,7 +2,9 @@
 // shows its numbers (mass, power to weight, line-of-sight armour, penetration, ground pressure) and warnings.
 import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
-import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET, OWNED, bpSlot, plainM1 } from './builder.js';
+import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET, OWNED, bpSlot, plainM1, QUADS, quadFits } from './builder.js';
+import { OWN_T } from './ww2.js';
+import { quadOf, quadMaxTw } from './o279.js';
 import { GUNS, gunOf, openOnly } from './design.js';
 import { AMMO } from './tank.js';
 import { askConfirm } from './confirm.js';
@@ -270,6 +272,9 @@ export class Workshop {
     else { if (!A.rk || A.rk === 'none') A.rk = was === 'only' ? 'm13' : 'm8'; if (A.rkS === undefined) A.rkS = 1; A.rkZ = A.rkZ || 0; A.rkH = A.rkH || 0; A.rkPos = A.rkPos || 'tur'; A.rkM = A.rkM || 'mid'; A.noGun = k === 'tur0'; }
     save(); this.changed(true);
   }
+  quadBody(bp) {
+    if (bp.drive !== 'track') return ''; if (!quadFits(bp)) return '<p class="note">Empat rantai tidak bisa dipasang pada bodi ini.</p>'; const q = quadOf(bp.hull.W, bp.run.tw);
+    return `<div class="wsl">Jumlah rantai</div><div class="chips">${Object.entries(QUADS).map(([k, n]) => `<button class="chip ${!!bp.run.quad === (k === 'four') ? 'on' : ''}" data-quad="${k}">${n}</button>`).join('')}</div>` + (bp.run.quad ? `<p class="note">Dua rantai per sisi pada balok berongga (celah ${Math.round(q.beam * 100)} cm). Tekanan tanah kira-kira setengahnya, tetapi lebih berat dan lantai lambung naik di atas rantai. Lebar rantai paling besar ${quadMaxTw(bp.hull.W).toFixed(2)} m: lebarkan lambung untuk rantai yang lebih lebar.</p>` : ''); }
   toggle(k, label) { return `<div class="chips wsc"><button class="chip ${getK(CFG.bp, k) ? 'on' : ''}" data-tg="${k}">${label}</button></div>`; }
   body(bp) {
     const d = bp.drive, tr = bp.tur.type;
@@ -283,7 +288,7 @@ export class Workshop {
         ${this.toggle('hull.spon', 'Sponson (lambung atas melebar di atas rantai/roda)')}${this.toggle('hull.engFront', 'Mesin di depan')}`}`;
       case 'run': return `${this.chips('drive', DRIVES, 'Jenis penggerak')}
         ${d === 'wheel' ? this.slider('run.n', 'Jumlah gandar', '', `${bp.run.n * 2}x${bp.run.n * 2} · semua roda penggerak`, [2, 6, 1]) : bp.run.lay === 'bogie' ? this.slider('run.n', 'Jumlah roda bogie per sisi', '', `${bp.run.n / 2} bogie × 2 roda · tiap langkah menambah atau mengurangi satu bogie · bila tidak muat, diameter roda mengecil sendiri`, [2, 10, 2]) : this.slider('run.n', 'Roda jalan per sisi', '', '', [2, 10, 1])}
-        ${d !== 'wheel' ? this.chips('run.wm', WHEELS, 'Model roda jalan') + '<div class="chips wsc"><button class="chip" id="wsSherman">Pasang set Sherman (roda jari-jari + bogie)</button></div>' + this.chips('run.lay', LAYS, 'Susunan roda jalan') + this.layNote(bp) : ''}
+        ${d !== 'wheel' ? this.chips('run.wm', WHEELS, 'Model roda jalan') + '<div class="chips wsc"><button class="chip" id="wsSherman">Pasang set Sherman (roda jari-jari + bogie)</button></div>' + this.quadBody(bp) + this.chips('run.lay', bp.run.quad ? Object.fromEntries(Object.entries(LAYS).filter(([k]) => k !== 'bogie')) : LAYS, 'Susunan roda jalan') + this.layNote(bp) : ''}
         ${d !== 'wheel' && bp.run.lay === 'bogie' ? this.bogieSize(bp) : this.slider('run.D', d === 'wheel' ? 'Diameter ban' : 'Diameter roda jalan', ' m')}${this.slider('run.tw', d === 'wheel' ? 'Lebar ban' : 'Lebar rantai', ' m', d === 'wheel' ? '' : 'lebih lebar = tekanan tanah lebih kecil')}
         ${d === 'wheel' ? this.gapSlider(bp) + this.slider('run.side', 'Jarak samping (roda keluar)', ' m', `lebar jejak kiri–kanan ${(bp.hull.W + 0.08 + bp.run.tw + 2 * (bp.run.side || 0)).toFixed(2)} m · lebih lebar = lebih stabil, tidak mudah terguling`) : ''}${d === 'half' ? this.frontSliders(bp) : ''}${this.sideBody(bp)}${d !== 'track' ? this.steerBody(bp) : ''}${d !== 'wheel' ? this.trackSliders(bp) : ''}${d !== 'wheel' ? this.rollerSliders(bp) : ''}
         ${d !== 'track' ? this.chips('run.tt', TREADS, 'Pola tapak ban', bp.run.tt || 'std') + this.chips('run.ts', SIDEWALLS, 'Dinding samping ban', bp.run.ts || 'std') + this.chips('run.tr', RIMS, 'Model velg', bp.run.tr || 'disc') + '<p class="note">Model ban dan velg hanya mengubah tampilan; cengkeraman dan berat tetap sama.</p>' : ''}
@@ -298,8 +303,8 @@ export class Workshop {
       case 'tur': return `${this.chips('tur.type', TURRET_TYPES, 'Jenis')}
         ${tr === 'casemate' ? '<p class="note">Kasemat: meriam di bangunan atas lambung, putar ±12°. Lebih rendah & tebal, tapi lambung harus diarahkan.</p>' : this.slider('tur.ring', 'Diameter cincin turret', ' m', `meriam ${gunOf(bp.gun.id).short} butuh ≥ ${(0.6 + gunOf(bp.gun.id).cal * 0.011).toFixed(2)} m`)}
         ${this.slider('tur.W', 'Lebar', ' m')}${this.slider('tur.Lf', 'Panjang depan (dari poros)', ' m')}${this.slider('tur.Lr', 'Panjang belakang', ' m')}${this.slider('tur.H', 'Tinggi turret', ' m')}
-        ${tr === 'm1' || tr === 'kv2' || tr === 't34' ? '' : this.slider('tur.fA', 'Sudut depan', '°') + this.slider('tur.sA', 'Sudut samping', '°') + this.slider('tur.rA', 'Sudut belakang', '°')}
-        ${this.slider('tur.z', 'Posisi maju/mundur', ' m')}${tr !== 'casemate' && tr !== 'kv2' && tr !== 't34' ? this.slider('tur.bustle', 'Bustle (rak amunisi belakang)', ' m', '0 = tanpa bustle') : ''}`;
+        ${tr === 'm1' || OWN_T[tr] ? '' : this.slider('tur.fA', 'Sudut depan', '°') + this.slider('tur.sA', 'Sudut samping', '°') + this.slider('tur.rA', 'Sudut belakang', '°')}
+        ${this.slider('tur.z', 'Posisi maju/mundur', ' m')}${tr !== 'casemate' && !OWN_T[tr] ? this.slider('tur.bustle', 'Bustle (rak amunisi belakang)', ' m', '0 = tanpa bustle') : ''}`;
       case 'gun': {
         const g = gunOf(bp.gun.id), era = (k) => GUNS[k].era === 'ww2' ? 'PD II' : GUNS[k].era === 'cold' ? 'Perang Dingin' : 'Modern';
         const list = Object.fromEntries(Object.keys(GUNS).filter(k => bp.tur.type === 'open' ? this.rkOnly(bp) ? GUNS[k].rocket : true : !openOnly(GUNS[k])).map(k => [k, { name: `${gunOf(k).short} · ${gunOf(k).cal} mm`, note: era(k) + ': ' + (GUNS[k].note || '') }]));
@@ -370,6 +375,7 @@ export class Workshop {
     B.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const [i, v] = b.dataset.st.split(':').map(Number), S = [...steerOf(CFG.bp)]; S[i] = v * (Math.abs(S[i]) || 1); this.setSteer(S); });
     B.querySelectorAll('[data-sta]').forEach(el => { el.oninput = () => { $('wsSt' + el.dataset.sta).textContent = Math.round(el.value * 34) + '°'; }; el.onchange = () => { const i = +el.dataset.sta, S = [...steerOf(CFG.bp)]; S[i] = Math.sign(S[i]) * +el.value; this.setSteer(S); }; });
     B.querySelectorAll('[data-arms]').forEach(b => b.onclick = () => this.setArms(b.dataset.arms));
+    B.querySelectorAll('[data-quad]').forEach(b => b.onclick = () => { if (b.dataset.quad === 'four') CFG.bp.run.quad = true; else delete CFG.bp.run.quad; save(); this.changed(true); });
     B.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.dataset.tg; setK(CFG.bp, k, !getK(CFG.bp, k)); save(); this.changed(true); });
     B.querySelectorAll('[data-crew]').forEach(b => b.onclick = () => { this.crewSel = b.dataset.crew; this.draw(); });
     const cs = (i, el, lab) => { if (!el) return; el.oninput = () => { const P = CFG.bp.crew.pos || (CFG.bp.crew.pos = {}); const q = P[this.crewSel] || (P[this.crewSel] = [0, 0]); q[i] = +el.value; $(lab).textContent = (+el.value).toFixed(2) + ' m'; this.changed(false); }; el.onchange = () => save(); };

@@ -1,6 +1,7 @@
 // The KV-2 and the T-34/76 of the workshop: turrets of their own shape (tur.type), stretched to the blueprint's sizes, gun mantlets,
 // and the fittings of their hulls (hull.cab). Metres, x left +, y up, z forward. Used by builder.js, whose drawing tools come as Q
 import * as THREE from 'three';
+import { boatKit, dishKit } from './o279.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), lerp = (a, b, u) => a + (b - a) * u;
 // W, Lf, Lr, H: the size it was drawn at. sec: [z, [half width, height] x 3] from the front to the rear; gun: height of the bore / H;
 // cup, hat, sgt: places on the roof [x, z] at that size, their radius; rim: the commander's hatch ring [outer, inner radius, height]
@@ -9,6 +10,8 @@ export const OWN_T = {
     sec: [[1.55, [0.62, 0], [0.62, 0.03], [0.615, 0.06]], [1.13, [0.86, 0], [0.7, 0.75], [0.59, 1.5]], [0.72, [0.98, 0], [0.97, 0.75], [0.94, 1.5]], [-1.1, [0.98, 0], [0.96, 0.75], [0.92, 1.5]], [-1.6, [0.62, 0], [0.61, 0.75], [0.6, 1.5]]] },
   t34: { W: 1.94, Lf: 1.02, Lr: 1.2, H: 0.64, gun: 0.56, mw: 0.5, mh: 0.4, out: 0.52, rim: [0.315, 0.27, 0.05], cup: [-0.34, -0.3, 0.3], hat: [0.34, -0.3, 0.3], sgt: [0.36, 0.38, 0.13],
     sec: [[1.02, [0.6, 0], [0.59, 0.03], [0.58, 0.06]], [0.7, [0.79, 0], [0.66, 0.32], [0.5, 0.64]], [-0.12, [0.97, 0], [0.86, 0.32], [0.74, 0.64]], [-0.96, [0.66, 0], [0.56, 0.32], [0.47, 0.64]], [-1.2, [0.5, 0], [0.49, 0.03], [0.48, 0.06]]] },
+  o279: { W: 2.5, Lf: 1.5, Lr: 1.6, H: 0.8, gun: 0.5, mw: 0.56, mh: 0.46, out: 0.42, cast: true, rim: [0.33, 0.275, 0.1], cup: [0.44, -0.12, 0.36], hat: [-0.42, -0.2, 0.3], sgt: [0.36, 0.55, 0.16],
+    sec: [[1.5, [0.42, 0], [0.4, 0.14], [0.28, 0.3]], [1.4, [0.66, 0], [0.62, 0.24], [0.38, 0.48]], [1.15, [0.9, 0], [0.83, 0.34], [0.48, 0.62]], [0.8, [1.1, 0], [1.0, 0.4], [0.62, 0.72]], [0.4, [1.22, 0], [1.1, 0.43], [0.74, 0.78]], [0, [1.25, 0], [1.13, 0.44], [0.78, 0.8]], [-0.4, [1.21, 0], [1.09, 0.43], [0.74, 0.79]], [-0.8, [1.08, 0], [0.96, 0.4], [0.62, 0.73]], [-1.15, [0.86, 0], [0.77, 0.34], [0.48, 0.63]], [-1.42, [0.58, 0], [0.52, 0.25], [0.33, 0.5]], [-1.6, [0.32, 0], [0.29, 0.16], [0.2, 0.34]]] },
 };
 const zMap = (O, tu) => z => z > 0 ? z * tu.Lf / O.Lf : z * tu.Lr / O.Lr;
 export function ownSecs(tu) { const O = OWN_T[tu.type], z = zMap(O, tu), kx = tu.W / O.W, ky = tu.H / O.H; return { sec: O.sec.map(([q, ...p]) => ({ z: z(q), p: p.map(([x, y]) => [x * kx, y * ky]) })), ft: {} }; }
@@ -24,11 +27,13 @@ const dome = (Q, o, x, y, z, r, h) => o.push(turnY(Q, [[0, h + r * 0.8], [r * 0.
 const hatch = (Q, o, x, y, z, r, a = 0) => { o.push(turnY(Q, [[r + 0.03, -0.03], [r + 0.03, 0.02], [r, 0.025], [r, 0.045], [r * 0.9, 0.06], [0, 0.066]], x, y, z, Q.PAINT, 26)); const c = Math.cos(a), s = Math.sin(a); for (const q of [-0.09, 0.09]) o.push(Q.boxM(0.05, 0.05, 0.14, x + q * c - s * (r + 0.01), y + 0.03, z - q * s - c * (r + 0.01), Q.PAINT, a)); o.push(Q.boxM(0.16, 0.02, 0.02, x + s * r * 0.45, y + 0.09, z + c * r * 0.45, Q.METAL, a)); };
 
 // the turret's own fittings: hat = the second roof hatch, sgt = the gunner's periscope, roof(x, z) = height of the roof there
-export function turretKit(Q, tu, { ty0, tz, hat, sgt, roof, plain }) {
+export function turretKit(Q, tu, { ty0, tz, hat, sgt, cup, roof, plain }) {
   const o = [], S = ownSecs(tu).sec, P = (i, k, s) => V(s * S[i].p[k][0], S[i].p[k][1] + ty0, S[i].z + tz), H = tu.H, kz = zMap(OWN_T[tu.type], tu), kx = tu.W / OWN_T[tu.type].W;
   // a spot on side plate i (between sections i and i + 1): u along it from the front, v up; n = outward
   const wall = (i, u, v, s) => { const a = P(i, 0, s).lerp(P(i, 2, s), v), b = P(i + 1, 0, s).lerp(P(i + 1, 2, s), v), c = a.clone().lerp(b, u), up = P(i, 2, s).lerp(P(i + 1, 2, s), u).sub(P(i, 0, s).lerp(P(i + 1, 0, s), u)).normalize(), al = b.sub(a).normalize(), n = al.clone().cross(up).normalize(); if (n.x * s < 0) n.negate(); return { c, n, up, al }; };
   const top = (x, z) => { const y = roof(x, z); return y === null ? ty0 + H : y; };
+  if (tu.type === 'o279') { dishKit.tz = tz; // (wall: u from the middle of the front half, 0, to the middle of the rear half, 1)
+    const at = (u, v, s) => { const f = Math.min(8.98, Math.max(1.02, 3 + u * 4)), i = f | 0, w = wall(i, f - i, v, s); return w; }; return dishKit(Q, { hat, sgt, cup, wall: at, ty0, H, top: (x, z) => roof(x, tz + z), k: tu.Lr / 1.6 }); }
   dome(Q, o, sgt.x, sgt.y, sgt.z, 0.105, 0.09); o.push(Q.boxM(0.1, 0.05, 0.03, sgt.x, sgt.y + 0.1, sgt.z + 0.1, Q.GLASS));
   if (tu.type === 'kv2') {
     hatch(Q, o, hat.x, hat.y, hat.z, 0.2, Math.PI / 2);
@@ -59,7 +64,12 @@ export function mantKit(Q, type, { gx, gy, z, z1, mw, mh, k }) {
   const o = [], ring = (z, w, h, c = 0.18) => [[-w / 2 + c * w, -h / 2], [w / 2 - c * w, -h / 2], [w / 2, -h / 2 + c * h], [w / 2, h / 2 - c * h], [w / 2 - c * w, h / 2], [-w / 2 + c * w, h / 2], [-w / 2, h / 2 - c * h], [-w / 2, -h / 2 + c * h]].map(([x, y]) => V(gx + x, gy + y, z));
   const hull = L => { const f = [{ pts: L[0].slice().reverse(), lab: 'b' }, { pts: L[L.length - 1], lab: 'f' }]; for (let i = 0; i + 1 < L.length; i++) for (let j = 0; j < 8; j++) { const q = (j + 1) % 8; f.push({ pts: [L[i][j], L[i][q], L[i + 1][q], L[i + 1][j]], lab: 's' }); } o.push(Q.solidGeo(f, Q.PAINT)); };
   const drum = (r, w, zc, yc = gy) => { const g = new THREE.CylinderGeometry(r, r, w, 30); g.rotateZ(Math.PI / 2); g.translate(gx, yc, zc); o.push(Q.paint(g, Q.PAINT)); };
-  if (type === 'kv2') { // a broad curved mask with bolted edges, and the tapered box over the recoil gear
+  if (type === 'o279') { // a cast collar and the round snout over the recoil gear
+    const lathe = (pts, sx) => { const g = new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), 28); g.rotateX(Math.PI / 2); g.scale(sx, 1, 1); g.translate(gx, gy, z); o.push(Q.paint(g, Q.PAINT)); }, r = mh / 2;
+    lathe([[r * 1.12, -0.3], [r * 1.12, 0.02], [r * 1.02, 0.09], [r * 0.9, 0.12]], mw / mh); lathe([[r * 0.92, -0.1], [r * 0.9, 0.16], [r * 0.78, 0.27], [r * 0.62, z1 - z - 0.03], [r * 0.5, z1 - z], [0.01, z1 - z]], 1.08);
+    for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283; o.push(Q.boxM(0.03, 0.03, 0.03, gx + Math.cos(a) * r * 1.0 * mw / mh, gy + Math.sin(a) * r * 1.0, z + 0.1, Q.PAINT)); }
+    o.push(Q.cylZ(0.07, 0.14, gx + mw * 0.72, gy + 0.03, z + 0.0, Q.PAINT, 16), Q.cylZ(0.045, 0.02, gx + mw * 0.72, gy + 0.03, z + 0.075, Q.GLASS, 16));
+  } else if (type === 'kv2') { // a broad curved mask with bolted edges, and the tapered box over the recoil gear
     const r = 0.5 * k, w = 0.98 * k, zc = z - r + 0.27; drum(r, w, zc); for (const s of [1, -1]) { o.push(Q.cylX(r + 0.02, 0.06, gx + s * (w / 2 - 0.04), gy, zc, Q.PAINT, 30)); for (let i = -4; i <= 4; i++) { const a = i * 0.24; o.push(Q.orientedBox(0.035, 0.035, 0.03, V(gx + s * (w / 2 - 0.04), gy + Math.sin(a) * (r + 0.025), zc + Math.cos(a) * (r + 0.025)), V(0, Math.sin(a), Math.cos(a)), Q.PAINT)); } }
     hull([ring(z - 0.1, mw, mh * 1.05), ring(z + 0.24, mw * 0.94, mh), ring(z1, mw * 0.62, mh * 0.62, 0.25)]);
     for (const s of [1, -1]) for (let i = 0; i < 3; i++) o.push(Q.boxM(0.03, 0.035, 0.035, gx + s * mw * 0.475, gy + (i - 1) * mh * 0.28, z + 0.2, Q.PAINT));
@@ -72,7 +82,8 @@ export function mantKit(Q, type, { gx, gy, z, z1, mw, mh, k }) {
   return o;
 }
 // the hull's fittings. on(x, z) = { y, n } of the front plate; top(z) = the deck; wall(y, z) = half width; swept = radius the turret needs
-export function hullKit(Q, cab, { W, yt, yb, yn, zN, zfT, zrT, zR0, tz, swept, on, top, wall, trackX, tw, ends, tail, fend, front }) {
+export function hullKit(Q, cab, { W, yt, yb, yn, zN, zfT, zrT, zR0, tz, swept, on, top, wall, trackX, tw, ends, tail, fend, front, secs }) {
+  if (cab === 'o279') return boatKit(Q, { S: secs, yt, zfT, zR0, tz, swept, on, top });
   const o = [], plate = (x, z, w, h, t, col = Q.PAINT, up = 0) => { const p = on(x, z); if (p) o.push(Q.orientedBox(w, h, t, V(x, p.y, z).addScaledVector(p.n, up), p.n, col)); return p; };
   const hook = (x, y, z, d) => { o.push(Q.boxM(0.05, 0.13, 0.13, x, y, z + d * 0.04, Q.PAINT), Q.boxM(0.05, 0.05, 0.1, x, y - 0.05, z + d * 0.12, Q.METAL), Q.boxM(0.05, 0.11, 0.04, x, y - 0.01, z + d * 0.16, Q.METAL)); };
   const ball = (x, z, r, l) => { const p = on(x, z); if (!p) return; const c = V(x, p.y, z), g = new THREE.SphereGeometry(r, 18, 12); g.translate(c.x, c.y, c.z); o.push(Q.paint(g, Q.PAINT), Q.orientedBox(r * 2.5, r * 2.5, 0.06, c, p.n, Q.PAINT), Q.cylZ(0.035, l * 0.7, x, c.y + 0.02, z + r + l * 0.25, Q.PAINT, 12), Q.cylZ(0.014, l, x, c.y + 0.02, z + r + l * 0.5, Q.DARK, 8)); };

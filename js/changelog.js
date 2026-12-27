@@ -3,6 +3,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 166, title: 'Object 279 dan empat rantai', items: [
+    'Tank baru: Object 279 dengan lambung pipih berbentuk perisai, turret cor bulat, meriam 130 mm, dan empat rantai. Bisa dipilih di garasi, diubah di Bengkel, dan muncul sebagai musuh.',
+    'Empat rantai kini jadi pilihan di Bengkel (tab roda) untuk kendaraan berantai lain: tekanan tanah kira-kira setengahnya, tetapi kendaraan lebih berat.',
+    'Bidikan punya tiga jarak: 3x, 8x, dan 16x. Tekan ZOOM untuk berpindah. Optik yang ditingkatkan menambah jarak terjauh, optik yang rusak hanya 3x.',
+    'Hidrolik pengangkat meriam di dudukan terbuka kini benar-benar tersambung: silinder berputar dan batangnya memanjang mengikuti naik turunnya laras.',
+    'Komandan yang gugur kini terkulai di dalam lubang palka. Tangannya tidak lagi menembus bodi tank.',
+  ] },
   { id: 165, title: 'Komandan di palka, KV-2, dan T-34/76', items: [
     'Komandan bisa masuk ke turret dan menutup palka, atau membukanya dan berdiri lagi, lengkap dengan animasinya. Pakai tombol KOMANDAN atau tombol K.',
     'Selama komandan di luar, musuh terlihat di peta dari jarak lebih jauh: semua yang ada dalam lingkaran di minimap, dan yang terlihat langsung sampai 3 km. Saat ia di dalam, pantauan kembali seperti biasa, tetapi ia terlindung.',

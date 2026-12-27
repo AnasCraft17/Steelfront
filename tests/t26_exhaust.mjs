@@ -2,7 +2,7 @@
 import { setup } from './harness.js';
 await setup(); const B = await import('../js/builder.js'); let n = 0, bad = 0, C = { deck: 0, side: 0, none: 0 };
 for (const id of Object.keys(B.PRESETS)) for (const eng of [false, true]) for (const engZ of [0, 1.2, -1.2]) for (const exh of [null, [0, 1.5], [0, -1.5]]) for (const free of [false, true]) {
-  const bp = B.newBlueprint(id); if (bp.hull.cab === 'truck' || bp.hull.cab === 'bonnet' || B.isHalfCab(bp) || id === 'karl' || id === 'strv103') continue; // lorries: a stack behind the cab; the Karl-Gerät and the Strv 103 have fixed pipes of their own
+  const bp = B.newBlueprint(id); if (bp.hull.cab === 'truck' || bp.hull.cab === 'bonnet' || B.isHalfCab(bp) || id === 'karl' || id === 'strv103' || id === 'o279') continue; // lorries: a stack behind the cab; the Karl-Gerät, the Strv 103 and the Object 279 have fixed pipes of their own
   bp.hull.engFront = eng; bp.hull.engZ = engZ; if (exh) bp.off = { ...(bp.off || {}), exh }; const q = B.sanitizeBP(bp); if (free) { const f = B.toFree(q, 'hull'); if (f && f.sec) q.hull.free = f; }
   const M = B.builderModel(q).prof;
   if (id === 'm1' && !free) continue; // the M1's own hull blows out of its tail

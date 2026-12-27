@@ -136,21 +136,27 @@ export function spgMount(q, k, { y0, H, xc, tz, ring: R, cal }) {
   const top = H * 0.95 + 0.2;
   if (k === 'koksan') {
     cheek([[-0.95, 0.28], [0.8, 0.28], [0.72, 0.55], [0.26, top], [-0.3, top], [-0.85, 0.75]]);
-    for (const s of s2) { o.push(slab([[-0.4, 0.42], [0.36, 0.42], [0.1, top - 0.3], [-0.16, top - 0.3]].map(([z, y]) => [z + tz, y + y0]), s * (xc + 0.05), s * (xc + 0.075))); if (s > 0) deck(xc + 0.1, xc + 0.78, tz - 1.85, tz + 0.35, y0 + 0.36, 'orf'); o.push(tube(V(s * 0.3, y0 + 0.3, tz + 0.75), V(s * 0.24, gy - 0.4, tz + 1.05), 0.075, PAINT, 14), tube(V(s * 0.24, gy - 0.44, tz + 1.03), V(s * 0.2, gy - 0.26, tz + 1.13), 0.045, METAL, 12)); }
+    for (const s of s2) { o.push(slab([[-0.4, 0.42], [0.36, 0.42], [0.1, top - 0.3], [-0.16, top - 0.3]].map(([z, y]) => [z + tz, y + y0]), s * (xc + 0.05), s * (xc + 0.075))); if (s > 0) deck(xc + 0.1, xc + 0.78, tz - 1.85, tz + 0.35, y0 + 0.36, 'orf'); }
     o.push(boxM(0.3, 0.44, 0.3, xc + 0.24, y0 + 0.72, tz + 0.12, PAINT), cylX(0.09, 0.2, xc + 0.2, y0 + 1.0, tz + 0.1, METAL, 14)); seat(xc + 0.42, y0 + 0.74, tz - 0.5); o.push(boxM(0.4, 0.5, 0.6, -xc - 0.36, y0 + 0.62, tz + 0.0, PAINT), boxM(0.42, 0.03, 0.62, -xc - 0.36, y0 + 0.88, tz, METAL));
   } else if (k === 'malka') {
     cheek([[-1.1, 0.28], [0.95, 0.28], [0.95, 0.6], [0.34, top], [-0.36, top], [-1.05, 0.95]], 0.12);
-    for (const s of s2) o.push(tube(V(s * (xc + 0.14), y0 + 0.4, tz + 0.72), V(s * (xc + 0.14), gy - 0.12, tz + 0.2), 0.085, PAINT, 16), tube(V(s * (xc + 0.14), gy - 0.2, tz + 0.23), V(s * (xc + 0.14), gy - 0.02, tz + 0.15), 0.05, METAL, 12), cylX(0.05, 0.2, s * (xc + 0.12), y0 + 0.4, tz + 0.72, METAL, 12));
     deck(xc + 0.1, xc + 0.86, tz - 1.7, tz + 0.5, y0 + 0.34, 'or');
     o.push(boxM(0.42, 0.62, 0.36, xc + 0.42, y0 + 0.72, tz + 0.3, PAINT), boxM(0.34, 0.26, 0.02, xc + 0.42, y0 + 0.86, tz + 0.11, GLASS), cylY(0.05, 0.3, xc + 0.3, y0 + 1.15, tz + 0.3, METAL, 12)); seat(xc + 0.42, y0 + 0.76, tz - 0.3); seat(xc + 0.42, y0 + 0.7, tz - 1.05);
     { const x = -xc - 0.34, p = V(x, y0 + 0.75, tz - 0.05), e = V(x, y0 + 1.5, tz + 1.15); o.push(cylY(0.17, 0.5, x, y0 + 0.5, tz - 0.05, PAINT, 20), cylX(0.13, 0.4, x, y0 + 0.78, tz - 0.05, METAL, 18), tube(p, e, 0.085, PAINT, 14), tube(V(x, y0 + 0.5, tz + 0.2), V(x, y0 + 1.15, tz + 0.65), 0.05, METAL, 12)); const g = new THREE.CylinderGeometry(cal / 2 + 0.05, cal / 2 + 0.05, 1.15, 18, 1, true, 0.35, Math.PI - 0.7); g.rotateZ(-Math.PI / 2); g.rotateY(Math.PI / 2); g.rotateZ(Math.PI / 2); const u = g.clone(); u.scale(0.96, 0.96, 1); { const I = u.index.array; for (let i = 0; i < I.length; i += 3) { const t = I[i]; I[i] = I[i + 1]; I[i + 1] = t; } u.computeVertexNormals(); } for (const [h, c] of [[g, PAINT], [u, METAL]]) { h.rotateX(0.2); h.translate(e.x, e.y + 0.1, e.z + 0.1); o.push(q.paint(h, c)); } } // the loading crane with its tray
   } else {
     cheek([[-0.8, 0.28], [0.9, 0.28], [0.98, 0.5], [0.5, 0.78], [0.3, top], [-0.3, top], [-0.62, 0.8]], 0.13);
-    for (const s of s2) { const x = s * (xc + 0.2); o.push(tube(V(x, y0 + 0.42, tz - 0.62), V(x, gy + 0.02, tz + 0.75), 0.105, PAINT, 18), tube(V(x, gy - 0.05, tz + 0.66), V(x, gy + 0.2, tz + 1.12), 0.055, METAL, 14), cylX(0.07, 0.3, s * (xc + 0.13), y0 + 0.42, tz - 0.62, METAL, 14), tube(V(s * 0.25, y0 + 0.28, tz + 0.8), V(s * 0.2, gy - 0.34, tz + 1.15), 0.07, PAINT, 14)); if (s > 0) { seat(xc + 0.56, y0 + 0.56, tz - 0.35); o.push(boxM(0.5, 0.05, 1.0, xc + 0.5, y0 + 0.25, tz - 0.2, METAL)); } }
+    for (const s of s2) { o.push(cylX(0.07, 0.3, s * (xc + 0.13), y0 + 0.42, tz - 0.62, METAL, 14)); if (s > 0) { seat(xc + 0.56, y0 + 0.56, tz - 0.35); o.push(boxM(0.5, 0.05, 1.0, xc + 0.5, y0 + 0.25, tz - 0.2, METAL)); } }
     o.push(boxM(0.26, 0.36, 0.26, xc + 0.42, y0 + 0.66, tz + 0.26, PAINT), boxM(0.26, 0.36, 0.26, -xc - 0.42, y0 + 0.66, tz + 0.26, PAINT));
     { const x = xc + 0.16, p = V(x, y0 + 0.4, tz - 0.95), e = V(x + 0.1, y0 + 1.1, tz - 1.75); o.push(cylY(0.13, 0.3, x, y0 + 0.4, tz - 0.95, METAL, 18), tube(p, e, 0.07, PAINT, 14), tube(e, V(x - 0.2, y0 + 1.25, tz - 1.9), 0.05, METAL, 12), boxM(0.4, 0.05, 0.8, x - 0.05, y0 + 1.22, tz - 1.75, PAINT)); } // rammer and loader arm
   }
   return o;
+}
+// the rams (rams.js): elevating ones under the cradle, equilibrators outside the cheeks
+export function spgRams(k, { y0, H, xc, tz, rb }) {
+  const gy = y0 + H * 0.95, u = gy - rb - 0.24, el = z => ({ b: [0.32, y0 + 0.34, tz + 0.42], e: [0.24, u, tz + z], r: 0.07 });
+  if (k === 'koksan') return [el(1.1)];
+  if (k === 'malka') return [el(1.1), { b: [xc + 0.16, y0 + 0.42, tz + 0.78], e: [xc + 0.16, gy - 0.02, tz + 0.72], r: 0.08, shaft: rb }];
+  return [el(1.15), { b: [xc + 0.2, y0 + 0.42, tz - 0.62], e: [xc + 0.2, gy + 0.06, tz + 1.05], r: 0.09, shaft: rb }];
 }
 // what tips with the gun: cradle, recoil brake and recuperators over and under the tube (gy, pz = the trunnions; rb = the tube's thickness there)
 export function spgCradle(q, k, { gy, pz, rb }) {
