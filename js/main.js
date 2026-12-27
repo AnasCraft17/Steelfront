@@ -53,7 +53,7 @@ setLang(CFG.lang); // before anything is shown
 import { attachBushes, MAX_BUSHES, onBarrel, barrelProfile, netSize } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
 import { Battle10, TIME as TIME10, SIZE as SIZE10, LIVES as LIVES10 } from './battle10.js';
-import { builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, PRESETS as BP_PRESETS } from './builder.js';
+import { builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
 import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
@@ -92,7 +92,7 @@ const MODES = [
 // combat mode team bases: [player, enemy] at the road entries of the map, on dry open ground
 const COMBAT_BASES = [[[430, 12], [-480, -24]], [[-480, -24], [430, 12]], [[12, -440], [-14, 440]], [[-14, 440], [12, -440]],
   [[480, 12], [1290, -14]], [[1290, -14], [480, 12]], [[-1300, 14], [-560, -12]], [[12, 640], [-14, 1330]], [[-14, -1330], [12, -640]]]; // round the outer towns and villages
-const bpSlot = id => ({ arty: 'bpArty', katyusha: 'bpKat', bm8: 'bpBm8', bm31: 'bpBm31' })[id] || 'bpOwn'; // where each lorry's (or the workshop's own) design is kept while another is driven
+const bpSlot = id => ({ arty: 'bpArty', katyusha: 'bpKat', bm8: 'bpBm8', bm31: 'bpBm31' })[id] || (FLEET.includes(id) ? 'bp_' + id : 'bpOwn'); // where each ready-made vehicle's (or the workshop's own) design is kept while another is driven
 class Game {
   constructor() {
     this.view = 'third'; this.zoom = 1; this.camYaw = 0; this.camPitch = 0.05; this.camDist = 13; this.camShake = 0;
@@ -569,7 +569,7 @@ class Game {
   }
   // The modes whose enemies arrive in waves, or that fill two teams: every type of vehicle is built behind the loading
   // screen, one per frame, instead of stopping the battle when the first of its kind drives in.
-  foeTypes() { return Object.keys(BP_PRESETS).filter(k => !LORRIES.includes(k)); }
+  foeTypes() { return Object.keys(BP_PRESETS).filter(k => !NO_AI.includes(k)); }
   hasWaves(mode, idx = 0) { return mode === 'survival' || mode === 'coop' || mode === 'b10' || mode === 'pvp10' || (mode === 'campaign' && !!(MISSIONS[idx] && MISSIONS[idx].waves)); }
   async prepare(mode, idx) {
     const l = this.hasWaves(mode, idx) ? this.foeTypes().filter(id => !this.readyTypes.has(id)) : []; if (!l.length) return;
@@ -597,7 +597,7 @@ class Game {
   }
   // enemies come in every type the workshop offers (its preset designs) as well as the standard tank
   enemyType() {
-    const ids = ['b', ...Object.keys(BP_PRESETS).filter(k => !LORRIES.includes(k))]; // (the AI fights in the line of sight: no artillery)
+    const ids = ['b', ...Object.keys(BP_PRESETS).filter(k => !NO_AI.includes(k))]; // (the AI fights in the line of sight: no artillery)
     return ids[Math.floor(Math.random() * ids.length)];
   }
   addEnemy(x, z, yaw, opts = {}) {
@@ -934,7 +934,7 @@ class Game {
       if (e === 'pause') { this.setPaused(!this.paused); continue; }
       if (this.paused || !P) continue;
       switch (e) {
-        case 'fire': if (this.view !== 'free' && this.view !== 'loader') { if (P.fireMain()) { this.crewVoice('fire'); } else if (P.alive && !P.loaded) this.audio.click(); } break;
+        case 'fire': if (P.M.mgun) { if (P.alive && P.mgAmmo <= 0) this.audio.click(); break; } if (this.view !== 'free' && this.view !== 'loader') { if (P.fireMain()) { this.crewVoice('fire'); } else if (P.alive && !P.loaded) this.audio.click(); } break;
         case 'sight': if (P.M.howitzer) { this.setView(this.view === 'arty' || this.view === 'gunner' ? 'third' : 'arty'); break; } this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break;
         case 'cam': case 'view': if (this.view === 'arty') { CFG.artyCam = CFG.artyCam === 'drone' ? 'ir' : 'drone'; save(); this.audio.click(); this.msg(CFG.artyCam === 'drone' ? 'Kamera drone analog' : 'Kamera inframerah', 1.5); break; } if (P.M.howitzer) { this.setView(this.view === 'gunner' ? 'arty' : 'gunner'); break; } this.setView(this.view === 'gunner' || this.view === 'arty' ? 'third' : 'gunner'); break; // only third person + aim (gunner sight)
         case 'look': if (this.look) this.endLook(); else this.startLook(P); this.audio.click(); break;
@@ -959,7 +959,7 @@ class Game {
     if (this.view === 'free' || this.view === 'arty') { P.input.throttle = 0; P.input.steer = 0; }
     else { P.input.throttle = d.y; P.input.steer = d.x; }
     P.input.brake = I.isHeld('brake');
-    P.input.mg = I.isHeld('mg') && this.view !== 'free' && !P.M.howitzer; // (an artillery lorry has no machine gun)
+    P.input.mg = (I.isHeld('mg') || P.M.mgun && this.view !== 'loader' && I.isHeld('fire')) && this.view !== 'free' && !P.M.howitzer; // (an artillery lorry has no machine gun)
     // aim
     const a = I.takeAim();
     if (this.view === 'arty') { // move the aim point over the ground: drag, stick, arrow keys
@@ -1009,7 +1009,7 @@ class Game {
     else if (!T || d < 300 || d > 1200) T = P.pos.clone().addScaledVector(f, d < 300 ? 320 : 600);
     this.artyOf = P; this.artyT = T; this.artyH = this.artyH || 130; this.artyYaw = Math.atan2(T.x - P.pos.x, T.z - P.pos.z);
     this.camYaw = this.artyYaw; this.view = 'arty'; this.zoom = 1; this.audio.setInterior(false); this.artySolT = 0; P.artyAim = null; P.indirect = true; P.deployWant = true; this.artyMove(0, 0);
-    if (P.deploy < 1) this.msg(Math.abs(P.v) > 0.4 ? 'Hentikan truk untuk menurunkan kaki penahan' : 'Menurunkan kaki penahan', 2);
+    if (P.deploy < 1) this.msg(Math.abs(P.v) > 0.4 ? 'Hentikan kendaraan untuk menembak' : P.spade ? 'Menurunkan kaki penahan' : 'Menyiapkan tembakan', 2);
   }
   artyMove(rx, fw) {
     const T = this.artyT, y = this.artyYaw, Z = this.terrain.zone, m = 20;
@@ -1278,8 +1278,8 @@ class Game {
   // the vehicles the player owns, and choosing one: the M1, the artillery lorry, or the workshop design (kept when the lorry is chosen)
   artyChosen() { return !!CFG.useBp && isLorry(CFG.bp); } // one of the lorries (they start far behind)
   ownTanks() {
-    const isA = this.artyChosen(), own = CFG.bp && !isLorry(CFG.bp) ? CFG.bp : CFG.bpOwn, now = k => CFG.bp && CFG.bp.base === k, lorry = (id, name) => ({ id, name, far: true, on: isA && now(id), bp: now(id) ? CFG.bp : CFG[bpSlot(id)] || newBlueprint(id) });
-    return [{ id: 'm1', name: 'M1 Abrams', on: !CFG.useBp, bp: null }, lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), lorry('bm8', 'Katyusha BM-8-48'), lorry('bm31', 'Katyusha BM-31-12'), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && !isA }] : [])];
+    const isA = this.artyChosen(), own = CFG.bp && !FLEET.includes(CFG.bp.base) ? CFG.bp : CFG.bpOwn, now = k => CFG.bp && CFG.bp.base === k, lorry = (id, name) => ({ id, name, far: LORRIES.includes(id), on: !!CFG.useBp && now(id), bp: now(id) ? CFG.bp : CFG[bpSlot(id)] || newBlueprint(id) });
+    return [{ id: 'm1', name: 'M1 Abrams', on: !CFG.useBp, bp: null }, lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), lorry('bm8', 'Katyusha BM-8-48'), lorry('bm31', 'Katyusha BM-31-12'), ...FLEET.slice(4).map(id => lorry(id, BP_PRESETS[id].name)), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && own === CFG.bp }] : [])];
   }
   // a picture (canvas) of a vehicle in the player's paint, drawn in a corner of the game's own canvas just before the frame
   // that covers it again; kept until the design or the paint changes
@@ -1318,9 +1318,9 @@ class Game {
     for (const [v, e] of this.gPicL) { const o = this._pics && this._pics.get(v.id); if (o) { if (o.cv.parentNode !== e) e.replaceChildren(o.cv); this.gPicT = 0.6; } }
   }
   pickVehicle(k) {
-    const was = isLorry(CFG.bp) ? CFG.bp.base : null, slot = bpSlot;
+    const was = CFG.bp && FLEET.includes(CFG.bp.base) ? CFG.bp.base : null, slot = bpSlot;
     if (k === 'm1') CFG.useBp = false;
-    else { const id = LORRIES.includes(k) ? k : null; if (id !== was) { if (CFG.bp) CFG[slot(was)] = CFG.bp; CFG.bp = CFG[slot(id)] || newBlueprint(id || undefined); } CFG.useBp = true; }
+    else { const id = FLEET.includes(k) ? k : null; if (id !== was) { if (CFG.bp) CFG[slot(was)] = CFG.bp; CFG.bp = CFG[slot(id)] || newBlueprint(id || undefined); } CFG.useBp = true; }
   }
   playerModel(mode) {
     return CFG.useBp && CFG.bp ? 'c' : CFG.tankModel;
@@ -1863,7 +1863,7 @@ class Game {
       if (np.ln && from.ln) { np.ln.n = Math.min(np.ln.n, from.ln.n); np.ln.res = Math.min(np.ln.res, from.ln.res); }
       if (np.M.rocket && from.M.rocket) { np.rails = from.rails; np.loaded = np.loading = null; np.reloadT = 0; np.startReload(); }
       if (from.parked && !from.loaded && !np.M.rocket && np.loaded) { np.loaded = null; np.startReload(); }
-      np.refills = from.refills || 0; for (const k of KEEP) np[k] = from[k]; np.hits = from.hits; np.lastHitBy = from.lastHitBy; np.engineOn = from.engineOn;
+      np.refills = from.refills || 0; for (const k of KEEP) if (k !== 'selAmmo' || !np.M.mgun && from[k] !== 'MG') np[k] = from[k]; np.hits = from.hits; np.lastHitBy = from.lastHitBy; np.engineOn = from.engineOn;
       if (from.fire && np.ignite) np.ignite(from.fire.src);
       if (!from.parked && !base) { np.turretYaw = from.turretYaw; np.aimYaw = from.aimYaw; }
     }

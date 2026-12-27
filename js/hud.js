@@ -40,7 +40,8 @@ export class HUD {
   }
   drawShells() {
     const P = this.g.player;
-    const hw = !!P.M.howitzer, mb = this.g.input.btnEls && this.g.input.btnEls.mg; if (mb) mb.style.visibility = hw ? 'hidden' : '';
+    const hw = !!P.M.howitzer, mb = this.g.input.btnEls && this.g.input.btnEls.mg; if (mb) mb.style.visibility = hw || P.M.mgun ? 'hidden' : '';
+    const fb = this.g.input.btnEls && this.g.input.btnEls.fire; if (fb) { const t = P.M.mgun ? 'TEMBAK\n' + P.mgAmmo + (P.mgHeat > 0.7 ? '\nPANAS' : '') : 'TEMBAK'; if (fb._t !== t) { fb.textContent = fb._t = t; fb.style.whiteSpace = 'pre'; } }
     const sb = this.g.input.btnEls && this.g.input.btnEls.sight; if (sb) { const t = hw ? (this.g.view === 'arty' || this.g.view === 'gunner' ? 'KEMBALI' : 'ARTILERI') : 'SIGHT'; if (sb._t !== t) { sb.textContent = sb._t = t; sb.style.fontSize = hw ? '10px' : ''; } }
     const lb = this.g.input.btnEls && this.g.input.btnEls.look; if (lb) { lb.style.visibility = this.g.view === 'arty' ? 'hidden' : ''; lb.classList.toggle('on', !!this.g.look); }
     const cb = this.g.input.btnEls && this.g.input.btnEls.cam; if (cb) { const t = this.g.view === 'arty' ? (CFG_S.artyCam === 'drone' ? 'KAMERA\nINFRARED' : 'KAMERA\nDRONE') : hw ? (this.g.view === 'gunner' ? 'ARTILERI' : 'BIDIK\nDEKAT') : 'KAMERA'; if (cb._t !== t) { cb.textContent = cb._t = t; cb.style.whiteSpace = 'pre'; cb.classList.toggle('camSw', t !== 'KAMERA'); } } // (names the picture it changes to)
@@ -413,7 +414,7 @@ export class HUD {
     c.font = `600 ${11 * r}px "Barlow Condensed",monospace`;
     if (!rv) c.fillText('BS ' + set, cx, yR + 16 * r);
     // round + ready / reload on the left, magnification + channel on the right (inside the eyepiece)
-    const lbl = P.M.noGun ? P.M.addRk.short : P.M.rocket && P.M.design ? P.M.design.stats.g.short : P.loaded ? AMMO[P.loaded].name : P.loading ? AMMO[P.loading].name : '---';
+    const lbl = P.M.mgun ? P.M.design.stats.g.short : P.M.noGun ? P.M.addRk.short : P.M.rocket && P.M.design ? P.M.design.stats.g.short : P.loaded ? AMMO[P.loaded].name : P.loading ? AMMO[P.loading].name : '---';
     const yD = cy + R * 0.3, xl = cx - R * 0.58, xr = cx + R * 0.58;
     c.font = `600 ${13 * r}px "Barlow Condensed",monospace`; c.textAlign = 'center';
     c.fillText(lbl, xl, yD);

@@ -74,9 +74,14 @@ export const BOOM = { m13: HR,
   m8: { fx: 1.3, area: 1.0, pow: 0.9, near: 13, reach: 7, shock: 5, crew: 62, ex: 5.5, exP: 400, snd: 0.95 },
   m20: { fx: 2.9, area: 1.6, pow: 1.8, near: 26, reach: 17, shock: 12, crew: 140, ex: 12, exP: 980, snd: 1.7 },
   m31: { fx: 3.7, area: 1.9, pow: 2.1, near: 32, reach: 21, shock: 15, crew: 170, ex: 14, exP: 1200, snd: 2.1 } };
-export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31]; // as sent over the network (number + 1)
+// the big guns: 170 mm Koksan, 175 mm M107 (67 kg) and 203 mm (110 kg) shells against the 155 mm's 44 kg
+Object.assign(BOOM, { h170: { ...HW, fx: 3.7, area: 2.05, pow: 2.5, near: 34, reach: 26, shock: 18, crew: 205, ex: 15.5, exP: 1420, snd: 2.0 },
+  h175: { ...HW, fx: 3.8, area: 2.1, pow: 2.6, near: 35, reach: 27, shock: 18.5, crew: 210, ex: 16, exP: 1480, snd: 2.05 },
+  h203: { ...HW, fx: 4.4, area: 2.35, pow: 3.1, near: 40, reach: 31, shock: 21, crew: 240, ex: 18.5, exP: 1800, snd: 2.2 } });
+export const HMG = 1.6; // the half-tracks' .50 cal against the coaxial 7.62 mm: ~22 mm of plate at short range
+export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31, BOOM.h170, BOOM.h175, BOOM.h203]; // as sent over the network (number + 1)
 export const rocketSig = M => M.rk ? M.rk.sig : ROCKET_SIG;
-export const bigShell = t => t && t.M.rocket ? (t.M.rk && BOOM[t.M.rk.boom]) || HR : t && t.M.howitzer ? HW : null; // which of the two a vehicle fires
+export const bigShell = t => t && t.M.rocket ? (t.M.rk && BOOM[t.M.rk.boom]) || HR : t && t.M.howitzer ? BOOM[t.M.boom] || HW : null; // which of the two a vehicle fires
 export const warhead = (t, type) => type === 'RKT' ? (t && t.M.addRk && BOOM[t.M.addRk.rk.boom]) || HR : type === 'MG' ? null : bigShell(t);
 export const RIPPLE = 0.42; // seconds between two rockets of a salvo
 // War Thunder-like ricochet: none below ricT[0], certain above ricT[1], linear chance in between; a plate much
@@ -950,7 +955,7 @@ export class Tank {
     const X = opts.extra || {};
     this.extinguishers += X.ext || 0; this.repairKits += X.repair || 0; this.medkits = X.med || 0; this.halonSpare = X.halon || 0; this.mgBelts = X.belt || 0; this.healing = 0;
     if (this.M.rocket) { this.rails = this.M.rocket; this.ammo.HE = Math.max(0, this.ammo.HE - this.rails); } this.ripple = false; // starts with full rails
-    this.selAmmo = this.M.howitzer ? 'HE' : 'APFSDS'; this.loaded = null; this.reloadT = 0; this.reloadTime = (this.M.reload || 6.0) * (1 - this.upg.reload * 0.075); this.reloadStage = 0;
+    this.selAmmo = this.M.mgun ? 'MG' : this.M.howitzer ? 'HE' : 'APFSDS'; this.loaded = null; this.reloadT = 0; this.reloadTime = (this.M.reload || 6.0) * (1 - this.upg.reload * 0.075); this.reloadStage = 0;
     this.startReload();
     this.recoil = 0; this.mgCd = 0; this.mgHeat = 0;
     this.swap = { driver: 0, gunner: 0 }; this.repairT = 0;
@@ -1662,10 +1667,10 @@ export class Tank {
   artyWait() {
     const S = this.artyAim; if (!S) return this.artyWhy || 'Di luar jangkauan';
     if (S.direct || (this.M.rocket && !this.deployWant)) { if (Math.abs(this.v) > 1.5) return 'Berhenti dulu'; } // (rockets can be let off without the jacks, less evenly; so can a howitzer at a target near by)
-    else if (this.deploy < 1) return Math.abs(this.v) > 0.4 ? 'Berhenti dulu' : 'Menurunkan kaki penahan';
+    else if (this.deploy < 1) return Math.abs(this.v) > 0.4 ? 'Berhenti dulu' : this.spade ? 'Menurunkan kaki penahan' : 'Menyiapkan tembakan';
     const l = S.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()), e = Math.asin(THREE.MathUtils.clamp(l.y, -1, 1)) * 180 / Math.PI;
-    if (this.M.travLim && Math.abs(Math.atan2(l.x, l.z)) > this.M.travLim + 0.004) return 'Putar truk ke arah sasaran';
-    if (e > this.M.elev[1] - 0.1) return 'Truk terlalu miring untuk jarak ini';
+    if (this.M.travLim && Math.abs(Math.atan2(l.x, l.z)) > this.M.travLim + 0.004) return 'Putar kendaraan ke arah sasaran';
+    if (e > this.M.elev[1] - 0.1) return 'Kendaraan terlalu miring untuk jarak ini';
     if (loadElev(this) !== null) return null; // (let down for loading)
     return this.gunDirWorld().angleTo(S.dir) > (this.M.rocket ? 0.012 : 0.004) ? (this.M.rocket ? 'Peluncur sedang diarahkan' : 'Meriam sedang diarahkan') : null;
   }
@@ -1750,6 +1755,7 @@ export class Tank {
     if (!this.puppet) { const k = 0.35 * A.rk.kick * Math.min(1.5, 20000 / this.mass), a = L.yaw + (A.own ? 0 : this.turretYaw); this.pv += 0.05 * k * Math.cos(a); this.rv += 0.1 * k * Math.sin(a); } if (this.isPlayer) this.shake(0.16 * Math.sqrt(A.rk.fx));
   }
   fireMain() {
+    if (this.M.mgun) return false; // (a machine gun fires for as long as FIRE is held: update)
     if (this.M.noGun) return this.lnFire(this.game.aimPoint);
     if (this.M.rocket) return this.fireRockets();
     if (!this.canFire()) return false;
@@ -1850,8 +1856,9 @@ export class Tank {
     }
     // coaxial machine gun
     this.mgCd -= dt; this.mgHeat = Math.max(0, this.mgHeat - dt * 0.12);
-    if (this.input.mg && this.alive && this.mgAmmo > 0 && this.mgCd <= 0 && this.mgHeat < 1) {
-      this.mgCd = 0.1; this.mgAmmo--; this.mgHeat += 0.012;
+    const hv = this.M.mgun, mgOk = !hv || this.modules.breech.hp > 0 && (this.modules.gunner.hp > 0 || this.swap.gunner > 0);
+    if (this.input.mg && this.alive && this.mgAmmo > 0 && this.mgCd <= 0 && this.mgHeat < 1 && mgOk) {
+      this.mgCd = hv ? 0.115 : 0.1; this.mgAmmo--; this.mgHeat += hv ? 0.016 : 0.012;
       const mz = this.coaxWorld();
       const dir = this.gunDirWorld();
       dir.x += (Math.random() - .5) * 0.006; dir.y += (Math.random() - .5) * 0.006; dir.z += (Math.random() - .5) * 0.006; dir.normalize();
@@ -1966,13 +1973,17 @@ export class Tank {
       }
       // machine gun on the running gear: each round chews the exposed track links / pins a little (~70 rounds
       // break a track, i.e. about one heat cycle of the coax); skirts and armour still stop it
+      const hmg = A.kind === 'MG' && !!(proj.owner && proj.owner.M.mgun); // a .50 cal: goes through thin plates
       if (A.kind === 'MG' && pl.type === 'ext' && (pl.module === 'trackL' || pl.module === 'trackR')) {
         const m = this.modules[pl.module], was = m.hp; this.game.fx.sparks(point, 6, h.nW);
         if (was > 0) { this._mgHit = true; this.damageModule(pl.module, 1.4 + Math.random() * 0.4, report); this._mgHit = false; }
         report.result = 'MG'; report.mgTrack = was > 0 && (Math.floor(was / 25) !== Math.floor(m.hp / 25) || m.hp <= 0); // report every 25%
         return { stop: true, point, report, silent: !report.mgTrack };
       }
-      if (A.kind === 'MG') { this.game.fx.sparks(point, 4, h.nW); if (pl.type === 'ext' && pl.module === 'optics') this.damageModule('optics', 1.5, report); report.result = 'Peluru MG memantul'; return { stop: true, point, report, silent: true }; }
+      if (hmg && pl.type !== 'ext') { // (a skirt or a plate that it pierces: on to what is behind)
+        if (proj.pen > eff) { if (pl.type === 'main') { this.game.fx.sparks(point, 5, h.nW); this.pierceMG(point, dir, proj.pen - eff, report); report.result = 'Tembus'; const T = this.game.clock || performance.now() / 1000; report.mgTrack = T - (this._mgPen || -9) > 0.8; if (report.mgTrack) this._mgPen = T; return { stop: true, point, report, silent: !report.mgTrack }; }
+          proj.pen -= eff; t0 = h.t + 0.05; continue; } }
+      if (A.kind === 'MG') { this.game.fx.sparks(point, 4, h.nW); if (hmg && pl.type === 'ext' && pl.module && pl.module !== 'optics') this.damageModule(pl.module, 1.5, report); if (pl.type === 'ext' && pl.module === 'optics') this.damageModule('optics', 1.5, report); report.result = 'Peluru MG memantul'; return { stop: true, point, report, silent: true }; }
       if (A.kind === 'HE' && pl.type !== 'main') { // detonation on external parts / skirts
         this.detonateOutside(proj, point, A, report); report.result = 'Ledakan di luar armor'; return { stop: true, point, report };
       }
@@ -2079,6 +2090,14 @@ export class Tank {
       for (const id of this.crewIds()) if (Math.random() < 0.25) this.damageModule(id, 8, report);
     }
     this.game.world.explode(point, hw ? hw.ex : A.kind === 'HE' ? 5 : 2, hw ? hw.exP : A.kind === 'HE' ? 300 : 120);
+  }
+  // a heavy machine gun's bullet inside: it goes through the first two things in its way
+  pierceMG(point, dir, left, report) {
+    const lo = new THREE.Vector3(), ld = new THREE.Vector3(), hits = [];
+    for (const M of this.M.modules) { const mod = this.modules[M.id]; if (mod.hp <= 0) continue; const B = this.moduleBox(M); if (!B) continue;
+      const inv = this.frames[M.part].matrixWorld.clone().invert(); lo.copy(point).applyMatrix4(inv); ld.copy(point).add(dir).applyMatrix4(inv).sub(lo); const sc = ld.length(); ld.divideScalar(sc);
+      const r = rayAABB(lo, ld, B.min[0], B.min[1], B.min[2], B.max[0], B.max[1], B.max[2], 4 * sc); if (r) hits.push({ t: r.t, id: M.id }); }
+    hits.sort((a, b) => a.t - b.t); for (let i = 0; i < Math.min(2, hits.length); i++) this.damageModule(hits[i].id, (14 + Math.min(8, left * 0.6)) * (i ? 0.5 : 1), report);
   }
   penetrate(proj, A, point, dir, residual, report, weak = false) {
     // the penetrator / jet continues and fragments (spall) spray into the interior

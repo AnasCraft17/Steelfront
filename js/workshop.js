@@ -2,8 +2,8 @@
 // shows its numbers (mass, power to weight, line-of-sight armour, penetration, ground pressure) and warnings.
 import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
-import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS } from './builder.js';
-import { GUNS, gunOf } from './design.js';
+import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET } from './builder.js';
+import { GUNS, gunOf, openOnly } from './design.js';
 import { AMMO } from './tank.js';
 import { askConfirm } from './confirm.js';
 
@@ -245,7 +245,7 @@ export class Workshop {
   rkOnly(bp) { return bp.tur.type === 'open' && !!gunOf(bp.gun.id).rocket; }
   armsOf(bp) { return this.rkOnly(bp) ? 'only' : bp.add && bp.add.rk && bp.add.rk !== 'none' ? bp.add.noGun ? 'tur0' : 'both' : 'gun'; }
   armsBody(bp) {
-    if (['arty', 'katyusha', 'bm8', 'bm31'].includes(bp.base)) return ''; const now = this.armsOf(bp), A = bp.add || {}, opt = { gun: 'Meriam saja', both: 'Meriam + roket', tur0: 'Roket di turret, tanpa meriam', only: 'Roket di hull, tanpa turret' }; if (bp.tur.type === 'casemate') delete opt.tur0; if (bp.tur.type === 'open' && now === 'gun') return '';
+    if (FLEET.includes(bp.base)) return ''; const now = this.armsOf(bp), A = bp.add || {}, opt = { gun: 'Meriam saja', both: 'Meriam + roket', tur0: 'Roket di turret, tanpa meriam', only: 'Roket di hull, tanpa turret' }; if (bp.tur.type === 'casemate') delete opt.tur0; if (bp.tur.type === 'open' && now === 'gun') return '';
     let o = `<div class="wsl">Susunan senjata</div><div class="chips wsc">${Object.entries(opt).map(([k, n]) => `<button class="chip ${k === now ? 'on' : ''}" data-arms="${k}">${n}</button>`).join('')}</div>`;
     if (now !== 'both' && now !== 'tur0') return o; const g = GUNS[A.rk];
     return o + this.chips('add.rk', Object.fromEntries(Object.keys(GUNS).filter(k => GUNS[k].rocket).map(k => [k, { name: `${GUNS[k].short} · ${addCount(GUNS[k], bp)} roket`, note: GUNS[k].note }])), 'Jenis roket') + `<p class="note">${esc(g.note)}</p>`
@@ -276,6 +276,7 @@ export class Workshop {
         ${d !== 'wheel' ? this.chips('run.wm', WHEELS, 'Model roda jalan') + '<div class="chips wsc"><button class="chip" id="wsSherman">Pasang set Sherman (roda jari-jari + bogie)</button></div>' + this.chips('run.lay', LAYS, 'Susunan roda jalan') + this.layNote(bp) : ''}
         ${d !== 'wheel' && bp.run.lay === 'bogie' ? this.bogieSize(bp) : this.slider('run.D', d === 'wheel' ? 'Diameter ban' : 'Diameter roda jalan', ' m')}${this.slider('run.tw', d === 'wheel' ? 'Lebar ban' : 'Lebar rantai', ' m', d === 'wheel' ? '' : 'lebih lebar = tekanan tanah lebih kecil')}
         ${d === 'wheel' ? this.gapSlider(bp) + this.slider('run.side', 'Jarak samping (roda keluar)', ' m', `lebar jejak kiri–kanan ${(bp.hull.W + 0.08 + bp.run.tw + 2 * (bp.run.side || 0)).toFixed(2)} m · lebih lebar = lebih stabil, tidak mudah terguling`) : ''}${d === 'half' ? this.frontSliders(bp) : ''}${this.sideBody(bp)}${d !== 'track' ? this.steerBody(bp) : ''}${d !== 'wheel' ? this.trackSliders(bp) : ''}${d !== 'wheel' ? this.rollerSliders(bp) : ''}
+        ${d !== 'track' ? this.chips('run.tt', TREADS, 'Pola tapak ban', bp.run.tt || 'std') + this.chips('run.ts', SIDEWALLS, 'Dinding samping ban', bp.run.ts || 'std') + this.chips('run.tr', RIMS, 'Model velg', bp.run.tr || 'disc') + '<p class="note">Model ban dan velg hanya mengubah tampilan; cengkeraman dan berat tetap sama.</p>' : ''}
         ${d !== 'track' ? this.chips('run.fender', FENDERS, 'Model fender roda') : ''}${d === 'wheel' ? this.chips('run.kit', SIDEKITS, 'Detail samping di sekitar roda (panel, pintu, kisi, lampu)') : ''}
         ${d === 'wheel' ? '<p class="note">Kendaraan roda memakai suspensi koil independen (atau hidropneumatik).</p>' + this.chips('run.susp', { coil: SUSP.coil, hydro: SUSP.hydro }, 'Suspensi') : this.chips('run.susp', Object.fromEntries(Object.entries(SUSP).filter(([k]) => k !== 'coil')), 'Suspensi')}
         <p class="note">${esc(SUSP[bp.run.susp].note)} Frekuensi ${SUSP[bp.run.susp].f} Hz, travel +${Math.round(SUSP[bp.run.susp].bump * 100)}/−${Math.round(SUSP[bp.run.susp].droop * 100)} cm.</p>
@@ -291,8 +292,9 @@ export class Workshop {
         ${this.slider('tur.z', 'Posisi maju/mundur', ' m')}${tr !== 'casemate' ? this.slider('tur.bustle', 'Bustle (rak amunisi belakang)', ' m', '0 = tanpa bustle') : ''}`;
       case 'gun': {
         const g = gunOf(bp.gun.id), era = (k) => GUNS[k].era === 'ww2' ? 'PD II' : GUNS[k].era === 'cold' ? 'Perang Dingin' : 'Modern';
-        const list = Object.fromEntries(Object.keys(GUNS).filter(k => bp.tur.type === 'open' ? this.rkOnly(bp) ? GUNS[k].rocket : true : !GUNS[k].rocket).map(k => [k, { name: `${gunOf(k).short} · ${gunOf(k).cal} mm`, note: era(k) + ': ' + (GUNS[k].note || '') }]));
+        const list = Object.fromEntries(Object.keys(GUNS).filter(k => bp.tur.type === 'open' ? this.rkOnly(bp) ? GUNS[k].rocket : true : !openOnly(GUNS[k])).map(k => [k, { name: `${gunOf(k).short} · ${gunOf(k).cal} mm`, note: era(k) + ': ' + (GUNS[k].note || '') }]));
         const arm = this.armsOf(bp), head = this.armsBody(bp); if (arm === 'tur0') return head; if (arm === 'only') return `${head}${this.chips('gun.id', list, 'Jenis roket')}<p class="note">${esc(g.note || '')}</p>${this.countSlider(gunOf(bp.gun.id), bp)}${this.slider('tur.z', 'Posisi maju/mundur', ' m')}`;
+        if (g.mg) return `${head}${this.chips('gun.id', list, 'Meriam')}<p class="note">${esc(g.note || '')}</p>${bp.hull.cab === 'm3a1' || bp.hull.cab === 'm2' ? '' : this.slider('tur.z', 'Posisi maju/mundur', ' m')}`;
         return `${head}${this.chips('gun.id', list, 'Meriam')}<p class="note">${esc(g.note || '')}</p>
           ${this.slider('gun.L', 'Panjang laras', ' kal.', `${f1(g.cal * bp.gun.L / 1000)} m · lebih panjang = lebih cepat & tembus, lebih berat`, [g.Lmin, g.Lmax, 0.5])}
           ${this.chips('gun.brake', { none: 'Tanpa rem moncong', baffle: 'Rem moncong ganda', multi: 'Rem moncong multi-lubang' }, 'Rem moncong (mengurangi rekoil)')}

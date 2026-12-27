@@ -45,9 +45,9 @@ export class Input {
         e.preventDefault(); e.stopPropagation(); this.touchUsed = true;
         if (this.editing) return; // the HUD editor handles touches while editing
         el.setPointerCapture(e.pointerId);
-        if (b.hold) { this.held[b.id] = true; el.classList.add('on'); } else this.press(b.id);
+        if (b.hold) { this.held[b.id] = true; el.classList.add('on'); } else { this.press(b.id); if (b.id === 'fire') this.held.fire = true; } // (held: a machine gun as the main weapon)
       });
-      const up = e => { if (this.editing) return; if (b.hold) { this.held[b.id] = false; el.classList.remove('on'); } };
+      const up = e => { if (b.id === 'fire') this.held.fire = false; if (this.editing) return; if (b.hold) { this.held[b.id] = false; el.classList.remove('on'); } };
       el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
     }
     this.layoutButtons();
@@ -106,7 +106,7 @@ export class Input {
   setGearButtons(manual) { for (const id of ['gearUp', 'gearDown']) this.btnEls[id].style.display = manual ? '' : 'none'; }
   // ---------------- keyboard & mouse ----------------
   bindKeys() {
-    const map = { Space: 'brake', KeyM: 'mg' };
+    const map = { Space: 'brake', KeyM: 'mg', Enter: 'fire' };
     const press = { KeyR: 'reload', KeyC: 'cam', KeyB: 'look', KeyN: 'rkt', KeyE: 'swap', KeyF: 'engine', KeyG: 'gearUp', KeyT: 'gearDown', KeyX: 'ext', KeyH: 'repair', KeyV: 'med', KeyZ: 'zoom', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', Digit4: 'ammo4', KeyQ: 'ammo', Escape: 'pause', KeyP: 'pause', ShiftLeft: 'sight', ShiftRight: 'sight', Tab: 'sight' };
     addEventListener('keydown', e => {
       if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
@@ -125,12 +125,12 @@ export class Input {
       const wasLocked = this.mouseLocked;
       if (!this.mouseLocked && c.requestPointerLock) { try { const r = c.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (err) { /* refused */ } }
       down = { x: e.clientX, y: e.clientY, b: e.button, lx: e.clientX, ly: e.clientY };
-      if (e.button === 0 && wasLocked) this.press('fire');
+      if (e.button === 0) { if (wasLocked) this.press('fire'); this.held.fire = wasLocked; }
       if (e.button === 2) this.press('sight');
       if (e.button === 1) this.held.mg = true;
     });
     c.addEventListener('mouseup', e => {
-      if (e.button === 1) this.held.mg = false;
+      if (e.button === 1) this.held.mg = false; if (e.button === 0) this.held.fire = false;
       // without pointer lock (refused by the frame): a click fires, a drag aims
       if (down && !this.mouseLocked && e.button === 0 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) this.press('fire');
       down = null;
@@ -160,6 +160,7 @@ export class Input {
       if (this.rebind) { const i = now.findIndex((v, j) => v && !this.padPrev[j]); if (i >= 0) { S.pad[this.rebind] = i; save(); const cb = this.onRebound; this.rebind = null; cb && cb(); } }
       else for (const [act] of PAD_ACTIONS) {
         const i = S.pad[act]; if (i == null) continue;
+        if (act === 'fire') this.held.firePad = !!now[i];
         if (act === 'mg' || act === 'brake') this.held[act + 'Pad'] = !!now[i];
         else if (now[i] && !this.padPrev[i]) this.press(act);
       }

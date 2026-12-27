@@ -3,6 +3,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 158, title: 'Tujuh kendaraan baru', items: [
+    'Meriam gerak sendiri baru: M-1978 Koksan 170 mm, 2S7M Malka 203 mm, M107 175 mm, dan Type 99 155 mm. Pilih di garasi; cara menembaknya sama dengan truk artileri. Tiga yang pertama menurunkan sekop belakang saat menembak dan arah sampingnya terbatas ±30°.',
+    'Half-track Amerika M2, M3, dan M3A1 dengan bodi sendiri dan senapan mesin .50. Tahan TEMBAK untuk menembak beruntun: menembus half-track dan truk, tetapi tidak menembus tank.',
+    'Kabin 2S7M Malka kini detail: papan pemecah air, rak mata rantai cadangan, kabel dan cincin derek, pegangan, tangga, wiper, dan spion.',
+    'Model ban baru di bengkel (kendaraan roda dan half-track): 8 pola tapak, 6 bentuk dinding samping, dan 6 model velg yang bisa dicampur bebas. Hanya mengubah tampilan.',
+    'Roda jalan terluar tidak lagi menempel pada roda gigi dan roda belakang rantai. Roda tank berat PD II dan penghancur tank kini tersusun selang-seling, tidak saling menembus.',
+    'Berat fender rantai dihitung lagi; sejak versi sebelumnya tidak ikut dihitung.',
+  ] },
   { id: 157, title: 'Sepatbor half-track menyambung mulus', items: [
     'Truk half-track bermoncong: sepatbor depan, pijakan pintu, dan fender rantai kini satu lembar pelat yang melengkung mulus mengikuti ban. Lipatan aneh di belakang roda depan hilang.',
     'Half-track bermoncong bawaan kini memakai roda depan besar yang mengisi sepatbornya dan fender yang lebih lebar.',

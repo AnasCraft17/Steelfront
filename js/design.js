@@ -50,6 +50,13 @@ export const GUNS = {
   // a howitzer: separate propellant charges for high-angle indirect fire (Ballistics.indirect). 827 m/s is the 155 mm
   // L/52's muzzle velocity with the heaviest charge; mass is the tipping part, blast relative to the 120 mm HE an estimate
   how155: { name: '155 mm L/52 (howitzer)', short: '155 mm', cal: 155, L: 52, Lmin: 39, Lmax: 52, v: [827, 700, 827], ap: 120, heatP: 1, heP: 2.2, mass: 3.5, reload: 9.0, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, note: 'Meriam artileri 155 mm laras 8 m (CAESAR, Archer, PzH 2000). Hanya HE dan asap; bisa menembak tidak langsung dengan lintasan tinggi.' },
+  // the big self-propelled guns: each stands on its own open mount (mnt: spgMount in spg.js), with a spade let down for firing. lim = traverse
+  // to either side (degrees), elev = elevation limits, boom = its shell's effect (BOOM in tank.js). The Koksan's figures are outside estimates
+  koksan170: { name: '170 mm Koksan (L/58)', short: '170 mm', cal: 170, L: 58, Lmin: 48, Lmax: 60, v: [900, 700, 900], ap: 140, heatP: 1, heP: 2.5, mass: 6.0, reload: 17, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, era: 'cold', mnt: 'koksan', lim: 30, elev: [0, 60], boom: 'h170', note: 'Meriam jarak jauh M-1978 Korea Utara. Angkanya perkiraan: data resminya tidak pernah diterbitkan. Arah samping terbatas ±30°.' },
+  a44_203: { name: '203 mm 2A44 (L/55)', short: '203 mm', cal: 203, L: 55.3, Lmin: 46, Lmax: 56, v: [960, 700, 960], ap: 160, heatP: 1, heP: 3.3, mass: 9.5, reload: 20, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, era: 'cold', mnt: 'malka', lim: 30, elev: [0, 60], boom: 'h203', note: 'Meriam 2S7M Malka: peluru HE 110 kg, diangkat dengan derek. Ledakan terbesar dari semua meriam, isi ulang paling lama. Arah samping terbatas ±30°.' },
+  m113_175: { name: '175 mm M113 (L/60)', short: '175 mm', cal: 175, L: 60, Lmin: 48, Lmax: 60, v: [914, 700, 914], ap: 140, heatP: 1, heP: 2.6, mass: 6.2, reload: 16, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, era: 'cold', mnt: 'm107', lim: 30, elev: [-2, 65], boom: 'h175', note: 'Meriam M107 Amerika: laras 10,5 m tanpa rem moncong, peluru HE 67 kg. Arah samping terbatas ±30°.' },
+  // the half-tracks' heavy machine gun: the FIRE button fires it for as long as it is held (Tank: M.mgun)
+  m2hb: { name: '12,7 mm M2HB (senapan mesin)', short: 'M2 .50', cal: 12.7, L: 90, Lmin: 90, Lmax: 90, v: [890, 890, 890], ap: 22, heatP: 0.01, heP: 0.01, mass: 0.06, reload: 1, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', mg: true, note: 'Senapan mesin .50 half-track M2/M3. Tahan TEMBAK untuk menembak beruntun. Hanya menembus pelat tipis.' },
   // rockets on rails (BM-13). Real: 132 mm, 1.41 m, 42.5 kg with 4.9 kg of explosive, 355 m/s at burn-out, 8.5 km; here the speed
   // is scaled to the map like the howitzer's charges (Ballistics.indirect). reload: seconds per rocket (a crew needs minutes for all 16)
   m13: { name: '132 mm M-13 (roket BM-13)', short: 'M-13', cal: 132, L: 36.7, Lmin: 36.7, Lmax: 36.7, v: [355, 355, 355], ap: 30, heatP: 1, heP: 1.0, mass: 2.1, reload: 2.2, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, howitzer: true, rocket: 16, rk: RK.m13, era: 'ww2', note: 'Peluncur Katyusha: 16 roket di 8 rel sepanjang 5 m, ditembakkan beruntun. Sebaran luas, isi ulang lama. Hanya bisa dipasang di dudukan terbuka.' },
@@ -65,6 +72,9 @@ export const gunOf = id => {
   if (g.ap) g.keP = g.ap / (720 * Math.pow(Math.min(1, g.v[0] / 1650), 1.43));
   return g;
 };
+
+// guns that only stand on the open mount: rockets, the machine gun, and the big guns with a mount of their own
+export const openOnly = g => !!g && !!(g.rocket || g.mg || g.mnt);
 
 export const TURRETS = {
   orig: 'Asli (M1 Abrams)',
