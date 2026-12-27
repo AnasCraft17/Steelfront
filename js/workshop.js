@@ -2,7 +2,7 @@
 // shows its numbers (mass, power to weight, line-of-sight armour, penetration, ground pressure) and warnings.
 import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
-import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET } from './builder.js';
+import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET, OWNED, bpSlot, plainM1 } from './builder.js';
 import { GUNS, gunOf, openOnly } from './design.js';
 import { AMMO } from './tank.js';
 import { askConfirm } from './confirm.js';
@@ -40,13 +40,17 @@ export class Workshop {
   }
   histUI() { const u = $('wsUndo'), r = $('wsRedo'); for (const b of [u, r]) b.classList.toggle('hidden', !this.open); u.disabled = this.hi < 1; r.disabled = this.hi >= this.hist.length - 1; }
   show() {
-    if (!CFG.bp) { CFG.bp = newBlueprint('mbt'); save(); }
+    this.fromM1 = !CFG.useBp; // the M1 is chosen: its own design is opened (the player's other designs stay where they are)
+    if (this.fromM1) this.swap('m1'); if (!CFG.bp) CFG.bp = newBlueprint('mbt'); save();
     this.open = true; this.g.wsOpen = true;
     $('garagePanel').classList.add('hidden'); $('wsPanel').classList.remove('hidden'); $('wsBtn').classList.add('hidden');
     this.g.setInspect('normal'); this.g.gBushSel = null; this.g.makeGTank(); this.g.bushRebuild(); this.g.drawGarageTitle(); this.draw();
     clearTimeout(this.ht); if (this.snap() !== this.hist[this.hi]) { this.hist = [this.snap()]; this.hi = 0; } this.histUI(); // another design than the one left here: a new history
   }
+  // put the design away in its place and take out the one of another vehicle
+  swap(id) { const b = CFG.bp, S = bpSlot(id); if (b && b.base === id) return; if (b) CFG[bpSlot(b.base)] = b; const o = CFG[S]; CFG.bp = o && (o.base === id || S === 'bpOwn') ? o : newBlueprint(id); }
   hide() {
+    if (CFG.useBp && plainM1(CFG.bp)) { CFG.useBp = false; save(); } // nothing changed on it: the M1 as it is
     this.note(); this.open = false; this.g.wsOpen = false; this.histUI(); this.highlight();
     if (this.g.wsInGame) { $('wsPanel').classList.add('hidden'); $('garagePanel').classList.remove('hidden'); $('wsBtn').classList.remove('hidden'); this.g.closeWorkshopInGame(); return; }
     $('garagePanel').classList.remove('hidden'); $('wsPanel').classList.add('hidden'); $('wsBtn').classList.remove('hidden');
@@ -58,6 +62,7 @@ export class Workshop {
     this.t = setTimeout(() => {
       CFG.bp = sanitizeBP(CFG.bp);
       if (this.g.wsInGame && !CFG.useBp) { CFG.useBp = true; save(); full = true; } // building in the middle of a battle: that design is the one to drive
+      if (this.fromM1 && CFG.bp.base === 'm1' && !plainM1(CFG.bp)) { this.fromM1 = false; if (!CFG.useBp) { CFG.useBp = true; save(); full = true; } } // the changed M1 is the one to drive
       const insp = this.g.gInspect; this.g.setInspect('normal'); this.g.makeGTank(); this.g.bushRebuild(); if (insp && insp !== 'normal') this.g.setInspect(insp);
       this.g.drawGarageTitle(); if (full) this.draw(); else this.drawStats();
       this.highlight();
@@ -143,7 +148,11 @@ export class Workshop {
     $('wsInsp').innerHTML = insp.map(([k, l]) => `<button class="chip ${(this.g.gInspect || 'normal') === k ? 'on' : ''}" data-i="${k}">${l}</button>`).join('');
     $('wsInsp').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { this.g.setInspect(b.dataset.i); this.draw(); });
     $('wsPre').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button class="chip ${CFG.bp.base === k ? 'on' : ''}" data-p="${k}">${esc(p.name)}</button>`).join('');
-    $('wsPre').querySelectorAll('[data-p]').forEach(b => b.onclick = async () => { if (!await askConfirm(`Ganti rancangan dengan model "${PRESETS[b.dataset.p].name}"? Rancangan sekarang akan hilang.`, 'Ganti')) return; CFG.bp = newBlueprint(b.dataset.p); this.si = 0; this.pi = 0; this.edge = null; save(); this.changed(true); });
+    $('wsPre').querySelectorAll('[data-p]').forEach(b => b.onclick = async () => { const id = b.dataset.p, S = bpSlot(id), now = bpSlot(CFG.bp.base), o = CFG[S];
+      if (S === now) { if (!await askConfirm(`Ganti rancangan dengan model "${PRESETS[id].name}"? Rancangan sekarang akan hilang.`, 'Ganti')) return; CFG.bp = newBlueprint(id); }
+      else if (OWNED.includes(id)) this.swap(id); // (it has a place of its own: nothing is lost)
+      else { if (o && !await askConfirm(`Ganti rancangan bengkel "${o.name}" dengan model "${PRESETS[id].name}"? Rancangan itu akan hilang.`, 'Ganti')) return; CFG[now] = CFG.bp; CFG.bp = newBlueprint(id); }
+      this.si = 0; this.pi = 0; this.edge = null; save(); this.changed(true); });
     $('wsTabs').innerHTML = TABS.map(([k, l]) => `<button class="chip ${this.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('');
     $('wsTabs').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.draw(); });
     { const on = $('wsTabs').querySelector('.on'), w = $('wsTabs'); if (on) w.scrollLeft = on.offsetLeft - (w.clientWidth - on.offsetWidth) / 2; } // keep the active tab in view
@@ -267,10 +276,11 @@ export class Workshop {
     switch (this.tab) {
       case 'hull': return `<p class="note">Lambung dibangun dari pelat. Sudut diukur dari tegak lurus: makin miring, makin tebal armor yang harus ditembus (tebal ÷ cos sudut) dan makin mudah peluru memantul.</p>
         ${this.slider('hull.L', 'Panjang', ' m')}${this.slider('hull.W', 'Lebar lambung', ' m', 'di antara rantai/roda')}${this.slider('hull.H', 'Tinggi lambung', ' m')}${this.slider('hull.clr', 'Jarak ke tanah', ' m')}
+        ${bp.base === 'm1' || bp.hull.cab === 'm1' ? this.chips('hull.cab', { m1: 'M1 Abrams (bentuk asli)', hatch: 'Pelat biasa' }, 'Bentuk bodi', bp.hull.cab === 'm1' ? 'm1' : 'hatch') : ''}${bp.hull.cab === 'm1' ? '<p class="note">Bodi M1 mengikuti ukuran, rantai, dan jarak ke tanah. Untuk mengatur sudut pelatnya, pilih Pelat biasa, atau ubah titik-titiknya di tab Bentuk.</p>' : `
         ${this.slider('hull.ufA', 'Sudut glacis atas', '°')}${this.slider('hull.lfA', 'Sudut pelat depan bawah', '°')}${this.slider('hull.nose', 'Tinggi hidung depan', '', 'pertemuan pelat atas & bawah')}
         ${this.slider('hull.urA', 'Sudut belakang atas', '°')}${this.slider('hull.lrA', 'Sudut belakang bawah', '°')}${this.slider('hull.rnose', 'Tinggi hidung belakang')}
         ${this.slider('hull.sideA', 'Sudut sisi atas', '°', 'miring ke dalam')}
-        ${this.toggle('hull.spon', 'Sponson (lambung atas melebar di atas rantai/roda)')}${this.toggle('hull.engFront', 'Mesin di depan')}`;
+        ${this.toggle('hull.spon', 'Sponson (lambung atas melebar di atas rantai/roda)')}${this.toggle('hull.engFront', 'Mesin di depan')}`}`;
       case 'run': return `${this.chips('drive', DRIVES, 'Jenis penggerak')}
         ${d === 'wheel' ? this.slider('run.n', 'Jumlah gandar', '', `${bp.run.n * 2}x${bp.run.n * 2} · semua roda penggerak`, [2, 6, 1]) : bp.run.lay === 'bogie' ? this.slider('run.n', 'Jumlah roda bogie per sisi', '', `${bp.run.n / 2} bogie × 2 roda · tiap langkah menambah atau mengurangi satu bogie · bila tidak muat, diameter roda mengecil sendiri`, [2, 10, 2]) : this.slider('run.n', 'Roda jalan per sisi', '', '', [2, 10, 1])}
         ${d !== 'wheel' ? this.chips('run.wm', WHEELS, 'Model roda jalan') + '<div class="chips wsc"><button class="chip" id="wsSherman">Pasang set Sherman (roda jari-jari + bogie)</button></div>' + this.chips('run.lay', LAYS, 'Susunan roda jalan') + this.layNote(bp) : ''}
@@ -288,7 +298,7 @@ export class Workshop {
       case 'tur': return `${this.chips('tur.type', TURRET_TYPES, 'Jenis')}
         ${tr === 'casemate' ? '<p class="note">Kasemat: meriam di bangunan atas lambung, putar ±12°. Lebih rendah & tebal, tapi lambung harus diarahkan.</p>' : this.slider('tur.ring', 'Diameter cincin turret', ' m', `meriam ${gunOf(bp.gun.id).short} butuh ≥ ${(0.6 + gunOf(bp.gun.id).cal * 0.011).toFixed(2)} m`)}
         ${this.slider('tur.W', 'Lebar', ' m')}${this.slider('tur.Lf', 'Panjang depan (dari poros)', ' m')}${this.slider('tur.Lr', 'Panjang belakang', ' m')}${this.slider('tur.H', 'Tinggi turret', ' m')}
-        ${this.slider('tur.fA', 'Sudut depan', '°')}${this.slider('tur.sA', 'Sudut samping', '°')}${this.slider('tur.rA', 'Sudut belakang', '°')}
+        ${tr === 'm1' ? '' : this.slider('tur.fA', 'Sudut depan', '°') + this.slider('tur.sA', 'Sudut samping', '°') + this.slider('tur.rA', 'Sudut belakang', '°')}
         ${this.slider('tur.z', 'Posisi maju/mundur', ' m')}${tr !== 'casemate' ? this.slider('tur.bustle', 'Bustle (rak amunisi belakang)', ' m', '0 = tanpa bustle') : ''}`;
       case 'gun': {
         const g = gunOf(bp.gun.id), era = (k) => GUNS[k].era === 'ww2' ? 'PD II' : GUNS[k].era === 'cold' ? 'Perang Dingin' : 'Modern';

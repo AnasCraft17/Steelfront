@@ -27,7 +27,7 @@ export function casingOf(g) {
 // ---------------------------------------------------------------- where the port goes
 // all: positions (metres, three per corner) of everything on the turret; wall: only its armour. Each side is looked at from outside as a
 // map of depths; a place is good when the armour is flat there and nothing hangs in front of it.
-const G = 0.04;
+const G = 0.04; export const GRID = G;
 export function depth(list, A, min = -1e9) { // (min: nothing further in than this)
   const m = new Map(), key = (a, b) => (a + 500) * 2000 + b + 500, P = [0, 0, 0], q = i => i;
   for (const p of list) for (let i = 0; i + 8 < p.length; i += 9) {

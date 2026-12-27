@@ -5,6 +5,7 @@ for (const id of Object.keys(B.PRESETS)) for (const eng of [false, true]) for (c
   const bp = B.newBlueprint(id); if (bp.hull.cab === 'truck' || bp.hull.cab === 'bonnet' || B.isHalfCab(bp) || id === 'karl' || id === 'strv103') continue; // lorries: a stack behind the cab; the Karl-Gerät and the Strv 103 have fixed pipes of their own
   bp.hull.engFront = eng; bp.hull.engZ = engZ; if (exh) bp.off = { ...(bp.off || {}), exh }; const q = B.sanitizeBP(bp); if (free) { const f = B.toFree(q, 'hull'); if (f && f.sec) q.hull.free = f; }
   const M = B.builderModel(q).prof;
+  if (id === 'm1' && !free) continue; // the M1's own hull blows out of its tail
   const e = M.design.exh; n++;
   const top = Math.max(e.top, 0), okv = [e.top, e.x, e.y, e.r].every(isFinite) && M.exhausts.every(o => isFinite(o.p.x + o.p.y + o.p.z));
   if (!okv || top > e.roof + 0.021 || (e.deck && e.x - e.r < e.xw)) { bad++; if (bad < 12) console.log('FAIL', id, JSON.stringify({ eng, engZ, exh, free }), JSON.stringify(e)); }

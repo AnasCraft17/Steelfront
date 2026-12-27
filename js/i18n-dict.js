@@ -1428,4 +1428,11 @@ export const DICT = [
   ["Perisai meriam", "Gun shield", "Щит орудия"],
   ["Pengisi #", "Loader #", "Заряжающий #"],
   ["Operator crane", "Crane operator", "Крановщик"],
+  ["M1 asli", "Stock M1", "Обычный M1"],
+  ["M1 Abrams (bentuk asli)", "M1 Abrams (real shape)", "M1 Abrams (настоящая форма)"],
+  ["Bodi M1 Abrams (bentuk asli)", "M1 Abrams hull (real shape)", "Корпус M1 Abrams (настоящая форма)"],
+  ["Pelat biasa", "Plain plates", "Обычные плиты"],
+  ["Bentuk bodi", "Hull shape", "Форма корпуса"],
+  ["Bodi M1 mengikuti ukuran, rantai, dan jarak ke tanah. Untuk mengatur sudut pelatnya, pilih Pelat biasa, atau ubah titik-titiknya di tab Bentuk.", "The M1's hull follows its size, tracks and ground clearance. To set the angles of its plates, choose Plain plates or move the points in the Shape tab.", "Корпус M1 следует за размерами, гусеницами и клиренсом. Чтобы задать углы плит, выберите «Обычные плиты» или двигайте точки на вкладке «Форма»."],
+  ["Ganti rancangan bengkel \"{}\" dengan model \"{}\"? Rancangan itu akan hilang.", "Replace the workshop design \"{}\" with the model \"{}\"? That design will be lost.", "Заменить проект «{}» моделью «{}»? Этот проект будет потерян."],
 ];

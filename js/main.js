@@ -54,7 +54,7 @@ setLang(CFG.lang); // before anything is shown
 import { attachBushes, MAX_BUSHES, onBarrel, barrelProfile, netSize } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
 import { Battle10, TIME as TIME10, SIZE as SIZE10, LIVES as LIVES10 } from './battle10.js';
-import { builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
+import { builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, OWNED, bpSlot, plainM1, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
 import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
@@ -93,7 +93,6 @@ const MODES = [
 // combat mode team bases: [player, enemy] at the road entries of the map, on dry open ground
 const COMBAT_BASES = [[[430, 12], [-480, -24]], [[-480, -24], [430, 12]], [[12, -440], [-14, 440]], [[-14, 440], [12, -440]],
   [[480, 12], [1290, -14]], [[1290, -14], [480, 12]], [[-1300, 14], [-560, -12]], [[12, 640], [-14, 1330]], [[-14, -1330], [12, -640]]]; // round the outer towns and villages
-const bpSlot = id => ({ arty: 'bpArty', katyusha: 'bpKat', bm8: 'bpBm8', bm31: 'bpBm31' })[id] || (FLEET.includes(id) ? 'bp_' + id : 'bpOwn'); // where each ready-made vehicle's (or the workshop's own) design is kept while another is driven
 class Game {
   constructor() {
     this.view = 'third'; this.zoom = 1; this.camYaw = 0; this.camPitch = 0.05; this.camDist = 13; this.camShake = 0;
@@ -470,7 +469,8 @@ class Game {
     $('statsBox').innerHTML = `XP ${p.xp} · Pertempuran ${p.matches} · Menang ${p.wins}<br>Tank dihancurkan ${p.kills} · Gugur ${p.deaths}<br>Tembakan ${p.shots} · Kena ${p.hits} (${acc}%) · Rekor bertahan: gelombang ${p.best}`;
   }
   showScreen(id) { this.hideScreens(); if (id) $(id).classList.remove('hidden'); if (id === 'scrAccount') this.drawAccount(); if (id === 'scrShop') this.drawShop(); if (id === 'scrMain') this.menuRefresh(); if (id === 'scrMain' && $('shopLabel')) $('shopLabel').textContent = 'Perlengkapan · ' + CFG.profile.cr + ' Kr'; }
-  hideScreens() { document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden')); }
+  // (another screen: the HUD editor closes with the changes kept, e.g. when the battle ends while the player is still editing)
+  hideScreens() { if (this.hudEdit && this.hudEdit.on) { this.layoutReturn = false; this.hudEdit.setEditing(false); } document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden')); }
   msg(t, d) { this.hud.msg(t, d); }
   // ---------------------------------------------------------------- menu backdrop
   // the vehicle the player has chosen in the garage, in its paint and with its bushes
@@ -933,7 +933,7 @@ class Game {
     I.poll(dt);
     for (const e of I.consume()) {
       if (!this.running) continue;
-      if (e === 'pause') { this.setPaused(!this.paused); continue; }
+      if (e === 'pause') { if (this.hudEdit.on) this.hudEdit.setEditing(false); else this.setPaused(!this.paused); continue; }
       if (this.paused || !P) continue;
       switch (e) {
         case 'fire': if (P.M.mgun) { if (P.alive && P.mgAmmo <= 0) this.audio.click(); break; } if (this.view !== 'free' && this.view !== 'loader') { if (P.fireMain()) { this.crewVoice('fire'); } else if (P.alive && !P.loaded) this.audio.click(); } break;
@@ -1282,8 +1282,9 @@ class Game {
   // the vehicles the player owns, and choosing one: the M1, the artillery lorry, or the workshop design (kept when the lorry is chosen)
   artyChosen() { return !!CFG.useBp && isLorry(CFG.bp); } // one of the lorries (they start far behind)
   ownTanks() {
-    const isA = this.artyChosen(), own = CFG.bp && !FLEET.includes(CFG.bp.base) ? CFG.bp : CFG.bpOwn, now = k => CFG.bp && CFG.bp.base === k, lorry = (id, name) => ({ id, name, far: LORRIES.includes(id), on: !!CFG.useBp && now(id), bp: now(id) ? CFG.bp : CFG[bpSlot(id)] || newBlueprint(id) });
-    return [{ id: 'm1', name: 'M1 Abrams', on: !CFG.useBp, bp: null }, lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), lorry('bm8', 'Katyusha BM-8-48'), lorry('bm31', 'Katyusha BM-31-12'), ...FLEET.slice(4).map(id => lorry(id, BP_PRESETS[id].name)), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && own === CFG.bp }] : [])];
+    const isA = this.artyChosen(), own = CFG.bp && !OWNED.includes(CFG.bp.base) ? CFG.bp : CFG.bpOwn, now = k => CFG.bp && CFG.bp.base === k, lorry = (id, name) => ({ id, name, far: LORRIES.includes(id), on: !!CFG.useBp && now(id), bp: now(id) ? CFG.bp : CFG[bpSlot(id)] || newBlueprint(id) });
+    const m1 = this.m1Design(), m1On = !CFG.useBp || now('m1');
+    return [{ id: 'm1', name: 'M1 Abrams', on: m1On, bp: m1On && !CFG.useBp ? null : m1 }, lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), lorry('bm8', 'Katyusha BM-8-48'), lorry('bm31', 'Katyusha BM-31-12'), ...FLEET.slice(4).map(id => lorry(id, BP_PRESETS[id].name)), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && own === CFG.bp }] : [])];
   }
   // a picture (canvas) of a vehicle in the player's paint, drawn in a corner of the game's own canvas just before the frame
   // that covers it again; kept until the design or the paint changes
@@ -1321,10 +1322,11 @@ class Game {
     this.gPicL = this.ownTanks().map(v => [v, document.querySelector(`#modelChips [data-m="${v.id}"] .pic`)]).filter(q => q[1]); this.gPicT = 0;
     for (const [v, e] of this.gPicL) { const o = this._pics && this._pics.get(v.id); if (o) { if (o.cv.parentNode !== e) e.replaceChildren(o.cv); this.gPicT = 0.6; } }
   }
+  m1Design() { const b = CFG.bp && CFG.bp.base === 'm1' ? CFG.bp : CFG.bp_m1; return b && !plainM1(b) ? b : null; } // the player's changed M1; null: the tank as it is
   pickVehicle(k) {
-    const was = CFG.bp && FLEET.includes(CFG.bp.base) ? CFG.bp.base : null, slot = bpSlot;
-    if (k === 'm1') CFG.useBp = false;
-    else { const id = FLEET.includes(k) ? k : null; if (id !== was) { if (CFG.bp) CFG[slot(was)] = CFG.bp; CFG.bp = CFG[slot(id)] || newBlueprint(id || undefined); } CFG.useBp = true; }
+    const was = CFG.bp && OWNED.includes(CFG.bp.base) ? CFG.bp.base : null, slot = bpSlot;
+    if (k === 'm1' && !this.m1Design()) CFG.useBp = false;
+    else { const id = OWNED.includes(k) ? k : null; if (id !== was) { if (CFG.bp) CFG[slot(was)] = CFG.bp; CFG.bp = CFG[slot(id)] || newBlueprint(id || undefined); } CFG.useBp = true; }
   }
   playerModel(mode) {
     return CFG.useBp && CFG.bp ? 'c' : CFG.tankModel;

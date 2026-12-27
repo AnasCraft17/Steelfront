@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 163, title: 'M1 Abrams di Bengkel, rok samping berpanel, dan logo timbul', items: [
+    'M1 Abrams kini bisa diedit di Bengkel: panjang, lebar, tinggi, turret, roda, mesin, meriam, armor, dan ekstra. Bentuk aslinya ikut menyesuaikan, dan Reset mengembalikannya seperti semula.',
+    'Rok samping tank di Bengkel kini berupa panel terpisah dengan engsel, baut, gagang, dan karet di tepi bawahnya, tidak lagi satu pelat polos.',
+    'Perbaikan: mode edit HUD tidak lagi tertinggal di atas menu utama. Perubahan HUD tetap tersimpan.',
+    'Logo K17 di kendaraan kini berbentuk timbul 3D, lebih kecil, dan menyatu dengan cat serta kamuflasenya.',
+  ] },
   { id: 162, title: 'Isi ulang manual yang nyata, crane Karl, dan logo', items: [
     'Pengisi Koksan, Malka, M107, dan Bufla kini berjalan ke kotak amunisi, mengambil peluru yang ada di sana dengan kedua tangan, lalu membawanya ke meriam. Peluru di kotak berkurang satu per satu dan diisi lagi setelah kosong.',
     'Karl-Gerät punya crane yang mengangkat peluru dan isian ke rel, lalu mendorongnya ke laras. Krunya bertambah dua orang: satu pengisi lagi dan satu operator crane. Bila salah satunya tewas, isi ulang lebih lambat.',

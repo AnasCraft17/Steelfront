@@ -1,5 +1,6 @@
 // Tank: model splitting (hull / turret / mantlet / barrel / wheels / tracks), vehicle physics,
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
+import { setStock } from './m1.js';
 import { addPort, setupReload, startCycle, updateReload, loadElev, layWheels } from './breech.js';
 import * as THREE from 'three';
 import { snapTrack, isSprocket } from './trackstrip.js';
@@ -9,7 +10,7 @@ import { SURF, WATER_Y, HALF } from './terrain.js';
 import { rayAABB } from './world.js';
 import { PartBatch } from './partbatch.js';
 import { CrewView, crewBoxes } from './crew.js';
-import { putEmblem, emblemState } from './emblem.js';
+import { putEmblem } from './emblem.js';
 
 export const WATER_LIMIT = 20;         // seconds a tank can stay in deep water (> 1.2 m) before it floods and sinks (crew lost)
 export const S = 0.92;                 // model units -> metres
@@ -473,6 +474,7 @@ export function prepareModelB(gltf) {
   }
   for (const k of ['trackL', 'trackR']) if (parts[k]) for (const g of parts[k].geos) g.geo = pinJoints(g.geo);
   if (!prof.ownWheels) smoothRoadWheels(parts, P.stations, P.trackTop);
+  setStock({ parts: Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, { ...p, geos: p.geos.slice() }])) }); // (the workshop's M1 is made from these: m1.js)
   const tm = panelTemplate(parts);
   if (tm) addTurretRing(parts, tm, P);
   addPort(parts, P, { cal: 120 }, { y: 1.88, z: -0.55 }, [0.27, 0.2, 0.095], [0.16, 0.155, 0.14]);
@@ -1416,7 +1418,7 @@ export class Tank {
     // the stabiliser also holds the gun against the hull vibration (the part along the gun's line), so the
     // barrel stays steady in the world while the hull rumbles; without stabiliser it shakes with the hull
     this.gun.rotation.x = HA - this.gunElev - (this.stab ? (this.vib || 0) * Math.cos(this.turretYaw) : 0); if (this.ln && this.ln.rod) this.lnLink();
-    layWheels(this); emblemState(this); if (this.crewV) this.crewV.update(); // (after the gun: his hands go to its wheels and its breech)
+    layWheels(this); if (this.crewV) this.crewV.update(); // (after the gun: his hands go to its wheels and its breech)
     this.barrelRecoil.position.z = -this.recoil;
     if (this.rocketMesh) this.rocketMesh.count = this.rails;
     this.root.updateMatrix(); this.root.matrixWorld.copy(this.root.matrix); frameChain(this.root); // the frames hits, guns and cameras work in; the meshes follow when they are drawn
