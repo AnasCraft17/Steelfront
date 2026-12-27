@@ -3,6 +3,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 168, title: 'T-72B3, T-62, dan Leopard 2A4', items: [
+    'Tiga tank baru dengan bentuk mengikuti blueprint: T-72B3 (2016), T-62, dan Leopard 2A4. Bisa dipilih di garasi, diubah di Bengkel, dan muncul sebagai musuh.',
+    'T-72B3: pelindung reaktif berbentuk baji di turret, panel di sisi lambung, jeruji baja di belakang, meriam 125 mm dengan autoloader. Masuk kelas Tank modern.',
+    'Leopard 2A4: turret kotak dengan bustle panjang, meriam 120 mm, mesin 1.500 PS. Masuk kelas Tank modern.',
+    'T-62: turret cor bulat, meriam baru 115 mm U-5TS, roda bintang lima, dan dua drum di belakang. Masuk kelas Tank lama.',
+    'Tanda putar abu-abu besar tidak lagi muncul sebelum video pembuka.',
+  ] },
   { id: 167, title: 'Tank modern dan tank lama dipisah', items: [
     'Daftar kendaraan kini dibagi dua kelas: Tank modern dan Tank lama (Perang Dunia II sampai tahun 1960-an). Berlaku di garasi, di model dasar Bengkel, dan saat berganti kendaraan di pertempuran.',
   ] },

@@ -35,7 +35,9 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
      becomes the skip button. Still loading when the video is over: its last picture stays. Settings can turn it off -->
 <style>
 #intro{position:fixed;inset:0;z-index:300;background:#000;transition:opacity .45s}
-#intro video{width:100%;height:100%;object-fit:contain;display:block}
+/* unseen until it runs, and with an empty poster: Android's WebView shows a big grey play sign in a video without a picture */
+#intro video{width:100%;height:100%;object-fit:contain;display:block;opacity:0}
+#intro.on video{opacity:1}
 #intro.out{opacity:0;pointer-events:none}
 #introSkip{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));min-height:44px;padding:8px 18px;border:1px solid #ffffff55;border-radius:999px;background:#0008;color:#fff;font:600 16px "Barlow Condensed",sans-serif;letter-spacing:.04em}
 #intro:not(.ready) #introSkip{visibility:hidden}
@@ -48,7 +50,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 @keyframes spin{to{transform:rotate(360deg)}}
 </style>
 <div id="spin" role="status">0%</div>
-<div id="intro"><video playsinline disablepictureinpicture></video><button id="introSkip">Lewati ▸</button></div>
+<div id="intro"><video playsinline disablepictureinpicture poster="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"></video><button id="introSkip">Lewati ▸</button></div>
 <script>
 // window.__intro resolves when the video is over, skipped or could not be played: the menu waits for it (js/main.js).
 // window.__introGo resolves when the video runs and is read in whole (or there is none): only then the game's heavy start-up begins,

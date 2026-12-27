@@ -10,6 +10,7 @@ export function hitTris(o, d, tris) {
   const r = new THREE.Ray(o, d), q = V(0, 0, 0); let best = null; for (const t of tris) if (r.intersectTriangle(t.a, t.b, t.c, false, q)) { const l = q.distanceTo(o); if (best === null || l < best) best = l; } return best;
 }
 // one flat run of cage from A to B (its lower edge), h high, n pointing out; walls: what the brackets reach back to
+export { run as cageRun };
 function run(Q, A, B, h, n, walls, reach) {
   const { orientedBox: box, paint, PAINT, METAL } = Q, out = [], L = A.distanceTo(B), D = B.clone().sub(A).normalize(), num = Math.max(1, Math.round(L / 1.15)), w = (L - (num - 1) * GAP) / num, tone = k => PAINT.map(v => v * k), at = (s, y, o = 0) => A.clone().addScaledVector(D, s).addScaledVector(UP, y).addScaledVector(n, o);
   const ns = Math.max(3, Math.round((h - 0.05) / BAR)), arm = (s, y) => { const p = at(s, y, -0.02), l = hitTris(p, n.clone().negate(), walls); if (l === null || l > reach || l < 0.04) return; // bracket: a strut with its foot welded to the wall

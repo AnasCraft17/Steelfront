@@ -1,6 +1,6 @@
 // The two classes of vehicles, and the tabs over every list of them (garage, workshop, changing tanks in a battle): one class is shown at a time.
 export const CLASSES = { modern: 'Tank modern', old: 'Tank lama' };
-const MODERN = new Set(['m1', 'sov', 'mbt', 'wheel8', 'arty', 'type99', 'koksan', 'malka']); // still in service, or of that kind; the rest: Second World War to the sixties
+const MODERN = new Set(['m1', 'sov', 'mbt', 'wheel8', 'arty', 'type99', 'koksan', 'malka', 't72', 'leo2']); // still in service, or of that kind; the rest: Second World War to the sixties
 export const classOf = base => MODERN.has(base) ? 'modern' : 'old';
 // els: the list's buttons, each with data-cls; sel: the chosen vehicle, whose class is shown first (and again when another one is chosen)
 export function classTabs(list, els, sel, cls, onTab) {

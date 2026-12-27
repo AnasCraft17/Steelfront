@@ -20,7 +20,7 @@ import { GUNS, gunOf, gunStats, buildBarrel, rocketGeo, openOnly } from './desig
 import { KARL_X, karlMount, karlCradle, karlTube, karlHull, karlArms, strvArms, flakShield, flakMount, flakCradle, buflaBody, strvKit, strvTube, layingGear, ammoDeck, flakSlots, FLAK_BZ, KARL_RAIL, KARL_CRANE, karlCrane, karlGate } from './spg2.js';
 import { skirtKit } from './skirts.js';
 import { lidGeo, cutWell as cutHatch, wellGeo } from './hatch.js';
-import { OWN_T, ownSecs, ownPlace, ownFront, turretKit, mantKit, hullKit } from './ww2.js';
+import { OWN_T, ownSecs, ownPlace, ownFront, turretKit, mantKit, hullKit, isMbt, mbtExhaust, mbtCage, hullBars, wedges } from './ww2.js';
 import { quadOf, quadMaxTw, beamGeo, boatSecs, soften } from './o279.js';
 import { turretCage, tailCage, brickRows, brickRings, hitTris } from './cage.js';
 import { hasStock, hullMap, hullSecs, hullSkin, turretMap, turretSecs, turretSkin, shieldSkin, wheelSkin, bustleOf, EXHAUST } from './m1.js';
@@ -37,6 +37,7 @@ export const ENGINES = {
   c7: { name: 'Caterpillar C7 (diesel, 350 hp)', kW: 261, rpm: 2400, t: 0.6, type: 'diesel', note: 'Diesel 6 silinder kendaraan roda 8x8 ringan (Stryker).' },
   gaa: { name: 'Ford GAA V8 (bensin, 500 hp)', kW: 373, rpm: 2600, t: 0.67, type: 'petrol', note: 'V8 18 L, M4A3 Sherman.' },
   v2: { name: 'V-2-34 V12 (diesel, 500 hp)', kW: 368, rpm: 1800, t: 0.75, type: 'diesel', note: 'Diesel aluminium 38,9 L (T-34).' },
+  v55: { name: 'V-55V V12 (diesel, 580 hp)', kW: 427, rpm: 2000, t: 0.92, type: 'diesel', note: 'Diesel V12 T-62, turunan V-2.' },
   v2k: { name: 'V-2K V12 (diesel, 600 hp)', kW: 441, rpm: 2000, t: 0.75, type: 'diesel', note: 'V-2 dengan putaran lebih tinggi (KV-1, KV-2).' },
   meteor: { name: 'Rolls-Royce Meteor V12 (bensin, 650 hp)', kW: 485, rpm: 2550, t: 0.74, type: 'petrol', note: 'Turunan Merlin (Cromwell, Centurion).' },
   hl85: { name: 'Maybach HL85 V12 (bensin, 185 PS)', kW: 136, rpm: 2600, t: 0.9, type: 'petrol', note: 'V12 8,5 L half-track berat Sd.Kfz. 8.' },
@@ -59,6 +60,7 @@ export const TRANS = {
   olvar: { name: 'Maybach OLVAR 8M/4R preselektor', f: 8, r: 4, span: 11, tc: 1, eff: 0.84, t: 1.0, pivot: 0.9, note: 'Semi-otomatis (Tiger I): perpindahan cepat.' },
   cd850: { name: 'Allison CD-850 2M/1R (konverter torsi)', f: 2, r: 1, span: 3.6, tc: 2.2, eff: 0.72, t: 1.9, pivot: 1, note: 'Cross-drive M48/M60.' },
   x1100: { name: 'Allison X1100-3B 4M/2R', f: 4, r: 2, span: 6.1, tc: 1.9, eff: 0.74, t: 1.9, pivot: 1, note: 'Cross-drive M1: kemudi, rem dan gigi dalam satu unit.' },
+  bkp7: { name: 'BKP planet 7M/1R (T-72)', f: 7, r: 1, span: 8.2, tc: 1, eff: 0.86, t: 1.7, pivot: 0.7, note: 'Dua gearbox planet di sisi mesin: kemudi dengan beda gigi.' },
   hswl354: { name: 'Renk HSWL 354 4M/2R', f: 4, r: 2, span: 6, tc: 2.0, eff: 0.76, t: 2.3, pivot: 1, note: 'Powershift hidrostatik (Leopard 2).' },
   gm3: { name: 'Hidromekanik 3M/1R (Object 279)', f: 3, r: 1, span: 4.4, tc: 2.1, eff: 0.76, t: 2.0, pivot: 1, note: 'Tiga gigi dengan konverter torsi. Massa perkiraan.' },
   auto6: { name: 'Otomatis 6M/1R (kendaraan roda)', f: 6, r: 1, span: 8, tc: 1.8, eff: 0.84, t: 0.45, pivot: 0, note: 'Transmisi otomatis untuk kendaraan roda / half-track.' },
@@ -75,20 +77,20 @@ export const SUSP = {
   coil: { name: 'Koil independen (roda)', f: 1.4, z: 0.38, bump: 0.3, droop: 0.25, kg: 200, note: 'Suspensi kendaraan roda.' },
 };
 export const DRIVES = { track: 'Rantai', wheel: 'Roda', half: 'Half-track' };
-export const TURRET_TYPES = { box: 'Dilas (kotak)', cast: 'Cor (bulat)', casemate: 'Kasemat (tanpa turret)', open: 'Dudukan terbuka (artileri)', m1: 'M1 Abrams (bentuk asli)', kv2: 'KV-2 (bentuk asli)', t34: 'T-34/76 segi enam (bentuk asli)', o279: 'Object 279 cor pipih (bentuk asli)' };
+export const TURRET_TYPES = { box: 'Dilas (kotak)', cast: 'Cor (bulat)', casemate: 'Kasemat (tanpa turret)', open: 'Dudukan terbuka (artileri)', m1: 'M1 Abrams (bentuk asli)', kv2: 'KV-2 (bentuk asli)', t34: 'T-34/76 segi enam (bentuk asli)', o279: 'Object 279 cor pipih (bentuk asli)', t62: 'T-62 cor bulat (bentuk asli)', t72: 'T-72B3 (bentuk asli)', leo2: 'Leopard 2A4 (bentuk asli)' };
 export const FENDERS = { round: 'Bulat (mengikuti roda)', box: 'Kotak', none: 'Tanpa fender' };
 // road wheels of a tracked vehicle: one row, or neighbouring axles' discs lying in different planes so big wheels overlap
 export const QUADS = { two: 'Dua rantai', four: 'Empat rantai (Object 279)' };
 export const LAYS = { single: { name: 'Biasa (sebaris)' }, inter: { name: 'Selang-seling (Tiger I)', note: 'Piringan tiap gandar menyelip di antara piringan gandar sebelahnya.' }, over: { name: 'Tumpang tindih (Tiger II)', note: 'Bergantian: satu gandar di sisi luar dan dalam, gandar berikutnya di tengah.' }, bogie: { name: 'Bogie berpasangan (Sherman)', note: 'Roda kecil berpasangan pada bogie luar lambung dengan pegas volut di tengahnya; tiap bogie punya satu rol penahan rantai. Jumlah roda selalu genap.' } };
 // what the road wheels of a tracked vehicle look like
-export const WHEELS = { dish: { name: 'Pelat datar' }, spoke: { name: 'Jari-jari (Sherman awal)' }, stamp: { name: 'Cekung pres (Sherman akhir)' }, holes: { name: 'Berlubang (T-34)' }, kv: { name: 'Baja berpegas dalam (KV)' }, m1: { name: 'M1 Abrams' } };
+export const WHEELS = { dish: { name: 'Pelat datar' }, spoke: { name: 'Jari-jari (Sherman awal)' }, stamp: { name: 'Cekung pres (Sherman akhir)' }, holes: { name: 'Berlubang (T-34)' }, kv: { name: 'Baja berpegas dalam (KV)' }, m1: { name: 'M1 Abrams' }, star: { name: 'Bintang lima (T-62)' }, t72: { name: 'Pelek berusuk (T-72)' }, leo: { name: 'Pelek cekung berbaut (Leopard 2)' } };
 export const SIDEKITS = { full: 'Lengkap', plain: 'Panel polos', none: 'Tanpa' }; // between the wheels
 // the long plate beside a hull without sponsons, over the tracks; a bonneted lorry's bumper and its front wings
 export const PLATES = { edge: 'Pelat pres bertepi bulat', step: 'Pelat pres dengan pijakan', flat: 'Pelat datar', none: 'Tanpa fender rantai' };
 export const PLATE_ENDS = { flat: 'Rata', slope: 'Miring turun', round: 'Melengkung' };
 export const BUMPERS = { std: 'Profil U', slab: 'Pelat baja tebal', tube: 'Pipa', none: 'Tanpa bumper' };
 export const WINGS = { full: 'Lengkap', wing: 'Tanpa pijakan pintu', none: 'Tanpa sepatbor' };
-export const CABS = { hatch: 'Palka rata', cabin: 'Kabin menonjol', truck: 'Kabin truk', bonnet: 'Truk bermoncong (PD II)', wide: 'Kabin lebar (2S7)', strv: 'Baji tanpa turret (Strv 103)', m1: 'Bodi M1 Abrams (bentuk asli)', kv: 'Pelat depan tegak (KV)', t34: 'Palka di pelat depan (T-34)', o279: 'Bodi perahu Object 279 (bentuk asli)', ...Object.fromEntries(Object.entries(HALF_CABS).map(([k, n]) => [k, 'Bodi half-track ' + n])) };
+export const CABS = { hatch: 'Palka rata', cabin: 'Kabin menonjol', truck: 'Kabin truk', bonnet: 'Truk bermoncong (PD II)', wide: 'Kabin lebar (2S7)', strv: 'Baji tanpa turret (Strv 103)', m1: 'Bodi M1 Abrams (bentuk asli)', kv: 'Pelat depan tegak (KV)', t34: 'Palka di pelat depan (T-34)', o279: 'Bodi perahu Object 279 (bentuk asli)', t62: 'Bodi T-62 (bentuk asli)', t72: 'Bodi T-72B3 (bentuk asli)', leo2: 'Bodi Leopard 2A4 (bentuk asli)', ...Object.fromEntries(Object.entries(HALF_CABS).map(([k, n]) => [k, 'Bodi half-track ' + n])) };
 export const isHalfCab = bp => !!HALF_CABS[bp.hull.cab];
 export const ARMOR_MATS = { rha: 'Baja RHA', comp: 'Komposit' };
 
@@ -139,6 +141,24 @@ export const PRESETS = {
     eng: 'dg8m', trans: 'gm3', vmax: 55,
     tur: { type: 'o279', ring: 2.08, W: 2.5, Lf: 1.5, Lr: 1.55, H: 0.8, fA: 40, sA: 35, rA: 30, z: 0.6, bustle: 0, mat: 'rha', t: { f: 240, s: 190, r: 100, u: 40 } },
     gun: { id: 'm65', L: 60, brake: 'multi', evac: 'auto', sleeve: false, mrs: false }, crew: { auto: false }, add: { mg: false, spare: false, det: false, smoke: false } }),
+  t62: T({ name: 'T-62', drive: 'track',
+    hull: { L: 6.63, W: 2.04, H: 0.97, clr: 0.43, nose: 0.42, rnose: 0.5, ufA: 60, lfA: 55, urA: 17, lrA: 35, sideA: 0, spon: false, mat: 'rha', t: { uf: 102, lf: 90, side: 56, roof: 20, floor: 15, rear: 40 }, skirt: 0, engFront: false, cab: 't62' },
+    run: { n: 5, D: 0.81, tw: 0.58, susp: 'torsion', steerAx: 1, halfLen: 0.6, rn: 0, wm: 'star', kit: 'none', tl: 5.72, tz: 0.04, pl: { bx: 0 }, se: { rs: 0.31, ri: 0.31, ys: 0.66, yi: 0.7, sf: 0, f: 0.8, r: 0.7 } },
+    eng: 'v55', trans: 'sync5', vmax: 50,
+    tur: { type: 't62', ring: 2.08, W: 2.56, Lf: 1.32, Lr: 1.3, H: 0.8, fA: 40, sA: 35, rA: 30, z: 0.18, bustle: 0, mat: 'rha', t: { f: 214, s: 90, r: 60, u: 25 } },
+    gun: { id: 'u5ts', L: 55, brake: 'none', evac: 'auto', sleeve: false, mrs: false }, crew: { auto: false }, add: { mg: true, spare: false, det: false, smoke: false } }),
+  t72: T({ name: 'T-72B3', drive: 'track',
+    hull: { L: 6.95, W: 2.1, H: 0.95, clr: 0.46, nose: 0.42, rnose: 0.5, ufA: 68, lfA: 58, urA: 12, lrA: 35, sideA: 0, spon: false, mat: 'comp', t: { uf: 225, lf: 210, side: 85, roof: 35, floor: 22, rear: 45 }, skirt: 14, engFront: false, cab: 't72' },
+    run: { n: 6, D: 0.75, tw: 0.58, susp: 'torsion', steerAx: 1, halfLen: 0.6, rn: 3, wm: 't72', kit: 'none', tl: 5.55, tz: 0.17, pl: { bx: 0, f: 0.1 }, se: { rs: 0.31, ri: 0.26, ys: 0.62, yi: 0.6, sf: 0, f: 0.6, r: 0.74 } },
+    eng: 'v92', trans: 'bkp7', vmax: 60,
+    tur: { type: 't72', ring: 2.12, W: 2.7, Lf: 1.3, Lr: 1.35, H: 0.6, fA: 40, sA: 30, rA: 25, z: -0.02, bustle: 0, mat: 'comp', t: { f: 560, s: 330, r: 100, u: 55 } },
+    gun: { id: 'a46', L: 48, brake: 'none', evac: 'auto', sleeve: true, mrs: false }, crew: { auto: true }, add: { era: 'k5', slat: true, mg: true, spare: false, det: false, smoke: true } }),
+  leo2: T({ name: 'Leopard 2A4', drive: 'track',
+    hull: { L: 7.4, W: 2.12, H: 1.16, clr: 0.5, nose: 0.62, rnose: 0.5, ufA: 81, lfA: 50, urA: 4, lrA: 38, sideA: 0, spon: true, mat: 'comp', t: { uf: 60, lf: 320, side: 52, roof: 30, floor: 22, rear: 28 }, skirt: 14, engFront: false, cab: 'leo2' },
+    run: { n: 7, D: 0.7, tw: 0.635, susp: 'torsion', steerAx: 1, halfLen: 0.6, rn: 4, wm: 'leo', kit: 'none', tl: 6.35, tz: 0.02, se: { rs: 0.33, ri: 0.29, ys: 0.8, yi: 0.78, sf: 0, f: 0.86, r: 0.74 } },
+    eng: 'mb873', trans: 'hswl354', vmax: 72,
+    tur: { type: 'leo2', ring: 1.98, W: 2.8, Lf: 1.62, Lr: 2.95, H: 0.83, fA: 10, sA: 10, rA: 5, z: 0.6, bustle: 0, mat: 'comp', t: { f: 560, s: 210, r: 60, u: 40 } },
+    gun: { id: 'rh120', L: 44, brake: 'none', evac: 'auto', sleeve: true, mrs: true }, crew: { auto: false }, add: { mg: true, spare: false, det: false, smoke: true } }),
   sov: T({ name: 'MBT rendah + autoloader', drive: 'track',
     hull: { L: 6.9, W: 2.0, H: 1.15, clr: 0.45, nose: 0.4, rnose: 0.55, ufA: 68, lfA: 55, urA: 15, lrA: 35, sideA: 0, spon: true, mat: 'comp', t: { uf: 210, lf: 200, side: 70, roof: 30, floor: 20, rear: 40 }, skirt: 20, engFront: false },
     run: { n: 6, D: 0.75, tw: 0.58, susp: 'torsion', steerAx: 1, halfLen: 0.6 },
@@ -260,7 +280,7 @@ export const plainM1 = bp => { const q = b => JSON.stringify({ ...sanitizeBP(b),
 export const newBlueprint = (id = 'mbt') => Object.assign(JSON.parse(JSON.stringify(PRESETS[id] || PRESETS.mbt)), { base: PRESETS[id] ? id : 'mbt' }); // base: the template it started from (Reset)
 
 // rocket and gun lorries fight from far behind the line: they start there, and the AI does not use them
-export const LORRIES = ['arty', 'katyusha', 'bm8', 'bm31', 'koksan', 'malka', 'm107', 'type99', 'karl'], HALVES = ['m3ht', 'm3a1', 'm2ht'], FLEET = [...LORRIES, ...HALVES, 'bufla', 'strv103'], NO_AI = [...FLEET, 'm1'], OWNED = [...FLEET, 'm1', 'kv2', 't34', 'o279'], /* (vehicles of the garage: each design is kept in a place of its own) */ bpSlot = id => ({ arty: 'bpArty', katyusha: 'bpKat', bm8: 'bpBm8', bm31: 'bpBm31' })[id] || (OWNED.includes(id) ? 'bp_' + id : 'bpOwn'), /* (half-tracks: the AI has no use for a vehicle with a machine gun only) */ isLorry = bp => !!bp && LORRIES.includes(bp.base);
+export const LORRIES = ['arty', 'katyusha', 'bm8', 'bm31', 'koksan', 'malka', 'm107', 'type99', 'karl'], HALVES = ['m3ht', 'm3a1', 'm2ht'], FLEET = [...LORRIES, ...HALVES, 'bufla', 'strv103'], NO_AI = [...FLEET, 'm1'], OWNED = [...FLEET, 'm1', 'kv2', 't34', 'o279', 't62', 't72', 'leo2'], /* (vehicles of the garage: each design is kept in a place of its own) */ bpSlot = id => ({ arty: 'bpArty', katyusha: 'bpKat', bm8: 'bpBm8', bm31: 'bpBm31' })[id] || (OWNED.includes(id) ? 'bp_' + id : 'bpOwn'), /* (half-tracks: the AI has no use for a vehicle with a machine gun only) */ isLorry = bp => !!bp && LORRIES.includes(bp.base);
 
 // limits for the editor's sliders and for blueprints from old saves / other players
 export const LIMITS = {
@@ -270,7 +290,7 @@ export const LIMITS = {
   'hull.t.uf': [5, 700, 1], 'hull.t.lf': [5, 600, 1], 'hull.t.side': [5, 300, 1], 'hull.t.roof': [5, 120, 1], 'hull.t.floor': [5, 120, 1], 'hull.t.rear': [5, 200, 1], 'hull.skirt': [0, 120, 1], 'hull.engZ': [-7, 7, 0.01],
   'run.n': [2, 10, 1], 'run.D': [0.4, 1.5, 0.01], 'run.tw': [0.25, 0.85, 0.01], 'run.steerAx': [1, 2, 1], 'run.gap': [0, 4, 0.01], 'run.side': [0, 0.6, 0.01], 'run.halfLen': [0.4, 0.75, 0.01],
   vmax: [15, 120, 1],
-  'tur.ring': [1.0, 2.6, 0.01], 'tur.W': [1.3, 4.0, 0.05], 'tur.Lf': [0.5, 2.4, 0.05], 'tur.Lr': [0.5, 2.4, 0.05], 'tur.H': [0.2, 1.5, 0.01],
+  'tur.ring': [1.0, 2.6, 0.01], 'tur.W': [1.3, 4.0, 0.05], 'tur.Lf': [0.5, 2.4, 0.05], 'tur.Lr': [0.5, 3.2, 0.05], 'tur.H': [0.2, 1.5, 0.01],
   'tur.fA': [0, 80, 1], 'tur.sA': [0, 45, 1], 'tur.rA': [0, 45, 1], 'tur.z': [-6, 6, 0.01], 'tur.bustle': [0, 1.6, 0.05],
   'tur.t.f': [5, 900, 1], 'tur.t.s': [5, 600, 1], 'tur.t.r': [5, 200, 1], 'tur.t.u': [5, 150, 1],
 };
@@ -442,7 +462,7 @@ export function sanitizeBP(bp0) {
   if ((bp.run.lay === 'inter' || bp.run.lay === 'over') && bp.drive !== 'wheel') while (bp.run.D > 0.4 && bp.run.D > 2 * rollerLayout(bp).pitch - 0.05) bp.run.D = Math.round((bp.run.D - 0.01) * 100) / 100;
   if (!FENDERS[bp.run.fender]) bp.run.fender = 'round';
   if (!SIDEKITS[bp.run.kit]) bp.run.kit = 'full';
-  if (!CABS[bp.hull.cab]) bp.hull.cab = 'hatch'; if (HALF_CABS[bp.hull.cab] && bp.drive !== 'half') bp.hull.cab = 'bonnet'; if (bp.hull.cab === 'strv' && (bp.drive !== 'track' || bp.tur.type !== 'casemate' || bp.hull.free || bp.tur.free)) bp.hull.cab = 'hatch'; if (bp.hull.cab === 'm1' && (bp.drive !== 'track' || bp.hull.free)) bp.hull.cab = 'hatch'; if (['kv', 't34', 'o279'].includes(bp.hull.cab) && (bp.drive !== 'track' || bp.hull.free || bp.hull.engFront || bp.tur.type === 'open' || bp.tur.type === 'casemate')) bp.hull.cab = 'hatch'; if ((bp.tur.type === 'm1' || OWN_T[bp.tur.type]) && bp.tur.free) bp.tur.type = 'box'; // (that body stands over the half-track's short tracks)
+  if (!CABS[bp.hull.cab]) bp.hull.cab = 'hatch'; if (HALF_CABS[bp.hull.cab] && bp.drive !== 'half') bp.hull.cab = 'bonnet'; if (bp.hull.cab === 'strv' && (bp.drive !== 'track' || bp.tur.type !== 'casemate' || bp.hull.free || bp.tur.free)) bp.hull.cab = 'hatch'; if (bp.hull.cab === 'm1' && (bp.drive !== 'track' || bp.hull.free)) bp.hull.cab = 'hatch'; if (['kv', 't34', 'o279', 't62', 't72', 'leo2'].includes(bp.hull.cab) && (bp.drive !== 'track' || bp.hull.free || bp.hull.engFront || bp.tur.type === 'open' || bp.tur.type === 'casemate')) bp.hull.cab = 'hatch'; if ((bp.tur.type === 'm1' || OWN_T[bp.tur.type]) && bp.tur.free) bp.tur.type = 'box'; // (that body stands over the half-track's short tracks)
   if (bp.run.quad) { // four tracks: under a hull of its own, not under the M1's body, the Strv's, nor the mortar's frame; no bogies
     if (!quadFits(bp)) delete bp.run.quad; else { bp.run.quad = true; if (bp.run.lay === 'bogie') bp.run.lay = 'single'; bp.run.tw = Math.min(bp.run.tw, Math.max(0.25, Math.floor(quadMaxTw(bp.hull.W) * 100) / 100)); } } else delete bp.run.quad;
   const O = bp.off && typeof bp.off === 'object' ? bp.off : {}; bp.off = {}; // moved fittings: [left, forward] in metres from their usual place
@@ -621,8 +641,15 @@ function wheelDisc(out, wm, r, ww, xc, y, z) {
     }
     out.push(cylX(r * 0.2, ww + 0.03, xc, y, z, METAL, 14)); at(6, 0.26, (yy, zz) => out.push(cylX(0.014, ww * 0.8 + 0.02, xc, yy, zz, DARK, 6))); return;
   }
+  if (wm === 'star') { // five hollow arms between a dished rim and a large hub, open between them
+    ring([[0.86, -0.46], [0.97, -0.5], [1, -0.44], [1, 0.44], [0.97, 0.5], [0.86, 0.46]], RUBBER); ring([[0.88, -0.5], [0.88, 0.5], [0.86, 0.6], [0.78, 0.6], [0.74, 0.3], [0.74, -0.3], [0.78, -0.6], [0.86, -0.6], [0.88, -0.5]].reverse(), PAINT); out.push(cylX(r * 0.76, ww * 0.2, xc, y, z, DARK, 24));
+    at(5, 0.57, (yy, zz, a) => { out.push(boxM(ww * 0.96, r * 0.46, r * 0.32, xc, yy, zz, PAINT, 0, a), boxM(ww * 1.12, r * 0.44, r * 0.08, xc, yy, zz, PAINT, 0, a)); }); out.push(cylX(r * 0.36, ww * 1.12, xc, y, z, PAINT, 24), cylX(r * 0.2, ww * 1.16 + 0.05, xc, y, z, PAINT, 18)); at(10, 0.29, (yy, zz) => out.push(cylX(0.013, ww * 1.12 + 0.024, xc, yy, zz, METAL, 6))); return; }
   out.push(cylX(r, ww, xc, y, z, RUBBER, 22), cylX(r * 0.86, ww + 0.012, xc, y, z, PAINT, 22), cylX(r * 0.3, ww + 0.04, xc, y, z, METAL, 12));
   if (wm === 'kv') { ring([[0.3, 0.56], [0.36, 0.5], [0.66, 0.5], [0.72, 0.58], [0.88, 0.58], [0.9, 0.5]], PAINT); ring([[0.9, -0.5], [0.88, -0.58], [0.72, -0.58], [0.66, -0.5], [0.36, -0.5], [0.3, -0.56]], PAINT); out.push(cylX(r * 0.34, ww + 0.07, xc, y, z, PAINT, 20)); at(8, 0.52, (yy, zz) => out.push(cylX(r * 0.075, ww + 0.02, xc, yy, zz, DARK, 10))); at(8, 0.8, (yy, zz) => out.push(cylX(0.014, ww * 1.16 + 0.03, xc, yy, zz, METAL, 6))); }
+  if (wm === 't72' || wm === 'leo') { // a deep dish: ribs (T-72) or a ring of bolts and round the hub a broad cone (Leopard 2)
+    const t = wm === 't72', p = t ? [[0.3, 0.62], [0.4, 0.52], [0.7, 0.44], [0.76, 0.58], [0.87, 0.58], [0.88, 0.5]] : [[0.34, 0.66], [0.42, 0.46], [0.6, 0.42], [0.7, 0.54], [0.8, 0.6], [0.87, 0.58], [0.88, 0.5]]; ring(p, PAINT); ring(p.map(([a, b]) => [a, -b]).reverse(), PAINT);
+    if (t) at(8, 0.55, (yy, zz, a) => out.push(boxM(ww * 1.1, r * 0.38, r * 0.05, xc, yy, zz, PAINT, 0, a))); else at(10, 0.52, (yy, zz) => out.push(cylX(0.016, ww * 0.88 + 0.03, xc, yy, zz, METAL, 6)));
+    out.push(cylX(r * (t ? 0.3 : 0.34), ww * 1.3, xc, y, z, PAINT, 22), cylX(r * 0.2, ww * 1.3 + 0.04, xc, y, z, t ? PAINT : METAL, 18)); at(8, 0.25, (yy, zz) => out.push(cylX(0.012, ww * 1.3 + 0.022, xc, yy, zz, DARK, 6))); return; }
   if (wm === 'holes') { at(10, 0.62, (yy, zz) => out.push(cylX(r * 0.1, ww + 0.016, xc, yy, zz, DARK, 12))); out.push(cylX(r * 0.42, ww + 0.026, xc, y, z, PAINT, 20)); }
   at(6, 0.2, (yy, zz) => out.push(cylX(0.022, ww + 0.05, xc, yy, zz, DARK, 6)));
 }
@@ -1195,7 +1222,7 @@ export function buildVehicle(bp0, opts = {}) {
   const ht = { floor: h.t.floor, lf: h.t.lf, uf: h.t.uf, roof: h.t.roof, deck: h.t.roof, ur: h.t.rear, lr: h.t.rear, side: h.t.side, sfloor: Math.min(h.t.floor, 20) };
   const hullCe = h.mat === 'comp' ? 1.6 : 1;
   const shape = { hull: [{ faces: lowFaces, th: l => ht[l] }, { faces: upFaces, th: l => ht[l] }] };
-  const m1H = h.cab === 'm1' ? hullMap(h, trackX, tw, runTop) : null, m1T = tu.type === 'm1' ? turretMap(tu) : null, oT = OWN_T[tu.type] || null, kit = h.cab === 'kv' || h.cab === 't34' || h.cab === 'o279' ? h.cab : null, boat = kit === 'o279' ? boatSecs({ L: h.L, E: trackX + tw / 2 + 0.16, yb, yt }) : null, TU0 = { ...tu }, hull0 = hullG.length, own1 = sec => ({ sec: sec.map(q => ({ z: +q.z.toFixed(3), p: q.p.map(v => v.map(w => +w.toFixed(3))) })), ft: {} }); // the M1's own shapes (m1.js)
+  const m1H = h.cab === 'm1' ? hullMap(h, trackX, tw, runTop) : null, m1T = tu.type === 'm1' ? turretMap(tu) : null, oT = OWN_T[tu.type] || null, kit = h.cab === 'kv' || h.cab === 't34' || h.cab === 'o279' || isMbt(h.cab) ? h.cab : null, boat = kit === 'o279' ? boatSecs({ L: h.L, E: trackX + tw / 2 + 0.16, yb, yt }) : null, TU0 = { ...tu }, hull0 = hullG.length, own1 = sec => ({ sec: sec.map(q => ({ z: +q.z.toFixed(3), p: q.p.map(v => v.map(w => +w.toFixed(3))) })), ft: {} }); // the M1's own shapes (m1.js)
   if (m1H && m1H.tight) warn.push('Lambung lebih rendah dari rantai/roda: sponson menabrak roda. Tinggikan lambung atau kecilkan roda.');
   const freeH = m1H ? hullSecs(m1H) : boat ? boat : h.free && h.free.sec && h.free.sec.length >= 2 ? h.free : null;
   let hullTris; // the hull's outer plates as triangles (add-on armour is laid on them)
@@ -1456,7 +1483,7 @@ export function buildVehicle(bp0, opts = {}) {
   // deck grille over the engine (beside the driver when the engine is in front), exhausts, tool boxes
   const gw = h.engFront ? Math.min(0.95, W * 0.42) : Math.min(1.6, W * 0.8), gx = h.engFront ? W * 0.23 : 0;
   const gl = Math.min(1.5, Math.max(0.5, eL - 0.1)), gc = clampR((h.engFront ? zfT - 0.95 : zrT + 0.875) + engOff, zrT + gl / 2 + 0.05, zfT - gl / 2 - 0.05), gz0 = gc - gl / 2;
-  if (!truck && !strv && !boat) {
+  if (!truck && !strv && !boat && !isMbt(kit)) {
   hullG.push(boxM(gw, 0.03, gl, gx, topAt(gc) + 0.015, gc, DARK));
   for (const q of [-1, 1]) hullG.push(boxM(0.05, 0.05, gl + 0.05, gx + q * gw / 2, topAt(gc) + 0.02, gc, PAINT), boxM(gw, 0.05, 0.05, gx, topAt(gc + q * gl / 2) + 0.02, gc + q * gl / 2, PAINT));
   for (let i = 0; i < 9; i++) { const zg = gz0 + gl * (i + 0.5) / 9; hullG.push(boxM(gw, 0.035, 0.05, gx, topAt(zg) + 0.03, zg, METAL, 0, 0.5)); }
@@ -1477,6 +1504,8 @@ export function buildVehicle(bp0, opts = {}) {
     const x = -(hw(yt) - 0.13), z = zrT, y = yt + 0.14; outlets.push(pipeGeo([V(x, y, z + 1.0), V(x, y, z + 0.1), V(x, y - 0.02, z - 0.3), V(x, y - 0.14, z - 0.52), V(x, y - 0.4, z - 0.6)], 0.085, hullG)); hullG.push(cylZ(0.13, 0.7, x, y - 0.02, z + 0.75, PAINT, 18)); mv.exh = { p: [x, y, z], v: [0, 0], x: null, z: null };
   } else if (boat) { // through the deck behind the louvres, under the stern drums' line
     for (const s of [1, -1]) outlets.push(pipeGeo([V(s * 0.95, topAt(zR0 + 0.42) - 0.05, zR0 + 0.42), V(s * 0.95, topAt(zR0 + 0.42) + 0.05, zR0 + 0.36), V(s * 0.98, topAt(zR0 + 0.3) + 0.09, zR0 + 0.22)], 0.05, hullG)); mv.exh = { p: [0.95, topAt(zR0 + 0.4), zR0 + 0.3], v: [0, 0], x: null, z: null };
+  } else if (isMbt(kit)) { // the T-62's and T-72's box over the left track, the Leopard's round grilles in the tail
+    const F = !h.spon ? sidePlate(bp, runTop) : null, X = mbtExhaust(Q, kit, { fend: F && F.k !== 'none' ? { y: F.at + 0.01 } : null, zrT, zR0, yt, yb, W, E: Math.max(trackX + tw / 2, W / 2), tail: tailAt(-1), V3: V }); hullG.push(...X.geo); outlets.push(...X.outlets); mv.exh = { p: X.p, v: [0, 0], x: null, z: null };
   } else if (karl) { // two pipes through the rear face of the front deck's engine room
     for (const s of [1, -1]) outlets.push(pipeGeo([V(s * 0.8, yt - 0.1, zfT - 1.75), V(s * 0.8, yt + 0.22, zfT - 1.78), V(s * 0.84, yt + 0.32, zfT - 1.95)], 0.06, hullG)); mv.exh = { p: [0.8, yt, zfT - 1.8], v: [0, 0], x: null, z: null };
   } else if (!truck) {
@@ -1599,7 +1628,7 @@ export function buildVehicle(bp0, opts = {}) {
   }
   // side skirts (spaced armour over the upper run)
   if (h.skirt > 0 && drive !== 'wheel') for (const s of [1, -1]) {
-    const x = s * (trackX + tw / 2 + 0.05), y0 = runTop * 0.42, y1 = Math.min(ys + 0.02, runTop + 0.05), z0 = r.tl > 0 || r.tz ? stations[0].z - stations[0].rr * 0.3 : -L * 0.46;
+    const x = s * (trackX + tw / 2 + 0.05), y0 = runTop * (h.cab === 'leo2' ? 0.68 : 0.42), y1 = Math.min(ys + 0.02, runTop + 0.05), z0 = r.tl > 0 || r.tz ? stations[0].z - stations[0].rr * 0.3 : -L * 0.46;
     const zz1 = (r.tl > 0 || r.tz) && drive === 'track' ? stations[stations.length - 1].z + stations[stations.length - 1].rr * 0.3 : drive === 'half' ? roadZ[roadZ.length - 1] + wheelR + 0.4 : L * 0.46;
     const kit = skirtKit(Q, { s, x, y0, y1, z0, z1: zz1, th: h.skirt, wall: wallAt(y1 + 0.03, (z0 + zz1) / 2) || Math.abs(x) - 0.05 }); hullG.push(...kit.geo);
     kit.boxes.forEach(([a, b, c, e], i) => plates.push({ id: 'skirt' + (s > 0 ? 'L' : 'R') + ['', 'r', 'f'][i], part: 'hull', min: [(x - 0.03) * K, a * K, c * K], max: [(x + 0.03) * K, b * K, e * K], t: { f: h.skirt, b: h.skirt, s: h.skirt, u: h.skirt, d: h.skirt }, type: 'spaced', zone: 'Rok samping' }));
@@ -1689,7 +1718,7 @@ export function buildVehicle(bp0, opts = {}) {
     turTris = [...solidTris(turFaces), ...(turFaces2 ? solidTris(turFaces2) : [])].map(t => ({ ...t, cat: t.key, th: tth(t.key) }));
   } else {
     const secs = sortedSecs(freeT).map(q => ({ z: q.z + tz, p: q.p.map(([x, y]) => [x, y + ty0]) })), tris = freeTris(secs);
-    for (const t of tris) { t.cat = turCat(t.n); t.th = freeT.ft[t.key] !== undefined ? freeT.ft[t.key] : m1T && /^3_/.test(t.key) && t.cat === 's' ? tf.r : tth(t.cat); } // (the M1's bustle has thin walls)
+    for (const t of tris) { t.cat = turCat(t.n); if (oT && oT.walk && oT.cast && t.cat === 'u' && t.n.y < 0.94) t.cat = t.n.z > 0.12 ? 'f' : t.n.z < -0.2 ? 'r' : 's'; /* (a low dome: its shoulders are wall, not roof) */ t.th = freeT.ft[t.key] !== undefined ? freeT.ft[t.key] : m1T && /^3_/.test(t.key) && t.cat === 's' ? tf.r : tth(t.cat); } // (the M1's bustle has thin walls)
     (casemate ? hullG : turG).push(oT && oT.cast ? soften(trisGeo(tris, PAINT), 44) : trisGeo(tris, PAINT));
     plates.push(triPlate(casemate ? 'casemate' : 'turret', tPart, tris, t => t.th, t => tName(t.cat), casemate ? 'Kasemat' : 'Turret', { ceMul: tcMul }));
     for (const t of tris) if (t.cat !== 'd' || casemate) mass.armour += t.area * t.th * AREAL * matK(tu.mat);
@@ -1713,7 +1742,7 @@ export function buildVehicle(bp0, opts = {}) {
   if (!casemate && !mgun) { turG.push(cylY(tu.ring / 2 + 0.05, 0.06, 0, ty0 + 0.01, tz, METAL, 28)); hullG.push(cylY(tu.ring / 2 + 0.12, 0.04, 0, yt + 0.02, tz, PAINT, 28)); }
   if (tu.ring > hw(yt) * 2 + 0.05 && !casemate && !mgun) warn.push('Cincin turret lebih lebar dari atap lambung.');
   if (tu.ring + 0.2 > Wt && !casemate && !open) warn.push('Turret lebih sempit dari cincinnya.');
-  if (kit) { const F = !h.spon ? sidePlate(bp, runTop) : null; hullG.push(...hullKit(Q, kit, { W: kit === 'kv' ? W : 2 * hw(yt), yt, yb, yn, zN, zfT, zrT, zR0, tz, swept: Math.max(tu.Lr, tu.ring / 2), on: glacisAt, top: topAt, wall: wallAt, trackX, tw, ends: [stations.reduce((a, q) => q.z > a.z ? q : a), stations.reduce((a, q) => q.z < a.z ? q : a)], tail: tailAt(-1), front: tailAt(1), secs: boat && boat.sec,
+  if (kit) { const F = !h.spon ? sidePlate(bp, runTop) : null; hullG.push(...hullKit(Q, kit, { W: kit === 'kv' ? W : 2 * hw(yt), yt, yb, yn, zN, zfT, zrT, zR0, tz, swept: Math.max(tu.Lr, tu.ring / 2), on: glacisAt, top: topAt, wall: wallAt, trackX, tw, ends: [stations.reduce((a, q) => q.z > a.z ? q : a), stations.reduce((a, q) => q.z < a.z ? q : a)], tail: tailAt(-1), front: tailAt(1), secs: boat && boat.sec, runTop,
     fend: F && F.k !== 'none' ? { y: F.at + 0.01, x0: W / 2 + 0.02, x1: trackX + tw / 2, z0: F.z0, z1: F.z1 } : null })); }
   // roof equipment: cupola, hatches, sights, smoke launchers (modern guns), antennas
   // they sit on the turret's real roof (its height under each one, from the roof triangles), so they follow
@@ -1742,6 +1771,8 @@ export function buildVehicle(bp0, opts = {}) {
   const cup = oT ? place('cup', ...pO('cup'), 0.3) : place('cup', cx0, m1T ? at1(0, -0.42)[1] : rz, m1T ? 0.05 : 0.4, 0.3), hat = oT ? place('hat', ...pO('hat'), 0.1) : place('hat', lx0, m1T ? at1(0, -0.38)[1] : rz - 0.1, m1T ? 0.05 : 0.32, 0.1), cx = cup.x, [rmO, rmI, rmH] = oT ? oT.rim : [0.36, 0.27, 0.21];
   let laying = null, loadAt = null, helpers = null; const casing0 = !rkt && !mgun && !bp.add.noGun; // (the gun crew's handwheels and ready ammunition)
   let lid = null, well = null; const crewAt = {}, cOut = !open && !(bp.add.rk !== 'none' && bp.add.rkPos !== 'hull'); // the men who are seen from outside (crew.js), metres
+  // the turret's wall at a bearing a (0 = ahead, + = left) and a height over the ring, or at the side s and length z
+  const wallT = (a, y, s, z) => { const d = a === null ? V(-s, 0, 0) : V(-Math.sin(a), 0, -Math.cos(a)), p = a === null ? V(s * 8, ty0 + y, z) : V(-d.x * 8, ty0 + y, tz - d.z * 8); let l = 1e9, n = null; for (const t of turTris) { const e = hitTris(p, d, [t]); if (e !== null && e < l) { l = e; n = t.n; } } return n && { c: p.addScaledVector(d, l), n: n.clone() }; };
   if (!open) {
   if (cOut) { // open hatch: a hollow ring with a dark bottom, the lid thrown back
     const g = new THREE.LatheGeometry([[rmO, -0.03], [rmO, rmH - 0.02], [rmO - 0.015, rmH], [rmI + 0.015, rmH], [rmI, rmH - 0.02], [rmI, -0.02]].map(([a, b]) => new THREE.Vector2(a, b)), 22); g.translate(cup.x, cup.y, cup.z); eqG.push(paint(g, PAINT)); well = { y: cup.y + Math.min(0.02, rmH - 0.03), d: clampR(cup.y - ty0 - 0.03, 0.15, 0.95) };
@@ -1755,7 +1786,7 @@ export function buildVehicle(bp0, opts = {}) {
   const sgt0 = m1T ? place('sgt', at1(-0.72, 0)[0], at1(0, 0.93)[1], 0.05, 0.28) : oT ? place('sgt', ...pO('sgt'), 0.28) : place('sgt', cx0 * 0.9, Math.min(frontAt(roofY - 0.02) - 0.3, tz + tu.Lf - 0.4), 0.22, 0.28), sgt = mgun ? { x: mgP.x, y: mgP.y + 0.04, z: MG.gz - 0.32 } : rkt ? { x: 0.98, y: ty0 + 0.66, z: tz - 0.02 } : open ? { x: 0.78 + Math.max(0, Wt / 2 - 0.55), y: ty0 + H + 0.12, z: tz + 0.3 } : sgt0, sightZ = sgt.z; // (open mount: over the gunner's console)
   if (open && !rkt && !mgun) eqG.push(cylY(0.03, H - 0.7, sgt.x, ty0 + (H + 0.85) / 2, sightZ, METAL, 8));
   if (rkt) eqG.push(cylY(0.035, 0.34, sgt.x, sgt.y + 0.05, sightZ, DARK, 12), boxM(0.1, 0.1, 0.14, sgt.x, sgt.y + 0.23, sightZ + 0.02, DARK), boxM(0.07, 0.06, 0.02, sgt.x, sgt.y + 0.23, sightZ + 0.095, GLASS)); // panoramic sight
-  else if (oT) turG.push(...turretKit(Q, TU0, { ty0, tz, hat, sgt, cup, roof: roofAt, plain: bp.add.era !== 'none' || bp.add.slat || bp.add.app > 0 }));
+  else if (oT) turG.push(...turretKit(Q, TU0, { ty0, tz, hat, sgt, cup, roof: roofAt, wall: wallT, era: bp.add.era, rk: bp.add.rk !== 'none', plain: bp.add.era !== 'none' || bp.add.slat || bp.add.app > 0 }));
   else if (!mgun) eqG.push(boxM(0.3, 0.24, 0.38, sgt.x, sgt.y + 0.1, sightZ, PAINT), boxM(0.22, 0.12, 0.02, sgt.x, sgt.y + 0.13, sightZ + 0.2, GLASS));
   // the aim camera: in the sight head, or anywhere over the turret roof (and down to the gun) when moved with bp.off.cam;
   // away from the sight it gets its own small head on a mast
@@ -1808,7 +1839,7 @@ export function buildVehicle(bp0, opts = {}) {
     const L = rkt ? [{ b: [0.3, ty0 + 0.3, tz + 0.42], e: [0.3, gy - 0.1, pivZ + 0.86], r: 0.05 }] : mnt ? spgRams(mnt, { y0: ty0, H, xc: Math.max(0.5, 0.36 + cal * 1.15), tz, rb: cal * 1.22 })
       : [drum ? { b: [0.4, ty0 + 0.36, tz + 0.5], e: [0.3, gy - cal * 2 * 0.92 - 0.06, pivZ + 0.4], r: 0.07, web: [0.16, gy - cal * 1.6] } : { b: [0.36, ty0 + 0.32, tz + 0.3], e: [0.3, gy - 0.44, pivZ + 1.05], r: 0.07, web: [0.16, gy - 0.3] }];
     const R = ramSet(Q, L, [gy, pivZ], elevR, K); rams = R.rams; eqG.push(...R.fix); mant.push(...R.tip); for (const k in R.parts) parts['ram' + k] = { geos: [{ geo: toModel(merge(R.parts[k])), mat, mi: 0 }] }; }
-  if (!open && !noGun && !(m1T && hasStock())) mant.push(cylZ(0.05, 0.16, gX - mw / 2 + 0.08, gy - 0.05, oT ? fz + gZ + 0.24 : mz1 + 0.02, DARK, 8)); // coax port
+  if (!open && !noGun && !(m1T && hasStock()) && !(oT && isMbt(TU0.type))) mant.push(cylZ(0.05, 0.16, gX - mw / 2 + 0.08, gy - 0.05, oT ? fz + gZ + 0.24 : mz1 + 0.02, DARK, 8)); // coax port
   const LN = rkt ? railGeo(gy, pivZ, g, rkCols(g, bp), RAIL_L, rkTiers(g, bp)) : null, fw = rkt ? Math.min(0.54, LN.x - 0.1) : 0; // the launcher
   if (rkt) { // the tilting frame under the rails
     for (const s of [1, -1]) { mant.push(boxM(0.07, 0.11, 2.7, s * fw, gy, pivZ + 0.45, PAINT)); for (const z of g.rk.lay === 'rail' ? RAIL_SPARS : [-0.8, 0.05, 0.9]) mant.push(boxM(0.05, LN.post, 0.06, s * fw, gy + LN.post / 2, pivZ + z, PAINT)); }
@@ -1967,15 +1998,15 @@ export function buildVehicle(bp0, opts = {}) {
     const k5 = ad.era === 'k5', blk = k5 ? [0.3, 0.42, 0.12] : [0.24, 0.3, 0.08], col = k5 ? PAINT : PAINT.map(v => v * 0.82);
     for (const [tris, part, G, id] of [[hullTris.filter(frontH), 'hull', hullG, 'eraH'], [turTris.filter(t => m1T ? /^(0_|cf)/.test(t.key) && frontT(t) : frontT(t) || (sideT(t) && t.n.z > -0.2)), tPartA, tGA, 'eraT']]) {
       if (!tris.length) continue;
-      let under = tris; if (id === 'eraT' && tu.type === 'cast' && !freeT) { const R = brickRings(Q, turTris, tz, blk, col, mw / 2 + 0.04); G.push(...R.geo); under = tris.filter(t => (t.a.y + t.b.y + t.c.y) / 3 < R.top); } else G.push(...brickRows(Q, m1T && id === 'eraT' ? cheeks1() : tris, blk, col, id === 'eraH' ? offHatch : null, m1T && id === 'eraT')); // (the M1: only on its cheeks, its sides carry the stowage boxes)
+      let under = tris; if (id === 'eraT' && k5 && oT && oT.petals) G.push(...wedges(Q, { wall: wallT, ty0, H, free: mw / 2, tz, R: Wt / 2 })); else if (id === 'eraT' && (tu.type === 'cast' && !freeT || oT && oT.cast)) { const R = brickRings(Q, turTris, tz, blk, col, mw / 2 + 0.04); G.push(...R.geo); under = tris.filter(t => (t.a.y + t.b.y + t.c.y) / 3 < R.top); } else G.push(...brickRows(Q, m1T && id === 'eraT' ? cheeks1() : tris, blk, col, id === 'eraH' ? offHatch : null, m1T && id === 'eraT')); // (the M1: only on its cheeks, its sides carry the stowage boxes)
       addPlate(id, part, offsetTris(under, () => true, blk[2]), k5 ? 60 : 8, k5 ? 'ERA Kontakt-5' : 'ERA Kontakt-1', { era: true, ceMul: k5 ? 7.5 : 45 });
       mass.armour += areaOf(under) * (k5 ? 0.28 : 0.16);
     }
   }
   if (ad.slat) { // bar armour: steel slats ~ 0.35 m off the turret sides & rear and the hull rear; HEAT warheads are crushed or set off early
-    const cages = [];
-    if (turTris.some(sideT)) cages.push(['slatT', tPartA, tGA, turretCage(Q, turTris, casemate ? [] : turG, ty0 + 0.1, Math.max(ty0 + 0.45, roofY - 0.02))]);
-    const tail = hullTris.filter(rearH); if (tail.length) { const hwT = Math.max(...tail.flatMap(t => [t.a, t.b, t.c].map(p => Math.abs(p.x)))), top = Math.max(...tail.flatMap(t => [t.a.y, t.b.y, t.c.y])), low = Math.min(top - 0.35, Math.max(yb + 0.3, top - 0.75)), wideT = hwT > trackX - tw / 2;
+    const cages = [], joinC = L => ({ geo: L.flatMap(q => q.geo), tris: L.flatMap(q => q.tris) }); if (kit === 't72') cages.push(['slatS', 'hull', hullG, joinC(hullBars(Q, { E: trackX + tw / 2 + 0.2, y0: runTop * 0.72, y1: yt - 0.02, z0: zrT + 0.05, z1: zrT + 1.95, walls: hullTris }))]);
+    if (turTris.some(sideT)) cages.push(['slatT', tPartA, tGA, oT && oT.petals ? joinC(mbtCage(Q, { tz, ty0, H, W: Wt, z: tz - tu.Lr * 1.12, tris: turTris })) : turretCage(Q, turTris, casemate ? [] : turG, ty0 + 0.1, Math.max(ty0 + 0.45, roofY - 0.02))]);
+    const tail = hullTris.filter(rearH); if (tail.length) { const hwT = Math.max(...tail.flatMap(t => [t.a, t.b, t.c].map(p => Math.abs(p.x)))), top = Math.max(...tail.flatMap(t => [t.a.y, t.b.y, t.c.y])), low = Math.min(top - 0.35, Math.max(yb + 0.3, top - (kit === 't72' ? 0.56 : 0.75))), wideT = hwT > trackX - tw / 2;
       cages.push(['slatH', 'hull', hullG, tailCage(Q, tail, hullG, hwT - 0.02, low, top - 0.02, wideT ? Math.min(...stations.map(q => q.z - (q.r || q.rr || 0))) - 0.14 : 1e9)]); }
     for (const [id, part, G, c] of cages) { if (!c.tris.length) continue; G.push(...c.geo); addPlate(id, part, c.tris, 6, 'Armor slat', { ceMul: 40 }); mass.armour += areaOf(c.tris) * 0.045; }
   }
@@ -2024,11 +2055,11 @@ export function buildVehicle(bp0, opts = {}) {
     mass.misc += 0.25;
   }
   if (ad.mg && !open) { // commander's heavy machine gun on the cupola
-    const mx = cup.x, my = cup.y + 0.35, mz = cup.z + (cOut ? 0.5 : 0); // (ahead of the man in the hatch)
+    const at = oT && oT.mg === 'hat' ? hat : cup, mx = at.x, my = at.y + (oT && oT.mg ? 0.42 : 0.35), mz = at.z + (cOut ? 0.5 : 0); // (ahead of the man in the hatch)
     if (!skT) eqG.push(boxM(0.12, 0.14, 0.45, mx, my, mz + 0.05, DARK), cylZ(0.025, 1.15, mx, my + 0.02, mz + 0.78, DARK, 8), cylZ(0.04, 0.3, mx, my + 0.02, mz + 0.35, DARK, 8), cylY(0.025, 0.2, mx, my - 0.15, mz, METAL, 8), boxM(0.18, 0.12, 0.25, mx + 0.16, my - 0.02, mz - 0.05, PAINT));
     mass.misc += 0.06;
   }
-  if (ad.smoke && !open && !skT) for (const s of [1, -1]) for (let i = 0; i < 4; i++) { // smoke grenade launchers on the turret cheeks
+  if (ad.smoke && !open && !skT && TU0.type !== 'leo2') for (const s of [1, -1]) for (let i = 0; i < 4; i++) { // smoke grenade launchers on the turret cheeks
     const gg = new THREE.CylinderGeometry(0.045, 0.045, 0.24, 10); gg.rotateX(Math.PI / 2 - 0.45); gg.rotateY(s * 0.5);
     const zs = frontAt(roofY - 0.1) - 0.35 - Math.floor(i / 2) * 0.12, ys = roofY - 0.08 + (i % 2) * 0.1, far = V(s * 6, roofY - 0.14, zs), l = hitTris(far, V(-s, 0, 0), turTris), sx = l === null ? Wt / 2 - 0.05 : Math.max(0.3, 6 - l) + 0.03; // (against the wall, also of a round turret)
     gg.translate(s * sx, ys, zs); tGA.push(paint(gg, DARK)); if (!i) tGA.push(boxM(0.1, 0.05, 0.3, s * (sx - 0.02), roofY - 0.12, zs - 0.06, METAL));
@@ -2173,7 +2204,7 @@ export function buildVehicle(bp0, opts = {}) {
   stations.forEach((st, i) => {
     for (const s of [1, -1]) {
       const x = s * (st.x || trackX), one = x => r.wm === 'm1' && hasStock() && st.kind !== 'tyre' && (st.kind !== 'road' || !planesOf) ? wheelSkin(st.kind, st.r || st.rr, tw, s, x, st.y, st.z) : st.kind === 'tyre' ? tyreWheel(st.r, st.w || tw, x, st.y, st.z, r)
-        : st.kind === 'road' ? roadWheel(st.r, tw, x, st.y, st.z, tw > 0.45 && r.lay !== 'bogie', planesOf && planesOf(roadZ.indexOf(st.z)).p, planesOf ? planesOf(0).gap : 1, r.wm) : st.kind === 'sprocket' ? sprocket(st.rr, tw, x, st.y, st.z, !!r.se) : h.cab === 'sdkfz8' ? roadWheel(st.rr, tw, x, st.y, st.z, false, null, 1, 'spoke') : idler(st.rr, tw, x, st.y, st.z), gg = quad ? merge([...belts.map(q => one(s * q)), cylX(st.road ? 0.06 : 0.09, quad.dx, s * beamX, st.y, st.z, METAL, 14)]) : one(x);
+        : st.kind === 'road' ? roadWheel(st.r, tw, x, st.y, st.z, tw > 0.45 && r.lay !== 'bogie', planesOf && planesOf(roadZ.indexOf(st.z)).p, planesOf ? planesOf(0).gap : 1, r.wm) : st.kind === 'sprocket' ? sprocket(st.rr, tw, x, st.y, st.z, !!r.se) : isMbt(h.cab) ? roadWheel(st.rr, tw, x, st.y, st.z, tw > 0.45, null, 1, r.wm) : h.cab === 'sdkfz8' ? roadWheel(st.rr, tw, x, st.y, st.z, false, null, 1, 'spoke') : idler(st.rr, tw, x, st.y, st.z), gg = quad ? merge([...belts.map(q => one(s * q)), cylX(st.road ? 0.06 : 0.09, quad.dx, s * beamX, st.y, st.z, METAL, 14)]) : one(x);
       gg.computeBoundingBox(); toModel(gg); gg.computeBoundingBox();
       const c = V(x * K, st.y * K, st.z * K), rad = (st.r || st.rr) * K;
       parts['wheel' + (s > 0 ? 'L' : 'R') + i] = { geos: [{ geo: gg, mat, mi: 8 }], pivot: c, rad, minY: c.y - rad, tyre: st.kind === 'tyre' };
