@@ -387,8 +387,15 @@ export class Audio {
     V.q = []; V.seq = null; if (V.cur && this.ctx.currentTime < V.end) { const t = this.ctx.currentTime; try { V.cur.g.gain.setTargetAtTime(0, t, 0.03); V.cur.s.stop(t + 0.15); } catch (e) { /* ended */ }
       for (const n of [this.duck, this.musicDuck]) if (n) { n.gain.cancelScheduledValues(t); n.gain.setTargetAtTime(1, t, 0.15); } V.end = t; }
   }
+  // a crew member is killed: he falls silent in the middle of the word, and nothing of his (or an answer to him) waits any more
+  silence(role) {
+    const V = this.vState; if (!V || !this.ctx) return; const t = this.ctx.currentTime, his = k => VROLE[k] === role;
+    V.q = V.q.filter(e => !his(e.k)); if (V.seq && (V.seq.some(his) || his(V.kind))) V.seq = null;
+    if (V.cur && t < V.end && his(V.kind)) { try { V.cur.g.gain.cancelScheduledValues(t); V.cur.g.gain.setTargetAtTime(0, t, 0.02); V.cur.s.stop(t + 0.1); } catch (e) { /* ended */ }
+      for (const n of [this.duck, this.musicDuck]) if (n) { n.gain.cancelScheduledValues(t); n.gain.setTargetAtTime(1, t, 0.15); } V.end = t; V.pri = 0; }
+  }
   sayNow(kind, lead = 0.08) {
-    if (this.hush) return false;
+    if (this.hush || this.mute && this.mute(kind)) return false; // (mute: set by the game, true for a man who is dead)
     const md = MOODS[this.mood || 't'][kind] ? (this.mood || 't') + '_' : '', id = md + kind, n = md ? MOODS[md[0]][kind] : VOICE[kind], t = this.ctx.currentTime, V = this.vState;
     let i = 1 + Math.floor(Math.random() * n); if (n > 1 && i === V.lastI?.[id]) i = i % n + 1; if (kind === 'thit' && V.seq && V.seq.length) i = md === 'p_' ? 2 : 1; // a result follows: just "Target hit!"
     const b = this.buf['v_' + id + '_' + i]; if (!b) return false;
@@ -400,7 +407,7 @@ export class Audio {
     // duck the battle (-6 dB) and the music (-9 dB) while the line plays, then bring them back smoothly
     const end = at + b.duration - skip;
     for (const [node, lv] of [[this.duck, 0.5], [this.musicDuck, 0.35]]) if (node) { node.gain.cancelScheduledValues(t); node.gain.setTargetAtTime(lv, at - 0.05, 0.04); node.gain.setTargetAtTime(1, end + 0.05, 0.25); }
-    V.cur = { s, g }; V.pri = kind === 'fire' ? 6 : VPRI[kind]; /* (what follows a shot waits for the short call to end) */ V.end = end; (V.lastI = V.lastI || {})[id] = i;
+    V.cur = { s, g }; V.kind = kind; V.pri = kind === 'fire' ? 6 : VPRI[kind]; /* (what follows a shot waits for the short call to end) */ V.end = end; (V.lastI = V.lastI || {})[id] = i;
     s.onended = () => { // the next queued line, after a short breath
       if (V.cur?.s !== s || this.vState !== V) return;
       const now = c.currentTime;

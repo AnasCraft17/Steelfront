@@ -97,6 +97,7 @@ const COMBAT_BASES = [[[430, 12], [-480, -24]], [[-480, -24], [430, 12]], [[12, 
   [[480, 12], [1290, -14]], [[1290, -14], [480, 12]], [[-1300, 14], [-560, -12]], [[12, 640], [-14, 1330]], [[-14, -1330], [12, -640]]]; // round the outer towns and villages
 // the gunner's sight has three powers: near, middle and far (the garage's optics raise the last one); shot-up optics leave the first
 const aimSteps = P => P.modules.optics.hp <= 0 ? [3] : [3, 8, 16 + CFG.upg.optics * 2];
+const ROLES = { C: 'commander', G: 'gunner', L: 'loader', D: 'driver', R: 'radio' }; // who speaks a line (VROLE in audio.js)
 class Game {
   constructor() {
     this.view = 'third'; this.zoom = 1; this.camYaw = 0; this.camPitch = 0.05; this.camDist = 13; this.camShake = 0;
@@ -136,7 +137,7 @@ class Game {
     this.applyGfx();
     progress(0.35, 'Membangun kota, desa, jembatan…'); await nextFrame();
     this.fx = new FX(this.scene, CFG.gfx.particles);
-    this.audio = new Audio();
+    this.audio = new Audio(); this.audio.mute = k => this.deadVoice(k);
     this.world = new World(this.scene, this.terrain, this.fx, this.audio, CFG.gfx);
     this.vehicles = new Vehicles(this.world, this.scene); // roadside parking bays + military motor pool
     clearGrass(this.terrainData, TN, HALF, CELL, [...this.world.reserved, ...this.world.mb.list, ...this.roads.userData.bare]); // no tufts through the bays' asphalt or the buildings' floors
@@ -923,13 +924,16 @@ class Game {
     if (P.fire) floor = Math.max(floor, 0.95);
     floor = Math.min(1, floor); const s = this.stress || 0; this.stress = s < floor ? Math.min(floor, s + dt * 0.25) : floor + (s - floor) * Math.exp(-dt / 14); this.setMood();
   }
+  // whose line it is; a man who is dead says nothing, not even what he had begun or what was waiting
+  deadVoice(kind) { const P = this.player, m = P && P.alive && P.modules[ROLES[VROLE[kind]]]; return !!m && m.hp <= 0; }
+  crewKilled(id) { const r = Object.keys(ROLES).find(k => ROLES[k] === id); if (r) this.audio.silence(r); }
   crewVoice(kind, delay = 0) {
     this.stressUp(kind);
     const P = this.player; if (!P || !P.alive) return;
     if (kind === 'up' && P.modules.loader && P.M.modules.find(m => m.id === 'loader' && !m.crew)) kind = 'upA';
-    const id = { C: 'commander', G: 'gunner', L: 'loader', D: 'driver', R: 'radio' }[VROLE[kind]];
+    const id = ROLES[VROLE[kind]];
     const mod = P.modules[id]; if (!mod || mod.hp <= 0 || (P.M.modules.find(m => m.id === id) || {}).crew === false) return;
-    if (delay) setTimeout(() => this.player === P && P.alive && this.audio.voice(kind), delay); else this.audio.voice(kind);
+    if (delay) setTimeout(() => this.player === P && P.alive && !this.deadVoice(kind) && this.audio.voice(kind), delay); else this.audio.voice(kind);
   }
   // ---------------------------------------------------------------- input → player
   handleInput(dt) {

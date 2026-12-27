@@ -9,6 +9,7 @@ export const CHANGES = [
     'Leopard 2A4: turret kotak dengan bustle panjang, meriam 120 mm, mesin 1.500 PS. Masuk kelas Tank modern.',
     'T-62: turret cor bulat, meriam baru 115 mm U-5TS, roda bintang lima, dan dua drum di belakang. Masuk kelas Tank lama.',
     'Tanda putar abu-abu besar tidak lagi muncul sebelum video pembuka.',
+    'Suara komandan (dan kru lain) langsung berhenti saat ia gugur, juga di tengah kalimat. Sebelumnya kalimat terakhir dan yang sudah antre masih terdengar.',
   ] },
   { id: 167, title: 'Tank modern dan tank lama dipisah', items: [
     'Daftar kendaraan kini dibagi dua kelas: Tank modern dan Tank lama (Perang Dunia II sampai tahun 1960-an). Berlaku di garasi, di model dasar Bengkel, dan saat berganti kendaraan di pertempuran.',

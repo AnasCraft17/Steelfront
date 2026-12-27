@@ -2228,6 +2228,7 @@ export class Tank {
       case 'driver': if (destroyed && this.modules.loader.hp > 0) this.swap.driver = -5; break;
       case 'gunner': if (destroyed && (this.modules.commander.hp > 0)) this.swap.gunner = -5; break;
     }
+    if (this.isPlayer && m.crew && destroyed && this.game.crewKilled) this.game.crewKilled(id);
     if (this.isPlayer && this.game.crewVoice) { // damage report over the intercom
       const half = before >= 50 && m.hp < 50;
       const say = m.crew ? (destroyed ? 'd_' + (m.helper ? 'loader' : id) : null) : ({
