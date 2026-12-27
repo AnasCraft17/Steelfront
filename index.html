@@ -35,9 +35,8 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
      becomes the skip button. Still loading when the video is over: its last picture stays. Settings can turn it off -->
 <style>
 #intro{position:fixed;inset:0;z-index:300;background:#000;transition:opacity .45s}
-#intro video{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .25s}
+#intro video{width:100%;height:100%;object-fit:contain;display:block;opacity:0;transition:opacity .25s}
 #intro.on video{opacity:1}#intro.out{opacity:0;pointer-events:none}
-@media (max-aspect-ratio:16/10){#intro video{object-fit:contain}}
 #introSkip{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));min-height:44px;padding:8px 18px;border:1px solid #ffffff55;border-radius:999px;background:#0008;color:#fff;font:600 16px "Barlow Condensed",sans-serif;letter-spacing:.04em}
 #intro:not(.ready) #introSkip{visibility:hidden}
 /* only transforms are animated: they keep turning while the game's start-up blocks the page */
@@ -82,20 +81,17 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 </script>
 
 <style>
-#boot{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 30%,#2a3524,#070a08 70%);z-index:50}
+#boot{position:fixed;inset:0;display:grid;place-items:center;background:#000;z-index:50}
 #boot h1{font:700 clamp(38px,8vw,64px)/1 "Barlow Condensed",sans-serif;margin:0;letter-spacing:.02em}
 #boot p{color:var(--dim);margin:.4em 0 1.4em}
 .bar{width:min(420px,80vw);height:6px;background:#1d2620;border-radius:3px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
-/* the slogan is text over the picture (not part of it), so that it can be translated */
-#bootLogo{--w:min(300px,52vmin);position:relative;width:var(--w);margin:0 auto 26px}
-#bootLogo img{width:100%;border-radius:22px;box-shadow:0 10px 40px #000a;display:block}
-#bootTag{position:absolute;left:0;right:0;top:81.6%;height:5.2%;display:flex;align-items:center;justify-content:center;gap:calc(var(--w)*.026);font:600 calc(var(--w)*.043)/1 "Barlow Condensed",sans-serif;letter-spacing:.17em;word-spacing:.22em;color:#c4c6bb;white-space:nowrap}
-#bootTag i{width:calc(var(--w)*.04);height:calc(var(--w)*.028);background:linear-gradient(#cc2828 50%,#dcdcd6 50%)}
+#bootLogo{width:min(420px,58vmin);margin:0 auto 14px}
+#bootLogo img{width:100%;display:block}
 #bootMsg{margin-top:10px;font-size:13px;color:var(--dim)}
 </style>
 <div id="boot"><div style="text-align:center;padding:20px">
-  <div id="bootLogo"><img src="assets/ui/logo.webp" alt="STEEL FRONT"><div id="bootTag"><i></i><span>RANCANG · TEMBUS · TAKLUKKAN</span></div></div>
+  <div id="bootLogo"><img src="assets/ui/k17.webp" alt="K17 PROJECT STUDIO"></div>
   <div class="bar"><i id="bootBar"></i></div><div id="bootMsg">Memuat mesin grafis…</div>
 </div></div>
 <script>
@@ -103,8 +99,8 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 (function () {
   var l; try { var o = JSON.parse(localStorage.getItem('steelfront.v1')); l = o && (o.lang || 'id'); } catch (e) {}
   if (!l) { l = String(navigator.language || 'id').slice(0, 2).toLowerCase(); l = l === 'ru' ? 'ru' : l === 'id' || l === 'in' || l === 'ms' ? 'id' : 'en'; }
-  var T = { en: ['DESIGN · PENETRATE · CONQUER', 'Loading the graphics engine…'], ru: ['СОЗДАЙ · ПРОБЕЙ · ПОБЕДИ', 'Загрузка графики…'] }[l];
-  if (T) { document.querySelector('#bootTag span').textContent = T[0]; document.getElementById('bootMsg').textContent = T[1]; }
+  var T = { en: 'Loading the graphics engine…', ru: 'Загрузка графики…' }[l];
+  if (T) document.getElementById('bootMsg').textContent = T;
 })();
 </script>
 
@@ -498,7 +494,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 #dmg{position:absolute;left:calc(max(8px,env(safe-area-inset-left)) + 32%);bottom:max(4px,env(safe-area-inset-bottom));width:92px;height:92px;opacity:.92}
 #hitCam{position:absolute;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:min(28vw,280px);aspect-ratio:16/9;border:1px solid rgba(255,255,255,.4);border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.35);transition:opacity .3s}
 #hitCam::before{content:"HIT CAMERA";position:absolute;left:5px;top:3px;font-size:9px;font-weight:700;letter-spacing:.12em;color:rgba(255,255,255,.65);text-shadow:var(--sh)}
-#hitCam.kill{width:min(40vw,430px);border-color:rgba(255,90,72,.75)}#hitCam.kill::before{content:"KILL CAM";color:#ff7a68}#hitCam.own{width:min(52vw,560px);right:50%;transform:translateX(50%)}#hitCam.kill #hitCamTxt{font-size:11px}#hitCam.kill #hitCamTxt b{font-size:18px}
+#hitCam.kill{width:min(25vw,240px);border-color:rgba(255,90,72,.75)}#hitCam.kill::before{content:"KILL CAM";color:#ff7a68}#hitCam.own{width:min(28vw,270px)}#hitCam.kill #hitCamTxt{font-size:9px}#hitCam.kill #hitCamTxt b{font-size:13px}#hitCam.kill #hitCamTxt small{font-size:8px}
 #hitCamTxt{position:absolute;left:6px;bottom:4px;right:6px;font-size:10px;line-height:1.2;text-shadow:var(--sh);color:rgba(255,255,255,.9)}
 #hitCamTxt b{display:block;font-size:15px;letter-spacing:.06em}
 #hitCamTxt small{display:block;font-size:9px;color:rgba(255,255,255,.7);margin-bottom:1px}

@@ -1426,4 +1426,6 @@ export const DICT = [
   ["# mm Flak # (L/#)", "# mm Flak # (L/#)", "# мм Flak # (L/#)"],
   ["Kabin", "Cab", "Кабина"],
   ["Perisai meriam", "Gun shield", "Щит орудия"],
+  ["Pengisi #", "Loader #", "Заряжающий #"],
+  ["Operator crane", "Crane operator", "Крановщик"],
 ];

@@ -9,6 +9,9 @@ const grate = (q, o, x0, x1, z0, z1, y) => { const w = Math.abs(x1 - x0), xm = (
 
 // ------------------------------------------------------------------------------------------------- Karl-Gerät: the 60 cm mortar
 // (measured on its drawing: 11.15 m long, bore 3.54 m over the ground, housing 1.24 m wide and 1.77 m long, tube 1.75 m ahead of it)
+export const KARL_RAIL = 0.79; // height of the loading rail over the deck
+// the ammunition crane on the rear deck: place of its mast and of the charges' hatch [x, from the bow on the drawing], height of the mast, length of the jib
+export const KARL_CRANE = { mast: [-0.86, 1222], cht: [0.6, 1298 - 38], H: 1.7, jib: 1.85, r: 0.15 };
 export const KARL_X = 1.11; // the gunner sits this + 0.36 to the left
 export function karlMount(q, { y0, H, tz }) {
   const { boxM, cylX, cylY, PAINT, DARK, METAL } = q, t = tools(q), o = [], gy = y0 + H * 0.95, P = L => L.map(([z, y]) => [z + tz, y + y0]);
@@ -21,7 +24,7 @@ export function karlMount(q, { y0, H, tz }) {
     for (const [z, y, r] of [[1.02, -0.06, 0.27], [0, 0, 0.3]]) { o.push(cylX(r, 0.16, s * 0.94, gy + y, tz + z, PAINT, 30), cylX(r * 0.76, 0.2, s * 0.94, gy + y, tz + z, METAL, 26), cylX(r * 0.28, 0.26, s * 0.94, gy + y, tz + z, DARK, 14)); for (let i = 0; i < 10; i++) { const a = i / 5 * Math.PI; o.push(cylX(0.02, 0.19, s * 0.94, gy + y + Math.cos(a) * r * 0.88, tz + z + Math.sin(a) * r * 0.88, METAL, 6)); } }
   }
   // the big handwheel on the left, small ones; the gunner's seat and sight; a grab rail
-  { const z = tz + 0.26, y = y0 + 0.76; hand(q, t, o, 1.56, y, z, 0.42); o.push(t.ring(0.3, 0.012, 1.5, y, z, METAL, 'x'), t.tube(V(1.56, y, z), V(1.22, y, z), 0.05, PAINT, 12), t.tube(V(1.56, y + 0.42, z), V(1.7, y + 0.42, z), 0.02, DARK, 8)); hand(q, t, o, 1.2, y0 + 1.42, tz + 0.42, 0.17); hand(q, t, o, -1.42, y0 + 0.7, tz + 0.3, 0.2); }
+  { const z = tz + 0.26, y = y0 + 0.76; o.push(t.tube(V(1.8, y, z), V(1.22, y, z), 0.05, PAINT, 12)); hand(q, t, o, 1.2, y0 + 1.42, tz + 0.42, 0.17); hand(q, t, o, -1.42, y0 + 0.7, tz + 0.3, 0.2); }
   { const x = KARL_X + 0.36, z = tz - 0.49, y = y0 + 0.41; o.push(boxM(0.36, 0.06, 0.36, x, y, z, DARK), boxM(0.34, 0.34, 0.05, x, y + 0.2, z - 0.2, DARK, 0, -0.12), t.tube(V(1.0, y0 + 0.3, z), V(x, y - 0.03, z), 0.04, METAL, 8), cylY(0.03, 0.42, 1.16, y0 + 1.22, tz - 0.05, METAL, 8), boxM(0.14, 0.12, 0.2, 1.16, y0 + 1.47, tz - 0.05, DARK)); }
   return o;
 }
@@ -36,8 +39,8 @@ export function karlCradle(q, { gy, pz }) {
   { const f = [V(-0.64, gy - 0.58, pz - 0.55), V(0.64, gy - 0.58, pz - 0.55), V(0.64, gy + 0.7, pz - 0.55), V(-0.64, gy + 0.7, pz - 0.55)], b = [V(-0.6, gy - 0.58, pz - 1.8), V(0.6, gy - 0.58, pz - 1.8), V(0.6, gy + 0.7, pz - 2.0), V(-0.6, gy + 0.7, pz - 2.0)]; o.push(q.solidGeo(t.loft(b, f), PAINT)); }
   o.push(boxM(1.16, 0.24, 0.4, 0, gy + 0.8, pz - 0.82, PAINT), cylX(0.12, 1.0, 0, gy + 0.92, pz - 0.82, PAINT, 20), cylY(0.03, 0.3, 0.2, gy + 1.06, pz - 0.75, METAL, 8), boxM(0.05, 0.05, 0.5, 0.2, gy + 1.18, pz - 0.55, METAL)); at(0.6, 0.14, 0, 0, z0 - 0.06, METAL, 34);
   at(0.42, 0.06, 0, 0, -1.93, METAL, 32); at(0.33, 0.07, 0, 0, -1.94, [0.012, 0.012, 0.012], 30); for (let i = 0; i < 12; i++) { const a = i / 6 * Math.PI; at(0.02, 0.09, Math.sin(a) * 0.375, Math.cos(a) * 0.375, -1.94, DARK, 6); } for (const s of S2) { o.push(boxM(0.03, 0.72, 0.36, s * 0.63, gy + 0.05, pz - 1.35, METAL), boxM(0.05, 0.8, 0.05, s * 0.63, gy + 0.05, pz - 1.14, PAINT), boxM(0.05, 0.8, 0.05, s * 0.625, gy + 0.05, pz - 1.56, PAINT)); }
-  // "Eva" in white strokes: [z from the left edge, y] as read from outside
-  const L = [[[[0.2, 0.28], [0, 0.28]], [[0, 0.28], [0, 0]], [[0, 0], [0.2, 0]], [[0, 0.14], [0.15, 0.14]]], [[[0.27, 0.18], [0.34, 0]], [[0.34, 0], [0.41, 0.18]]], [[[0.49, 0.18], [0.63, 0.18]], [[0.63, 0.18], [0.63, 0]], [[0.63, 0], [0.49, 0]], [[0.49, 0], [0.49, 0.1]], [[0.49, 0.1], [0.63, 0.1]]]].flat();
+  // "K17" in white strokes: [z from the left edge, y] as read from outside
+  const L = [[[0, 0], [0, 0.28]], [[0, 0.11], [0.17, 0.28]], [[0.055, 0.165], [0.18, 0]], [[0.27, 0.21], [0.35, 0.28]], [[0.35, 0.28], [0.35, 0]], [[0.45, 0.28], [0.63, 0.28]], [[0.63, 0.28], [0.52, 0]]];
   for (const s of S2) for (const [a, b] of L) { const p = ([u, v]) => V(s * (X + 0.008), gy + 0.56 + v, pz + 0.46 + s * (0.32 - u)); o.push(t.tube(p(a), p(b), 0.018, WHITE, 6)); }
   return o;
 }
@@ -70,7 +73,8 @@ export function karlHull(q, { W, L, yt, yb, tw, wy, trackX, road, wheelY, ends }
   // rear deck: two sunk lockers, the round tub, a flat lid; the tray for the shells on its slanting girders
   for (const s of S2) { const z = U(1175), l = 1.42; o.push(boxM(0.5, 0.14, l, s * (W / 2 - 0.33), yt + 0.07, z, PAINT), boxM(0.36, 0.03, l - 0.16, s * (W / 2 - 0.33), yt + 0.15, z, METAL)); for (const e of [-0.4, 0.4]) o.push(boxM(0.14, 0.04, 0.05, s * (W / 2 - 0.33), yt + 0.17, z + e, DARK)); }
   { const z = U(1358), x = -(W / 2 - 0.46), g = lathe(q, [[0, 0.06], [0.42, 0.06], [0.42, 0.42], [0.47, 0.42], [0.47, 0]].map(([r, h]) => [r, h]).reverse(), 0, 0, 0, PAINT, 34); g.rotateX(-Math.PI / 2); g.translate(x, yt, z); o.push(g, cylY(0.415, 0.02, x, yt + 0.08, z, [0.012, 0.012, 0.012], 30)); for (const y of [0.1, 0.36]) { const r = new THREE.TorusGeometry(0.475, 0.018, 6, 34); r.rotateX(Math.PI / 2); r.translate(x, yt + y, z); o.push(q.paint(r, METAL)); } o.push(boxM(0.8, 0.05, 1.1, W / 2 - 0.46, yt + 0.025, U(1375), PAINT)); }
-  { const y = 0.9, S = L2 => L2.map(([u, h]) => [U(u), yt + h]); for (const s of S2) { o.push(t.slab(S([[985, 0.78], [985, 0.62], [1085, 0.34], [1130, 0.34], [1350, 0.66], [1350, 0.84], [1000, 0.84]]), s * 0.27, s * 0.32), boxM(0.1, 0.09, U(995) - U(1520), s * 0.3, yt + y, (U(995) + U(1520)) / 2, PAINT), cylZ(0.028, U(1040) - U(1470), s * 0.2, yt + 1.2, (U(1040) + U(1470)) / 2, METAL, 10)); o.push(boxM(0.07, 0.5, 0.07, s * 0.2, yt + 1.15, U(1040), PAINT), boxM(0.07, 0.34, 0.1, s * 0.2, yt + 1.06, U(1365), PAINT), boxM(0.07, 0.46, 0.05, s * 0.3, yt + 0.92, U(1515), PAINT), t.tube(V(s * 0.3, yt + 0.05, U(1140)), V(s * 0.3, yt + 0.42, U(1100)), 0.05, PAINT, 10), boxM(0.12, 0.4, 0.14, s * 0.3, yt + 0.2, U(1105), PAINT)); }
+  { const [x, z] = [KARL_CRANE.cht[0], U(KARL_CRANE.cht[1] + 60)], g = lathe(q, [[0, 0.055], [0.33, 0.055], [0.33, 0.24], [0.37, 0.24], [0.37, 0]].reverse(), 0, 0, 0, PAINT, 30); g.rotateX(-Math.PI / 2); g.translate(x, yt, z); o.push(g, cylY(0.325, 0.02, x, yt + 0.07, z, [0.012, 0.012, 0.012], 26)); }
+  { const y = KARL_RAIL, S = L2 => L2.map(([u, h]) => [U(u), yt + h]); for (const s of S2) { o.push(t.slab(S([[985, 0.7], [985, 0.5], [1085, 0.26], [1130, 0.26], [1350, 0.54], [1350, 0.74], [1000, 0.74]]), s * 0.27, s * 0.32), boxM(0.1, 0.09, U(995) - U(1520), s * 0.3, yt + y, (U(995) + U(1520)) / 2, PAINT), cylZ(0.028, U(1040) - U(1470), s * 0.37, yt + 1.12, (U(1040) + U(1470)) / 2, METAL, 10)); o.push(boxM(0.05, 0.42, 0.07, s * 0.37, yt + 0.97, U(1040), PAINT), boxM(0.05, 0.42, 0.1, s * 0.37, yt + 0.97, U(1365), PAINT), boxM(0.07, 0.3, 0.05, s * 0.3, yt + 0.82, U(1515), PAINT), t.tube(V(s * 0.3, yt + 0.05, U(1140)), V(s * 0.3, yt + 0.42, U(1100)), 0.05, PAINT, 10), boxM(0.12, 0.4, 0.14, s * 0.3, yt + 0.2, U(1105), PAINT)); }
     for (const u of [1000, 1090, 1180, 1270, 1345, 1430, 1512]) o.push(boxM(0.6, 0.05, 0.07, 0, yt + y - 0.02, U(u), PAINT)); for (const u of [1060, 1220, 1400]) o.push(cylX(0.045, 0.52, 0, yt + y + 0.05, U(u), METAL, 14)); }
   return o;
 }
@@ -90,7 +94,7 @@ export function flakMount(q, { y0, H, tz }) {
   { const g = new THREE.LatheGeometry([[0.6, 0.02], [0.6, 0.07], [0.5, 0.09], [0.36, 0.3], [0.31, 0.62], [0.34, 0.66], [0.34, 0.74], [0, 0.74]].map(([r, y]) => new THREE.Vector2(r, y)), 32); g.translate(0, y0, tz); o.push(q.paint(g, PAINT)); }
   for (let i = 0; i < 14; i++) { const a = i / 7 * Math.PI; o.push(cylY(0.022, 0.03, Math.sin(a) * 0.54, y0 + 0.09, tz + Math.cos(a) * 0.54, METAL, 6)); } for (let i = 0; i < 6; i++) { const a = i / 3 * Math.PI; o.push(boxM(0.03, 0.4, 0.14, Math.sin(a) * 0.42, y0 + 0.28, tz + Math.cos(a) * 0.42, PAINT, a)); }
   for (const s of S2) { o.push(t.slab([[-0.36, 0.7], [0.3, 0.7], [0.2, H * 0.95 + 0.16], [-0.24, H * 0.95 + 0.16]].map(([z, y]) => [z + tz, y + y0]), s * 0.27 - 0.03, s * 0.27 + 0.03), cylX(0.13, 0.12, s * 0.28, gy, tz, METAL, 20), cylX(0.06, 0.16, s * 0.28, gy, tz, DARK, 12));
-    o.push(boxM(0.2, 0.3, 0.3, s * 0.42, y0 + 0.78, tz - 0.05, PAINT)); hand(q, t, o, s * 0.68, y0 + 0.82, tz - 0.08, 0.15); hand(q, t, o, s * 0.62, y0 + 0.62, tz - 0.34, 0.11);
+    o.push(boxM(0.2, 0.3, 0.3, s * 0.42, y0 + 0.78, tz - 0.05, PAINT)); if (s < 0) hand(q, t, o, -0.62, y0 + 0.72, tz + 0.12, 0.11);
     // half of the shield, bent back at its outer edge, with struts, bolts and a sight flap
     const X = SH.x, a = SH.slot; o.push(t.plate(s > 0 ? [p(a, SH.yb), p(X, SH.yb), p(X, SH.yt - 0.16), p(X - 0.16, SH.yt), p(a, SH.yt)] : [p(-X, SH.yb), p(-a, SH.yb), p(-a, SH.yt), p(-X + 0.16, SH.yt), p(-X, SH.yt - 0.16)], 0.02));
     { const w = [p(s * X, SH.yb + 0.06), p(s * X, SH.yt - 0.18), p(s * (X + 0.06), SH.yt - 0.5, -0.62), p(s * (X + 0.06), SH.yb + 0.42, -0.34)]; o.push(t.plate(s > 0 ? w : w.reverse(), 0.016)); }
@@ -98,17 +102,19 @@ export function flakMount(q, { y0, H, tz }) {
     o.push(t.tube(p(s * 0.55, SH.yb, -0.03), V(s * 0.42, y0 + 0.08, tz + 0.5), 0.022, METAL, 7)); }
   o.push(t.plate([p(-SH.slot, SH.yt - 0.24), p(SH.slot, SH.yt - 0.24), p(SH.slot, SH.yt), p(-SH.slot, SH.yt)], 0.02)); { const c = p(0.6, 1.42, 0.02); o.push(boxM(0.2, 0.12, 0.03, c.x, c.y, c.z, DARK, 0, -0.35)); }
   // ready rounds in their rack behind the right half, seats
-  for (let i = 0; i < 3; i++) for (let k = 0; k < 2; k++) { const y = y0 + 1.12 + i * 0.15, x = -0.62 - k * 0.15, z = tz + shZ(1.12 + i * 0.15) - 0.42; o.push(q.cylZ(0.055, 0.5, x, y, z, BRASS, 14), q.cylZ(0.06, 0.02, x, y, z - 0.25, METAL, 14)); } o.push(boxM(0.4, 0.03, 0.42, -0.7, y0 + 1.03, tz + 0.24, PAINT), boxM(0.03, 0.5, 0.36, -0.48, y0 + 1.25, tz + 0.2, PAINT));
+  // (the rounds themselves are drawn one by one: breech.js, places: flakSlots)
+  { const z = tz - 0.4, x = -0.695, y = y0 + 1.05; for (const i of [0, 1, 2]) o.push(boxM(0.33, 0.016, 0.62, x, y + i * 0.15, z, PAINT)); o.push(boxM(0.33, 0.016, 0.62, x, y + 0.45, z, PAINT)); for (const a of [-0.165, 0, 0.165]) o.push(boxM(0.014, 0.46, 0.62, x + a, y + 0.225, z, PAINT)); for (const [a, b] of [[-0.15, 0.03], [0.15, 0.4]]) o.push(t.tube(V(x + a, y + b, z + 0.28), p(x + a, 1.05 + b, -0.02), 0.02, METAL, 7)); o.push(t.tube(V(x + 0.15, y, z - 0.1), V(-0.3, y0 + 0.78, tz - 0.12), 0.024, METAL, 8)); }
   o.push(boxM(0.34, 0.05, 0.32, 0.72, y0 + 0.42, tz - 0.42, DARK), t.tube(V(0.72, y0 + 0.4, tz - 0.42), V(0.34, y0 + 0.24, tz - 0.12), 0.03, METAL, 8), boxM(0.12, 0.16, 0.16, 0.42, gy + 0.12, tz + 0.05, DARK), boxM(0.07, 0.05, 0.02, 0.42, gy + 0.15, tz + 0.14, GLASS));
   return o;
 }
+export const FLAK_BZ = -0.45, flakSlots = (y0, tz) => [2, 1, 0].flatMap(i => [-0.6125, -0.7775].map(x => [x, y0 + 1.125 + i * 0.15, tz - 0.42])); // how far back the breech stands; the ready rounds, first taken first
 export function flakCradle(q, { gy, pz }) {
   const { boxM, cylX, cylZ, PAINT, DARK, METAL } = q, t = tools(q), o = [], C = (r, l, x, y, z, c = PAINT) => o.push(cylZ(r, l, x, gy + y, pz + z, c, 20));
   o.push(boxM(0.3, 0.14, 2.3, 0, gy - 0.17, pz + 0.55, PAINT)); for (const z of [0.1, 0.75, 1.4]) o.push(boxM(0.32, 0.34, 0.07, 0, gy - 0.05, pz + z, PAINT)); C(0.13, 0.4, 0, 0, 1.5);
   C(0.115, 1.6, 0, 0.27, 0.35); C(0.125, 0.06, 0, 0.27, 1.1, METAL); C(0.125, 0.06, 0, 0.27, -0.42, METAL); C(0.06, 0.12, 0, 0.27, 1.2, METAL); // recuperator over the barrel, recoil brake under it
   C(0.09, 1.7, 0, -0.33, 0.6); C(0.05, 0.3, 0, -0.33, 1.55, METAL); C(0.1, 0.05, 0, -0.33, 1.44, METAL);
   { const g = new THREE.TorusGeometry(0.52, 0.045, 6, 24, 1.9); g.rotateZ(Math.PI + 0.3); g.rotateY(-Math.PI / 2); g.translate(0.13, gy - 0.02, pz - 0.05); o.push(q.paint(g, DARK)); } // toothed elevation arc
-  for (const x of S2) o.push(boxM(0.05, 0.3, 1.0, x * 0.17, gy, pz - 0.5, PAINT)); C(0.13, 0.7, 0, 0, -0.55, METAL); o.push(boxM(0.38, 0.4, 0.44, 0, gy, pz - 1.12, METAL), boxM(0.05, 0.05, 0.9, 0.24, gy - 0.12, pz - 1.5, METAL), boxM(0.05, 0.05, 0.9, -0.1, gy - 0.18, pz - 1.5, METAL), boxM(0.3, 0.02, 0.8, 0.07, gy - 0.18, pz - 1.55, PAINT), boxM(0.08, 0.1, 0.5, 0.26, gy + 0.05, pz - 1.0, PAINT), t.tube(V(0.26, gy + 0.05, pz - 1.2), V(0.26, gy + 0.05, pz - 1.75), 0.018, METAL, 7), cylX(0.03, 0.3, 0.2, gy + 0.2, pz - 0.75, METAL, 10));
+  for (const x of S2) o.push(boxM(0.05, 0.3, 1.0, x * 0.17, gy, pz - 0.5, PAINT)); C(0.13, 0.7, 0, 0, -0.55, METAL); o.push(boxM(0.05, 0.05, 0.9, 0.24, gy - 0.12, pz - 1.5, METAL), boxM(0.05, 0.05, 0.9, -0.1, gy - 0.18, pz - 1.5, METAL), boxM(0.3, 0.02, 0.8, 0.07, gy - 0.18, pz - 1.55, PAINT), boxM(0.08, 0.1, 0.5, 0.26, gy + 0.05, pz - 1.0, PAINT), t.tube(V(0.26, gy + 0.05, pz - 1.2), V(0.26, gy + 0.05, pz - 1.75), 0.018, METAL, 7), cylX(0.03, 0.3, 0.2, gy + 0.2, pz - 0.75, METAL, 10));
   return o;
 }
 // the armoured Sd.Kfz. 8: bonnet widening from a narrow front, cab with a flap, round wings, sheet over the tracks, bed with wicker cases
@@ -188,3 +194,39 @@ export function strvKit(q, g) {
 }
 // the barrel: thin tube, short collar at the muzzle, a sleeve ahead of the housing; z from inside the hull to the muzzle
 export const strvTube = (q, x, y, z0, z1, zN, cal) => { const b = cal / 2, a = zN - 0.55, c = zN - 1.2, P = [[b, z1 - 0.012], [b + 0.045, z1], [b + 0.053, z1 - 0.02], [b + 0.053, z1 - 0.26], [b + 0.03, z1 - 0.29], [b + 0.036, a + 0.04], [b + 0.095, a], [b + 0.095, c], [b + 0.05, c - 0.05], [b + 0.05, z0]]; return [lathe(q, P.slice().reverse(), 0, x, y, q.PAINT, 28), lathe(q, [[b, z1 - 0.005], [b, z1 - 0.8], [0, z1 - 0.8]], 0, x, y, [0.025, 0.025, 0.025], 24)]; };
+
+// ------------------------------------------------------------------------------------------------- what the gun crew works with
+// The layer's two handwheels before his seat S (x, y, z): left for the traverse, facing him; right for the elevation, its shaft into the mount.
+// -> still: their columns; wheels: [{ p, ax ('z' facing him | 'x' knob outwards), r, by: 'yaw' | 'el', k (turns per turn), geo }] (geo about its hub, its axis z)
+export function layingGear(q, S, foot, big = null) {
+  const { boxM, cylX, PAINT, METAL, DARK } = q, t = tools(q), [x, y, z] = S, a = [x + 0.17, y + 0.36, z + 0.5], b = [x - 0.17, y + 0.35, z + 0.42], still = [], gear = r => { const o = [t.ring(r, 0.013, 0, 0, 0, METAL, 'z'), q.cylZ(0.026, 0.05, 0, 0, 0, METAL, 12), t.tube(V(r, 0, 0.01), V(r, 0, -0.1), 0.013, METAL, 8), t.tube(V(r, 0, -0.03), V(r, 0, -0.1), 0.02, DARK, 10)]; for (let i = 0; i < 3; i++) { const u = i * Math.PI * 2 / 3; o.push(t.tube(V(0, 0, 0), V(Math.cos(u) * r, Math.sin(u) * r, 0), 0.009, METAL, 6)); } return o; };
+  const c = V(a[0], a[1], a[2]), n = V(0, -Math.sin(TILT), Math.cos(TILT)), e = c.clone().addScaledVector(n, 0.2); still.push(t.tube(c, e, 0.02, METAL, 10), boxM(0.13, 0.16, 0.14, e.x, e.y - 0.02, e.z + 0.04, PAINT), t.tube(V(e.x, e.y - 0.08, e.z + 0.04), V(e.x, foot, e.z + 0.04), 0.03, PAINT, 10), boxM(0.16, 0.02, 0.16, e.x, foot + 0.01, e.z + 0.04, METAL));
+  still.push(t.tube(V(b[0], b[1], b[2]), V(b[0] - 0.13, b[1], b[2]), 0.018, METAL, 10), boxM(0.13, 0.2, 0.18, b[0] - 0.18, b[1] - 0.02, b[2], PAINT), t.tube(V(b[0] - 0.18, b[1] - 0.1, b[2]), V(b[0] - 0.18, foot, b[2]), 0.03, PAINT, 10));
+  const wheels = [{ p: a, ax: 'z', r: 0.105, by: 'yaw', k: 14, geo: gear(0.105) }, { p: b, ax: 'x', r: 0.105, by: 'el', k: 18, geo: gear(0.105) }];
+  if (big) { const o = [t.ring(0.42, 0.016, 0, 0, 0, METAL, 'z'), t.ring(0.3, 0.012, 0, 0, 0.04, METAL, 'z'), q.cylZ(0.05, 0.1, 0, 0, 0, METAL, 14), t.tube(V(0.42, 0, 0), V(0.42, 0, -0.14), 0.02, DARK, 8)]; for (let i = 0; i < 6; i++) { const u = i * Math.PI / 3; o.push(t.tube(V(0, 0, 0), V(Math.cos(u) * 0.42, Math.sin(u) * 0.42, 0), 0.011, METAL, 6)); } wheels.push({ p: big, ax: 'x', r: 0.42, by: 'el', k: 5, geo: o }); }
+  return { still, wheels };
+}
+export const TILT = 0.35; // the traversing wheel leans towards the layer
+// The deck on the right of a big gun with the open ammunition crate at its rear: shells in the inner columns, charges in the outer ones, standing.
+// x0 = its inner edge (>= 0, mirrored), y = the deck. -> { S, C: places of the bases, first taken first; n; stand; up }
+export function ammoDeck(q, o, { x0, y, tz, cal }) {
+  const { boxM, PAINT, METAL, DARK } = q, t = tools(q), ps = cal + 0.05, pc = cal * 1.2 + 0.035, w = 2 * ps + 2 * pc + 0.05, x1 = x0 + w + 0.06, zf = tz - 1.52, zr = zf - 2 * pc - 0.05, z0 = zr - 0.04, z1 = tz + 0.1;
+  grate(q, o, -x0, -x1, z0, z1, y + 0.02); const run = (a, b, n) => { for (let i = 0; i <= n; i++) { const p = a.clone().lerp(b, i / n); o.push(t.tube(p, p.clone().add(V(0, 0.92, 0)), 0.016, PAINT, 6)); } for (const v of [0.92, 0.5]) o.push(t.tube(a.clone().add(V(0, v, 0)), b.clone().add(V(0, v, 0)), 0.018, PAINT, 6)); }; run(V(-x1, y, z0), V(-x1, y, z1), 4); run(V(-x1, y, z0), V(-x0, y, z0), 2);
+  const xc = -x0 - 0.03 - w / 2, zc = (zf + zr) / 2, h = 0.3; o.push(boxM(w, 0.03, zf - zr, xc, y + 0.03, zc, DARK)); for (const s of S2) { o.push(boxM(w + 0.04, h, 0.03, xc, y + h / 2 + 0.01, zc + s * (zf - zr) / 2, PAINT), boxM(0.03, h, zf - zr, xc + s * w / 2, y + h / 2 + 0.01, zc, PAINT), boxM(w + 0.06, 0.035, 0.05, xc, y + h, zc + s * (zf - zr) / 2, METAL), boxM(0.05, 0.035, zf - zr, xc + s * w / 2, y + h, zc, METAL), boxM(0.05, 0.07, 0.03, xc + s * (w / 2 + 0.03), y + h * 0.7, zc, METAL)); for (const k of [-0.33, 0, 0.33]) o.push(boxM(0.05, h, 0.02, xc + k * w, y + h / 2, zc + s * ((zf - zr) / 2 + 0.02), PAINT)); }
+  o.push(boxM(0.02, h * 0.8, zf - zr, -x0 - 0.055 - 2 * ps, y + h * 0.42, zc, PAINT)); const row = j => zf - 0.025 - (j + 0.5) * pc, S = [], C = []; for (const j of [0, 1]) for (const i of [0, 1]) { S.push([-x0 - 0.055 - (i + 0.5) * ps, y + 0.045, row(j)]); C.push([-x0 - 0.055 - 2 * ps - (i + 0.5) * pc, y + 0.045, row(j)]); }
+  return { kind: 'tray', S, C, y: y + 0.035, x: [-x1 + 0.24, -x0 - 0.2], z: zf + 0.24 };
+}
+
+// The Karl-Gerät's ammunition crane; deck: height of the rear deck, x, z its mast. -> still (metres) and its moving parts about their own origins
+export function karlCrane(q, { x, z, deck }) {
+  const { boxM, cylX, cylY, cylZ, PAINT, DARK, METAL } = q, t = tools(q), H = KARL_CRANE.H, J = KARL_CRANE.jib, r = KARL_CRANE.r, still = [], y = deck + 0.92, xc = x - 0.24;
+  still.push(cylY(0.2, 0.05, x, deck + 0.025, z, PAINT, 22), cylY(0.085, H - 0.06, x, deck + (H - 0.06) / 2, z, PAINT, 20), cylY(0.11, 0.1, x, deck + 0.1, z, PAINT, 20), cylY(0.105, 0.06, x, deck + H - 0.08, z, METAL, 20)); for (let i = 0; i < 8; i++) { const a = i / 4 * Math.PI; still.push(cylY(0.014, 0.03, x + Math.cos(a) * 0.165, deck + 0.06, z + Math.sin(a) * 0.165, METAL, 6)); } for (let i = 0; i < 4; i++) { const a = i / 2 * Math.PI + 0.78; still.push(t.tube(V(x + Math.cos(a) * 0.17, deck + 0.05, z + Math.sin(a) * 0.17), V(x + Math.cos(a) * 0.08, deck + 0.4, z + Math.sin(a) * 0.08), 0.016, PAINT, 6)); }
+  still.push(boxM(0.16, 0.26, 0.22, x - 0.12, y, z, PAINT), cylX(0.09, 0.03, x - 0.21, y, z, METAL, 18), cylX(0.02, 0.1, x - 0.2, y, z, METAL, 8), cylZ(0.055, 0.16, x + 0.13, y + 0.1, z, METAL, 16), cylZ(0.075, 0.015, x + 0.13, y + 0.1, z - 0.08, METAL, 16), cylZ(0.075, 0.015, x + 0.13, y + 0.1, z + 0.08, METAL, 16)); // the winch's gearbox and its drum
+  const head = [cylY(0.1, 0.12, 0, -0.01, 0, PAINT, 20), boxM(0.05, 0.5, 0.12, 0.09, 0.2, 0, PAINT), boxM(0.05, 0.5, 0.12, -0.09, 0.2, 0, PAINT), cylX(0.035, 0.26, 0, 0, 0, METAL, 12), cylX(0.06, 0.12, 0, 0.42, 0, METAL, 16), cylX(0.02, 0.25, 0, 0.42, 0, METAL, 8)];
+  const jib = []; for (const s of S2) { jib.push(t.tube(V(s * 0.075, 0, 0), V(s * 0.045, 0, J), 0.024, PAINT, 8), t.tube(V(s * 0.05, 0.16, 0.45), V(s * 0.04, 0.03, J - 0.05), 0.016, PAINT, 6), t.tube(V(s * 0.075, 0, 0.02), V(s * 0.05, 0.16, 0.45), 0.016, PAINT, 6)); for (let i = 0; i < 6; i++) { const a = 0.45 + i * 0.22, h = 0.16 - i * 0.02; jib.push(t.tube(V(s * 0.065, 0, a), V(s * 0.05, h, a), 0.01, PAINT, 5), t.tube(V(s * 0.065, 0, a), V(s * 0.05, h - 0.02, a + 0.22), 0.01, PAINT, 5)); } } for (let i = 0; i < 7; i++) jib.push(boxM(0.13, 0.02, 0.03, 0, 0, 0.2 + i * 0.25, PAINT)); jib.push(cylX(0.075, 0.05, 0, 0, J, METAL, 18), cylX(0.02, 0.14, 0, 0, J, METAL, 8));
+  const crank = [q.cylZ(0.03, 0.06, 0, 0, 0, METAL, 12), boxM(2 * r + 0.03, 0.032, 0.014, 0, 0, -0.01, METAL)]; for (const s of S2) crank.push(t.tube(V(s * r, 0, 0), V(s * r, 0, -0.13), 0.015, DARK, 8)); // two handles, both hands on it
+  const hook = [cylY(0.06, 0.12, 0, 0.1, 0, [0.5, 0.36, 0.03], 16), cylX(0.055, 0.05, 0, 0.18, 0, METAL, 16), t.ring(0.04, 0.012, 0, 0.03, 0, METAL, 'z')], arms = [boxM(1.0, 0.05, 0.09, 0, -0.02, 0, METAL)]; for (const s of S2) arms.push(boxM(0.035, 1.0, 0.08, s * 0.5, -0.5, 0, METAL), cylX(0.075, 0.05, s * 0.5, -1.0, 0, METAL, 18));
+  return { still, crank: [xc, y, z], parts: { crM: head, crJ: jib, crK: crank, crH: hook, crA: arms } };
+}
+// its breech's door, hinged on the left
+export const karlGate = q => { const o = [q.cylZ(0.355, 0.07, -0.41, 0, -0.045, q.METAL, 34), q.cylZ(0.3, 0.05, -0.41, 0, -0.09, q.PAINT, 30), q.cylZ(0.06, 0.07, -0.41, 0, -0.12, q.METAL, 16), q.boxM(0.42, 0.1, 0.05, -0.2, 0.0, -0.1, q.PAINT), q.cylY(0.035, 0.3, 0, 0, -0.06, q.METAL, 12), q.boxM(0.03, 0.03, 0.12, -0.62, 0, -0.14, q.METAL)]; for (let i = 0; i < 8; i++) { const a = i / 4 * Math.PI; o.push(q.cylZ(0.018, 0.03, -0.41 + Math.cos(a) * 0.25, Math.sin(a) * 0.25, -0.12, q.METAL, 6)); } return o; };

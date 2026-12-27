@@ -3,6 +3,15 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 162, title: 'Isi ulang manual yang nyata, crane Karl, dan logo', items: [
+    'Pengisi Koksan, Malka, M107, dan Bufla kini berjalan ke kotak amunisi, mengambil peluru yang ada di sana dengan kedua tangan, lalu membawanya ke meriam. Peluru di kotak berkurang satu per satu dan diisi lagi setelah kosong.',
+    'Karl-Gerät punya crane yang mengangkat peluru dan isian ke rel, lalu mendorongnya ke laras. Krunya bertambah dua orang: satu pengisi lagi dan satu operator crane. Bila salah satunya tewas, isi ulang lebih lambat.',
+    'Meriam Karl-Gerät tidak lagi berbelok sendiri: kendaraannya yang berputar ke arah sasaran. Tulisan di sisinya kini K17.',
+    'Gunner di kendaraan terbuka memegang dua setir yang benar-benar berputar mengikuti arah dan ketinggian meriam.',
+    'Logo K17 Project Studio kini ada di setiap kendaraan.',
+    'Intro dan layar loading memakai animasi logo K17 Project Studio yang baru.',
+    'Kamera kill dikecilkan dan dipindah ke pojok supaya tidak menutupi layar.',
+  ] },
   { id: 161, title: 'Karl, Bufla, dan Strv 103 lebih mirip aslinya', items: [
     'Strv 103 dibentuk ulang dari gambar aslinya: badan rendah berbentuk baji, laras keluar langsung dari pelat depan, pagar baja, bilah dozer, dan kisi mesin di samping meriam.',
     'Roda Strv 103 kini memakai lengan ayun dan silinder hidrolik yang terlihat memanjang dan memendek. Meriamnya paten di badan: arah serta naik-turunnya ikut badan tank.',

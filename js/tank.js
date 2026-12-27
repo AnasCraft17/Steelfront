@@ -1,6 +1,6 @@
 // Tank: model splitting (hull / turret / mantlet / barrel / wheels / tracks), vehicle physics,
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
-import { addPort, setupReload, startCycle, updateReload, loadElev } from './breech.js';
+import { addPort, setupReload, startCycle, updateReload, loadElev, layWheels } from './breech.js';
 import * as THREE from 'three';
 import { snapTrack, isSprocket } from './trackstrip.js';
 import { TrackSag, SAG_PARS, SAG_N } from './tracksag.js';
@@ -9,6 +9,7 @@ import { SURF, WATER_Y, HALF } from './terrain.js';
 import { rayAABB } from './world.js';
 import { PartBatch } from './partbatch.js';
 import { CrewView, crewBoxes } from './crew.js';
+import { putEmblem, emblemState } from './emblem.js';
 
 export const WATER_LIMIT = 20;         // seconds a tank can stay in deep water (> 1.2 m) before it floods and sinks (crew lost)
 export const S = 0.92;                 // model units -> metres
@@ -935,7 +936,7 @@ export class Tank {
       const I = this.rocketMesh = new THREE.InstancedMesh(q.geo, m, P.pos.length), X = new THREE.Matrix4(); P.pos.forEach((v, i) => I.setMatrixAt(P.pos.length - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; this.barrelRecoil.add(I); }
     this.gunElev = 0; setupReload(this, model, mk); // ejection port, the howitzer's breech
-    this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil }; this.crewV = new CrewView(this);
+    this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil }; this.crewV = new CrewView(this); putEmblem(this, model);
     // a rocket launcher added to the tank: on the turret (turns with it) or on the hull (turns by itself), raised about its trunnions
     this.ln = null; if (this.M.addRk) { const A = this.M.addRk, on = A.own ? this.body : this.turret, o = A.own ? new THREE.Vector3() : this.M.turretPivot, L = this.ln = { n: A.n, res: A.n, yaw: 0, el: 0, on: false, T: null, t: 0, rT: 0, idle: 99, solT: 0 };
       L.G = new THREE.Group(); L.G.position.copy(A.pivot).sub(o); on.add(L.G); const tw = mk('lnT', L.G); tw.position.copy(A.pivot).negate(); L.E = new THREE.Group(); L.G.add(L.E); L.F = new THREE.Group(); L.F.position.copy(A.pivot).negate(); L.E.add(L.F); mk('lnF', L.F); if (A.link) { L.rod = new THREE.Group(); on.add(L.rod); L.rod0 = this.M.turretPivot.clone().negate(); mk('lnL', L.rod); }
@@ -955,6 +956,7 @@ export class Tank {
     this.input = { throttle: 0, steer: 0, brake: false, fire: false, mg: false };
     this.alive = true; this.knocked = false; this.catastrophic = false;
     this.modules = {}; for (const m of this.M.modules) this.modules[m.id] = { ...m, hp: m.hp, max: m.hp };
+    for (const m of this.M.helpers || []) this.modules[m.id] = { id: m.id, name: m.name, crew: true, helper: true, hp: 100, max: 100 }; // (more men at the gun: each one lost makes loading slower)
     for (const k of Object.keys(EXT_MODULES)) this.modules[k] = { id: k, name: (this.M.extNames && this.M.extNames[k]) || EXT_MODULES[k], hp: 100, max: 100, ext: true };
     if (this.M.addRk) this.modules.launcher = { id: 'launcher', name: 'Peluncur roket', hp: 100, max: 100, ext: true };
     this.fire = null; this.extinguishers = 2; this.autoHalon = true; this.repairKits = 2; this.repairing = 0;
@@ -1405,7 +1407,6 @@ export class Tank {
   }
   sync() {
     if (this.spade) { const u = this.deploy, e = u * u * (3 - 2 * u); this.spade.rotation.x = this.spadeDown * e; }
-    if (this.crewV) this.crewV.update();
     this.root.position.set(this.pos.x, this.y, this.pos.z);
     this.root.rotation.set(0, this.yaw, 0);
     const HA = this.M.hullAim ? this.gunElev : 0; // (Strv 103: the gun is fixed, the suspension tips the whole hull)
@@ -1415,6 +1416,7 @@ export class Tank {
     // the stabiliser also holds the gun against the hull vibration (the part along the gun's line), so the
     // barrel stays steady in the world while the hull rumbles; without stabiliser it shakes with the hull
     this.gun.rotation.x = HA - this.gunElev - (this.stab ? (this.vib || 0) * Math.cos(this.turretYaw) : 0); if (this.ln && this.ln.rod) this.lnLink();
+    layWheels(this); emblemState(this); if (this.crewV) this.crewV.update(); // (after the gun: his hands go to its wheels and its breech)
     this.barrelRecoil.position.z = -this.recoil;
     if (this.rocketMesh) this.rocketMesh.count = this.rails;
     this.root.updateMatrix(); this.root.matrixWorld.copy(this.root.matrix); frameChain(this.root); // the frames hits, guns and cameras work in; the meshes follow when they are drawn
@@ -1642,7 +1644,7 @@ export class Tank {
   }
   reloadDuration() {
     let t = this.reloadTime;
-    if (this.modules.loader.hp <= 0 || this.loaderBusy) t *= 2.4;
+    if (this.modules.loader.hp <= 0 || this.loaderBusy) t *= 2.4; for (const m of this.M.helpers || []) if (this.modules[m.id].hp <= 0) t *= 1.35;
     if (this.modules.breech.hp < 50) t *= 1.5;
     if (this.M.rocket) t *= this.railN || 1; // reloadTime is one rocket's
     if (this.fromHull) t *= 2.2; // loader reaches down into the hull rack
@@ -1861,7 +1863,7 @@ export class Tank {
       const total = this.reloadDuration(), f = 1 - this.reloadT / total;
       if (this.M.rocket) { while (this.railF < this.railN && f * this.railN >= this.railF + 1 - 1e-6) { this.railF++; if (this.ammo.HE > 0) { this.ammo.HE--; this.rails++; } if (this.isPlayer) this.game.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.5, own: true }); } }
       else if (this.isPlayer) {
-        const Q = this.hbr ? this.hbr.D ? [0.03, 0.46, 0.78] : [0.05, 0.33, 0.71] : [0.15, 0.55, 0.92];
+        const Q = this.hbr ? this.hbr.D ? [0.03, 0.46, 0.78] : this.M.hbr.karl ? [0.03, 0.3, 0.8] : this.M.hbr.bz ? [0.05, 0.46, 0.58] : [0.04, 0.4, 0.78] : [0.15, 0.55, 0.92];
         if (this.reloadStage === 0 && f > Q[0]) { this.reloadStage = 1; this.game.audio.reload(0); }
         if (this.reloadStage === 1 && f > Q[1]) { this.reloadStage = 2; this.game.audio.reload(1); }
         if (this.reloadStage === 2 && f > Q[2]) { this.reloadStage = 3; this.game.audio.reload(2); }
@@ -2223,7 +2225,7 @@ export class Tank {
     }
     if (this.isPlayer && this.game.crewVoice) { // damage report over the intercom
       const half = before >= 50 && m.hp < 50;
-      const say = m.crew ? (destroyed ? 'd_' + id : null) : ({
+      const say = m.crew ? (destroyed ? 'd_' + (m.helper ? 'loader' : id) : null) : ({
         engine: destroyed ? 'engineX' : half ? 'engine' : null, trans: half || destroyed ? 'trans' : null,
         trackL: destroyed ? (this.M.drive === 'wheel' ? 'wheel' : 'trackL') : null, trackR: destroyed ? (this.M.drive === 'wheel' ? 'wheel' : 'trackR') : null,
         barrel: destroyed ? 'barrel' : null, breech: half || destroyed ? 'breech' : null, optics: destroyed ? 'optics' : null, turretDrive: destroyed ? 'tdrive' : null,
@@ -2244,8 +2246,8 @@ export class Tank {
   // seen by the infrared camera (artillery view): the whole vehicle glows by its heat, 0 = ordinary look
   setHeat(h) { if (h === (this.heat || 0)) return; this.heat = h; for (const e of this.mats) { const m = e.m; if (!m.emissive) continue; if (!e.em) e.em = m.emissive.clone(); if (h) m.emissive.setScalar(h * (e.track ? 0.6 : this.game.night ? 0.8 : 1.15)); else m.emissive.copy(e.em); } }
   // ---- repair kit: the crew fixes every damaged (non-crew) module and re-fits broken tracks. Needs ~8 s standing still.
-  isCrew(id) { const d = this.M.modules.find(m => m.id === id) || MODULE_DEF[id]; return !!(d && d.crew); }
-  crewIds() { return this.M.modules.filter(m => m.crew).map(m => m.id); }
+  isCrew(id) { const d = this.M.modules.find(m => m.id === id) || MODULE_DEF[id] || this.modules[id]; return !!(d && d.crew); }
+  crewIds() { return [...this.M.modules.filter(m => m.crew), ...(this.M.helpers || [])].map(m => m.id); }
   needsRepair() { return Object.entries(this.modules).some(([id, m]) => !this.isCrew(id) && m.hp < 100) || !this.tracks.L.g || !this.tracks.R.g || this.wheels.some(w => w.gone); }
   startRepair() {
     if (!this.alive) return 'mati';
@@ -2280,7 +2282,7 @@ export class Tank {
   }
   finishMed() {
     this.healing = 0;
-    const ids = ['gunner', 'driver', 'loader', 'commander', 'radio'].filter(i => this.isCrew(i)), k = ids.find(i => this.modules[i].hp <= 0) || ids.reduce((a, b) => this.modules[a].hp <= this.modules[b].hp ? a : b);
+    const ids = ['gunner', 'driver', 'loader', 'commander', 'radio', 'load2', 'crane'].filter(i => this.modules[i] && this.isCrew(i)), k = ids.find(i => this.modules[i].hp <= 0) || ids.reduce((a, b) => this.modules[a].hp <= this.modules[b].hp ? a : b);
     const m = this.modules[k]; m.hp = Math.max(m.hp, m.hp <= 0 ? 55 : 85);
     if (k === 'driver') { this.swap.driver = 0; this.loaderBusy = false; }
     if (k === 'gunner') this.swap.gunner = 0;

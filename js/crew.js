@@ -5,6 +5,7 @@
 //  * everybody, inside too, in the garage's x-ray, the hit camera and the kill camera: crewInner
 // A man's origin is the seat under his hips, or his soles when he stands; metres, z ahead, x to his left.
 import * as THREE from 'three';
+import { roundAt, trayAt, gunPoint, gripOf, karlRound, crankGrip, PICKS, LAID, PUSHED } from './breech.js';
 
 const K = 1 / 0.92, H = { sit: 0.97, stand: 1.82, load: 1.72 }; // height of the helmet over the origin
 const SEATED = new Set(['driver', 'gunner', 'sit']);
@@ -38,16 +39,16 @@ export const POSES = {
   duck: pose({ lean: 24, neck: [18, 0, 0], head: [10, 0, 0], k: [0.2, -0.86, 0.5], a: [0.02, -0.9, -0.44], hL: [0.24, 1.30, 0.34], hR: [0.24, 1.30, 0.34], p: RIMP, d: [-0.4, 0, 1], n: [0, -1, 0] }),
   mg: pose({ lean: 6, neck: [4, 0, 0], h: [0.075, 1.215, 0.30], p: [1, -0.8, -0.35], d: [-0.05, 0.25, 1], n: [-1, -0.1, 0], kL: [0.12, -1, 0.2], kR: [0.16, -1, -0.12], aL: [0.02, -1, -0.12] }),
   stand: pose({ lean: 3, h: [0.25, 0.93, 0.13], p: [0.5, -0.1, -1], d: [-0.05, -1, 0.25], n: [-1, 0, 0] }),
-  loader: pose({ lean: 8, neck: [10, 0, 0], k: [0.2, -0.95, 0.3], a: [0.02, -0.95, -0.26], t: [0.25, -0.2, 1], hL: [0.095, 1.152, 0.33], hR: [0.23, 1.082, 0.24], pL: [1, -0.8, -0.4], pR: [1, -0.4, -0.9], dL: [-1, 0.15, 0.35], dR: [-0.7, 0.05, 0.8], nL: [0, 1, -0.35], nR: [0, 1, -0.2] }),
-  grab: pose({ lean: 46, neck: [-6, 0, 0], k: [0.25, -0.8, 0.62], a: [0.02, -0.85, -0.5], t: [0.25, -0.2, 1], hL: [0.10, 0.80, 0.56], hR: [0.20, 0.74, 0.50], p: [1, -0.1, -0.3], dL: [-1, -0.2, 0.4], dR: [-0.8, -0.2, 0.6], n: [0, 1, -0.2] }),
-  ram: pose({ lean: 25, neck: [-6, 0, 0], kL: [0.12, -0.9, 0.5], kR: [0.14, -1, -0.22], aL: [0.02, -0.98, -0.2], aR: [0.02, -0.9, -0.42], hL: [0.10, 1.20, 0.60], hR: [0.10, 1.16, 0.50], p: [1, -0.8, -0.2], d: [-0.2, 0.25, 1], n: [-0.4, 0.6, 0.5] }),
+  loader: null, // = stand
   sit: pose({ lean: 3, ...KNEE, h: [0.15, 1.017, 0.33], p: [1, -0.4, -0.7], d: [-0.25, -0.15, 1], n: [0, -1, 0] }),
   deadstand: pose({ lean: 52, side: 14, neck: [22, 0, 0], head: [18, 0, 10], k: [0.12, -1, 0.28], a: [0.02, -1, -0.3], rel: 1, hL: [0.09, -0.50, 0.16], hR: [0.07, -0.46, 0.24], p: [1, 0.1, -0.6], d: [-0.1, -1, 0.3], n: [-0.2, 0, -1], dy: -0.1 }),
   deadsit: pose({ lean: 24, side: -12, tw: 8, neck: [26, 0, 0], head: [16, 0, -14], k: [0.42, 0, 1], a: [0.1, -1, 0.2], rel: 1, h: [0.035, -0.53, 0.05], p: [1, 0, -0.7], d: [0, -1, 0.2], n: [-1, 0, 0.1] }),
 };
+POSES.loader = POSES.stand;
 export function mix(A, B, u) { if (u <= 0) return A; if (u >= 1) return B; const P = {}; for (const k in A) { const a = A[k], b = B[k]; P[k] = typeof a === 'number' ? a + (b - a) * u : a.map((v, i) => v + (b[i] - v) * u); } if (A.rel !== B.rel) P.mixRel = [A, B, u]; return P; }
 
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), q0 = Q(), q1 = Q(), v0 = V(), v1 = V(), v2 = V(), v3 = V(), v4 = V();
+const ramp = (f, a, b) => ease((f - a) / (b - a));
 const spin = (q, ax, deg) => q.premultiply(q0.setFromAxisAngle(ax, deg * D2R));
 export class Man {
   // seat: his origin is the seat (else the soles); pack: with the roll and bags on his back
@@ -61,9 +62,25 @@ export class Man {
   turnTo(n, tip, dir) { // the bone from n to `tip` (rest places) points along dir, turned as little as possible from its parent
     const J = RIG.J, w = this.W[n].copy(this.W[PAR[n]]); v0.copy(J[tip]).sub(J[n]).normalize().applyQuaternion(w); return w.premultiply(q0.setFromUnitVectors(v0, v1.copy(dir).normalize()));
   }
+  spine(P) {
+    const W = this.W; this.P.root.copy(RIG.J.root); W.root.identity(); let q = W.spA.identity(); spin(q, X, P.lean / 2); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spA'); q = W.spB.copy(W.spA); spin(q, X, P.lean / 2); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spB');
+  }
+  // how far he is shifted up (seat) or down (bent legs): what set() adds after the arms
+  drop(P) {
+    const J = RIG.J; if (this.seat) return 0.115 - J.root.y + P.dy; const l1 = J['th.L'].distanceTo(J['sh.L']), l2 = J['sh.L'].distanceTo(J['ft.L']), n = a => a[1] / Math.hypot(...a);
+    return J['ft.L'].y - J['th.L'].y - Math.min(l1 * n(P.kL) + l2 * n(P.aL), l1 * n(P.kR) + l2 * n(P.aR)) + P.dy;
+  }
+  // pose P with the hands at H = [left, right], each { w: wrist, d, n } in his own frame (over his seat or soles); standing, he bends
+  // his back and, for something low, his knees just as far as his arms need
+  hold(P, H) {
+    const put = R0 => { const dy = this.drop(R0); H.forEach((q, i) => { const c = i ? 'R' : 'L', m = i ? -1 : 1; R0['h' + c] = [q.w.x * m, q.w.y - dy, q.w.z]; R0['d' + c] = [q.d.x * m, q.d.y, q.d.z]; R0['n' + c] = [q.n.x * m, q.n.y, q.n.z]; if (q.p) R0['p' + c] = q.p; }); return R0; };
+    if (this.seat) return put({ ...P }); const squat = clamp((1.0 - Math.min(H[0].w.y, H[1].w.y)) / 0.4, 0, 1), L = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+    const at = u => { const c = u * squat, R0 = { ...P, lean: P.lean + u * 58 }; for (const e of 'LR') { R0['k' + e] = L(P['k' + e], [0.3, -0.52, 0.85], c); R0['a' + e] = L(P['a' + e], [-0.02, -0.74, -0.67], c); } R0.neck = [P.neck[0] + 6 - u * 14, P.neck[1], 0]; return put(R0); };
+    const far = R0 => { this.spine(R0); let d = 0; for (const e of 'LR') { const o = this.joint('ua.' + e), h = R0['h' + e]; d = Math.max(d, Math.hypot(h[0] * (e === 'R' ? -1 : 1) - o.x, h[1] - o.y, h[2] - o.z)); } return d; };
+    let a = 0, b = 1; if (far(at(0)) <= 0.49) return at(0); for (let i = 0; i < 7; i++) { const u = (a + b) / 2; if (far(at(u)) > 0.49) a = u; else b = u; } return at(b);
+  }
   set(P, look = null) {
-    const J = RIG.J, W = this.W, S = this.P, B = this.B, k = [1, -1]; S.root.copy(J.root); W.root.identity();
-    let q = W.spA.identity(); spin(q, X, P.lean / 2); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spA'); q = W.spB.copy(W.spA); spin(q, X, P.lean / 2); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spB');
+    const J = RIG.J, W = this.W, S = this.P, B = this.B, k = [1, -1]; let q; this.spine(P);
     for (const n of ['neck', 'head']) { this.joint(n); q = W[n].copy(W[PAR[n]]); const a = P[n]; spin(q, Z, a[2]); spin(q, X, a[0] + (look ? look[1] / 2 : 0)); spin(q, Y, a[1] + (look ? look[0] / 2 : 0)); }
     let low = 9;
     for (let i = 0; i < 2; i++) { const s = i ? '.R' : '.L', c = i ? 'R' : 'L', m = k[i]; this.joint('th' + s); const a = P['k' + c], b = P['a' + c], t = P['t' + c];
@@ -95,6 +112,8 @@ export function crewSpots(M) {
   }
   return M._crewSpots = L;
 }
+// men besides the stations' (prof.helpers): drawn and hit like the others in the open
+const helperSpots = M => M._helpSpots || (M._helpSpots = (M.helpers || []).map(({ id, role, q }) => ({ id, role, pose: q.pose, part: q.part, p: q.p.map(v => v * K), yaw: q.yaw || 0, s: 1, out: true, y0: q.p[1] * K })));
 const deadPose = q => q.pose === 'commander' || q.pose === 'mg' ? POSES.deadstand : POSES.deadsit;
 // a loader who falls sits on the floor
 function settle(o, q, k) { o.position.set(...q.p); if (q.pose === 'loader') o.position.y -= 0.72 * q.s * K * k; o.scale.setScalar(K * q.s); }
@@ -119,18 +138,16 @@ export function crewFall(m, u) { const q = m.userData.spot; u = ease(u); m.userD
 export const crewWarm = () => RIG ? ['crew', 'dmg', 'dead'].map(k => { const o = new Man(true, crewXray(k)); o.set(POSES.sit); return o.m; }) : [];
 
 // ---------------------------------------------------------------- the men who can be seen on a tank in the field
-let BINO = null, ROUND = null;
+let BINO = null;
 const binoMesh = () => { if (!BINO) { const c = (r0, r1, l, x, z) => { const g = new THREE.CylinderGeometry(r1, r0, l, 10); g.rotateX(Math.PI / 2); g.translate(x, 0, z); return g; }, L = [c(0.019, 0.026, 0.1, 0.034, 0.05), c(0.019, 0.026, 0.1, -0.034, 0.05), c(0.014, 0.014, 0.05, 0.032, -0.02), c(0.014, 0.014, 0.05, -0.032, -0.02), c(0.01, 0.01, 0.07, 0, 0.03)]; BINO = join(L); } return new THREE.Mesh(BINO, mat('bino', () => new THREE.MeshStandardMaterial({ color: 0x15160f, roughness: 0.6 }))); };
-const roundMesh = () => { if (!ROUND) { ROUND = new THREE.LatheGeometry([[0.001, -1.9], [0.5, -1.9], [0.5, 0.6], [0.44, 1.2], [0.3, 1.75], [0.08, 2.15], [0.001, 2.18]].map(([a, b]) => new THREE.Vector2(a, b)), 14); } return new THREE.Mesh(ROUND, mat('round', () => new THREE.MeshStandardMaterial({ color: 0x4d5138, roughness: 0.55, metalness: 0.35 }))); };
 const join = L => { const n = L.reduce((a, g) => a + g.toNonIndexed().attributes.position.count, 0), P = new Float32Array(n * 3), N = new Float32Array(n * 3); let o = 0; for (const g0 of L) { const g = g0.toNonIndexed(); P.set(g.attributes.position.array, o); N.set(g.attributes.normal.array, o); o += g.attributes.position.array.length; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); return g; };
 const LOOKS = { commander: 75, mg: 60, gunner: 55, driver: 55, loader: 70, sit: 75 }; // how far a head turns (degrees)
 export class CrewView {
   constructor(tank) {
     this.t = tank; this.list = []; this.fire = -99; this.now = 0; this.look = 0; this.foe = null; if (!RIG) return;
-    for (const q of crewSpots(tank.M)) { if (!q.out || !tank.frames[q.part]) continue; const o = man(q, skin(false)), m = o.m; m.castShadow = m.receiveShadow = true; m.userData.crew = true; o.set(POSES[q.pose]); tank.frames[q.part].add(m);
+    for (const q of [...crewSpots(tank.M), ...helperSpots(tank.M)]) { if (!q.out || !tank.frames[q.part]) continue; const o = man(q, skin(false)), m = o.m; m.castShadow = m.receiveShadow = true; m.userData.crew = true; o.set(POSES[q.pose]); tank.frames[q.part].add(m);
       const c = { q, o, m, down: 0, yaw: 0, pit: 0, by: 0, bino: 0, turn: 0, ph: 0, seen: 0, n: 0 };
       if (q.pose === 'commander') { const b = c.glass = binoMesh(), e = RIG.J.head; b.position.set(0, 1.664 - e.y, 0.205 - e.z); b.visible = false; b.raycast = () => {}; b.userData.crew = true; o.B.head.add(b); }
-      if (q.pose === 'loader') { const b = c.round = roundMesh(), d = clamp(tank.M.hbr ? tank.M.hbr.cal : 0.12, 0.09, 0.21); b.scale.setScalar(d); b.visible = false; b.raycast = () => {}; b.userData.crew = true; m.add(b); }
       this.list.push(c); }
   }
   fired() { this.fire = this.now; } // the gun went off
@@ -144,7 +161,7 @@ export class CrewView {
     const T = this.t, g = T.game, L = this.list; if (!L.length) return;
     const real = g.running ? g.clock || 0 : performance.now() / 1000, dt = clamp(real - (this.real ?? real), 0, 0.1); this.real = real; this.now += dt;
     const inside = T.isPlayer && g.running && (g.view === 'gunner' || g.view === 'driver' || g.view === 'commander' || g.view === 'loader'), d = g.running && g.camera ? Math.hypot(g.camera.position.x - T.pos.x, g.camera.position.z - T.pos.z) * (g.camera.fov ? g.camera.fov / 60 : 1) : 0, far = d > NEAR;
-    for (const c of L) c.m.visible = !inside && d < FAR && !T.catastrophic; if (inside || d >= FAR || T.catastrophic) return;
+    const seen = !inside && d < FAR && !T.catastrophic; for (const c of L) c.m.visible = seen; if (!seen) { if (T.hbr && T.hbr.cs && T.hbr.A.kind !== 'karl') T.hbr.cs.visible = T.hbr.cc.visible = false; return; }
     this.acc = (this.acc || 0) + dt; this.n = (this.n || 0) + 1; if (this.n > 2 && far && this.acc < (d > 80 ? 0.25 : 0.07)) return; const h = this.acc; this.acc = 0; // far away: fewer steps
     if ((this.look -= h) <= 0) { this.look = 0.35; this.foe = this.target(); }
     // how fast the gun and the hull are being turned (from their angles, so other players' tanks show it too)
@@ -155,7 +172,7 @@ export class CrewView {
   step(c, h, s) {
     const { q, o, m } = c, { T, now, since, jolt } = s, M = T.modules[q.id], dead = !M || M.hp <= 0 || !T.alive, mv = (a, b, v) => a + clamp(b - a, -v * h, v * h), first = !c.n++;
     m.geometry = s.far ? RIG.far : o.geo; const mt = skin(!T.alive); if (m.material !== mt) m.material = mt;
-    if (dead) { if (c.down >= 1) return; c.down = first ? 1 : Math.min(1, c.down + h / 0.55); if (c.glass) c.glass.visible = false; if (c.round) c.round.visible = false; const u = ease(c.down); o.set(mix(c.P || POSES[q.pose], deadPose(q), u)); settle(m, q, u); return; }
+    if (dead) { if (c.down >= 1) return; c.down = first ? 1 : Math.min(1, c.down + h / 0.55); if (c.glass) c.glass.visible = false; const u = ease(c.down); o.set(mix(c.P || POSES[q.pose], deadPose(q), u)); settle(m, q, u); if (c.at) { m.position.x = c.at.x * K; m.position.z = c.at.z * K; if (T.hbr.A.kind !== 'karl') T.hbr.cs.visible = T.hbr.cc.visible = false; } return; }
     if (c.down) { c.down = 0; settle(m, q, 0); }
     // where the enemy is, seen from his place
     let yaw = 26 * Math.sin(now * 0.31 + s.id + c.q.p[0] * 3) + 9 * Math.sin(now * 0.83 + s.id), pit = 2, foe = this.foe && this.foe.alive ? this.foe : null, dist = 0;
@@ -165,31 +182,65 @@ export class CrewView {
     if (q.pose === 'commander') { // turns in his hatch to the enemy; further away he takes the glasses
       by = foe ? brg : 0.35 * Math.sin(now * 0.17 + s.id); c.by += wrap(clamp(wrap(by - c.by), -1.5 * h, 1.5 * h)); by = c.by;
       c.bino = mv(c.bino, foe && dist > 70 && since > 1.5 && c.seen > 0.8 && now % 13 < 9 && Math.abs(wrap(brg - c.by)) < 0.5 ? 1 : 0, 2.4); P = mix(P, POSES.bino, ease(c.bino)); c.glass.visible = c.bino > 0.75 && !s.far; if (jolt > 0.02) P = mix(P, POSES.duck, Math.min(1, jolt * 1.1));
-    } else if (q.pose === 'gunner') { // both handwheels go round with the gun; he keeps to his sight while laying
-      c.ph += s.ev * h * 26; c.turn += s.tv * h * 16; const a = c.ph + 1.2, b = c.turn, w = Math.abs(s.tv) + Math.abs(s.ev) > 0.004; c.busy = mv(c.busy || 0, w || since < 1 ? 1 : 0, 2.5);
-      P = { ...P, hR: [P.hR[0], P.hR[1] + 0.075 * Math.sin(a), P.hR[2] + 0.075 * Math.cos(a) - 0.12 * jolt], hL: [P.hL[0] + 0.07 * Math.sin(b), P.hL[1], P.hL[2] + 0.07 * Math.cos(b)], lean: P.lean - 9 * jolt, neck: [P.neck[0] + 16 * jolt, 0, 0] };
+    } else if (q.pose === 'gunner') { // his hands go round with the two handwheels, which are geared to the gun; he keeps to his sight while laying
+      const w = Math.abs(s.tv) + Math.abs(s.ev) > 0.004; c.busy = mv(c.busy || 0, w || since < 1 ? 1 : 0, 2.5); P = { ...P, lean: P.lean - 5 * jolt, neck: [P.neck[0] + 16 * jolt, 0, 0] };
+      if (T.hw) P = o.hold(P, T.hw.slice(0, 2).map((w, i) => { const d = i ? V(-0.12, -0.12, 1).normalize() : V(-0.72, 0.05, 0.68).normalize(), n = V(0, -1, i ? -0.1 : 0); return { w: this.toMan(c, gripOf(w), q.p[0] / K, q.p[1] / K, q.p[2] / K, q.yaw).addScaledVector(d, -0.082).addScaledVector(n, -0.028), d, n }; }));
     } else if (q.pose === 'mg') { // behind the machine gun: holds its grips, up and down with it, shaken when it fires
       const el = T.gunElev || 0, on = T.mgAmmo !== undefined && c.am !== undefined && T.mgAmmo < c.am; c.am = T.mgAmmo; c.sh = mv(c.sh || 0, on || T._mgSeen && now - T._mgSeen < 0.2 ? 1 : 0, 8); const k = c.sh * 0.012 * Math.sin(now * 75), g = q.grip || [0.075, 1.215, 0.30], y = g[1] - 0.34 * Math.sin(el), z = g[2] + 0.34 * (1 - Math.cos(el)) + k;
       P = { ...P, hL: [g[0], y, z], hR: [g[0], y, z], lean: P.lean + 7 * c.sh + 20 * Math.max(0, -el), neck: [P.neck[0] - el / D2R * 0.5 + k * 60, 0, 0] };
     } else if (q.pose === 'driver') { // the wheel turns with the vehicle
       c.turn = mv(c.turn, clamp(s.yv * 1.6, -0.9, 0.9), 2.5); const a = c.turn, w = (x0, sd) => [x0 * Math.cos(a) , 1.15 + sd * x0 * Math.sin(a), 0.40]; P = { ...P, hL: w(0.16, 1), hR: w(0.16, -1), neck: [P.neck[0] + 10 * jolt, 0, 0] };
-    } else if (q.pose === 'loader') { [P, by] = this.loading(c, s); } else if (jolt > 0.02) P = { ...P, lean: P.lean + 10 * jolt, neck: [14 * jolt, 0, 0] };
+    } else if (q.pose === 'loader') { [P, by] = this.loading(c, s, h); } else if (jolt > 0.02) P = { ...P, lean: P.lean + 10 * jolt, neck: [14 * jolt, 0, 0] };
     const lim = LOOKS[q.pose], busy = c.busy || 0; if (foe) yaw = clamp(wrap(brg - by) / D2R, -lim, lim); else if (q.pose === 'driver') yaw *= 0.4; if (q.pose === 'gunner' || q.pose === 'loader') { yaw *= 1 - 0.85 * busy; pit *= 1 - busy; } if (q.pose === 'commander' && c.bino > 0.5) yaw *= 0.6;
     if (first) { c.yaw = yaw; c.pit = pit; } c.yaw = mv(c.yaw, yaw, 150); c.pit = mv(c.pit, pit, 90); c.P = P; m.rotation.y = q.yaw + by; o.set(P, [c.yaw, c.pit]);
-    if (c.round && c.round.visible) { const [a, b] = o.hands; v0.copy(a).sub(b).normalize(); c.round.position.copy(a).add(b).multiplyScalar(0.5); c.round.position.y += 0.03 + c.round.scale.x * 0.5; if (c.push) { v0.set(0, 0.05, 1).normalize(); c.round.position.z += 0.1; } c.round.quaternion.setFromUnitVectors(Y, v0); }
   }
-  // one or more turns of: round to the rack behind him, bend, lift, back to the breech, push it home
-  loading(c, s) {
-    const T = this.t, tot = T.reloadTime || T.M.reload || 7, busy = T.puppet ? s.since < tot : T.reloadT > 0; c.busy = busy ? 1 : 0; if (!busy) { c.round.visible = false; c.rl = Math.max(0, (c.rl || 0) - 0.05); return [mix(s.jolt > 0.02 ? mix(POSES.stand, POSES.duck, s.jolt * 0.6) : POSES.stand, POSES.loader, 0), 0]; }
-    const f = clamp(T.puppet ? s.since / tot : 1 - T.reloadT / Math.max(tot, T.reloadT), 0, 0.9999), n = Math.max(1, Math.round(tot / 7)), u = f * n % 1, seg = (a, b) => ease((u - a) / (b - a)), A = 2.0; let P, by;
-    if (u < 0.32) { P = mix(POSES.stand, POSES.grab, seg(0.06, 0.32)); by = A * seg(0, 0.2); } else if (u < 0.5) { P = mix(POSES.grab, POSES.loader, seg(0.36, 0.5)); by = A; } else if (u < 0.72) { P = mix(POSES.loader, POSES.ram, seg(0.64, 0.72) * 0.45); by = A * (1 - seg(0.48, 0.66)); } else if (u < 0.84) { P = mix(POSES.loader, POSES.ram, 0.45 + 0.55 * seg(0.72, 0.8)); by = 0; } else { P = mix(POSES.ram, POSES.stand, seg(0.84, 0.98)); by = 0; }
-    c.round.visible = u > 0.31 && u < 0.81 && !(T.M.hbr && T.M.hbr.cal > 0.3); /* (a 2 t shell comes by crane) */ c.push = u > 0.68; return [P, by];
+  // a point of the turret (metres) seen by a man at x, y, z turned by yaw
+  toMan(c, p, x, y, z, yaw) { return p.clone().sub(v3.set(x, y, z)).applyAxisAngle(Y, -yaw).divideScalar(c.q.s); }
+  // the loader: goes to the ready ammunition, takes the next round out of it, carries it to the breech. The rounds are the real ones of breech.js:
+  // he moves them (hbr.cs shell, hbr.cc charge) and has his hands on them
+  loading(c, s, h) {
+    const T = this.t, q = c.q, B = T.hbr, A = B && B.A, f = T.rlF === undefined ? 1 : T.rlF, busy = !!A && f < 1 && (T.puppet || !!T.loading), y0 = q.p[1] / K, home = V(q.p[0] / K, y0, q.p[2] / K), idle = s.jolt > 0.02 ? mix(POSES.stand, POSES.duck, s.jolt * 0.6) : POSES.stand;
+    c.busy = busy ? 1 : 0; const at = home.clone(); let yaw = q.yaw, R0 = null, hw = [0, 0], G = null;
+    if (busy && A.kind === 'tray') { const k = f < 0.31 ? 0 : 1, id = k ? 'C' : 'S', a = PICKS.tray[k], b = LAID[k], v = (f - a) / (b - a), [p0, q0] = roundAt(T, id, B.slot || 0);
+      const u = ramp(f, k ? 0.32 : 0.03, a - 0.025) * (1 - ramp(v, 0.3, 0.85)), box = V(clamp(p0.x, A.x[0], A.x[1]), y0, A.z); at.lerp(box, u); let yb = Math.atan2(p0.x - box.x, p0.z - box.z); if (yb < 0) yb += Math.PI * 2; yaw += (yb - yaw) * u;
+      const [p1, q1] = trayAt(T, id); let p = p0, r = q0, flat = 0;
+      if (v > 0) { p = p0.clone(); p.y += 0.38 * ramp(v, 0, 0.3); const g = ramp(v, 0.24, 0.9), m = home.clone().lerp(box, 0.4).add(V(0.36, 1.12, -0.3)), e = p1.clone(); e.y += 0.1 * (1 - ramp(v, 0.86, 1)); p = p.lerp(m, g).lerp(m.lerp(e, g), g); flat = ramp(v, 0.35, 0.85); r = q0.clone().slerp(q1, flat); }
+      if (v >= 0 && v < 1) R0 = [k ? B.cc : B.cs, p, r]; if (v >= 1) { p = p1; r = q1; flat = 1; }
+      G = this.grips(p, r, T.M.hbr.cal * (k ? 0.6 : 0.5), k ? [[0.0, 0.17], [-0.17, 0.17]] : [[-0.04, 0.16], [-0.22, 0.16]], flat, yaw); hw = [0, 1].map(() => ramp(f, a - 0.05, a) * (1 - ramp(f, b + 0.012, b + 0.05)));
+    } else if (busy && A.kind === 'hand') { const a = PICKS.hand[0], v = (f - a) / (PUSHED - a), [p0, q0] = roundAt(T, 'S', B.slot || 0), h2 = B.halfC, g = T.gun.quaternion, pull = ramp(v, 0, 0.3), over = ramp(v, 0.22, 0.62), push = ramp(v, 0.66, 1), p = p0.clone(), r = q0.clone().slerp(g, over), ax = V(0, 0, 1).applyQuaternion(r);
+      const b1 = gunPoint(T, V(0, 0, -1.62 + push * (0.72 + h2))); p.z -= 0.74 * pull; p.lerp(b1, over); p.y += 0.1 * Math.sin(over * Math.PI);
+      const on = ramp(f, 0, a) * (1 - ramp(f, PUSHED + 0.02, PUSHED + 0.2)), w = V(p.x - 0.24 * over, y0, p.z - 0.7 + 0.12 * Math.sin(clamp(v, 0, 1) * Math.PI)); at.lerp(w, on); yaw += 0.22 * over * on;
+      if (v >= 0 && f < PUSHED + 0.05) R0 = [B.cs, p, r]; G = this.grips(p, r, T.M.casing.r, [[-0.2, -0.05], [-0.2, -0.05]], 1, yaw, true); const palm = p.clone().addScaledVector(ax, -h2 - 0.02), d = V(0, 1, 0.15).normalize(), e = ramp(v, 0.6, 0.68);
+      G[1].w.lerp(palm.addScaledVector(d, -0.08), e); G[1].d.lerp(d, e); G[1].n.lerp(ax, e); hw = [ramp(f, a - 0.06, a) * (1 - ramp(v, 0.7, 0.85)), ramp(f, a - 0.06, a) * (1 - ramp(f, PUSHED + 0.01, PUSHED + 0.06))];
+    } else if (A && A.kind === 'karl' && q.role === 'crane') { // at the crane's winch: both hands on the crank
+      const d = V(1, -0.1, 0).normalize(), n = V(0, -1, 0), l = [0, 1].map(i => crankGrip(T, i)); if (l[0].z > l[1].z) l.reverse(); hw = busy && f < 0.76 ? [1, 1].map(() => ramp(f, 0, 0.02) * (1 - ramp(f, 0.73, 0.76))) : hw;
+      G = l.map(p => ({ w: p.addScaledVector(d, -0.08).addScaledVector(n, -0.028), d: d.clone(), n: n.clone() }));
+    } else if (busy && A.kind === 'karl') { // shell and charge weigh too much for them: from both sides of the rail they turn them down on it and push along
+      const m = home.x < 0 ? -1 : 1, k = f < 0.5 ? 'S' : 'C', e = f < 0.86 ? karlRound(T, k, f) : null, far = v => c.on = clamp((c.on || 0) + clamp(v - (c.on || 0), -3 * h, 3 * h), 0, 1);
+      if (e) { const [p, r, go, hl, rad] = e, ax = V(0, 0, 1).applyQuaternion(r), flat = clamp(1 - ax.y, 0, 1); at.z = clamp(p.z + (go > 0 ? -0.1 : 0.2), home.z, home.z + 0.75); const s0 = clamp((at.z - p.z) * flat, -hl * 0.72, hl * 0.6), cp = p.clone().addScaledVector(ax, s0), gone = go > 0 ? Math.abs(at.z - cp.z) : 0;
+        far(f > (k === 'S' ? 0.18 : 0.54) && Math.abs(p.x) < 0.14 && gone < 0.3 ? 1 : 0); c.gp = [cp, ax, rad]; } else far(0);
+      if (c.at) at.z = c.at.z + clamp(at.z - c.at.z, -1.1 * h, 1.1 * h); // (on foot)
+      if (c.on > 0 && c.gp) { hw = [c.on, c.on]; const [cp, ax, rad] = c.gp, n = V(-m * 0.8, -0.6, 0), d = V(-m * 0.6, 0.8, 0); G = [m, -m].map(z => ({ w: cp.clone().addScaledVector(ax, -0.0).add(V(m * rad * 0.8, rad * 0.6, z * -0.17)).addScaledVector(d, -0.08).addScaledVector(n, -0.02), d: d.clone(), n: n.clone() })); }
+    }
+    // he walks there: his steps follow the way he makes
+    const go = c.at && h > 0 ? (at.distanceTo(c.at) + Math.abs(wrap(yaw - c.yw)) * 0.3) / h : 0; c.go = clamp((c.go || 0) + clamp(Math.min(1, go / 0.7) - (c.go || 0), -5 * h, 5 * h), 0, 1); c.st = (c.st || 0) + Math.min(1.8, Math.max(0.5, go)) * h * 6; c.at = at; c.yw = yaw; c.m.position.set(at.x * K, q.p[1], at.z * K);
+    let P = idle; if (c.go > 0.03) { const k = c.go; P = { ...P }; for (const [e, m] of [['L', 1], ['R', -1]]) { const w = Math.sin(c.st) * m, l = Math.max(0, w); P['k' + e] = [0.1, -1, 0.06 + k * 0.42 * l]; P['a' + e] = [0.02, -1, -0.04 - k * 0.45 * l]; } }
+    if (R0 && c.m.visible) { const [m, p, r] = R0; m.visible = true; m.position.copy(p).multiplyScalar(K); m.quaternion.copy(r); }
+    if (G && hw[0] + hw[1] > 0) { const dy = c.o.drop(P); P = c.o.hold(P, G.map((g, i) => { const e = i ? 'R' : 'L', m = i ? -1 : 1, a = P['h' + e], d = P['d' + e], n = P['n' + e], u = hw[i], dir = v => v.applyAxisAngle(Y, -yaw), z = Math.sin(u * Math.PI) * 0.08;
+      return { w: V(a[0] * m, a[1] + dy, a[2] + z).lerp(this.toMan(c, g.w, at.x, at.y, at.z, yaw), u), d: V(d[0] * m, d[1], d[2]).lerp(dir(g.d), u), n: V(n[0] * m, n[1], n[2]).lerp(dir(g.n), u), p: [1, -0.5 - 0.3 * u, -0.7] }; })); }
+    return [P, yaw - q.yaw];
+  }
+  // both hands on a round at p, turned by r, radius rad: standing (flat 0) held at its sides, lying (1) carried from below; off: [left, right] along its axis, standing and lying
+  grips(p, r, rad, off, flat, yaw, end = false) {
+    const ax = V(0, 0, 1).applyQuaternion(r), left = V(Math.cos(yaw), 0, -Math.sin(yaw)), fwd = V(Math.sin(yaw), 0, Math.cos(yaw));
+    return [1, -1].map((m, i) => { const o = V().addScaledVector(left, m * (1 - flat + (end ? 0.75 * flat : 0))).addScaledVector(Y, -flat).addScaledVector(fwd, end ? 0 : -0.15 * flat); o.addScaledVector(ax, -o.dot(ax)).normalize(); const d = fwd.clone().addScaledVector(Y, 0.1); d.addScaledVector(o, -d.dot(o)).normalize();
+      return { w: p.clone().addScaledVector(ax, off[0][i] + (off[1][i] - off[0][i]) * flat).addScaledVector(o, rad + 0.022).addScaledVector(d, -0.07), d, n: o.multiplyScalar(-1) }; });
   }
 }
 // what of him stands clear: chest and head, in his part's frame -> [{ id, part, min, max }]
 export function crewBoxes(M) {
   if (M._crewBoxes) return M._crewBoxes; const L = [];
-  for (const q of crewSpots(M)) { if (!q.out) continue; const f = K * q.s, top = q.p[1] + (SEATED.has(q.pose) ? H.sit : q.pose === 'loader' ? H.load : H.stand) * f, [x, , z] = q.p, dz = 0.08 * f;
+  for (const q of [...crewSpots(M), ...helperSpots(M)]) { if (!q.out) continue; const f = K * q.s, top = q.p[1] + (SEATED.has(q.pose) ? H.sit : q.pose === 'loader' ? H.load : H.stand) * f, [x, , z] = q.p, dz = 0.08 * f;
     L.push({ id: q.id, part: q.part, min: [x - 0.13 * f, top - 0.32 * f, z - 0.1 * f], max: [x + 0.13 * f, top, z + 0.2 * f] }, { id: q.id, part: q.part, min: [x - 0.23 * f, Math.min(q.y0, top - 0.5 * f), z + dz - 0.17 * f], max: [x + 0.23 * f, top - 0.32 * f, z + dz + 0.15 * f] }); }
   return M._crewBoxes = L;
 }
