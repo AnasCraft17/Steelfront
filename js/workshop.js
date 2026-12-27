@@ -2,7 +2,7 @@
 // shows its numbers (mass, power to weight, line-of-sight armour, penetration, ground pressure) and warnings.
 import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
-import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, frontWheel, sidePlate, beltTop, PL0, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS } from './builder.js';
+import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS } from './builder.js';
 import { GUNS, gunOf } from './design.js';
 import { AMMO } from './tank.js';
 import { askConfirm } from './confirm.js';
@@ -195,12 +195,12 @@ export class Workshop {
   // the plate along the hull over the tracks, and a bonneted lorry's bumper and wings
   sideBody(bp) {
     const d = bp.drive, R = bp.run, r2 = v => Math.round(v * 100) / 100; let h = '';
-    if (d !== 'wheel') { const top = beltTop(bp), p = sidePlate(bp, top), raw = { ...PL0, ...(R.pl || {}) }, S = (k, l, n, a, v) => this.slider('run.pl.' + k, l, ' m', n, a, v), in2 = (v, [a, b]) => r2(Math.min(b, Math.max(a, v)));
+    if (d !== 'wheel') { const top = beltTop(bp), p = sidePlate(bp, top), S = (k, l, n, a, v) => this.slider('run.pl.' + k, l, ' m', n, a, v), in2 = (v, [a, b]) => r2(Math.min(b, Math.max(a, v)));
       h += '<div class="wsl">Fender rantai</div>' + (bp.hull.spon ? '<p class="note">Lambung ini memakai sponson, jadi fender rantai tertutup lambung. Matikan Sponson di tab Lambung untuk memakainya.</p>'
-        : this.chips('run.pl.k', PLATES) + (p.k === 'none' ? '' : S('f', 'Ujung depan maju (+) / mundur (−)', d === 'half' && p.ef === 'flat' ? 'otomatis berhenti di belakang roda depan · bila dilewati, fender terpotong di roda' : '', [r2(p.fr[0]), r2(p.fr[1]), 0.01], in2(p.f, p.fr)) + S('r', 'Ujung belakang maju (+) / mundur (−)', '', [r2(p.rr[0]), r2(p.rr[1]), 0.01], in2(p.r, p.rr))
-          + this.chips('run.pl.ef', PLATE_ENDS, 'Bentuk ujung depan fender') + this.chips('run.pl.er', PLATE_ENDS, 'Bentuk ujung belakang fender') + (p.ef !== 'flat' || p.er !== 'flat' ? S('d', 'Ujung fender turun sejauh', 'lebih pendek sendiri bila terhalang roda depan', [0.08, 0.6, 0.01], p.d) : '')
+        : this.chips('run.pl.k', PLATES, '', p.k) + (p.k === 'none' ? '' : S('f', 'Ujung depan maju (+) / mundur (−)', d === 'half' && p.ef === 'flat' ? 'otomatis berhenti di belakang roda depan · bila dilewati, fender terpotong di roda' : '', [r2(p.fr[0]), r2(p.fr[1]), 0.01], in2(p.f, p.fr)) + S('r', 'Ujung belakang maju (+) / mundur (−)', '', [r2(p.rr[0]), r2(p.rr[1]), 0.01], in2(p.r, p.rr))
+          + this.chips('run.pl.ef', PLATE_ENDS, 'Bentuk ujung depan fender', p.ef) + this.chips('run.pl.er', PLATE_ENDS, 'Bentuk ujung belakang fender', p.er) + (p.ef !== 'flat' || p.er !== 'flat' ? S('d', 'Ujung fender turun sejauh', 'lebih pendek sendiri bila terhalang roda depan', [0.08, 0.6, 0.01], p.d) : '')
           + S('w', 'Lebar fender ditambah (+) / dikurangi (−)', '', [-0.2, 0.4, 0.01], p.w) + (p.k !== 'flat' && p.w >= -0.02 ? S('ed', 'Tinggi tepi samping fender', 'tepi yang menutup sisi rantai · bukan armor', [0.03, 0.4, 0.01], p.ed) : '') + S('y', 'Fender lebih tinggi', '', [0, 0.5, 0.01], p.y) + this.slider('run.pl.t', 'Tebal fender', ' mm', 'makin tebal makin berat · bukan armor', [3, 50, 1], p.t) + this.slider('run.pl.bx', 'Kotak alat di atas fender', '', 'per sisi', [0, 4, 1], p.bx))
-          + (Object.keys(PL0).some(k => raw[k] !== PL0[k]) ? this.dflt('pl', 'Fender bawaan') : '')); }
+          + (R.pl && Object.keys(R.pl).length ? this.dflt('pl', 'Fender bawaan') : '')); }
     if (bp.hull.cab === 'bonnet') { const b = { k: 'std', w: 0, h: 0.19, y: 0, z: 0, wg: 'full', ...R.bm }, S = (k, l, a) => this.slider('run.bm.' + k, l, ' m', '', a, b[k]);
       h += this.chips('run.bm.k', BUMPERS, 'Bumper depan') + (b.k === 'none' ? '' : S('w', 'Lebar bumper ditambah (+) / dikurangi (−)', [-1.2, 0.6, 0.01]) + S('h', 'Tinggi profil bumper', [0.1, 0.5, 0.01]) + S('y', 'Bumper naik (+) / turun (−)', [-0.25, 0.5, 0.01]) + S('z', 'Bumper maju', [0, 0.6, 0.01]))
         + this.chips('run.bm.wg', WINGS, 'Sepatbor depan dan pijakan pintu') + (b.k !== 'std' || b.w || b.y || b.z || b.wg !== 'full' || Math.abs(b.h - 0.19) > 1e-6 ? this.dflt('bm', 'Bumper dan sepatbor bawaan') : ''); }
@@ -222,8 +222,8 @@ export class Workshop {
     return `<div class="wsl">Geser satu rol (nomor 1 = paling depan)</div><p class="note">Pilih rol di sini, atau seret titiknya langsung di model.</p><div class="chips wsc">${w.each.map((q, k) => [k, `<button class="chip ${k === i ? 'on' : ''}" data-rol="${k}">Rol ${w.n - k}${Math.abs(q.v) > 0.005 ? ' •' : ''}</button>`]).reverse().map(q => q[1]).join('')}</div>`
       + S('run.ro.' + i, `Rol ${w.n - i}: maju (+) / mundur (−)`, ' m', '', e.lo, e.hi, e.v) + (w.own ? '<div class="chips wsc"><button class="chip" id="wsRolRow">Ratakan kembali semua rol</button></div>' : '');
   }
-  chips(k, opts, label) {
-    const v = getK(CFG.bp, k);
+  chips(k, opts, label, val) {
+    const v = val !== undefined ? val : getK(CFG.bp, k);
     return `${label ? `<div class="wsl">${label}</div>` : ''}<div class="chips wsc">${Object.entries(opts).map(([id, o]) => `<button class="chip ${String(v) === String(id) ? 'on' : ''}" data-c="${k}" data-v="${id}" title="${esc(o.note || '')}">${esc(o.name || o)}</button>`).join('')}</div>`;
   }
   rkSum(g, bp) { return `Lebar ${rkWidth(g, bp).toFixed(1)} m · ${rkPerTier(g, bp)} roket × ${rkTiers(g, bp)} tingkat = ${addCount(g, bp)} roket`; }

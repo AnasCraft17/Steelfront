@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 157, title: 'Sepatbor half-track menyambung mulus', items: [
+    'Truk half-track bermoncong: sepatbor depan, pijakan pintu, dan fender rantai kini satu lembar pelat yang melengkung mulus mengikuti ban. Lipatan aneh di belakang roda depan hilang.',
+    'Half-track bermoncong bawaan kini memakai roda depan besar yang mengisi sepatbornya dan fender yang lebih lebar.',
+  ] },
   { id: 156, title: 'Roda depan, fender, dan bumper half-track bisa diatur', items: [
     'Bengkel, tab Gerak: roda depan half-track punya slider sendiri untuk diameter, lebar ban, geser maju/mundur, dan geser ke luar.',
     'Fender rantai kini bisa disesuaikan: model, panjang ke depan dan belakang, bentuk ujung (rata, miring, melengkung), lebar, tinggi tepi samping, ketinggian, tebal, dan kotak alat. Bentuknya kini pelat pres yang menyambung dari sepatbor depan ke belakang. Fender tidak lagi menembus roda depan.',

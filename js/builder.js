@@ -179,41 +179,54 @@ export { getK, setK };
 export const TRACK_T = 0.075, ROLLER_R = 0.105;
 // a half-track's front wheel. run.fw: D = diameter, w = width, z = moved forward (+) or back, x = moved outwards (metres).
 // It stays ahead of the tracks as the automatic layout places them, and its inner side clear of the hull
-const FW0 = { D: 0.92, w: 0.28, z: 0, x: 0 };
+const FW0 = { D: 0.92, w: 0.28, z: 0, x: 0 }, bigFoot = bp => bp.drive === 'half' && bp.hull.cab === 'bonnet';
+export const fwDef = bp => bigFoot(bp) ? { D: 1.2, w: 0.4, z: 0, x: 0 } : FW0; // a bonneted lorry stands on big front wheels that fill its wings
 export function frontWheel(bp) {
-  const f = { ...FW0, ...(bp.run.fw || {}) }, h = bp.hull, L = h.L, r = f.D / 2, rs = Math.max(0.26, Math.min(0.42, bp.run.D / 2 * 0.8)), z0 = L / 2 - Math.max(0.5, L * 0.13), tx = h.W / 2 + 0.04 + bp.run.tw / 2;
+  const F0 = fwDef(bp), f = { ...F0, ...(bp.run.fw || {}) }, h = bp.hull, L = h.L, r = f.D / 2, rs = Math.max(0.26, Math.min(0.42, bp.run.D / 2 * 0.8)), z0 = L / 2 - Math.max(0.5, L * 0.13), tx = h.W / 2 + 0.04 + bp.run.tw / 2;
   const lo = Math.min(0, -L / 2 + L * bp.run.halfLen + rs + TRACK_T + 0.08 + r - z0), hi = L / 2 + 0.3 - z0, dz = Math.min(hi, Math.max(lo, f.z)), xLo = Math.min(0, f.w / 2 - bp.run.tw / 2);
-  const x = Math.max(h.W / 2 + 0.04 + f.w / 2, tx + Math.max(xLo, f.x)); return { D: f.D, r, w: f.w, z0, z: z0 + dz, dz, lo, hi, x, dx: x - tx, xLo, moved: ['D', 'w', 'z', 'x'].some(k => Math.abs(f[k] - FW0[k]) > 1e-6) };
+  const x = Math.max(h.W / 2 + 0.04 + f.w / 2, tx + Math.max(xLo, f.x)); return { D: f.D, r, w: f.w, z0, z: z0 + dz, dz, lo, hi, x, dx: x - tx, xLo, moved: ['D', 'w', 'z', 'x'].some(k => Math.abs(f[k] - F0[k]) > 1e-6) };
 }
 // height of the tracks' top run
 export const beltTop = bp => { const w = rollerLayout(bp); return beltGeo([...w.circ, ...w.road.map(z => ({ z, y: TRACK_T + bp.run.D / 2, r: bp.run.D / 2 })), ...w.rollers], 1, bp.run.tw, TRACK_T, 0.17).top; };
+// the front wing of a bonneted half-track as one line with the running board (height b): level, a fillet, straight up, round the tyre,
+// over it and down in front. Points [z, y, k], k = how far the sheet has widened from the board to the wing (0..1)
+export function wingLine(bp, b) {
+  const W = frontWheel(bp), D = bp.hull.clr + bp.hull.H, cy = W.r + 0.06, R = Math.max(W.r + 0.2, Math.min(W.r + 0.3, D + 0.045 - cy)), Rf = 0.17, pts = [], k = z => { const u = Math.min(1, Math.max(0, (z - (W.z - R)) / (R * 0.8))); return u * u * (3 - 2 * u); };
+  let a = 1.15; const dy = () => cy + R * Math.cos(a) - b - Rf * (1 - Math.cos(a)); while (a > 0.5 && dy() < 0.01) a -= 0.03; const h = Math.max(0, dy()), z1 = W.z - R * Math.sin(a), z0 = z1 - h / Math.tan(a) - Rf * Math.sin(a);
+  for (let i = 0; i <= 7; i++) { const q = a * i / 7; pts.push([z0 + Rf * Math.sin(q), b + Rf * (1 - Math.cos(q))]); }
+  const n = Math.ceil(a / 0.11); for (let i = 0; i <= n; i++) { const q = a * (1 - i / n); pts.push([W.z - R * Math.sin(q), cy + R * Math.cos(q)]); }
+  const A = Math.max(0.8, W.r + 0.24); for (let i = 1; i <= 13; i++) { const q = i / 13 * 1.38, e = 2 / 2.5; pts.push([W.z + A * Math.pow(Math.sin(q), e), cy + R * Math.pow(Math.cos(q), e)]); }
+  return { z0, pts: pts.filter((p, i) => !i || Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) > 0.004).map(([z, y]) => [z, y, k(z)]) };
+}
 // the tracks' fender (run.pl): pressed sheet over the top run. k = kind, f / r = its front / rear end moved forward (+) or back,
 // w = wider, y = higher, t = thickness (mm), ed = depth of the turned-down edge, ef / er = shape of the front / rear end, d = how far a
 // shaped end comes down, bx = stowage boxes on it (null = as usual for the vehicle). A shaped end follows the sprocket or idler round;
 // on a bonneted half-track the front one runs on level behind the wing, as the running board under the doors
 export const PL0 = { k: 'edge', f: 0, r: 0, w: 0, y: 0, t: 4, ed: 0.09, ef: 'round', er: 'round', d: 0.25, bx: null };
+export const plDef = bp => bigFoot(bp) ? { ...PL0, w: 0.15 } : PL0;
 export function sidePlate(bp, runTop) {
-  const p = { ...PL0, ...(bp.run.pl || {}) }, L = bp.hull.L, at = runTop + 0.04 + p.y, half = bp.drive === 'half', W = half ? frontWheel(bp) : null, g0 = W ? W.z - W.r - 0.09 : L / 2 + 0.9, gap = W && at < 2 * W.r + 0.15 ? [g0, W.z + W.r + 0.09] : null;
-  const z1a = gap ? Math.min(L * 0.485, g0) : L * 0.485, z0a = -L * 0.485; let z0 = Math.max(-L / 2 - 0.3, Math.min(z1a - 0.4, z0a + p.r)), z1 = Math.min(L / 2 + 0.3, Math.max(z0 + 0.3, z1a + p.f)), board = null;
+  const p = { ...plDef(bp), ...(bp.run.pl || {}) }, L = bp.hull.L, at = runTop + 0.04 + p.y, half = bp.drive === 'half', W = half ? frontWheel(bp) : null, g0 = W ? W.z - W.r - 0.09 : L / 2 + 0.9, gap = W && at < 2 * W.r + 0.15 ? [g0, W.z + W.r + 0.09] : null;
+  const z1a = gap ? Math.min(L * 0.485, g0) : L * 0.485, z0a = -L * 0.485; let z0 = Math.max(-L / 2 - 0.3, Math.min(z1a - 0.4, z0a + p.r)), z1 = Math.min(L / 2 + 0.3, Math.max(z0 + 0.3, z1a + p.f)), board = null, wing = null;
   const C = bp.drive === 'wheel' ? null : rollerLayout(bp).circ, ends = [], R2 = 0.16, rng = { fr: [Math.max(-L, 0.3 - z1a - L * 0.485), L / 2 + 0.3 - z1a], rr: [-L / 2 - 0.3 - z0a, z1a - 0.4 - z0a] }, join = !!W && bp.hull.cab === 'bonnet' && (bp.run.bm || {}).wg !== 'wing' && (bp.run.bm || {}).wg !== 'none';
   // an end: points [z, y] from the level part outwards. dir 1 = front; lim = how far out it may reach
   const end = (kind, c, dir, shift, lim) => {
     const R = Math.max(0.2, at - c.y), rd = kind === 'round', req = c.z + dir * (rd ? 0 : R * 0.4142), run = (d, r) => rd ? (R + r) * Math.sin(Math.acos(1 - d / (R + r))) : d, room = dir * lim - dir * req;
-    let r2 = join && dir > 0 ? R2 : 0, d = Math.min(p.d, (R + r2) * 0.98), tail = r2 ? 0.25 : 0; if (r2 && run(d, r2) + tail > room) { r2 = 0; tail = 0; d = Math.min(p.d, R * 0.98); } while (d > 0.03 && run(d, r2) > room) d -= 0.01;
+    let r2 = join && dir > 0 ? R2 : 0, d = Math.min(p.d, (R + r2) * 0.98), tail = r2 ? lim - wingLine(bp, at - d).z0 + 0.1 : 0; if (r2 && run(d, r2) + tail > room) { r2 = 0; tail = 0; d = Math.min(p.d, R * 0.98); } while (d > 0.03 && run(d, r2) > room) d -= 0.01;
     const max = Math.max(0, room - run(d, r2) - tail), st = req + dir * Math.min(max, Math.max(0, dir * shift)), pts = [[st, at]]; rng[dir > 0 ? 'fr' : 'rr'] = dir > 0 ? [0, max] : [-max, 0];
     if (rd) { const a = Math.acos(1 - d / (R + r2)), n = Math.max(4, Math.ceil(a / 0.13)); for (let i = 1; i <= n; i++) pts.push([st + dir * R * Math.sin(a * i / n), at - R * (1 - Math.cos(a * i / n))]);
       if (r2) { const [zq, yq] = pts[pts.length - 1], m = Math.max(3, Math.ceil(a / 0.2)); for (let i = 1; i <= m; i++) { const b = a * (1 - i / m); pts.push([zq + r2 * (Math.sin(a) - Math.sin(b)), yq - r2 * (Math.cos(b) - Math.cos(a))]); } } }
     else pts.push([st + dir * d, at - d]);
-    if (r2) { board = at - d; pts.push([lim, board]); }
+    if (r2) { board = at - d; wing = wingLine(bp, board); pts.push([wing.z0, board]); wing = wing.pts; }
     ends.push({ dir, pts }); return st; };
   if (C && p.k !== 'none') { if (p.ef !== 'flat') z1 = end(p.ef, C[0], 1, p.f, W ? g0 : L / 2 + 0.9); if (p.er !== 'flat') z0 = end(p.er, C[1], -1, p.r, -L / 2 - 0.9); if (z1 - z0 < 0.2) { if (p.ef === 'flat') z1 = z0 + 0.2; else z0 = z1 - 0.2; } }
-  const parts = (gap && z1 > g0 + 1e-6 ? [[z0, g0], [gap[1], z1]] : [[z0, z1]]).filter(([a, b]) => b - a > 0.1), paths = parts.map(([a, b], i) => { const e0 = !i && ends.find(e => e.dir < 0), e1 = i === parts.length - 1 && ends.find(e => e.dir > 0); return [...(e0 ? e0.pts.slice(1).reverse() : []), [a, at], [b, at], ...(e1 ? e1.pts.slice(1) : [])]; });
-  return { ...p, bx: p.bx === null ? bp.hull.cab === 'bonnet' ? 2 : 0 : p.bx, at, z0, z1, ends, board, ...rng, parts, paths };
+  const parts = (gap && z1 > g0 + 1e-6 ? [[z0, g0], [gap[1], z1]] : [[z0, z1]]).filter(([a, b]) => b - a > 0.1), paths = parts.map(([a, b], i) => { const e0 = !i && ends.find(e => e.dir < 0), e1 = i === parts.length - 1 && ends.find(e => e.dir > 0); return [...(e0 ? e0.pts.slice(1).reverse() : []), [a, at], [b, at], ...(e1 ? e1.pts.slice(1) : []), ...(e1 && wing ? wing.slice(1) : [])]; });
+  return { ...p, bx: p.bx === null ? bp.hull.cab === 'bonnet' ? 2 : 0 : p.bx, at, z0, z1, ends, board, wing, ...rng, parts, paths };
 }
-// sheet metal bent to a section [x, up] (outer line and inner line, point for point) and led along a path [z, y]
+// sheet metal bent to a section [x, up] (outer line and inner line, point for point) and led along a path [z, y, inner side moved by, outer
+// side moved by, deepest edge]
 function sheetSweep(path, O, I, s) {
-  const ring = path.map(([z, y], i) => { const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)], t0 = i ? Math.atan2(y - a[1], z - a[0]) : null, t1 = i < path.length - 1 ? Math.atan2(b[1] - y, b[0] - z) : null, t = t0 === null ? t1 : t1 === null ? t0 : (t0 + t1) / 2, k = t0 === null || t1 === null ? 1 : 1 / Math.max(0.5, Math.cos((t1 - t0) / 2));
-    return [...O, ...I.slice().reverse()].map(([x, u]) => [s * x, y + Math.cos(t) * u * k, z - Math.sin(t) * u * k]); });
+  const xm = (O[0][0] + O[O.length - 1][0]) / 2, ring = path.map(([z, y, di = 0, dx = 0, deep = 9], i) => { const a = path[Math.max(0, i - 1)], b = path[Math.min(path.length - 1, i + 1)], t0 = i ? Math.atan2(y - a[1], z - a[0]) : null, t1 = i < path.length - 1 ? Math.atan2(b[1] - y, b[0] - z) : null, t = t0 === null ? t1 : t1 === null ? t0 : (t0 + t1) / 2, k = t0 === null || t1 === null ? 1 : 1 / Math.max(0.5, Math.cos((t1 - t0) / 2));
+    return [...O, ...I.slice().reverse()].map(([x, u0]) => { const u = Math.max(u0, -deep), xs = x + (x < xm ? di : dx); return [s * xs, y + Math.cos(t) * u * k, z - Math.sin(t) * u * k]; }); });
   const pos = [], tri = (a, b, c) => pos.push(...(s > 0 ? [a, b, c] : [a, c, b]).flat()), n = O.length * 2;
   for (let i = 0; i + 1 < ring.length; i++) for (let k = 0; k < n; k++) { const m = (k + 1) % n, A = ring[i], B = ring[i + 1]; tri(A[k], B[k], B[m]); tri(A[k], B[m], A[m]); }
   for (const [r, f] of [[ring[0], 1], [ring[ring.length - 1], 0]]) for (let k = 0; k + 1 < O.length; k++) { const q = [r[k], r[k + 1], r[n - 2 - k], r[n - 1 - k]]; if (f) { tri(q[0], q[1], q[2]); tri(q[0], q[2], q[3]); } else { tri(q[0], q[2], q[1]); tri(q[0], q[3], q[2]); } }
@@ -292,9 +305,12 @@ export function sanitizeBP(bp0) {
   // run.st: steering of every tyred axle, front to rear: 0 fixed, 1 turns with the stick, below 0 the other way (size = how far); null = automatic (run.steerAx)
   { const m = bp.drive === 'half' ? 1 : bp.run.n; bp.run.st = Array.isArray(bp.run.st) && bp.drive !== 'track' ? Array.from({ length: m }, (_, i) => Math.round(Math.min(1, Math.max(-1, +bp.run.st[i] || 0)) * 100) / 100) : null; }
   { const num = (o, D, lim) => { const s = o && typeof o === 'object' ? o : {}, q = {}; for (const k in D) q[k] = typeof D[k] === 'string' ? (lim[k][s[k]] ? s[k] : D[k]) : Math.min(lim[k][1], Math.max(lim[k][0], Number.isFinite(+s[k]) && s[k] !== null && s[k] !== undefined ? +s[k] : D[k])); return q; };
-    bp.run.fw = num(bp.run.fw, FW0, { D: [0.6, 1.4], w: [0.18, 0.6], z: [-4, 4], x: [-0.4, 0.5] });
-    const bxIn = bp.run.pl && bp.run.pl.bx; bp.run.pl = num(bp.run.pl, PL0, { k: PLATES, ed: [0.03, 0.4], ef: PLATE_ENDS, er: PLATE_ENDS, d: [0.08, 0.6], bx: [0, 4],  f: [-10, 10], r: [-10, 10], w: [-0.2, 0.4], y: [0, 0.5], t: [3, 50] });
-    { const b = bp.run.pl.bx; bp.run.pl.bx = bxIn === null || bxIn === undefined || !Number.isFinite(+bxIn) ? null : Math.round(b); }
+    // only what differs from the vehicle's usual shape is kept, so that shape can follow the kind of vehicle. (0.1.174 wrote every value:
+    // an untouched full set of its defaults counts as nothing set)
+    const own = (o, old, def, lim) => { const s = o && typeof o === 'object' ? o : {}; if (Object.keys(old).every(k => k in s && s[k] === old[k])) return {}; const q = num(s, def, lim); for (const k in q) if (q[k] === def[k]) delete q[k]; return q; };
+    bp.run.fw = own(bp.run.fw, FW0, fwDef(bp), { D: [0.6, 1.4], w: [0.18, 0.6], z: [-4, 4], x: [-0.4, 0.5] });
+    const bxIn = bp.run.pl && bp.run.pl.bx; bp.run.pl = own(bp.run.pl, PL0, plDef(bp), { k: PLATES, ed: [0.03, 0.4], ef: PLATE_ENDS, er: PLATE_ENDS, d: [0.08, 0.6], bx: [0, 4],  f: [-10, 10], r: [-10, 10], w: [-0.2, 0.4], y: [0, 0.5], t: [3, 50] });
+    { const b = bp.run.pl.bx; if (bxIn === null || bxIn === undefined || !Number.isFinite(+bxIn)) delete bp.run.pl.bx; else if (b !== undefined) bp.run.pl.bx = Math.round(b); }
     bp.run.bm = num(bp.run.bm, { k: 'std', w: 0, h: 0.19, y: 0, z: 0, wg: 'full' }, { k: BUMPERS, w: [-1.2, 0.6], h: [0.1, 0.5], y: [-0.25, 0.5], z: [0, 0.6], wg: WINGS }); }
   bp.run.bsz = Math.min(1.6, Math.max(0.6, +bp.run.bsz || 1));
   bp.run.ro = Array.isArray(bp.run.ro) ? bp.run.ro.slice(0, 8).map(v => Math.min(8, Math.max(-8, +v || 0))) : [];
@@ -1122,12 +1138,12 @@ export function buildVehicle(bp0, opts = {}) {
     // the wing goes with a half-track's front wheel: moved, lifted over a big one, as wide as it stands
     const fz = FW ? FW.dz : 0, fup = FW ? Math.max(0, 2 * FW.r + 0.13 - (D - 0.04)) : 0, fxo = FW ? Math.max(w, FW.x + FW.w / 2) + 0.05 : w + 0.05;
     const wing = [[zR + 0.16, D - 0.42], [zR + 0.12, D - 0.22], [zR - 0.02, D - 0.05], [zR - 0.3, D + 0.045], [zR - 0.68, D + 0.06], [zR - 0.98, D - 0.0], [zR - 1.22, D - 0.18], [zR - 1.42, D - 0.42], [zR - 1.6, D - 0.56]].map(([z, y], i) => [z + (i < 7 || fz < 0 ? fz : 0), y + (i > 1 && i < 7 ? fup : 0)]);
-    const fp = FW && !h.spon && r.pl.k !== 'none' ? sidePlate(bp, runTop) : null, joined = !!fp && fp.board !== null; // the tracks' fender runs on as the running board: the wing comes down to it
-    if (joined) { const e = FW.z - FW.r - 0.06, top = wing[6], drop = top[1] - fp.board; wing.splice(7, 2, [top[0] + (e - top[0]) * 0.55, fp.board + drop * 0.42], [e - 0.02, fp.board + 0.05], [e - 0.12, fp.board + 0.004]); }
+    const fp = FW && !h.spon && (r.pl.k || 'edge') !== 'none' ? sidePlate(bp, runTop) : null, joined = !!fp && fp.board !== null; // the tracks' fender runs on as the running board: the wing comes down to it
+    const lampStem = (x, y, z) => { let y0 = y - 0.23; if (joined) for (let i = 0; i + 1 < fp.wing.length; i++) { const a = fp.wing[i], b = fp.wing[i + 1]; if (a[0] <= z && b[0] > z) y0 = Math.min(y0, a[1] + (b[1] - a[1]) * (z - a[0]) / (b[0] - a[0]) - 0.01); } return cylY(0.02, y - 0.07 - y0, x, (y - 0.07 + y0) / 2, z - 0.01, METAL, 8); };
     const rbF = FW ? Math.min(zc1 - 0.02, FW.z - FW.r - 0.1) : zc1 - 0.02, rbL = rbF - (zc0 + 0.06) - 0.08; // running board: ends behind the tyre
     for (const s of [1, -1]) {
       { const tz1 = bm.k === 'none' ? zN - 0.05 : bZ, ty = bm.k === 'none' ? yb + 0.14 : bY; hullG.push(boxM(0.07, 0.09, 0.2, s * 0.46, ty, tz1 + 0.16, METAL), cylX(0.05, 0.03, s * 0.46, ty, tz1 + 0.26, METAL, 12)); }
-      if (bm.wg !== 'none') {
+      if (bm.wg !== 'none' && !joined) { // (joined: drawn with the tracks' fender, in one piece)
       // wing: a curved sheet over the wheel running down to the running board, with a turned-down edge
       const cv = new THREE.CatmullRomCurve3(wing.map(([z, y]) => V(0, y, z)), false, 'centripetal'), N = 26, P = cv.getPoints(N), xi = 0.42, xo = fxo, pos = [], quad = (a, b, c, d) => { const t = s > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c]; for (const q of t) pos.push(s * q[0], q[1], q[2]); };
       const ring = i => { const a = P[Math.max(0, i - 1)], b = P[Math.min(N, i + 1)], dz = b.z - a.z, dy = b.y - a.y, l = Math.hypot(dz, dy), ny = -dz / l, nz = dy / l, p = P[i], at = (x, d) => [x, p.y + ny * d, p.z + nz * d], x0 = p.z > zc1 ? xi : cw - 0.06; return [at(x0, 0), at(xo - 0.05, 0), at(xo, -0.035), at(xo, -0.1), at(xo - 0.025, -0.1), at(xo - 0.03, -0.045), at(xo - 0.06, -0.025), at(x0, -0.025)]; };
@@ -1136,7 +1152,7 @@ export function buildVehicle(bp0, opts = {}) {
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); hullG.push(paint(g, PAINT)); }
       // headlamp on its bracket with a guard, side lamp
       const hx = s * (w - 0.24), hy = D + 0.2, hz = zR + 0.0;
-      hullG.push(cylZ(0.105, 0.13, hx, hy, hz, PAINT, 20), cylZ(0.112, 0.025, hx, hy, hz + 0.07, METAL, 20), cylZ(0.095, 0.02, hx, hy, hz + 0.082, LAMP, 20), cylY(0.02, 0.16, hx, hy - 0.15, hz - 0.01, METAL, 8));
+      hullG.push(cylZ(0.105, 0.13, hx, hy, hz, PAINT, 20), cylZ(0.112, 0.025, hx, hy, hz + 0.07, METAL, 20), cylZ(0.095, 0.02, hx, hy, hz + 0.082, LAMP, 20), lampStem(hx, hy, hz));
       for (const q of [-0.07, 0, 0.07]) hullG.push(boxM(0.012, 0.25, 0.012, hx + q, hy, hz + 0.125, METAL)); for (const q of [-0.12, 0.12]) hullG.push(boxM(0.18, 0.012, 0.012, hx, hy + q, hz + 0.125, METAL), boxM(0.012, 0.012, 0.12, hx, hy + q, hz + 0.07, METAL));
       // running board, step, tool box or battery under the door
       const xo = w + 0.05, rbz = FW ? rbF - 0.08 - rbL / 2 : (zc1 + zc0) / 2 - 0.1, rl = FW ? rbL : zc1 - zc0 - 0.16; if (bm.wg === 'full' && rl > 0.15 && !joined) { hullG.push(boxM(xo - cw + 0.08, 0.03, rl, s * (xo + cw - 0.06) / 2, D - 0.565, rbz, PAINT)); for (let i = 0; i < 4; i++) hullG.push(boxM(0.02, 0.012, rl - 0.04, s * (cw + 0.02 + i * 0.05), D - 0.545, rbz, METAL)); }
@@ -1326,13 +1342,13 @@ export function buildVehicle(bp0, opts = {}) {
     hullG.push(boxM(0.25, 0.22, 0.9, s * bx, topAt(bz) + 0.11, bz, PAINT), boxM(0.26, 0.02, 0.91, s * bx, topAt(bz) + 0.2, bz, METAL));
   }
   // fenders over the tracks when there are no sponsons; mud flaps; wheel arches for wheels
-  if (drive !== 'wheel' && !h.spon && r.pl.k !== 'none') {
+  if (drive !== 'wheel' && !h.spon && (r.pl.k || 'edge') !== 'none') {
     const pl = sidePlate(bp, runTop), pw = Math.max(0.12, tw + 0.06 + pl.w), xi = trackX - tw / 2 - 0.03, xo = xi + pw, dy = Math.min(0, Math.max(runTop + 0.04, yt - 0.06) - pl.at), y = pl.at + dy, th = Math.max(0.007, pl.t / 1000), plain = pl.k === 'flat';
     const ed = pl.w < -0.02 ? 0.03 : plain ? 0.035 : pl.ed, rc = plain ? 0.012 : Math.min(0.055, ed, pw * 0.3), ri = Math.max(0.002, rc - th), O = [[xi + th, 0.045], [xi + th, 0]], I = [[xi, 0.045], [xi, -th]], na = plain ? 2 : 5; let area = 0;
     for (let i = 0; i <= na; i++) { const a = i / na * Math.PI / 2; O.push([xo - rc + Math.sin(a) * rc, -rc + Math.cos(a) * rc]); I.push([xo - rc + Math.sin(a) * ri, -rc + Math.cos(a) * ri]); }
     O.push([xo, -Math.max(ed, rc + 0.002)]); I.push([xo - th, -Math.max(ed, rc + 0.002)]); if (!plain) { O.push([xo - 0.014, -ed - 0.012]); I.push([xo - 0.018, -ed - 0.004]); } // the edge's hem is folded in
     const bolt = (x, yy, z) => cylY(0.011, 0.01, x, yy, z, METAL, 6), bedB = bonnet ? yt - 0.09 : 99, bxH = Math.min(0.27, bedB - y - 0.02);
-    for (const path of pl.paths) { const P = path.map(([z, v]) => [z, v + dy]); for (let i = 0; i + 1 < P.length; i++) area += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) * (pw + ed);
+    for (const path of pl.paths) { const wx = FW ? Math.max(trackX + tw / 2, FW.x + FW.w / 2) + 0.05 - xo : 0, P = path.map(([z, v, k = 0]) => { const c = Math.min(1, Math.max(0, (z - (L / 2 - 1.7)) / 0.14)); return [z, v + dy, k ? (0.42 - xi) * c : 0, wx * k, k ? 0.1 + (1 - k) * 0.3 : 9]; }); // (ahead of the cab the wing reaches in to the bonnet) for (let i = 0; i + 1 < P.length; i++) area += Math.hypot(P[i + 1][0] - P[i][0], P[i + 1][1] - P[i][1]) * (pw + ed);
       for (const s of [1, -1]) hullG.push(sheetSweep(P, O, I, s)); }
     const strips = (za, zb, yy) => { const n = Math.max(2, Math.min(4, Math.round(pw / 0.1))), l = zb - za; if (l < 0.12) return; for (const s of [1, -1]) for (let i = 0; i < n; i++) hullG.push(boxM(0.022, 0.012, l, s * (xi + 0.05 + (pw - 0.12) * (i + 0.5) / n), yy + 0.006, (za + zb) / 2, METAL)); }; // anti-slip strips
     for (const [z0, z1] of pl.parts) { const l = z1 - z0, m = Math.max(1, Math.round(l / 1.25)), xm = (xi + xo - rc) / 2 + 0.01, wd = xo - rc - xi - 0.05;
