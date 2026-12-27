@@ -2,6 +2,7 @@
 
 **⬇ Unduh APK Android (selalu versi terbaru):** https://anascraft17.github.io/Steelfront/download.html  
 Link file langsung: https://github.com/AnasCraft17/Steelfront/releases/download/apk-latest/SteelFront.apk  
+Windows 10/11 (64-bit): https://github.com/AnasCraft17/Steelfront/releases/download/windows-latest/SteelFront-Setup.exe — atau tanpa instalasi: https://github.com/AnasCraft17/Steelfront/releases/download/windows-latest/SteelFront-Windows.zip  
 Main di browser: https://anascraft17.github.io/Steelfront/
 
 Game 3D tank berbasis web (Three.js r160, JavaScript modular tanpa build step) yang bisa dibungkus menjadi APK Android lewat proyek `android/`.
@@ -168,6 +169,7 @@ Game 3D tank berbasis web (Three.js r160, JavaScript modular tanpa build step) y
 | Rantai putus dengan fisika per mata rantai | Selesai (diuji di browser, belum di HP) | `js/trackstrip.js` (`snapTrack`): rantai ±50–110 titik dihitung di prosesor (jarak tetap, tabrakan dengan roda dan tanah, gesekan roda, sprocket berputar saat gas), mata rantai ditempatkan di vertex shader dari tekstur kecil. Berhenti dihitung saat diam. |
 | Roda depan half-track, fender rantai, bumper bisa diatur | Selesai (diuji di Node & browser, belum di HP) | `js/builder.js`: `frontWheel` (`run.fw`), `sidePlate` + `sheetSweep` (fender pelat pres, `run.pl`), bumper & sepatbor truk bermoncong (`run.bm`); tab Gerak di `js/workshop.js`. Palka & periskop pengemudi pindah ke glacis bila atapnya tertutup turret. Uji: `tests/t28_fronthalf.mjs`. |
 | Mobil tidak di jalan | Selesai | `motorPool` (`js/vehicles.js`): seluruh jejak kendaraan minimal 3 m dari aspal dan 1,5 m dari jalan tanah. |
+| Aplikasi Windows | Selesai (dijalankan otomatis di Windows GitHub, belum di PC sungguhan) | `tools/windows` (Electron): seluruh game lokal, tanpa membuka port; `tools/prepare_windows.sh`, `.github/workflows/build-windows.yml` membangun, menjalankan satu pertempuran, lalu menerbitkan rilis `windows-latest`. Belum bertanda tangan. Tidak memperbarui diri. Login Google tidak didukung (pakai email). |
 | Kru tewas seketika & kill cam | Selesai (diuji di Node & browser, belum di HP) | Kru yang kena MG, peluru, atau pecahan langsung tewas (`damageModule` 999); palka komandan `bp.crew.out`. `hitcam.js show(r, kill)`: jendela besar, peluru terbang lambat, pecahan menyebar, kru roboh. Online: penembak tidak mendapat kill cam bila korbannya pemain klien (hanya korban yang melihatnya). |
 
 Lagu "Black Out Days" (Phantogram) yang Anda kirim **tidak** dimasukkan ke game karena berhak cipta; gunakan menu Pengaturan → Musik latar untuk memutar file musik dari perangkat sendiri.

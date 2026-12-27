@@ -1,0 +1,43 @@
+# Builds the Windows app (installer + zip) on every push to main, starts it once on Windows, and publishes it to the "windows-latest" release.
+name: Build Windows app
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: { group: windows, cancel-in-progress: true }
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - name: Copy game + vendor Three.js
+        run: bash tools/prepare_windows.sh
+      - name: Build
+        working-directory: tools/windows
+        env: { CSC_IDENTITY_AUTO_DISCOVERY: "false" }
+        run: |
+          npm version "0.1.$GITHUB_RUN_NUMBER" --no-git-tag-version --allow-same-version
+          npm ci --no-fund --no-audit
+          npm run dist
+          ls -l dist
+      - name: Start the built app and play a battle
+        working-directory: tools/windows
+        run: |
+          mkdir t && cd t && 7z x -y ../dist/SteelFront-Windows.zip > /dev/null
+          ./SteelFront.exe --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader --smoke "$(cygpath -w "$PWD/../smoke.png")" | cat
+          test -s ../smoke.png
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: windows-smoke, path: tools/windows/smoke.png, if-no-files-found: ignore }
+      - name: Publish to the "windows-latest" release
+        if: github.ref == 'refs/heads/main'
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release delete windows-latest --cleanup-tag --yes || true
+          { echo "Windows app built from ${GITHUB_SHA::7} by run ${{ github.run_id }}. Not signed: Windows SmartScreen may ask (More info > Run anyway)."; echo; node tools/changelog_notes.mjs; } > notes.md
+          gh release create windows-latest tools/windows/dist/SteelFront-Setup.exe tools/windows/dist/SteelFront-Windows.zip tools/windows/smoke.png --target "$GITHUB_SHA" --latest=false --title "SteelFront Windows (latest build)" --notes-file notes.md

@@ -6,3 +6,5 @@ android/local.properties
 android/keystore.properties
 *.jks
 node_modules/
+tools/windows/www/
+tools/windows/dist/

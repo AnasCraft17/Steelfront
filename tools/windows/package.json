@@ -1,0 +1,21 @@
+{
+  "name": "steelfront",
+  "productName": "SteelFront",
+  "version": "0.1.0",
+  "description": "Steel Front",
+  "author": "AnasCraft17",
+  "private": true,
+  "main": "main.js",
+  "scripts": { "start": "electron .", "dist": "electron-builder --win --x64 --publish never" },
+  "devDependencies": { "electron": "45.8.2", "electron-builder": "26.18.0" },
+  "build": {
+    "appId": "com.k17projectstudio.steelfront.windows",
+    "files": ["main.js", "package.json", "www/**/*"],
+    "asar": true,
+    "electronLanguages": ["en-US", "id", "ru"],
+    "directories": { "output": "dist" },
+    "win": { "target": ["nsis", "zip"], "icon": "icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "SteelFront-Setup.exe", "shortcutName": "Steel Front", "deleteAppDataOnUninstall": false },
+    "zip": { "artifactName": "SteelFront-Windows.zip" }
+  }
+}
