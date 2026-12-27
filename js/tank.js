@@ -549,6 +549,14 @@ ${lk ? `{ float n = sN(vSt * 16.0), m = sN(vSt * 70.0 + 5.0), k = clamp(vColor.g
     .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(0.25, 0.6, stW);');
 }
 const LINK_Y = ['0.015', '0.085'];
+// height of a belt's underside at z where it runs from under wheel a (centre z, y, radius) up to wheel b ahead of it
+export function lowPath(z, za, ya, ra, zb, yb, rb) {
+  const dz = zb - za, dy = yb - ya, L = Math.hypot(dz, dy), c = Math.max(-1, Math.min(1, (ra - rb) / L)), s = Math.sqrt(1 - c * c), nz = (c * dz + s * dy) / L, ny = (c * dy - s * dz) / L; // the common tangent's normal, downwards
+  const pz = za + ra * nz, py = ya + ra * ny, qz = zb + rb * nz, qy = yb + rb * ny;
+  if (z <= pz) return ya - Math.sqrt(Math.max(0, ra * ra - Math.max(0, z - za) ** 2));
+  if (z >= qz) return yb - Math.sqrt(Math.max(0, rb * rb - Math.min(rb, Math.abs(z - zb)) ** 2));
+  return py + (qy - py) * (z - pz) / (qz - pz);
+}
 const beltK = M => (M.stations.length - 1) * 3 + 1;
 function beltShader(mat, U, M) {
   // (the tank's own measures are uniforms, not numbers in the source: one program serves every tank, or the game would stand
@@ -1402,6 +1410,7 @@ export class Tank {
     this.root.rotation.set(0, this.yaw, 0);
     const HA = this.M.hullAim ? this.gunElev : 0; // (Strv 103: the gun is fixed, the suspension tips the whole hull)
     this.hull.rotation.set(-this.pitch - HA + (this.vib || 0), 0, this.roll, 'YXZ');
+    if (this.M.hullAim) this.hull.position.y = Math.abs(HA) * 0.75; // its cylinders also raise it as it tips: room for the wheels under the track, the low end stays off the ground
     this.turret.rotation.y = this.turretYaw;
     // the stabiliser also holds the gun against the hull vibration (the part along the gun's line), so the
     // barrel stays steady in the world while the hull rumbles; without stabiliser it shakes with the hull
@@ -1452,6 +1461,9 @@ export class Tank {
         const z = z0 + dz * k; while (i < nS - 2 && z > ST[i + 1].z) i++;
         const u = Math.max(0, Math.min(1, (z - ST[i].z) / ((ST[i + 1].z - ST[i].z) || 1)));
         let tr = A[i] + (A[i + 1] - A[i]) * u;
+        const e0 = !ST[i].road, e1 = !ST[i + 1].road; // from the outer road wheel up to the sprocket or idler the belt lies on the wheel's rim, then runs straight
+        if (e0 !== e1 && ST[e0 ? i + 1 : i].kind !== 'tyre') { const w = ST[e0 ? i + 1 : i], q = ST[e0 ? i : i + 1], wh = this.roadW(side, e0 ? i + 1 : i), t0 = A[e0 ? i + 1 : i], sg = e0 ? -1 : 1;
+          if (Math.abs(t0) > 0.01) tr = lowPath(sg * z, sg * (wh ? wh.pivot.position.z : w.z), w.y + t0, w.r, sg * q.z, q.y, q.r) - lowPath(sg * z, sg * w.z, w.y, w.r, sg * q.z, q.y, q.r); }
         if (near && iR0 >= 0 && z >= ST[iR0].z - 1e-4 && z <= ST[iR1].z + 1e-4) {
           p.set(side === 'L' ? this.M.trackX : -this.M.trackX, this.trackBot + tr, z).applyMatrix4(this.body.matrixWorld); // where the belt's underside really is (pitched hull)
           const wx = p.x, wz = p.z;
@@ -1475,6 +1487,7 @@ export class Tank {
       const f = t.off / this.M.links.pitch; t.U.uF.value = f - Math.floor(f);
     }
   }
+  roadW(side, s) { const m = this._rw || (this._rw = {}), k = side + s; return m[k] !== undefined ? m[k] : m[k] = this.wheels.find(w => w.side === side && w.s === s) || null; }
   // the top run of both tracks hangs slack (see tracksag.js)
   sagTracks(near) {
     const M = this.M, dt = Math.min(0.1, this.game.dtLast || 0), ST = M.stations; if (!this.sag) this.sag = {};

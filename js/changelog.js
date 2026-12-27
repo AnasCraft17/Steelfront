@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 161, title: 'Karl, Bufla, dan Strv 103 lebih mirip aslinya', items: [
+    'Strv 103 dibentuk ulang dari gambar aslinya: badan rendah berbentuk baji, laras keluar langsung dari pelat depan, pagar baja, bilah dozer, dan kisi mesin di samping meriam.',
+    'Roda Strv 103 kini memakai lengan ayun dan silinder hidrolik yang terlihat memanjang dan memendek. Meriamnya paten di badan: arah serta naik-turunnya ikut badan tank.',
+    'Karl-Gerät dan Bufla dibentuk ulang dari gambarnya: rumah laras, sungsang, jalan samping berpagar, dan lengan roda pada Karl; kap mesin, perisai, serta roda pada Bufla.',
+    'Rantai tidak lagi menembus roda saat badan Strv 103 mendongak atau menunduk. Di semua tank, rantai kini melingkari roda paling depan dan paling belakang dengan benar.',
+  ] },
   { id: 160, title: 'Karl-Gerät, Bufla, dan Strv 103', items: [
     'Karl-Gerät 040 "Eva": mortir raksasa 600 mm di atas rantai, 123 ton. Peluru 2,2 ton dengan ledakan terbesar di game, tetapi sangat lambat dan isi ulangnya 32 detik. Dibidik dari kamera artileri.',
     'Bufla: meriam 88 mm Flak 18 di half-track Sd.Kfz. 8 berlapis baja, dengan perisai besar, roda berselang-seling, dan peti amunisi anyaman. Kru meriamnya terbuka.',
