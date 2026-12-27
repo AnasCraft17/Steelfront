@@ -1,5 +1,6 @@
 // HUD: gunner primary sight, driver / commander / loader interior instrument panels,
 // module damage diagram, minimap, status readouts and hit reports.
+import { reliefIn, loadFactor } from './relief.js';
 import { cmdOut, CMD_NEAR } from './hatch.js';
 import { pick } from './i18n.js';
 import { TankIcon, drawSprite } from './tankicon.js';
@@ -119,9 +120,9 @@ export class HUD {
     const eng = P.engineOn ? `${rpm}<small>rpm</small>` : P.startT > 0 ? 'menyalakan…' : '<span class="warn">MESIN MATI</span>';
     const trq = P.engineOn ? `${Math.round(P.engTorque).toLocaleString(pick('id-ID', 'en-GB', 'ru-RU'))}<small>N·m</small>` : '—';
     // speed block beside the stick (War Thunder mobile layout): speed, gear · rpm, torque, then damaged modules
-    const M = P.modules, tag = (id, lbl) => { const m = M[id]; if (!m || m.hp >= 99) return ''; return `<i class="${m.hp <= 0 ? 'x' : 'd'}">${lbl}</i>`; };
+    const rel = reliefIn(P), M = P.modules, tag = (id, lbl) => { const m = M[id]; if (!m || m.hp >= 99) return ''; return `<i class="${m.hp <= 0 ? 'x' : 'd'}">${lbl}</i>`; };
     const mods = tag('engine', 'MESIN') + tag('trans', 'TRANSMISI') + tag('trackL', 'TRACK K') + tag('trackR', 'TRACK N') + tag('turretDrive', 'TURRET') + tag('breech', 'MERIAM') + tag('barrel', 'LARAS') + tag('optics', 'OPTIK') +
-      (P.fire ? '<i class="x">API</i>' : '') + (P.drowned ? '<i class="x">AIR</i>' : '');
+      (P.fire ? '<i class="x">API</i>' : '') + (rel ? `<i class="d">KRU ${rel} dtk</i>` : '') + (P.drowned ? '<i class="x">AIR</i>' : '');
     const html = `<div class="row"><span><b>${sp.toFixed(0)}</b><small>km/j</small></span>` +
       (this.g.lasedRange ? `<span class="acc">${this.g.lasedRange}<small>m</small></span>` : '') +
       (P.waterT !== undefined && P.waterT < 20 && P.inWater > 1.2 && !P.drowned ? `<span class="warn" title="Tank tenggelam: keluar dari air sebelum habis">TENGGELAM ${Math.ceil(P.waterT)}<small>s</small></span>` : '') + `</div>` +
@@ -515,6 +516,6 @@ export class HUD {
     c.fillStyle = '#c9d1c3'; c.font = `600 ${14 * r}px Barlow Condensed`; c.textAlign = 'left';
     AMMO_ORDER.forEach((k, j) => { c.fillStyle = cols[k]; c.fillRect(x0 + j * cw / 4, y0 + ch + 14 * r, 12 * r, 12 * r); c.fillStyle = '#c9d1c3'; c.fillText(`${AMMO[k].name} ${P.ammo[k]}`, x0 + j * cw / 4 + 18 * r, y0 + ch + 25 * r); });
     if (P.modules.ammoRack.hp <= 0) { c.fillStyle = '#ff4a2a'; c.font = `700 ${20 * r}px Barlow Condensed`; c.fillText('RAK BUSTLE HANCUR — memakai rak lambung', x0, y0 - 12 * r); }
-    if (P.modules.loader.hp <= 0 || P.loaderBusy) { c.fillStyle = '#ff4a2a'; c.font = `700 ${20 * r}px Barlow Condensed`; c.fillText('PENGISI TIDAK ADA — isi ulang lambat', W * 0.08, H * 0.82); }
+    if (loadFactor(P) > 1.5) { c.fillStyle = '#ff4a2a'; c.font = `700 ${20 * r}px Barlow Condensed`; c.fillText('PENGISI TIDAK ADA — isi ulang lambat', W * 0.08, H * 0.82); }
   }
 }

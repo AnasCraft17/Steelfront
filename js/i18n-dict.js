@@ -868,8 +868,6 @@ export const DICT = [
   ["Tabung Halon cadangan terpasang", "Spare Halon bottle fitted", "Установлен запасной баллон Halon"],
   ["Sabuk MG baru dipasang (+#)", "New MG belt fitted (+#)", "Новая лента пулемёта (+#)"],
   ["Pengisi memindah peluru dari lambung ke rak bustle", "The loader moves shells from the hull to the bustle", "Заряжающий перекладывает снаряды из корпуса в нишу"],
-  ["Pengisi menggantikan pengemudi", "The loader takes over as driver", "Заряжающий заменил мехвода"],
-  ["Komandan mengambil alih meriam", "The commander takes over the gun", "Командир взял управление орудием"],
   ["Perbaikan tertunda — hentikan tank", "Repairs on hold — stop the tank", "Ремонт приостановлен — остановите танк"],
   ["Track diperbaiki darurat", "Emergency track repair done", "Гусеница починена на скорую руку"],
   ["Rumput", "Grass", "Трава"],
@@ -1481,4 +1479,8 @@ export const DICT = [
   ["Bodi T-#B# (bentuk asli)", "T-#B# hull (real shape)", "Корпус Т-#Б# (настоящая форма)"],
   ["Bodi Leopard #A# (bentuk asli)", "Leopard #A# hull (real shape)", "Корпус Leopard #A# (настоящая форма)"],
   ["Meriam smoothbore # mm T-#, yang pertama menembakkan APFSDS secara massal: # m/s.", "The # mm smoothbore of the T-#, the first in wide service with APFSDS: # m/s.", "#-мм гладкоствольная пушка Т-#, первая массовая с оперёнными подкалиберными: # м/с."],
+  ["{} menggantikan {}", "{} takes over as {}", "{} заменяет: {}"],
+  ["Kru pengganti tiba: {}", "Replacement has arrived: {}", "Прибыла замена: {}"],
+  ["KRU # dtk", "CREW # s", "ЭКИПАЖ # с"],
+  ["pengemudi", "driver", "мехвод"],
 ];

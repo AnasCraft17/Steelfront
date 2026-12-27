@@ -15,6 +15,7 @@ import { LUX, installLux, setShadow, PlanarReflection, snapSun } from './lux.js'
 import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverX, AREAS, SURF } from './terrain.js';
 import { World } from './world.js';
 import { FX } from './fx.js';
+import { manned, coveredBy } from './relief.js';
 import { Audio, VROLE } from './audio.js';
 import { Tank, prepareModelB, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, S as MS, wrap, splitRack, RACK_READY, RACK_HULL, HULL_STAGE1, collideTanks } from './tank.js';
 // shop: equipment bought with credits; a battle takes up to `take` of each on top of the standard kit
@@ -137,7 +138,7 @@ class Game {
     this.applyGfx();
     progress(0.35, 'Membangun kota, desa, jembatan…'); await nextFrame();
     this.fx = new FX(this.scene, CFG.gfx.particles);
-    this.audio = new Audio(); this.audio.mute = k => this.deadVoice(k);
+    this.audio = new Audio(); this.audio.mute = k => this.deadVoice(k); this.audio.alt = k => this.otherVoice(k);
     this.world = new World(this.scene, this.terrain, this.fx, this.audio, CFG.gfx);
     this.vehicles = new Vehicles(this.world, this.scene); // roadside parking bays + military motor pool
     clearGrass(this.terrainData, TN, HALF, CELL, [...this.world.reserved, ...this.world.mb.list, ...this.roads.userData.bare]); // no tufts through the bays' asphalt or the buildings' floors
@@ -906,7 +907,7 @@ class Game {
   isOwnView() { return this.view !== 'free'; }
   // a crew callout from the player's tank, spoken by the crew member whose line it is (only if he is alive and at
   // his post: an autoloader has no loader to shout "Up!", the gunner reports the gun ready instead)
-  crewSays(id) { const P = this.player, mod = P && P.modules[id]; return !!(P && P.alive && mod && mod.hp > 0 && (P.M.modules.find(m => m.id === id) || {}).crew !== false); }
+  crewSays(id) { const P = this.player, mod = P && P.modules[id]; return !!(P && P.alive && mod && manned(P, id) && (P.M.modules.find(m => m.id === id) || {}).crew !== false); }
   // how the crew feels, 0..1: jumps when the tank is hit, burns or loses a man; an enemy in sight keeps it up, several
   // of them or fire on board keep it high; in safety it settles within half a minute. It picks the voice lines' mood
   stressUp(kind) {
@@ -925,14 +926,15 @@ class Game {
     floor = Math.min(1, floor); const s = this.stress || 0; this.stress = s < floor ? Math.min(floor, s + dt * 0.25) : floor + (s - floor) * Math.exp(-dt / 14); this.setMood();
   }
   // whose line it is; a man who is dead says nothing, not even what he had begun or what was waiting
-  deadVoice(kind) { const P = this.player, m = P && P.alive && P.modules[ROLES[VROLE[kind]]]; return !!m && m.hp <= 0; }
+  deadVoice(kind) { const P = this.player, id = ROLES[VROLE[kind]]; return !!(P && P.alive && P.modules[id]) && !manned(P, id); }
+  otherVoice(kind) { const P = this.player; return !!P && P.alive && !!coveredBy(P, ROLES[VROLE[kind]]); } // his post is covered by another man
   crewKilled(id) { const r = Object.keys(ROLES).find(k => ROLES[k] === id); if (r) this.audio.silence(r); }
   crewVoice(kind, delay = 0) {
     this.stressUp(kind);
     const P = this.player; if (!P || !P.alive) return;
     if (kind === 'up' && P.modules.loader && P.M.modules.find(m => m.id === 'loader' && !m.crew)) kind = 'upA';
     const id = ROLES[VROLE[kind]];
-    const mod = P.modules[id]; if (!mod || mod.hp <= 0 || (P.M.modules.find(m => m.id === id) || {}).crew === false) return;
+    const mod = P.modules[id]; if (!mod || !manned(P, id) || (P.M.modules.find(m => m.id === id) || {}).crew === false) return;
     if (delay) setTimeout(() => this.player === P && P.alive && !this.deadVoice(kind) && this.audio.voice(kind), delay); else this.audio.voice(kind);
   }
   // ---------------------------------------------------------------- input → player
@@ -1797,7 +1799,7 @@ class Game {
   // it is laid. Only while the player is actually aiming at something (the gun within 35° of a visible enemy)
   updateLaying(dt) {
     const L = this.lay || (this.lay = { t: 0, tgt: null, on: false, los: false, losT: 0 });
-    L.t -= dt; if (L.t > 0) return; L.t = 0.3;
+    L.t -= dt; if (L.t > 0) return; L.t = this.player && coveredBy(this.player, 'commander') ? 0.75 : 0.3; // (a man standing in for the commander is slower to call)
     const P = this.player; if (CFG.cmdDir === 0 || !P || !P.alive || !this.crewSays('commander')) return;
     this.commanderCalls(P, L);
     if (!this.crewSays('gunner')) return;

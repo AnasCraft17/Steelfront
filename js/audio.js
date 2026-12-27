@@ -1,5 +1,6 @@
 // 3D audio: user-supplied SFX (engine, turret, cannon, machine gun), recorded CC0 one-shots
 // (armour hits, ricochets, explosions, debris, reload) and a synthesised track/ambience layer. Sound travels at 343 m/s.
+import { SLOW } from './relief.js';
 import * as THREE from 'three';
 import { S } from './config.js';
 
@@ -401,11 +402,12 @@ export class Audio {
     const b = this.buf['v_' + id + '_' + i]; if (!b) return false;
     if (V.cur && t < V.end) { try { V.cur.g.gain.setTargetAtTime(0, t, 0.02); V.cur.s.stop(t + 0.1); } catch (e) { /* ended */ } }
     const c = this.ctx, s = c.createBufferSource(); s.buffer = b; const g = c.createGain(); g.gain.value = 1.0 * S.voice;
+    const alt = this.alt && kind !== 'fire' && this.alt(kind) ? 0.9 : 1; if (alt !== 1) { s.playbackRate.value = alt; lead += SLOW.call; } // another man at his post: a deeper voice, and he takes a moment longer
     const shot = kind === 'fire', skip = shot ? this.onset(b) : 0, vg = this.voiceBus.gain; vg.cancelScheduledValues(t); vg.setValueAtTime(shot ? 0.85 : 1.9, t); // (the call with the shot stays under the bang)
     s.connect(g); g.connect(this.voiceIn || this.master); const at = t + lead; s.start(at, skip);
-    if (this.radio && this.noiseBuf) try { this.radioNoise(at, at + b.duration - skip); } catch (e) { /* no noise */ }
+    if (this.radio && this.noiseBuf) try { this.radioNoise(at, at + b.duration / alt - skip); } catch (e) { /* no noise */ }
     // duck the battle (-6 dB) and the music (-9 dB) while the line plays, then bring them back smoothly
-    const end = at + b.duration - skip;
+    const end = at + b.duration / alt - skip;
     for (const [node, lv] of [[this.duck, 0.5], [this.musicDuck, 0.35]]) if (node) { node.gain.cancelScheduledValues(t); node.gain.setTargetAtTime(lv, at - 0.05, 0.04); node.gain.setTargetAtTime(1, end + 0.05, 0.25); }
     V.cur = { s, g }; V.kind = kind; V.pri = kind === 'fire' ? 6 : VPRI[kind]; /* (what follows a shot waits for the short call to end) */ V.end = end; (V.lastI = V.lastI || {})[id] = i;
     s.onended = () => { // the next queued line, after a short breath

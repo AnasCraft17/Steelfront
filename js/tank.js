@@ -1,5 +1,6 @@
 // Tank: model splitting (hull / turret / mantlet / barrel / wheels / tracks), vehicle physics,
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
+import { crewStep, freshCrew, backAtPost, manned, loadFactor, turretFactor, driveFactor } from './relief.js';
 import { setStock } from './m1.js';
 import { addPort, setupReload, startCycle, updateReload, loadElev, layWheels } from './breech.js';
 import * as THREE from 'three';
@@ -973,10 +974,11 @@ export class Tank {
     const X = opts.extra || {};
     this.extinguishers += X.ext || 0; this.repairKits += X.repair || 0; this.medkits = X.med || 0; this.halonSpare = X.halon || 0; this.mgBelts = X.belt || 0; this.healing = 0;
     if (this.M.rocket) { this.rails = this.M.rocket; this.ammo.HE = Math.max(0, this.ammo.HE - this.rails); } this.ripple = false; // starts with full rails
+    this.swap = freshCrew(); this.sub = {}; this.reliefT = 0; this._loadK = 0;
     this.selAmmo = this.M.mgun ? 'MG' : this.M.howitzer ? 'HE' : 'APFSDS'; this.loaded = null; this.reloadT = 0; this.reloadTime = (this.M.reload || 6.0) * (1 - this.upg.reload * 0.075); this.reloadStage = 0;
     this.startReload();
     this.recoil = 0; this.mgCd = 0; this.mgHeat = 0;
-    this.swap = { driver: 0, gunner: 0 }; this.repairT = 0;
+     this.repairT = 0;
     this.decals = [];
     this.wheelGround = new Float32Array(this.M.stations.length * 2);
     this.slip = 0; this.inWater = 0; this.drowned = false;
@@ -1064,7 +1066,7 @@ export class Tank {
       if (this.waterT <= 0) { this.waterT = 0; this.drowned = true; this.engineOn = false; this.knockOut('Tenggelam'); }
     } else if (depth < 0.5) this.waterT = Math.min(WATER_LIMIT, this.waterT + dt * 0.5);
     let thr = this.alive && this.canDrive() ? inp.throttle : 0, steer = this.alive && this.canDrive() ? inp.steer : 0;
-    const driverPenalty = this.modules.driver.hp <= 0 ? 0.7 : 1;
+    const driverPenalty = driveFactor(this);
     thr *= driverPenalty; steer *= driverPenalty;
     // automatic gear selection
     if (!this.manual && this.alive) {
@@ -1600,9 +1602,9 @@ export class Tank {
     if (L.fire > 0 && L.up <= 0.4) { L.fire -= dt; if (!this.alive || !this.loaded) L.fire = 0; else if (L.fire < 2.4 && Math.abs(this.turretRate || 0) + Math.abs(this.elevRate || 0) < 0.02 || L.fire <= 0) { L.fire = 0; if (this.fireMain() && this.isPlayer) this.game.crewVoice('fire'); } }
   }
   turretUpdate(dt) {
-    const drive = this.modules.turretDrive.hp, gunnerOK = this.modules.gunner.hp > 0 || this.swap.gunner > 0;
-    let rate = THREE.MathUtils.degToRad(this.M.trav || 40) * (drive <= 0 ? 0.12 : drive < 50 ? 0.5 : 1) * (gunnerOK ? 1 : 0) * (this.modules.gunner.hp <= 0 ? 0.7 : 1);
-    let erate = THREE.MathUtils.degToRad(this.M.howitzer ? 14 : 25) * (drive <= 0 ? 0.3 : 1) * (gunnerOK ? 1 : 0);
+    const drive = this.modules.turretDrive.hp;
+    let rate = THREE.MathUtils.degToRad(this.M.trav || 40) * (drive <= 0 ? 0.12 : drive < 50 ? 0.5 : 1) * turretFactor(this);
+    let erate = THREE.MathUtils.degToRad(this.M.howitzer ? 14 : 25) * (drive <= 0 ? 0.3 : 1) * turretFactor(this);
     if (!this.alive) rate = erate = 0;
     const stab = drive > 30 && this.engineOn; this.stab = stab;
     if (!stab) { // without stabiliser, aim is carried by the hull
@@ -1637,19 +1639,19 @@ export class Tank {
     if (this.M.rocket) { // the crew lifts rocket after rocket onto the empty rails (weaponUpdate counts them)
       const n = Math.min(this.M.rocket - this.rails, this.ammo.HE); this.fromHull = false; this.reloadStage = 0;
       if (n <= 0) { this.loaded = this.rails > 0 ? 'HE' : null; this.loading = null; this.reloadT = 0; return; }
-      this.loading = 'HE'; this.loaded = null; this.railN = n; this.railF = 0; this.reloadT = this.reloadDuration(); return;
+      this.loading = 'HE'; this.loaded = null; this.railN = n; this.railF = 0; this.reloadT = this.reloadDuration(); this._loadK = loadFactor(this); return;
     }
     // selected type from the bustle; else the same type from the hull rack (slow); else any type
     const H = this.hullAmmo || {}; let a = this.selAmmo, hull = false;
     if (!this.ammo[a]) { if (H[a] > 0) hull = true; else { a = AMMO_ORDER.find(k => this.ammo[k] > 0); if (!a) { a = AMMO_ORDER.find(k => H[k] > 0); hull = !!a; } } }
     if (!a) { this.loaded = null; this.reloadT = 0; return; }
     this.loading = a; this.fromHull = hull; if (hull) H[a]--; else this.ammo[a]--;
-    this.reloadT = this.reloadDuration(); this.reloadStage = 0; this.loaded = null;
+    this.reloadT = this.reloadDuration(); this._loadK = loadFactor(this); this.reloadStage = 0; this.loaded = null;
     if (hull && this.isPlayer) this.game.msg('Isi dari rak lambung (lambat)', 1.8);
   }
   reloadDuration() {
     let t = this.reloadTime;
-    if (this.modules.loader.hp <= 0 || this.loaderBusy) t *= 2.4; for (const m of this.M.helpers || []) if (this.modules[m.id].hp <= 0) t *= 1.35;
+    t *= loadFactor(this); for (const m of this.M.helpers || []) if (this.modules[m.id].hp <= 0) t *= 1.35;
     if (this.modules.breech.hp < 50) t *= 1.5;
     if (this.M.rocket) t *= this.railN || 1; // reloadTime is one rocket's
     if (this.fromHull) t *= 2.2; // loader reaches down into the hull rack
@@ -1688,7 +1690,7 @@ export class Tank {
   dropHull(n) { for (let i = 0; i < n; i++) { const k = AMMO_ORDER.reduce((a, b) => (this.hullAmmo[b] || 0) > (this.hullAmmo[a] || 0) ? b : a); if (!(this.hullAmmo[k] > 0)) break; this.hullAmmo[k]--; } }
   // add rounds (resupply): bustle first, then the hull
   addAmmo(k, n) { if (this.ln && k === 'HE') this.ln.res = Math.min(this.M.addRk.n, this.ln.res + n); if (this.M.noGun) return; if (this.M.howitzer) { if (k === 'HE') this.ammo.HE = Math.min(this.M.rocket ? this.M.rocket * 2 : 24, this.ammo.HE + n); return; } for (let i = 0; i < n; i++) this.stowRound(k); }
-  canFire() { return this.alive && this.loaded && this.modules.barrel.hp > 0 && this.modules.breech.hp > 0 && (this.modules.gunner.hp > 0 || this.swap.gunner > 0); }
+  canFire() { return this.alive && this.loaded && this.modules.barrel.hp > 0 && this.modules.breech.hp > 0 && manned(this, 'gunner'); }
   // ready for an indirect shot: null, or why not
   artyWait() {
     const S = this.artyAim; if (!S) return this.artyWhy || 'Di luar jangkauan';
@@ -1883,7 +1885,7 @@ export class Tank {
     }
     // coaxial machine gun
     this.mgCd -= dt; this.mgHeat = Math.max(0, this.mgHeat - dt * 0.12);
-    const hv = this.M.mgun, mgOk = !hv || this.modules.breech.hp > 0 && (this.modules.gunner.hp > 0 || this.swap.gunner > 0);
+    const hv = this.M.mgun, mgOk = !hv || this.modules.breech.hp > 0 && manned(this, 'gunner');
     if (this.input.mg && this.alive && this.mgAmmo > 0 && this.mgCd <= 0 && this.mgHeat < 1 && mgOk) {
       this.mgCd = hv ? 0.115 : 0.1; this.mgAmmo--; this.mgHeat += hv ? 0.016 : 0.012;
       const mz = this.coaxWorld();
@@ -2225,8 +2227,6 @@ export class Tank {
         break; }
       case 'barrel': if (destroyed) { this.barrelMesh.rotation.x = 0.04; this.barrelMesh.position.y = -0.15; this.barrelMesh.traverse(o => o.isMesh && o.material.color && o.material.color.multiplyScalar(0.35)); } break;
       case 'optics': if (this.isPlayer && destroyed) this.game.msg('Optik penembak hancur', 3); break;
-      case 'driver': if (destroyed && this.modules.loader.hp > 0) this.swap.driver = -5; break;
-      case 'gunner': if (destroyed && (this.modules.commander.hp > 0)) this.swap.gunner = -5; break;
     }
     if (this.isPlayer && m.crew && destroyed && this.game.crewKilled) this.game.crewKilled(id);
     if (this.isPlayer && this.game.crewVoice) { // damage report over the intercom
@@ -2290,8 +2290,7 @@ export class Tank {
     this.healing = 0;
     const ids = ['gunner', 'driver', 'loader', 'commander', 'radio', 'load2', 'crane'].filter(i => this.modules[i] && this.isCrew(i)), k = ids.find(i => this.modules[i].hp <= 0) || ids.reduce((a, b) => this.modules[a].hp <= this.modules[b].hp ? a : b);
     const m = this.modules[k]; m.hp = Math.max(m.hp, m.hp <= 0 ? 55 : 85);
-    if (k === 'driver') { this.swap.driver = 0; this.loaderBusy = false; }
-    if (k === 'gunner') this.swap.gunner = 0;
+    backAtPost(this, k); if (this.crewIds().every(i => this.modules[i].hp > 0)) this.reliefT = 0;
     if (this.isPlayer) { this.game.msg(m.name + ' kembali bertugas', 2.5); this.game.crewVoice && this.game.crewVoice('back'); }
   }
   extinguish(auto) {
@@ -2508,7 +2507,7 @@ export class Tank {
     // first-aid kit in progress
     if (this.healing > 0 && this.alive) { this.healing -= dt; if (this.healing <= 0) this.finishMed(); }
     // stationary and not shooting: the loader moves rounds from the hull rack up into the bustle (one per 5 s)
-    if (this.alive && this.hullAmmo && Math.abs(this.v) < 0.6 && this.modules.loader.hp > 0 && !this.loaderBusy && this.modules.ammoRack.hp > 0 && this.reloadT <= 0 && this.readyCount() < RACK_READY && this.hullCount() > 0) {
+    if (this.alive && this.hullAmmo && Math.abs(this.v) < 0.6 && this.modules.loader.hp > 0 && loadFactor(this) === 1 && this.modules.ammoRack.hp > 0 && this.reloadT <= 0 && this.readyCount() < RACK_READY && this.hullCount() > 0) {
       this.xferT += dt;
       if (this.xferT > 5) {
         this.xferT = 0; const H = this.hullAmmo, k = H[this.selAmmo] > 0 ? this.selAmmo : AMMO_ORDER.find(q => H[q] > 0);
@@ -2516,9 +2515,7 @@ export class Tank {
         if (this.isPlayer && !this.xferMsg) { this.xferMsg = true; this.game.msg('Pengisi memindah peluru dari lambung ke rak bustle', 2.5); }
       }
     } else this.xferT = 0;
-    // crew swaps (replacing a lost driver / gunner)
-    if (this.swap.driver < 0) { this.swap.driver += dt; if (this.swap.driver >= 0) { this.swap.driver = 1; this.loaderBusy = true; if (this.isPlayer) this.game.msg('Pengisi menggantikan pengemudi', 2.5); } }
-    if (this.swap.gunner < 0) { this.swap.gunner += dt; if (this.swap.gunner >= 0) { this.swap.gunner = 1; if (this.isPlayer) this.game.msg('Komandan mengambil alih meriam', 2.5); } }
+    crewStep(this, dt); // a fallen man's post is taken over, later a replacement comes (relief.js)
     // repair kit in progress: only while (nearly) standing still
     if (this.repairing > 0 && this.alive) {
       if (Math.abs(this.v) < 1) { this.repairing -= dt; if (this.repairing <= 0) this.finishRepair(); }

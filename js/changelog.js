@@ -10,6 +10,9 @@ export const CHANGES = [
     'T-62: turret cor bulat, meriam baru 115 mm U-5TS, roda bintang lima, dan dua drum di belakang. Masuk kelas Tank lama.',
     'Tanda putar abu-abu besar tidak lagi muncul sebelum video pembuka.',
     'Suara komandan (dan kru lain) langsung berhenti saat ia gugur, juga di tengah kalimat. Sebelumnya kalimat terakhir dan yang sudah antre masih terdengar.',
+    "Bila ada kru gugur, kru lain mengambil alih posnya setelah 5 detik, juga pos komandan dan pengisi. Kerjanya lebih lambat: turret 55%, mengemudi 60%, isi ulang 1,9x lebih lama.",
+    "Kru pengganti datang setelah 45 detik, satu per satu (hitung mundur KRU di panel kecepatan), lalu kinerjanya normal lagi. P3K tetap cara tercepat.",
+    "Setelah posnya diambil alih, aba-aba komandan terdengar lagi dengan suara lain dan sedikit lebih lambat.",
   ] },
   { id: 167, title: 'Tank modern dan tank lama dipisah', items: [
     'Daftar kendaraan kini dibagi dua kelas: Tank modern dan Tank lama (Perang Dunia II sampai tahun 1960-an). Berlaku di garasi, di model dasar Bengkel, dan saat berganti kendaraan di pertempuran.',
