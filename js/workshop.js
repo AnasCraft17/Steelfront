@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
 import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET, OWNED, bpSlot, plainM1, QUADS, quadFits } from './builder.js';
 import { OWN_T } from './ww2.js';
+import { classOf, classTabs } from './classes.js';
 import { quadOf, quadMaxTw } from './o279.js';
 import { GUNS, gunOf, openOnly } from './design.js';
 import { AMMO } from './tank.js';
@@ -149,12 +150,13 @@ export class Workshop {
     const insp = [['normal', 'Eksterior'], ['armor', 'Tebal armor'], ['modules', 'Modul & kru']];
     $('wsInsp').innerHTML = insp.map(([k, l]) => `<button class="chip ${(this.g.gInspect || 'normal') === k ? 'on' : ''}" data-i="${k}">${l}</button>`).join('');
     $('wsInsp').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { this.g.setInspect(b.dataset.i); this.draw(); });
-    $('wsPre').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button class="chip ${CFG.bp.base === k ? 'on' : ''}" data-p="${k}">${esc(p.name)}</button>`).join('');
+    $('wsPre').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button class="chip ${CFG.bp.base === k ? 'on' : ''}" data-p="${k}" data-cls="${classOf(k)}">${esc(p.name)}</button>`).join('');
     $('wsPre').querySelectorAll('[data-p]').forEach(b => b.onclick = async () => { const id = b.dataset.p, S = bpSlot(id), now = bpSlot(CFG.bp.base), o = CFG[S];
       if (S === now) { if (!await askConfirm(`Ganti rancangan dengan model "${PRESETS[id].name}"? Rancangan sekarang akan hilang.`, 'Ganti')) return; CFG.bp = newBlueprint(id); }
       else if (OWNED.includes(id)) this.swap(id); // (it has a place of its own: nothing is lost)
       else { if (o && !await askConfirm(`Ganti rancangan bengkel "${o.name}" dengan model "${PRESETS[id].name}"? Rancangan itu akan hilang.`, 'Ganti')) return; CFG[now] = CFG.bp; CFG.bp = newBlueprint(id); }
       this.si = 0; this.pi = 0; this.edge = null; save(); this.changed(true); });
+    classTabs($('wsPre'), [...$('wsPre').children], CFG.bp.base, classOf(CFG.bp.base));
     $('wsTabs').innerHTML = TABS.map(([k, l]) => `<button class="chip ${this.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('');
     $('wsTabs').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.draw(); });
     { const on = $('wsTabs').querySelector('.on'), w = $('wsTabs'); if (on) w.scrollLeft = on.offsetLeft - (w.clientWidth - on.offsetWidth) / 2; } // keep the active tab in view

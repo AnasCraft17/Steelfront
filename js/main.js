@@ -55,6 +55,7 @@ setLang(CFG.lang); // before anything is shown
 import { attachBushes, MAX_BUSHES, onBarrel, barrelProfile, netSize } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
 import { Battle10, TIME as TIME10, SIZE as SIZE10, LIVES as LIVES10 } from './battle10.js';
+import { classOf, classTabs } from './classes.js';
 import { builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, OWNED, bpSlot, plainM1, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
 import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
@@ -1288,7 +1289,7 @@ class Game {
   ownTanks() {
     const isA = this.artyChosen(), own = CFG.bp && !OWNED.includes(CFG.bp.base) ? CFG.bp : CFG.bpOwn, now = k => CFG.bp && CFG.bp.base === k, lorry = (id, name) => ({ id, name, far: LORRIES.includes(id), on: !!CFG.useBp && now(id), bp: now(id) ? CFG.bp : CFG[bpSlot(id)] || newBlueprint(id) });
     const m1 = this.m1Design(), m1On = !CFG.useBp || now('m1');
-    return [{ id: 'm1', name: 'M1 Abrams', on: m1On, bp: m1On && !CFG.useBp ? null : m1 }, lorry('kv2', 'KV-2'), lorry('t34', 'T-34/76'), lorry('o279', 'Object 279'), lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), lorry('bm8', 'Katyusha BM-8-48'), lorry('bm31', 'Katyusha BM-31-12'), ...FLEET.slice(4).map(id => lorry(id, BP_PRESETS[id].name)), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && own === CFG.bp }] : [])];
+    return [{ id: 'm1', name: 'M1 Abrams', on: m1On, bp: m1On && !CFG.useBp ? null : m1 }, lorry('kv2', 'KV-2'), lorry('t34', 'T-34/76'), lorry('o279', 'Object 279'), lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), lorry('bm8', 'Katyusha BM-8-48'), lorry('bm31', 'Katyusha BM-31-12'), ...FLEET.slice(4).map(id => lorry(id, BP_PRESETS[id].name)), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && own === CFG.bp }] : [])].map(v => ({ ...v, cls: classOf(v.id === 'own' ? own.base : v.id) }));
   }
   // a picture (canvas) of a vehicle in the player's paint, drawn in a corner of the game's own canvas just before the frame
   // that covers it again; kept until the design or the paint changes
@@ -1387,8 +1388,8 @@ class Game {
     const p = $('pick10'), el = (tag, txt) => { const e = document.createElement(tag); e.textContent = txt; return e; }, btn = (fn, on) => { const b = el('button', ''); b.className = 'mbtn' + (on ? ' pri' : ''); b.onclick = fn; return b; }, pics = [];
     $('pick10T').textContent = 'Ganti kendaraan · mulai dari base'; $('pick10N').textContent = '';
     const L = this.ownTanks().map(v => { const b = btn(() => v.on ? this.closeSwitch() : this.switchTo(v.id), v.on), pic = el('span', ''), k = this.parked[v.id], n = v.on ? P.refills || 0 : k ? k.refills || 0 : 0; pic.className = 'pic';
-      b.append(pic, el('b', v.name), el('small', v.on ? 'sedang dipakai' : k ? 'pernah dipakai: kondisi terakhir' : 'baru')); if (!this.sandboxMode) b.append(el('small', `isi ulang ${n}/${REFILLS}`)); pics.push([v, pic]); return b; });
-    $('pick10X').onclick = () => this.closeSwitch(); $('pick10X').classList.remove('hidden'); $('pick10B').replaceChildren(...L); p.classList.remove('spec', 'hidden'); this.swOpen = true; { const c = $('pick10B').querySelector('.pri'); c && c.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+      b.append(pic, el('b', v.name), el('small', v.on ? 'sedang dipakai' : k ? 'pernah dipakai: kondisi terakhir' : 'baru')); if (!this.sandboxMode) b.append(el('small', `isi ulang ${n}/${REFILLS}`)); pics.push([v, pic]); b.dataset.cls = v.cls; return b; }), cur = this.ownTanks().find(v => v.on);
+    $('pick10X').onclick = () => this.closeSwitch(); $('pick10X').classList.remove('hidden'); $('pick10B').previousElementSibling._sel = null; classTabs($('pick10B'), L, cur ? cur.id : 'm1', cur ? cur.cls : 'modern'); p.classList.remove('spec', 'hidden'); this.swOpen = true; { const c = $('pick10B').querySelector('.pri'); c && c.scrollIntoView({ inline: 'center', block: 'nearest' }); }
     const next = () => { const q = pics.shift(); if (!q || !this.swOpen) return; try { q[1].replaceChildren(this.tankPic(q[0])); } catch (e) { console.warn('picture of ' + q[0].id, e); } setTimeout(next, 30); }; setTimeout(next, 30);
   }
   closeSwitch() { if (!this.swOpen) return; this.swOpen = false; $('pick10X').classList.add('hidden'); $('pick10').classList.add('hidden'); this.setPaused(false); this.last = performance.now(); }
@@ -1416,11 +1417,11 @@ class Game {
     $('inspChips').innerHTML = insp.map(([k, l]) => `<button class="chip ${this.gInspect === k || (!this.gInspect && k === 'normal') ? 'on' : ''}" data-i="${k}">${l}</button>`).join('');
     $('inspChips').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { this.setInspect(b.dataset.i); this.drawGarage(); });
     // the vehicle to drive: the M1, the artillery lorry, or the player's own workshop design (kept when the lorry is chosen)
-    const VC = this.ownTanks().map(v => [v.id, v.name, v.on]);
-    $('modelChips').classList.remove('hidden'); $('modelChips').replaceChildren(...VC.map(([k, n, on]) => { const b = document.createElement('button'); b.className = 'chip' + (on ? ' on' : ''); b.dataset.m = k; const pic = document.createElement('span'), nm = document.createElement('b'); pic.className = 'pic'; nm.textContent = n; b.append(pic, nm);
+    const VC = this.ownTanks(), cur = VC.find(v => v.on) || VC[0];
+    $('modelChips').classList.remove('hidden'); classTabs($('modelChips'), VC.map(({ id: k, name: n, on, cls }) => { const b = document.createElement('button'); b.className = 'chip' + (on ? ' on' : ''); b.dataset.m = k; b.dataset.cls = cls; const pic = document.createElement('span'), nm = document.createElement('b'); pic.className = 'pic'; nm.textContent = n; b.append(pic, nm);
       b.onclick = () => { if (on) return; this.pickVehicle(k);
         save(); const insp = this.gInspect; this.setInspect('normal'); this.gBushSel = null; this.makeGTank(); this.bushRebuild(); if (insp && insp !== 'normal') this.setInspect(insp); this.drawGarage(); };
-      return b; }));
+      return b; }), cur.id, cur.cls, () => this.garagePics());
     this.garagePics(); this.drawRockets();
     $('camoChips').innerHTML = Object.entries(CAMOS).filter(([k]) => k !== 'enemy').map(([k, c]) => `<button class="chip ${CFG.camo === k ? 'on' : ''}" data-c="${k}">${c.name}</button>`).join('');
     $('camoChips').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { CFG.camo = b.dataset.c; save(); this.gTank.applyCamo(CFG.camo); this.drawGarage(); });

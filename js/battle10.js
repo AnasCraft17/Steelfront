@@ -1,6 +1,7 @@
 // 10 vs 10: two teams of ten. Every place not taken by a player is driven by the AI, and every place (player or AI)
 // has three tanks. A player picks one of the owned vehicles for each of them; artillery starts far behind the line.
 // The host (or the single player) runs the places; a client only keeps its own number of tanks left and the panel.
+import { classTabs, noTabs } from './classes.js';
 import { AI } from './ai.js';
 import { save } from './config.js';
 export const SIZE = 10, LIVES = 3, TIME = 15 * 60;
@@ -66,10 +67,10 @@ export class Battle10 {
     if (this.lives > 0) {
       $('pick10T').textContent = `Pilih tank berikutnya · kesempatan tersisa ${this.lives}`;
       this.pics = [];
-      $('pick10B').replaceChildren(...g.ownTanks().map(v => { const b = btn('', () => { g.pickVehicle(v.id); save(); this.pickT = 0; this.hide(); g.respawnT = Math.max(0.05, this.downT); }, v.on), el = (tag, txt) => { const e = document.createElement(tag); e.textContent = txt; return e; }, pic = el('span', '');
-        pic.className = 'pic'; b.append(pic, el('b', v.name), el('small', v.far ? 'mulai paling belakang' : '')); this.pics.push([v, pic]); return b; }));
+      const own = g.ownTanks(), cur = own.find(v => v.on) || own[0]; $('pick10B').previousElementSibling._sel = null; classTabs($('pick10B'), own.map(v => { const b = btn('', () => { g.pickVehicle(v.id); save(); this.pickT = 0; this.hide(); g.respawnT = Math.max(0.05, this.downT); }, v.on), el = (tag, txt) => { const e = document.createElement(tag); e.textContent = txt; return e; }, pic = el('span', '');
+        pic.className = 'pic'; b.append(pic, el('b', v.name), el('small', v.far ? 'mulai paling belakang' : '')); this.pics.push([v, pic]); b.dataset.cls = v.cls; return b; }), cur.id, cur.cls);
     } else {
-      this.nextSpec(); $('pick10B').replaceChildren(btn('Tank berikutnya ▸', () => this.nextSpec()), btn('Menu utama', () => { this.hide(); g.endGame(); }));
+      this.nextSpec(); noTabs($('pick10B')); $('pick10B').replaceChildren(btn('Tank berikutnya ▸', () => this.nextSpec()), btn('Menu utama', () => { this.hide(); g.endGame(); }));
     }
     p.classList.toggle('spec', this.lives <= 0); p.classList.remove('hidden');
   }

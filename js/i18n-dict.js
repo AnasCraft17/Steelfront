@@ -1465,4 +1465,6 @@ export const DICT = [
   ["Atap lambung naik # cm agar muat di atas empat rantai.", "The hull roof goes up # cm to fit above four tracks.", "Крыша корпуса поднята на # см, чтобы он поместился над четырьмя гусеницами."],
   ["Object # cor pipih (bentuk asli)", "Object # flat cast (real shape)", "Объект #, приплюснутая литая (настоящая форма)"],
   ["Bodi perahu Object # (bentuk asli)", "Object # shield hull (real shape)", "Объект #, корпус-«тарелка» (настоящая форма)"],
+  ["Tank modern", "Modern tanks", "Современные танки"],
+  ["Tank lama", "Old tanks", "Старые танки"],
 ];

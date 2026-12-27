@@ -3,6 +3,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 167, title: 'Tank modern dan tank lama dipisah', items: [
+    'Daftar kendaraan kini dibagi dua kelas: Tank modern dan Tank lama (Perang Dunia II sampai tahun 1960-an). Berlaku di garasi, di model dasar Bengkel, dan saat berganti kendaraan di pertempuran.',
+  ] },
   { id: 166, title: 'Object 279 dan empat rantai', items: [
     'Tank baru: Object 279 dengan lambung pipih berbentuk perisai, turret cor bulat, meriam 130 mm, dan empat rantai. Bisa dipilih di garasi, diubah di Bengkel, dan muncul sebagai musuh.',
     'Empat rantai kini jadi pilihan di Bengkel (tab roda) untuk kendaraan berantai lain: tekanan tanah kira-kira setengahnya, tetapi kendaraan lebih berat.',
