@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 156, title: 'Roda depan, fender, dan bumper half-track bisa diatur', items: [
+    'Bengkel, tab Gerak: roda depan half-track punya slider sendiri untuk diameter, lebar ban, geser maju/mundur, dan geser ke luar.',
+    'Fender rantai kini bisa disesuaikan: model, panjang ke depan dan belakang, bentuk ujung (rata, miring, melengkung), lebar, tinggi tepi samping, ketinggian, tebal, dan kotak alat. Bentuknya kini pelat pres yang menyambung dari sepatbor depan ke belakang. Fender tidak lagi menembus roda depan.',
+    'Truk bermoncong: model, lebar, tinggi, dan letak bumper bisa diatur; sepatbor depan dan pijakan pintu bisa dilepas.',
+    'MBT modern dan MBT rendah: palka dan kaca periskop pengemudi yang tertutup turret kini berada di pelat depan dan terlihat.',
+  ] },
   { id: 155, title: 'Rantai putus jatuh dengan nyata', items: [
     'Rantai yang putus kini bergerak per mata rantai: lepas dari roda, terbawa putaran roda, tergilas, lalu tertinggal memanjang di tanah saat tank terus menggelinding.',
     'Bila tank diam, rantai terbuka di roda ujung dan terjuntai. Menekan gas memutar roda penggerak dan menarik rantai itu lepas.',

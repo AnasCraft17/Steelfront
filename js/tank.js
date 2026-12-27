@@ -1227,14 +1227,14 @@ export class Tank {
   // a tyre: [how far ahead of the hull's origin its axle is, height of its lowest point at zero travel], with the hull pitched
   tyreAt(i, side, out) {
     const st = this.M.stations[i], R = st.r * S, c = Math.cos(this.pitch), s = Math.sin(this.pitch), lz = st.z * S;
-    out[0] = lz * c - (R + (this.tyreTr ? this.tyreTr[i * 2 + (side > 0 ? 0 : 1)] : 0)) * s; out[1] = this.y + lz * s - R * (1 - c) + side * this.M.trackX * S * Math.tan(this.roll); return out;
+    out[0] = lz * c - (R + (this.tyreTr ? this.tyreTr[i * 2 + (side > 0 ? 0 : 1)] : 0)) * s; out[1] = this.y + lz * s - R * (1 - c) + side * (st.x || this.M.trackX) * S * Math.tan(this.roll); return out;
   }
   // the ground's profile along a tyre (17 points over 1.15 radii each way, the highest across its width) and the height
   // at which a round wheel would rest on it: over the edge of a step or a stone, not just what is under the axle
   tyreGround(i, side) {
     const w = this.game.world, f = this.forward, r = this.right, R = this.M.stations[i].r * S, j = i * 2 + (side > 0 ? 0 : 1), ry = this.y + 1.0, hw = 0.18;
     const P = this.tyreP || (this.tyreP = []), q = P[j] || (P[j] = { h: new Float32Array(17), x: 0 }), h = q.h, dd = R * 1.15 / 8;
-    q.x = this.tyreAt(i, side, this._ta || (this._ta = [0, 0]))[0]; const lx = side * this.M.trackX * S, x0 = this.pos.x + f.x * q.x - r.x * lx, z0 = this.pos.z + f.z * q.x - r.z * lx;
+    q.x = this.tyreAt(i, side, this._ta || (this._ta = [0, 0]))[0]; const lx = side * (this.M.stations[i].x || this.M.trackX) * S, x0 = this.pos.x + f.x * q.x - r.x * lx, z0 = this.pos.z + f.z * q.x - r.z * lx;
     let gy = -Infinity;
     for (let k = 0; k < 17; k++) { const d = (k - 8) * dd, x = x0 + f.x * d, z = z0 + f.z * d; let y = w.groundAt(x, z, ry);
       if (!(k & 1)) y = Math.max(y, w.groundAt(x + r.x * hw, z + r.z * hw, ry), w.groundAt(x - r.x * hw, z - r.z * hw, ry));
@@ -1301,7 +1301,7 @@ export class Tank {
       for (let i = 0; i < this.M.stations.length; i++) {
         if (!this.M.stations[i].road) continue;
         for (const side of [1, -1]) {
-          const j = i * 2 + (side > 0 ? 0 : 1), lx = side * this.M.trackX * S, lz = this.M.stations[i].z * S - zcg; // lever arm about the CG
+          const j = i * 2 + (side > 0 ? 0 : 1), lx = side * (this.M.stations[i].x || this.M.trackX) * S, lz = this.M.stations[i].z * S - zcg; // lever arm about the CG
           const d = this.wheelGround[j] - (this.M.stations[i].kind === 'tyre' ? this.tyreAt(i, side, this._ta || (this._ta = [0, 0]))[1] : this.y + (lz + zcg) * tp + lx * tr); // >0: wheel pushed up (compressed)
           const rate = THREE.MathUtils.clamp((d - this.suspD[j]) / h, -4, 4); this.suspD[j] = d;
           if (gone[j] || d < -DROOP) { this.suspOn[j] = 0; load[j] = 0; continue; } // wheel hangs free (or is missing)
