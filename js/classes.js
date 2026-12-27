@@ -2,6 +2,7 @@
 export const CLASSES = { modern: 'Tank modern', old: 'Tank lama' };
 const MODERN = new Set(['m1', 'sov', 'mbt', 'wheel8', 'arty', 'type99', 'koksan', 'malka', 't72', 'leo2']); // still in service, or of that kind; the rest: Second World War to the sixties
 export const classOf = base => MODERN.has(base) ? 'modern' : 'old';
+export const foesOf = (cls, ids) => ids.filter(id => classOf(id) === cls); // the types the AI may drive in a battle of that class
 // els: the list's buttons, each with data-cls; sel: the chosen vehicle, whose class is shown first (and again when another one is chosen)
 export function classTabs(list, els, sel, cls, onTab) {
   let T = list.previousElementSibling; if (!T || !T.classList.contains('clsTabs')) { T = document.createElement('div'); T.className = 'clsTabs'; list.before(T); }

@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 169, title: "Kelas AI dipisah", items: [
+    "Tank AI, musuh maupun kawan, kini sekelas dengan tank Anda: tank lama melawan tank lama, tank modern melawan tank modern. Berlaku di pertempuran, misi, bertahan, co-op dan 10 vs 10.",
+    "Bila Anda berganti kelas di tengah pertempuran, tank AI yang datang berikutnya mengikuti kelas baru. Di permainan online kelas mengikuti tank host.",
+  ] },
   { id: 168, title: 'T-72B3, T-62, dan Leopard 2A4', items: [
     'Tiga tank baru dengan bentuk mengikuti blueprint: T-72B3 (2016), T-62, dan Leopard 2A4. Bisa dipilih di garasi, diubah di Bengkel, dan muncul sebagai musuh.',
     'T-72B3: pelindung reaktif berbentuk baji di turret, panel di sisi lambung, jeruji baja di belakang, meriam 125 mm dengan autoloader. Masuk kelas Tank modern.',

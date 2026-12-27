@@ -56,7 +56,7 @@ setLang(CFG.lang); // before anything is shown
 import { attachBushes, MAX_BUSHES, onBarrel, barrelProfile, netSize } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
 import { Battle10, TIME as TIME10, SIZE as SIZE10, LIVES as LIVES10 } from './battle10.js';
-import { classOf, classTabs } from './classes.js';
+import { classOf, classTabs, foesOf } from './classes.js';
 import { builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, OWNED, bpSlot, plainM1, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
 import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
@@ -602,9 +602,11 @@ class Game {
     t.dispose(); this.tanks.splice(i, 1); this.ais = this.ais.filter(a => a.t !== t); this.spotted.delete(t); this.fx.clearWreck(t);
     for (const id of ['eng' + t.id, 'trk' + t.id]) this.audio.stopLoop(id);
   }
-  // enemies come in every type the workshop offers (its preset designs) as well as the standard tank
+  // the class of the vehicle the player (the host, in an online battle) is driving now: the AI, friend and foe, comes in the same one
+  battleClass() { const P = this.player, bp = P && this.tanks.includes(P) ? P.netBp : CFG.useBp ? CFG.bp : null; return classOf(bp ? bp.base : 'm1'); }
+  // the AI's vehicles: every type of that class the workshop offers (its preset designs), the standard tank being a modern one
   enemyType() {
-    const ids = ['b', ...Object.keys(BP_PRESETS).filter(k => !NO_AI.includes(k))]; // (the AI fights in the line of sight: no artillery)
+    const ids = foesOf(this.battleClass(), ['m1', ...this.foeTypes()]).map(k => k === 'm1' ? 'b' : k); // (the AI fights in the line of sight: no artillery)
     return ids[Math.floor(Math.random() * ids.length)];
   }
   addEnemy(x, z, yaw, opts = {}) {
