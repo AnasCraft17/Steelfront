@@ -3,6 +3,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 165, title: 'Komandan di palka, KV-2, dan T-34/76', items: [
+    'Komandan bisa masuk ke turret dan menutup palka, atau membukanya dan berdiri lagi, lengkap dengan animasinya. Pakai tombol KOMANDAN atau tombol K.',
+    'Selama komandan di luar, musuh terlihat di peta dari jarak lebih jauh: semua yang ada dalam lingkaran di minimap, dan yang terlihat langsung sampai 3 km. Saat ia di dalam, pantauan kembali seperti biasa, tetapi ia terlindung.',
+    'Palka komandan kini benar-benar berlubang: dinding, kursi, dan lantai di dalamnya terlihat.',
+    'Perbaikan: video pembuka terlihat dari awal di layar pemuatan. Sebelumnya di HP hanya gambar terakhirnya yang muncul.',
+    'Tank baru: KV-2 dengan howitzer 152 mm (menggantikan MBT modern) dan T-34/76 dengan turret segi enam. Keduanya bisa dipilih di garasi, diubah di Bengkel, dan muncul sebagai musuh.',
+  ] },
   { id: 164, title: 'Armor slat dan ERA yang lebih nyata', items: [
     'Armor slat di Bengkel kini berupa sangkar sungguhan: panel berbingkai dengan batang rata, tiang penguat, dan penyangga yang dilas ke turret dan belakang lambung. Sangkar menutup sisi dan belakang, bagian depan terbuka untuk meriam.',
     'Bata ERA tersusun rapi per pelat, dengan tutup dan bautnya. Pelontar granat asap menempel di dinding turret, juga pada turret bulat.',

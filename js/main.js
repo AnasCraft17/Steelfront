@@ -47,6 +47,7 @@ import { Warm } from './warm.js';
 import { TankLod } from './lod.js';
 import { CullViz } from './cullviz.js';
 import { N as TN, CELL } from './terrain.js';
+import { cmdOut, cmdAlive, NEAR0, CMD_NEAR, FAR0, CMD_FAR } from './hatch.js';
 import { CHANGES, unseen } from './changelog.js';
 import { LANGS, setLang } from './i18n.js';
 import { readNotes } from './relnotes.js';
@@ -895,7 +896,7 @@ class Game {
     const t = (r.result === 'Tembus' ? 'Terkena · tembus' : r.result.startsWith('Ricochet') ? 'Terkena · memantul' : r.result === 'Tidak tembus' || r.result.startsWith('Tertahan') ? 'Terkena · tertahan' : r.result) + (r.modules.length ? ' · ' + r.modules.slice(0, 2).join(', ') : '');
     if ((r.men && r.men.length || r.killed) && this.hitCam && CFG.hitCam !== false) this.hitCam.show({ ...r, target: this.player }, true, from); // the kill camera, on our own tank
     this.msg(t, 2); if (r.result === 'Tembus') this.audio.alarm(); this.camShake = Math.max(this.camShake, r.result === 'Tembus' ? 1 : 0.5);
-    if (from) this.spotted.add(from);
+    if (from) { this.spotted.add(from); from._cmdOnly = false; }
     if (this.player && this.player.alive) this.crewVoice(r.result === 'Tembus' ? 'hit' : 'bounce', 250);
   }
   isOwnView() { return this.view !== 'free'; }
@@ -949,6 +950,7 @@ class Game {
         case 'rkt': if (P.ln) P.lnFire(this.aimPoint); break;
         case 'reload': if (P.M.noGun) break; P.manualReload(); this.msg('Isi ulang: ' + AMMO[P.selAmmo].name, 1.5); break;
         case 'engine': P.toggleEngine(); break;
+        case 'cmd': if (!P.lid || !P.alive) break; if (!cmdAlive(P)) { this.msg('Komandan KO', 1.5); break; } P.cmdIn = !P.cmdIn; this.spotT = 0; this.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.5, own: true }); this.msg(P.cmdIn ? 'Komandan masuk · pantauan peta normal' : 'Komandan keluar · pantauan peta lebih luas', 2); break;
         case 'gearUp': if (P.manual) P.shift(1); break;
         case 'gearDown': if (P.manual) P.shift(-1); break;
         case 'ext': if (!P.extinguish(false)) this.msg(P.fire ? 'Pemadam habis' : 'Tidak ada api', 1.5); break;
@@ -1284,7 +1286,7 @@ class Game {
   ownTanks() {
     const isA = this.artyChosen(), own = CFG.bp && !OWNED.includes(CFG.bp.base) ? CFG.bp : CFG.bpOwn, now = k => CFG.bp && CFG.bp.base === k, lorry = (id, name) => ({ id, name, far: LORRIES.includes(id), on: !!CFG.useBp && now(id), bp: now(id) ? CFG.bp : CFG[bpSlot(id)] || newBlueprint(id) });
     const m1 = this.m1Design(), m1On = !CFG.useBp || now('m1');
-    return [{ id: 'm1', name: 'M1 Abrams', on: m1On, bp: m1On && !CFG.useBp ? null : m1 }, lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), lorry('bm8', 'Katyusha BM-8-48'), lorry('bm31', 'Katyusha BM-31-12'), ...FLEET.slice(4).map(id => lorry(id, BP_PRESETS[id].name)), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && own === CFG.bp }] : [])];
+    return [{ id: 'm1', name: 'M1 Abrams', on: m1On, bp: m1On && !CFG.useBp ? null : m1 }, lorry('kv2', 'KV-2'), lorry('t34', 'T-34/76'), lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), lorry('bm8', 'Katyusha BM-8-48'), lorry('bm31', 'Katyusha BM-31-12'), ...FLEET.slice(4).map(id => lorry(id, BP_PRESETS[id].name)), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && own === CFG.bp }] : [])];
   }
   // a picture (canvas) of a vehicle in the player's paint, drawn in a corner of the game's own canvas just before the frame
   // that covers it again; kept until the design or the paint changes
@@ -1326,7 +1328,7 @@ class Game {
   pickVehicle(k) {
     const was = CFG.bp && OWNED.includes(CFG.bp.base) ? CFG.bp.base : null, slot = bpSlot;
     if (k === 'm1' && !this.m1Design()) CFG.useBp = false;
-    else { const id = OWNED.includes(k) ? k : null; if (id !== was) { if (CFG.bp) CFG[slot(was)] = CFG.bp; CFG.bp = CFG[slot(id)] || newBlueprint(id || undefined); } CFG.useBp = true; }
+    else { const id = OWNED.includes(k) ? k : null; if (id !== was) { if (CFG.bp) CFG[slot(was)] = CFG.bp; CFG.bp = CFG[slot(id)] || newBlueprint(id || 'sov'); } CFG.useBp = true; }
   }
   playerModel(mode) {
     return CFG.useBp && CFG.bp ? 'c' : CFG.tankModel;
@@ -1729,11 +1731,16 @@ class Game {
     this.spotT = (this.spotT || 0) - dt; if (this.spotT > 0) return; this.spotT = 0.5; this.updateStress(0.5);
     const P = this.player; if (!P) return;
     const eye = P.sightWorld();
+    // the commander in his open hatch looks all round, from higher up: more of the enemy on the map. What only he saw goes with him
+    const out = cmdOut(P), high = out ? eye.clone().setY(Math.max(eye.y, P.lid.getWorldPosition(new THREE.Vector3()).y + 0.7)) : null;
     const los = { g: this }, now = this.cmdClock; // (line of sight test without needing an AI: a co-op client has none)
     for (const t of this.tanks) {
       if (t.team === P.team) continue;
       const d = t.pos.distanceTo(P.pos);
-      if (d < 120 || (this.view === 'arty' && Math.hypot(t.pos.x - this.artyT.x, t.pos.z - this.artyT.z) < this.artyH * 0.6) || (d < 2000 && AI.prototype.hasLOS.call(los, eye, t.root.position.clone().setY(t.y + 1.6)))) {
+      const usual = d < NEAR0 || (this.view === 'arty' && Math.hypot(t.pos.x - this.artyT.x, t.pos.z - this.artyT.z) < this.artyH * 0.6) || (d < FAR0 && AI.prototype.hasLOS.call(los, eye, t.root.position.clone().setY(t.y + 1.6)));
+      const more = !usual && out && d < CMD_FAR && AI.prototype.hasLOS.call(los, high, t.root.position.clone().setY(t.y + 2.2));
+      if (usual) t._cmdOnly = false; else if (more && !this.spotted.has(t)) t._cmdOnly = true;
+      if (usual || more) {
         if (t._seenT && now - t._seenT > 25 && this.spotted.has(t)) t._back = true; // in sight again after a while: report it again
         t._seenT = now;
         if (!this.spotted.has(t) && t.alive && P.alive) { t._repT = now; // "Tank, two o'clock!": bearing from the hull's nose
@@ -1748,7 +1755,8 @@ class Game {
         else this.crewVoice(call);
         if (P.modules.radio && Math.random() < 0.12) this.crewVoice('radio', 4200);
       } this.spotted.add(t); }
-      else if (d > 2000) this.spotted.delete(t);
+      else if (out && d < CMD_NEAR) { if (!this.spotted.has(t)) { t._cmdOnly = true; this.spotted.add(t); } }
+      if (!usual && !more && d > (out ? CMD_FAR : FAR0) || t._cmdOnly && !out) this.spotted.delete(t);
     }
   }
   // the commander's other calls: (1) an enemy has had us in its sights for 3 s while we sit still -> "Driver, back
@@ -1867,7 +1875,7 @@ class Game {
       if (np.ln && from.ln) { np.ln.n = Math.min(np.ln.n, from.ln.n); np.ln.res = Math.min(np.ln.res, from.ln.res); }
       if (np.M.rocket && from.M.rocket) { np.rails = from.rails; np.loaded = np.loading = null; np.reloadT = 0; np.startReload(); }
       if (from.parked && !from.loaded && !np.M.rocket && np.loaded) { np.loaded = null; np.startReload(); }
-      np.refills = from.refills || 0; for (const k of KEEP) if (k !== 'selAmmo' || !np.M.mgun && from[k] !== 'MG') np[k] = from[k]; np.hits = from.hits; np.lastHitBy = from.lastHitBy; np.engineOn = from.engineOn;
+      np.refills = from.refills || 0; for (const k of KEEP) if (k !== 'selAmmo' || !np.M.mgun && from[k] !== 'MG') np[k] = from[k]; np.hits = from.hits; np.lastHitBy = from.lastHitBy; np.engineOn = from.engineOn; if (np.lid && from.lid) { np.cmdIn = from.cmdIn; np.cmdF = from.cmdF; }
       if (from.fire && np.ignite) np.ignite(from.fire.src);
       if (!from.parked && !base) { np.turretYaw = from.turretYaw; np.aimYaw = from.aimYaw; }
     }

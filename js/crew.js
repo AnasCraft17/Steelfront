@@ -5,10 +5,12 @@
 //  * everybody, inside too, in the garage's x-ray, the hit camera and the kill camera: crewInner
 // A man's origin is the seat under his hips, or his soles when he stands; metres, z ahead, x to his left.
 import * as THREE from 'three';
+import { sinkAt, lidOpen, grasp, stepHatch, HANDLE } from './hatch.js';
 import { roundAt, trayAt, gunPoint, gripOf, karlRound, crankGrip, PICKS, LAID, PUSHED } from './breech.js';
 
 const K = 1 / 0.92, H = { sit: 0.97, stand: 1.82, load: 1.72 }; // height of the helmet over the origin
 const SEATED = new Set(['driver', 'gunner', 'sit']);
+
 const NEAR = 28, FAR = 260; // (m) the finer model up to here; nobody drawn beyond
 let RIG = null; // { near, pack, far: geometries, bones, J: joints, par, inv }
 const mats = {}, mat = (k, f) => mats[k] || (mats[k] = f()), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), D2R = Math.PI / 180, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
@@ -116,7 +118,7 @@ export function crewSpots(M) {
 const helperSpots = M => M._helpSpots || (M._helpSpots = (M.helpers || []).map(({ id, role, q }) => ({ id, role, pose: q.pose, part: q.part, p: q.p.map(v => v * K), yaw: q.yaw || 0, s: 1, out: true, y0: q.p[1] * K })));
 const deadPose = q => q.pose === 'commander' || q.pose === 'mg' ? POSES.deadstand : POSES.deadsit;
 // a loader who falls sits on the floor
-function settle(o, q, k) { o.position.set(...q.p); if (q.pose === 'loader') o.position.y -= 0.72 * q.s * K * k; o.scale.setScalar(K * q.s); }
+function settle(o, q, k) { o.position.set(...q.p); if (q.pose === 'loader') o.position.y -= 0.72 * q.s * K * k; o.position.y -= (o.userData.sink || 0) * K; o.scale.setScalar(K * q.s); }
 const man = (q, material) => { const o = new Man(SEATED.has(q.pose), material, q.pose === 'commander'); settle(o.m, q, 0); o.m.rotation.y = q.yaw; o.m.userData.spot = q; return o; };
 
 // ---------------------------------------------------------------- the x-ray pictures
@@ -133,6 +135,7 @@ export function crewInner(M, id, k, solid = false) {
   if (!RIG) return null; const q = crewSpots(M).find(v => v.id === id); if (!q) return null;
   const o = man(q, solid ? skin(false) : crewXray(k)); if (!solid) o.m.geometry = litGeo(); o.m.renderOrder = 3; o.m.userData.shared = true; o.set(POSES[q.pose]); if (k === 'dead') crewFall(o.m, 1); return o.m;
 }
+export function crewSink(m, d) { m.userData.sink = d; settle(m, m.userData.spot, 0); } // the commander down in his turret
 export function crewState(m, k) { m.material = crewXray(k); }
 export function crewFall(m, u) { const q = m.userData.spot; u = ease(u); m.userData.man.set(mix(POSES[q.pose], deadPose(q), u)); settle(m, q, u); } // u 0..1: collapsing
 export const crewWarm = () => RIG ? ['crew', 'dmg', 'dead'].map(k => { const o = new Man(true, crewXray(k)); o.set(POSES.sit); return o.m; }) : [];
@@ -158,8 +161,8 @@ export class CrewView {
     for (const e of L) { if (e === T || !e.alive || e.team === T.team || e.netHidden || (ours && P && g.spotted && !g.spotted.has(e))) continue; const d = Math.hypot(e.pos.x - T.pos.x, e.pos.z - T.pos.z); if (d < bd) { bd = d; best = e; } } return best;
   }
   update() {
-    const T = this.t, g = T.game, L = this.list; if (!L.length) return;
-    const real = g.running ? g.clock || 0 : performance.now() / 1000, dt = clamp(real - (this.real ?? real), 0, 0.1); this.real = real; this.now += dt;
+    const T = this.t, g = T.game, L = this.list;
+    const real = g.running ? g.clock || 0 : performance.now() / 1000, dt = clamp(real - (this.real ?? real), 0, 0.1); this.real = real; this.now += dt; stepHatch(T, dt); if (!L.length) return;
     const inside = T.isPlayer && g.running && (g.view === 'gunner' || g.view === 'driver' || g.view === 'commander' || g.view === 'loader'), d = g.running && g.camera ? Math.hypot(g.camera.position.x - T.pos.x, g.camera.position.z - T.pos.z) * (g.camera.fov ? g.camera.fov / 60 : 1) : 0, far = d > NEAR;
     const seen = !inside && d < FAR && !T.catastrophic; for (const c of L) c.m.visible = seen; if (!seen) { if (T.hbr && T.hbr.cs && T.hbr.A.kind !== 'karl') T.hbr.cs.visible = T.hbr.cc.visible = false; return; }
     this.acc = (this.acc || 0) + dt; this.n = (this.n || 0) + 1; if (this.n > 2 && far && this.acc < (d > 80 ? 0.25 : 0.07)) return; const h = this.acc; this.acc = 0; // far away: fewer steps
@@ -172,6 +175,7 @@ export class CrewView {
   step(c, h, s) {
     const { q, o, m } = c, { T, now, since, jolt } = s, M = T.modules[q.id], dead = !M || M.hp <= 0 || !T.alive, mv = (a, b, v) => a + clamp(b - a, -v * h, v * h), first = !c.n++;
     m.geometry = s.far ? RIG.far : o.geo; const mt = skin(!T.alive); if (m.material !== mt) m.material = mt;
+    const cf = q.pose === 'commander' && T.lid ? T.cmdF : 0, sink = sinkAt(cf); m.userData.sink = sink; if (cf >= 0.99) { m.visible = false; if (c.glass) c.glass.visible = false; return; } // (down in the turret, the hatch shut)
     if (dead) { if (c.down >= 1) return; c.down = first ? 1 : Math.min(1, c.down + h / 0.55); if (c.glass) c.glass.visible = false; const u = ease(c.down); o.set(mix(c.P || POSES[q.pose], deadPose(q), u)); settle(m, q, u); if (c.at) { m.position.x = c.at.x * K; m.position.z = c.at.z * K; if (T.hbr.A.kind !== 'karl') T.hbr.cs.visible = T.hbr.cc.visible = false; } return; }
     if (c.down) { c.down = 0; settle(m, q, 0); }
     // where the enemy is, seen from his place
@@ -182,6 +186,13 @@ export class CrewView {
     if (q.pose === 'commander') { // turns in his hatch to the enemy; further away he takes the glasses
       by = foe ? brg : 0.35 * Math.sin(now * 0.17 + s.id); c.by += wrap(clamp(wrap(by - c.by), -1.5 * h, 1.5 * h)); by = c.by;
       c.bino = mv(c.bino, foe && dist > 70 && since > 1.5 && c.seen > 0.8 && now % 13 < 9 && Math.abs(wrap(brg - c.by)) < 0.5 ? 1 : 0, 2.4); P = mix(P, POSES.bino, ease(c.bino)); c.glass.visible = c.bino > 0.75 && !s.far; if (jolt > 0.02) P = mix(P, POSES.duck, Math.min(1, jolt * 1.1));
+      if (cf > 0) { // down into the turret: the left hand holds the rim, the right one the handle inside the lid, which it pulls over him; both stay within the ring
+        const w = grasp(cf), a = lidOpen(cf), D = T.M.lid, l = D.r + 0.045 + D.r * HANDLE, hx = D.p.x / K, hy = D.p.y / K, hz = D.p.z / K, y0 = q.p[1] / K - sink; by = c.by * (1 - ease(Math.min(1, cf * 5))); c.glass.visible = false; const B0 = mix(P, POSES.commander, Math.min(1, cf * 6)), yw = q.yaw + by;
+        const at = (x, y, z) => this.toMan(c, V(x, y, z), q.p[0] / K, y0, q.p[2] / K, yw), vec = (x, y, z) => V(x, y, z).applyAxisAngle(Y, -yw), L = (A, B, u) => A.map((v, i) => v + (B[i] - v) * u);
+        const r = V(0, Math.sin(a), Math.cos(a)), n = V(0, Math.cos(a), -Math.sin(a)), R0 = at(hx - r.x * 0.08, hy + r.y * (l - 0.08) - n.y * 0.075, hz + r.z * (l - 0.08) - n.z * 0.075), dr = vec(...r.toArray()), nr = vec(...n.toArray()), d = ramp(cf, 0.45, 0.8), G = at(hx + 0.17, hy + 0.03, hz + 0.335 + 0.16).lerp(at(hx + 0.1, hy - 0.45, hz + 0.335 + 0.14), d), dl = vec(0.55, 0.1, 0.8);
+        P = { ...B0, hL: L(B0.hL, G.toArray(), w), dL: L(B0.dL, dl.toArray(), w), nL: L(B0.nL, [0, -1, 0.1], w), pL: L(B0.pL, [0.1, -1, -0.2], w), hR: L(B0.hR, [-R0.x, R0.y, R0.z], w), dR: L(B0.dR, [-dr.x, dr.y, dr.z], w), nR: L(B0.nR, [-nr.x, nr.y, nr.z], w), pR: L(B0.pR, [0.12, -0.3, 1], w), tw: (B0.tw || 0) - 24 * w * Math.min(1, a / 1.6), neck: [B0.neck[0] + 26 * ramp(cf, 0.25, 0.7), 0, 0] };
+        const u = ramp(cf, 0.1, 0.6); for (const e of 'LR') { P['k' + e] = L(B0['k' + e], [0.1, -1, 0.3], u); P['a' + e] = L(B0['a' + e], [0.02, -1, -0.3], u); } }
+      m.position.y = q.p[1] - sink * K;
     } else if (q.pose === 'gunner') { // his hands go round with the two handwheels, which are geared to the gun; he keeps to his sight while laying
       const w = Math.abs(s.tv) + Math.abs(s.ev) > 0.004; c.busy = mv(c.busy || 0, w || since < 1 ? 1 : 0, 2.5); P = { ...P, lean: P.lean - 5 * jolt, neck: [P.neck[0] + 16 * jolt, 0, 0] };
       if (T.hw) P = o.hold(P, T.hw.slice(0, 2).map((w, i) => { const d = i ? V(-0.12, -0.12, 1).normalize() : V(-0.72, 0.05, 0.68).normalize(), n = V(0, -1, i ? -0.1 : 0); return { w: this.toMan(c, gripOf(w), q.p[0] / K, q.p[1] / K, q.p[2] / K, q.yaw).addScaledVector(d, -0.082).addScaledVector(n, -0.028), d, n }; }));

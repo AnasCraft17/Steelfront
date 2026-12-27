@@ -16,7 +16,7 @@ const CREW = { driver: 'Pengemudi', radio: 'Operator radio', gunner: 'Penembak',
 const PARTS = { tur: 'Turret + meriam', gun: 'Laras + mantlet', driver: 'Kabin pengemudi', engine: 'Mesin', trans: 'Transmisi', cup: 'Kubah komandan', hat: 'Palka pengisi', sgt: 'Optik penembak', cam: 'Kamera bidik', gunner: 'Kursi penembak', box: 'Kotak peralatan', exh: 'Knalpot' };
 const EDGE_H = ['Sisi bawah', 'Sisi sponson (lantai)', 'Sisi atas', 'Atap'], EDGE_T = ['Sisi bawah', 'Sisi atas', 'Atap'];
 
-export function blueprint() { return CFG.bp ? sanitizeBP(CFG.bp) : newBlueprint('mbt'); }
+export function blueprint() { return CFG.bp ? sanitizeBP(CFG.bp) : newBlueprint('sov'); }
 export function customModel(game) { return builderModel(blueprint(), game.models.b.parts.hull.geos[0].mat); }
 
 export class Workshop {
@@ -41,7 +41,7 @@ export class Workshop {
   histUI() { const u = $('wsUndo'), r = $('wsRedo'); for (const b of [u, r]) b.classList.toggle('hidden', !this.open); u.disabled = this.hi < 1; r.disabled = this.hi >= this.hist.length - 1; }
   show() {
     this.fromM1 = !CFG.useBp; // the M1 is chosen: its own design is opened (the player's other designs stay where they are)
-    if (this.fromM1) this.swap('m1'); if (!CFG.bp) CFG.bp = newBlueprint('mbt'); save();
+    if (this.fromM1) this.swap('m1'); if (!CFG.bp) CFG.bp = newBlueprint('sov'); save();
     this.open = true; this.g.wsOpen = true;
     $('garagePanel').classList.add('hidden'); $('wsPanel').classList.remove('hidden'); $('wsBtn').classList.add('hidden');
     this.g.setInspect('normal'); this.g.gBushSel = null; this.g.makeGTank(); this.g.bushRebuild(); this.g.drawGarageTitle(); this.draw();
@@ -298,8 +298,8 @@ export class Workshop {
       case 'tur': return `${this.chips('tur.type', TURRET_TYPES, 'Jenis')}
         ${tr === 'casemate' ? '<p class="note">Kasemat: meriam di bangunan atas lambung, putar ±12°. Lebih rendah & tebal, tapi lambung harus diarahkan.</p>' : this.slider('tur.ring', 'Diameter cincin turret', ' m', `meriam ${gunOf(bp.gun.id).short} butuh ≥ ${(0.6 + gunOf(bp.gun.id).cal * 0.011).toFixed(2)} m`)}
         ${this.slider('tur.W', 'Lebar', ' m')}${this.slider('tur.Lf', 'Panjang depan (dari poros)', ' m')}${this.slider('tur.Lr', 'Panjang belakang', ' m')}${this.slider('tur.H', 'Tinggi turret', ' m')}
-        ${tr === 'm1' ? '' : this.slider('tur.fA', 'Sudut depan', '°') + this.slider('tur.sA', 'Sudut samping', '°') + this.slider('tur.rA', 'Sudut belakang', '°')}
-        ${this.slider('tur.z', 'Posisi maju/mundur', ' m')}${tr !== 'casemate' ? this.slider('tur.bustle', 'Bustle (rak amunisi belakang)', ' m', '0 = tanpa bustle') : ''}`;
+        ${tr === 'm1' || tr === 'kv2' || tr === 't34' ? '' : this.slider('tur.fA', 'Sudut depan', '°') + this.slider('tur.sA', 'Sudut samping', '°') + this.slider('tur.rA', 'Sudut belakang', '°')}
+        ${this.slider('tur.z', 'Posisi maju/mundur', ' m')}${tr !== 'casemate' && tr !== 'kv2' && tr !== 't34' ? this.slider('tur.bustle', 'Bustle (rak amunisi belakang)', ' m', '0 = tanpa bustle') : ''}`;
       case 'gun': {
         const g = gunOf(bp.gun.id), era = (k) => GUNS[k].era === 'ww2' ? 'PD II' : GUNS[k].era === 'cold' ? 'Perang Dingin' : 'Modern';
         const list = Object.fromEntries(Object.keys(GUNS).filter(k => bp.tur.type === 'open' ? this.rkOnly(bp) ? GUNS[k].rocket : true : !openOnly(GUNS[k])).map(k => [k, { name: `${gunOf(k).short} · ${gunOf(k).cal} mm`, note: era(k) + ': ' + (GUNS[k].note || '') }]));

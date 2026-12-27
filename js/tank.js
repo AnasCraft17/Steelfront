@@ -10,6 +10,7 @@ import { SURF, WATER_Y, HALF } from './terrain.js';
 import { rayAABB } from './world.js';
 import { PartBatch } from './partbatch.js';
 import { CrewView, crewBoxes } from './crew.js';
+import { setupHatch, cutLid } from './hatch.js';
 import { putEmblem } from './emblem.js';
 
 export const WATER_LIMIT = 20;         // seconds a tank can stay in deep water (> 1.2 m) before it floods and sinks (crew lost)
@@ -474,6 +475,7 @@ export function prepareModelB(gltf) {
   }
   for (const k of ['trackL', 'trackR']) if (parts[k]) for (const g of parts[k].geos) g.geo = pinJoints(g.geo);
   if (!prof.ownWheels) smoothRoadWheels(parts, P.stations, P.trackTop);
+  cutLid(parts, P, [-0.68, 2.32, -0.42]);
   setStock({ parts: Object.fromEntries(Object.entries(parts).map(([k, p]) => [k, { ...p, geos: p.geos.slice() }])) }); // (the workshop's M1 is made from these: m1.js)
   const tm = panelTemplate(parts);
   if (tm) addTurretRing(parts, tm, P);
@@ -938,7 +940,7 @@ export class Tank {
       const I = this.rocketMesh = new THREE.InstancedMesh(q.geo, m, P.pos.length), X = new THREE.Matrix4(); P.pos.forEach((v, i) => I.setMatrixAt(P.pos.length - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; this.barrelRecoil.add(I); }
     this.gunElev = 0; setupReload(this, model, mk); // ejection port, the howitzer's breech
-    this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil }; this.crewV = new CrewView(this); putEmblem(this, model);
+    this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil }; setupHatch(this, mk); this.crewV = new CrewView(this); putEmblem(this, model);
     // a rocket launcher added to the tank: on the turret (turns with it) or on the hull (turns by itself), raised about its trunnions
     this.ln = null; if (this.M.addRk) { const A = this.M.addRk, on = A.own ? this.body : this.turret, o = A.own ? new THREE.Vector3() : this.M.turretPivot, L = this.ln = { n: A.n, res: A.n, yaw: 0, el: 0, on: false, T: null, t: 0, rT: 0, idle: 99, solT: 0 };
       L.G = new THREE.Group(); L.G.position.copy(A.pivot).sub(o); on.add(L.G); const tw = mk('lnT', L.G); tw.position.copy(A.pivot).negate(); L.E = new THREE.Group(); L.G.add(L.E); L.F = new THREE.Group(); L.F.position.copy(A.pivot).negate(); L.E.add(L.F); mk('lnF', L.F); if (A.link) { L.rod = new THREE.Group(); on.add(L.rod); L.rod0 = this.M.turretPivot.clone().negate(); mk('lnL', L.rod); }
@@ -1960,7 +1962,7 @@ export class Tank {
       hits.push({ t: r.t / scale, plate: pl, nW, face: ax, lp, sx });
     }
     if (this.alive) for (const B of crewBoxes(this.M)) { // men who stand clear of the armour
-      const mod = this.modules[B.id]; if (!mod || mod.hp <= 0) continue; const fr = this.frames[B.part]; if (!fr) continue; const inv = fr.matrixWorld.clone().invert();
+      const mod = this.modules[B.id]; if (!mod || mod.hp <= 0 || B.id === 'commander' && this.lid && this.cmdF > 0.5) continue; const fr = this.frames[B.part]; if (!fr) continue; const inv = fr.matrixWorld.clone().invert();
       lo.copy(p0).applyMatrix4(inv); ld.copy(p0).add(dir).applyMatrix4(inv).sub(lo); const sc = ld.length(); ld.divideScalar(sc); const r = rayAABB(lo, ld, ...B.min, ...B.max, maxT * sc); if (!r) continue;
       hits.push({ t: r.t / sc, plate: crewPlate(B.id, mod.name), nW: dir.clone().negate(), face: 'f', lp: lo.clone().addScaledVector(ld, r.t), sx: 1, name: mod.name });
     }

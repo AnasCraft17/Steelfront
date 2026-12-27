@@ -6,7 +6,8 @@
 // fragments spreading behind the plate and everybody turning red as they reach him; the crew's own tank is shown when it dies.
 // from, slowly circling; it uses its own render layer so terrain, buildings and other tanks are not drawn.
 import * as THREE from 'three';
-import { crewInner, crewState, crewFall, crewWarm } from './crew.js';
+import { crewInner, crewState, crewFall, crewWarm, crewSink } from './crew.js';
+import { sinkAt } from './hatch.js';
 
 const LAYER = 5, LIFE = 4.2, KILL = 6.6, T_IN = 1.3, T_THRU = 1.1; // KILL: the kill camera's length; T_IN the shell's flight, T_THRU its way through (s)
 const COL = { ok: 0x9aa4a8, dmg: 0xffc23a, dead: 0xff3b2f, crew: 0x6fb6ff };
@@ -72,7 +73,7 @@ export class HitCam {
       let m;
       if (M.crew) { // a crew member: a figure in his state's colour, inside a faint outline of his station
         m = put(new THREE.LineSegments(new THREE.EdgesGeometry(g), this.edgeFaint[k])); g.dispose();
-        const f = crewInner(T.M, M0.id, k); if (f) { put(f); const q = f.userData.spot; (T.frames[q.part] || T.body).add(f); this.boxes.push(f); if (now) this.flips.push({ o: f, box: m, id: M0.id, man: true }); }
+        const f = crewInner(T.M, M0.id, k); if (f && T.lid && M0.id === 'commander' && T.cmdF > 0.3) crewSink(f, sinkAt(T.cmdF)); if (f) { put(f); const q = f.userData.spot; (T.frames[q.part] || T.body).add(f); this.boxes.push(f); if (now) this.flips.push({ o: f, box: m, id: M0.id, man: true }); }
       } else {
         m = put(new THREE.Mesh(g, this.mats[k]));
         m.add(put(new THREE.LineSegments(new THREE.EdgesGeometry(g), this.edge[k])));

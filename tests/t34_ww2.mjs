@@ -1,0 +1,18 @@
+// KV-2 and T-34/76: they build at every size, weigh what they weighed, keep a stable design; the old "mbt" template still opens. Run: node tests/t34_ww2.mjs
+import { setup } from './harness.js';
+const { game } = await setup(), THREE = await import('three'), { Tank } = await import('../js/tank.js'), B = await import('../js/builder.js'), C = await import('../js/crew.js'); let bad = 0, n = 0; const ok = (c, m) => { if (!c) { bad++; process.exitCode = 1; if (bad < 25) console.log('FAIL', m); } };
+const check = (bp, tag) => { n++; let V; try { V = B.builderModel(B.sanitizeBP(bp)); } catch (e) { ok(false, tag + ' ' + e.stack.slice(0, 400)); return null; }
+  for (const k in V.parts) for (const { geo } of V.parts[k].geos) for (const a of ['position', 'normal']) ok(geo.attributes[a].array.every(Number.isFinite), `${tag} ${k} ${a}`);
+  for (const m of V.prof.modules) ok([...m.min, ...m.max].every(isFinite) && m.min.every((v, i) => v < m.max[i]), tag + ' module ' + m.id); return V; };
+const real = { kv2: [49, 55, 3.1, 3.5, 75], t34: [27, 33, 2.8, 3.1, 45] };
+for (const id in real) { const V = check(B.newBlueprint(id), id), p = V.prof, s = p.design.stats, R = real[id], w = p.hw * 2 * 0.92; console.log(id, 'mass', s.massT.toFixed(1), 'hp/t', s.hpT.toFixed(1), 'width', w.toFixed(2), 'reload', s.reload, 'traverse', s.trav.toFixed(1), 'warn', s.warn || p.design.warn || '');
+  ok(s.massT > R[0] && s.massT < R[1], id + ' mass ' + s.massT); ok(w > R[2] && w < R[3], id + ' width ' + w); ok(p.modules.filter(m => m.crew).length === 5, id + ' crew ' + p.modules.filter(m => m.crew).map(m => m.id)); ok(p.lid && p.crewAt.commander, id + ' hatch');
+  const a = B.sanitizeBP(B.newBlueprint(id)); ok(JSON.stringify(a) === JSON.stringify(B.sanitizeBP(a)), id + ' stable'); ok(B.builderModel(a).prof.design.bp.tur.Lr === a.tur.Lr, id + ' sliders keep their values'); ok(!B.NO_AI.includes(id) && B.OWNED.includes(id), id + ' lists');
+  for (const [k, [x, y]] of Object.entries(B.LIMITS)) for (const v of [x, y]) { const bp = B.newBlueprint(id); B.setK(bp, k, v); check(bp, id + ' ' + k + ' ' + v); }
+  for (const add of [{ era: 'k1' }, { era: 'k5' }, { slat: true }, { app: 60 }, { spare: true, det: true, mg: true, smoke: true }, { rk: 'm13' }, { rk: 'm8', noGun: true }]) { const bp = B.newBlueprint(id); bp.add = add; check(bp, id + JSON.stringify(add)); }
+  for (const part of ['hull', 'tur']) { const bp = B.newBlueprint(id); bp[part].free = B.toFree(bp, part); const V2 = check(bp, id + ' free ' + part); ok(V2 && V2.prof.design.bp[part].free, id + ' free ' + part); }
+  for (const o of Object.keys(B.PRESETS)) { const a = B.newBlueprint(o); a.tur = B.newBlueprint(id).tur; check(a, o + ' with the turret of ' + id); const b = B.newBlueprint(o); b.hull.cab = B.PRESETS[id].hull.cab; check(b, o + ' with the front of ' + id); }
+  const t = new Tank(game, V, { team: 0, x: 400, z: 300, yaw: 0, player: true, load: { APFSDS: 10, HEAT: 5, HE: 5 } }); t.y = game.world.groundAt(400, 300, 200); t.sync(); game.scene.add(t.root); game.tanks.push(t); game.step(3);
+  t.input.throttle = 1; t.shift(1); game.step(5); const v = t.v; t.input.throttle = 0; t.input.brake = true; game.step(3); t.fireMain(); game.step(1); ok(v > 1.5 && t.alive && !t.loaded, `${id} drives and fires: v ${v.toFixed(1)} loaded ${t.loaded}`); game.tanks.splice(game.tanks.indexOf(t), 1); game.scene.remove(t.root); }
+ok(!Object.keys(B.PRESETS).includes('mbt') && B.newBlueprint('mbt').base === 'mbt' && B.sanitizeBP({ base: 'mbt', name: 'x' }).tur.W === 3.5, 'the old template still opens'); check(B.newBlueprint('mbt'), 'mbt');
+console.log(n, 'designs'); if (!bad) console.log('ok kv2 and t34');

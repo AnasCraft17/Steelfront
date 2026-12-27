@@ -1,5 +1,6 @@
 // HUD: gunner primary sight, driver / commander / loader interior instrument panels,
 // module damage diagram, minimap, status readouts and hit reports.
+import { cmdOut, CMD_NEAR } from './hatch.js';
 import { pick } from './i18n.js';
 import { TankIcon, drawSprite } from './tankicon.js';
 import * as THREE from 'three';
@@ -45,6 +46,7 @@ export class HUD {
     const sb = this.g.input.btnEls && this.g.input.btnEls.sight; if (sb) { const t = hw ? (this.g.view === 'arty' || this.g.view === 'gunner' ? 'KEMBALI' : 'ARTILERI') : 'SIGHT'; if (sb._t !== t) { sb.textContent = sb._t = t; sb.style.fontSize = hw ? '10px' : ''; } }
     const lb = this.g.input.btnEls && this.g.input.btnEls.look; if (lb) { lb.style.visibility = this.g.view === 'arty' ? 'hidden' : ''; lb.classList.toggle('on', !!this.g.look); }
     const cb = this.g.input.btnEls && this.g.input.btnEls.cam; if (cb) { const t = this.g.view === 'arty' ? (CFG_S.artyCam === 'drone' ? 'KAMERA\nINFRARED' : 'KAMERA\nDRONE') : hw ? (this.g.view === 'gunner' ? 'ARTILERI' : 'BIDIK\nDEKAT') : 'KAMERA'; if (cb._t !== t) { cb.textContent = cb._t = t; cb.style.whiteSpace = 'pre'; cb.classList.toggle('camSw', t !== 'KAMERA'); } } // (names the picture it changes to)
+    const kb = this.g.input.btnEls && this.g.input.btnEls.cmd; if (kb) { kb.style.visibility = P.lid && P.alive ? '' : 'hidden'; const t = P.cmdIn ? 'KOMANDAN\nKELUAR' : 'KOMANDAN\nMASUK'; if (kb._t !== t) { kb.textContent = kb._t = t; kb.style.whiteSpace = 'pre'; kb.style.fontSize = '8px'; } kb.classList.toggle('on', !P.cmdIn); }
     const rb = this.g.input.btnEls && this.g.input.btnEls.rkt, L = P.ln; if (rb) { rb.style.visibility = L && this.g.view !== 'arty' ? '' : 'hidden'; if (L) { const t = L.on ? 'STOP\n' + L.n : 'ROKET\n' + L.n + '+' + L.res; if (rb._t !== t) { rb.textContent = rb._t = t; rb.style.whiteSpace = 'normal'; rb.style.fontSize = '10px'; } rb.classList.toggle('on', L.on); } }
     for (const k of AMMO_ORDER) {
       const b = this.shellEls[k]; if (P.M.noGun) { b.style.display = 'none'; continue; } b.style.display = hw && k !== 'HE' && (k !== 'SMOKE' || P.M.rocket) ? 'none' : '';
@@ -218,6 +220,7 @@ export class HUD {
       if (d > m) { x *= m / d; z *= m / d; } else { c.strokeStyle = 'rgba(95,220,140,.9)'; c.lineWidth = 2; c.setLineDash([5, 4]); c.beginPath(); c.arc(x, z, 50 * scale, 0, 7); c.stroke(); c.setLineDash([]); }
       c.save(); c.translate(x, z); c.rotate(-yaw - Math.PI); this.baseMark(c, 11); c.restore();
     }
+    if (cmdOut(P) && !CFG_REAL()) { c.strokeStyle = 'rgba(217,242,106,.75)'; c.lineWidth = 2; c.setLineDash([7, 6]); c.beginPath(); c.arc(0, 0, Math.min(H - 3, CMD_NEAR * scale), 0, 7); c.stroke(); c.setLineDash([]); } // what the commander takes in all round
     for (const t of this.g.tanks) {
       if (t === P) continue; if (t.team !== P.team && (!this.g.spotted.has(t) || CFG_REAL())) continue; // realistic: enemies never on the map, only the commander's calls
       const x = (t.root.position.x - P.root.position.x) * scale, z = (t.root.position.z - P.root.position.z) * scale;
