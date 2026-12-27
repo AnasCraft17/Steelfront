@@ -1806,7 +1806,7 @@ export function buildVehicle(bp0, opts = {}) {
   // the rams that raise an open gun, pinned to its mount and its cradle: they follow the gun (rams.js)
   let rams = null; if (open && !mgun && !karl && !flak) {
     const L = rkt ? [{ b: [0.3, ty0 + 0.3, tz + 0.42], e: [0.3, gy - 0.1, pivZ + 0.86], r: 0.05 }] : mnt ? spgRams(mnt, { y0: ty0, H, xc: Math.max(0.5, 0.36 + cal * 1.15), tz, rb: cal * 1.22 })
-      : [drum ? { b: [0.4, ty0 + 0.36, tz + 0.5], e: [0.3, gy - cal * 2 * 0.92 - 0.06, pivZ + 0.4], r: 0.07 } : { b: [0.36, ty0 + 0.32, tz + 0.3], e: [0.3, gy - 0.44, pivZ + 1.05], r: 0.07 }];
+      : [drum ? { b: [0.4, ty0 + 0.36, tz + 0.5], e: [0.3, gy - cal * 2 * 0.92 - 0.06, pivZ + 0.4], r: 0.07, web: [0.16, gy - cal * 1.6] } : { b: [0.36, ty0 + 0.32, tz + 0.3], e: [0.3, gy - 0.44, pivZ + 1.05], r: 0.07, web: [0.16, gy - 0.3] }];
     const R = ramSet(Q, L, [gy, pivZ], elevR, K); rams = R.rams; eqG.push(...R.fix); mant.push(...R.tip); for (const k in R.parts) parts['ram' + k] = { geos: [{ geo: toModel(merge(R.parts[k])), mat, mi: 0 }] }; }
   if (!open && !noGun && !(m1T && hasStock())) mant.push(cylZ(0.05, 0.16, gX - mw / 2 + 0.08, gy - 0.05, oT ? fz + gZ + 0.24 : mz1 + 0.02, DARK, 8)); // coax port
   const LN = rkt ? railGeo(gy, pivZ, g, rkCols(g, bp), RAIL_L, rkTiers(g, bp)) : null, fw = rkt ? Math.min(0.54, LN.x - 0.1) : 0; // the launcher

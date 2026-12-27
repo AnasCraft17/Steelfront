@@ -4,11 +4,11 @@ import * as THREE from 'three';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), UP = V(0, 1, 0), v0 = V(0, 0, 0), v1 = V(0, 0, 0);
 // where the upper pin e stands with the gun raised by a about its trunnions
 const pin = (r, a, out) => { const c = Math.cos(a), s = Math.sin(a); return out.set(r.e.x, r.p.y + r.e.y * c + r.e.z * s, r.p.z + r.e.z * c - r.e.y * s); };
-// list: { b: lower pin, e: upper pin, r: radius } in metres; piv: the trunnions [y, z]; elev: the gun's range in degrees; k: model units per metre.
+// list: { b: lower pin, e: upper pin, r: radius, web: [half width, top] of the block that carries the upper pins, or shaft } in metres; piv: the trunnions [y, z]; elev: the gun's range in degrees; k: model units per metre.
 // -> the rams for the model's profile, their parts, and the brackets that belong to the mount (fix) and to the cradle (tip), metres
 export function ramSet(Q, list, piv, elev, k) {
   const rams = [], parts = {}, fix = [], tip = [], D2R = Math.PI / 180;
-  for (const { b, e, r, shaft } of list) for (const s of [1, -1]) {
+  for (const { b, e, r, shaft, web } of list) for (const s of [1, -1]) {
     const R = { b: V(s * b[0], b[1], b[2]), p: V(0, piv[0], piv[1]), e: V(s * e[0], e[1] - piv[0], e[2] - piv[1]) }; let lo = 9, hi = 0;
     for (let i = 0; i <= 12; i++) { const d = pin(R, (elev[0] + (elev[1] - elev[0]) * i / 12) * D2R, v0).distanceTo(R.b); lo = Math.min(lo, d); hi = Math.max(hi, d); }
     const len = Math.max(0.2, lo - r * 0.9), n = Math.min(4, Math.max(1, Math.ceil((hi - len) / (len * 0.86)))), id = rams.length, tube = (rr, l, col, cap) => { const o = [Q.cylY(rr, l, 0, l / 2, 0, col, 18)]; if (cap) o.push(Q.cylY(rr * 1.13, Math.min(0.06, l * 0.12), 0, l - 0.03, 0, Q.METAL, 18)); return o; };
@@ -17,6 +17,7 @@ export function ramSet(Q, list, piv, elev, k) {
     for (let i = 1; i <= n; i++) { const rr = r * (i === n ? 0.52 : 1 - 0.2 * i), o = tube(rr, len, i === n ? [0.62, 0.64, 0.66] : Q.METAL, i < n); if (i === n) o.push(Q.cylX(r * 0.7, r * 1.7, 0, len, 0, Q.METAL, 16)); for (const g of o) g.translate(0, -len, 0); parts[id + '_' + i] = o; }
     const ear = (o, x, y, z, up) => { for (const q of [1, -1]) o.push(Q.boxM(0.03, r * 2.4, r * 2, x + q * (r * 1.05 + 0.018), y + up * r * 0.6, z, Q.PAINT)); o.push(Q.cylX(r * 0.36, r * 2.1 + 0.09, x, y, z, Q.METAL, 12)); };
     ear(fix, R.b.x, R.b.y, R.b.z, -1); if (shaft) { const xi = Math.min(shaft, e[0]), w = e[0] - xi + r * 1.3; tip.push(Q.cylX(r * 0.42, w, s * (xi + w / 2), e[1], e[2], Q.METAL, 14)); } else ear(tip, s * e[0], e[1], e[2], 1);
+    if (web && s > 0) tip.push(Q.cylX(r * 0.62, 2 * (e[0] + r * 1.05), 0, e[1], e[2], Q.PAINT, 16), Q.boxM(2 * web[0], web[1] - e[1] + r * 0.8, r * 3, 0, (web[1] + e[1] - r * 0.8) / 2, e[2], Q.PAINT)); // a cross-shaft between the two pins, carried by a block under the cradle
     for (const q of ['b', 'p', 'e']) R[q].multiplyScalar(k); R.len = len * k; R.n = n; rams.push(R);
   }
   return { rams, parts, fix, tip };

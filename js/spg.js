@@ -153,7 +153,7 @@ export function spgMount(q, k, { y0, H, xc, tz, ring: R, cal }) {
 }
 // the rams (rams.js): elevating ones under the cradle, equilibrators outside the cheeks
 export function spgRams(k, { y0, H, xc, tz, rb }) {
-  const gy = y0 + H * 0.95, u = gy - rb - 0.24, el = z => ({ b: [0.32, y0 + 0.34, tz + 0.42], e: [0.24, u, tz + z], r: 0.07 });
+  const gy = y0 + H * 0.95, u = gy - rb - 0.24, el = z => ({ b: [0.32, y0 + 0.34, tz + 0.42], e: [0.24, u, tz + z], r: 0.07, web: [0.12, gy - rb - 0.08] });
   if (k === 'koksan') return [el(1.1)];
   if (k === 'malka') return [el(1.1), { b: [xc + 0.16, y0 + 0.42, tz + 0.78], e: [xc + 0.16, gy - 0.02, tz + 0.72], r: 0.08, shaft: rb }];
   return [el(1.15), { b: [xc + 0.2, y0 + 0.42, tz - 0.62], e: [xc + 0.2, gy + 0.06, tz + 1.05], r: 0.09, shaft: rb }];
