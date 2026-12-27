@@ -272,8 +272,8 @@ export class FX {
   waterColumn(pos) {
     for (let i = 0; i < this.n(40); i++) this.smoke.emit(pos.x + (Math.random() - .5) * 2, pos.y, pos.z + (Math.random() - .5) * 2, (Math.random() - .5) * 6, 10 + Math.random() * 14, (Math.random() - .5) * 6, 1 + Math.random() * 1.5, 0.85, 0.9, 0.95, 0.7, 1.2 + Math.random() * 0.8, 1.5, 0.3, 9.8);
   }
-  smokeScreen(pos) {
-    const f = { pos: pos.clone(), t: 0, ttl: 28, kind: 'screen', r: 0 };
+  smokeScreen(pos, R = 14, ttl = 28) { // (a grenade's cloud is smaller and spreads faster than a shell's)
+    const f = { pos: pos.clone(), t: 0, ttl, kind: 'screen', r: 0, R, em: 0 };
     this.fires.push(f); return f;
   }
   // a wreck is taken away: its flames (on the hull, the turret, the blown-off turret) and the smoke over it go with it
@@ -380,7 +380,9 @@ export class FX {
       const f = this.fires[i]; f.t += dt;
       if (f.t > f.ttl) { this.fires.splice(i, 1); continue; }
       if (f.kind === 'screen') {
-        const grow = Math.min(1, f.t / 3); f.r = 14 * grow;
+        const grow = Math.min(1, f.t / (f.R < 14 ? 1.2 : 3)); f.r = f.R * grow;
+        if (f.R < 14) { f.em += dt * this.n(12); for (; f.em >= 1; f.em--) { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * f.r;
+          this.smoke.emit(f.pos.x + Math.cos(a) * r, f.pos.y + Math.random() * 5 * grow, f.pos.z + Math.sin(a) * r, 0, 0.25, 0, 6 + Math.random() * 3, 0.87, 0.87, 0.85, 0.62 * Math.sqrt(1 - f.t / f.ttl), 4 + Math.random() * 2, 1.1, 0.3, -0.04, 0.8); } continue; }
         if (Math.random() < 0.9) for (let k = 0; k < this.n(3); k++) {
           const a = Math.random() * Math.PI * 2, r = Math.random() * f.r;
           this.smoke.emit(f.pos.x + Math.cos(a) * r, f.pos.y + Math.random() * 6 * grow, f.pos.z + Math.sin(a) * r, 0, 0.3, 0, 7 + Math.random() * 5, 0.86, 0.86, 0.84, 0.5 * (1 - f.t / f.ttl), 5 + Math.random() * 3, 1.5, 0.3, -0.05, 1);
@@ -401,7 +403,7 @@ export class FX {
       const ab = tmpV.subVectors(b, a); const l = ab.length(); ab.divideScalar(l);
       const t = Math.max(0, Math.min(l, tmpV2.subVectors(f.pos, a).dot(ab)));
       const cx = a.x + ab.x * t - f.pos.x, cz = a.z + ab.z * t - f.pos.z;
-      if (cx * cx + cz * cz < f.r * f.r) return true;
+      if (cx * cx + cz * cz < f.r * f.r && a.y + ab.y * t < f.pos.y + (f.R < 14 ? 7 : 12)) return true; // (a look from high up passes over it)
     }
     return false;
   }

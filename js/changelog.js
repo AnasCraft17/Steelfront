@@ -3,6 +3,16 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 170, title: "Granat asap dan detail tank", items: [
+    "Pelontar granat asap kini bisa dipakai: tombol ASAP (keyboard: J) melempar enam granat ke arah depan turret dan menutup tank selama sekitar 24 detik. Ada dua salvo, jeda 8 detik, dan terisi lagi saat berhenti di markas.",
+    "Tersedia di M1 Abrams, T-72B3, Leopard 2A4, dan tank lain yang punya pelontar. Di Bengkel, pelontar bisa dipasang di tank mana pun yang punya turret.",
+    "AI sulit membidik tank di balik asap: ia hanya menebak dari posisi terakhir yang terlihat, tebakannya makin meleset, dan setelah asap hilang ia harus membidik ulang.",
+    "Tank AI yang punya pelontar juga bisa menutup diri dengan asap lalu mundur setelah terkena tembakan.",
+    "T-72B3 lebih mirip blueprint: rok samping dengan tepi bergelombang, hidung fender lancip, kotak samping turret miring bernomor 110, perisai komandan berjendela, dan dek mesin baru.",
+    "T-62 lebih mirip blueprint: kubah turret yang naik dari depan, nomor 953, tangki BBM bersilang di fender kanan, kotak dan rantai cadangan di kiri, serta kisi mesin baru.",
+    "Leopard 2A4 lebih mirip blueprint: pipi turret menyerong, bustle yang menyempit, empat pelindung samping tebal di depan, alat dan pintu kotak di sisi lambung, serta kisi kipas yang lebih rapat.",
+    "Di Bengkel, kelas tank rakitan mengikuti lambung yang dipakai. Mengganti turret atau meriam tidak mengubah kelas; kelasnya tertulis di bawah daftar model dasar.",
+  ] },
   { id: 169, title: "Kelas AI dipisah", items: [
     "Tank AI, musuh maupun kawan, kini sekelas dengan tank Anda: tank lama melawan tank lama, tank modern melawan tank modern. Berlaku di pertempuran, misi, bertahan, co-op dan 10 vs 10.",
     "Bila Anda berganti kelas di tengah pertempuran, tank AI yang datang berikutnya mengikuti kelas baru. Di permainan online kelas mengikuti tank host.",

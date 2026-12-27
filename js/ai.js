@@ -14,7 +14,7 @@ export class AI {
     this.target = null; this.losT = 0; this.los = false; this.lastSeen = null; this.err = new THREE.Vector2();
     this.stuckT = 0; this.reverseT = 0; this.wp = null; this.thinkT = Math.random(); this.strafe = Math.random() < 0.5 ? 1 : -1; this.strafeT = 0;
     this.home = opts.home ? opts.home.clone() : null;
-    this.reactT = 1.5 + Math.random() * 1.5;
+    this.reactT = 1.5 + Math.random() * 1.5; this.smoked = false; this.veilT = 0; this.veilAge = 0;
   }
   hasLOS(a, b) {
     const g = this.g;
@@ -50,11 +50,16 @@ export class AI {
           if (conc >= 0.65 && !moving && bd > 40) range = 0;
           this.hiddenBy = conc > 0.3;
         }
-        this.los = bd < range && this.hasLOS(eye, tp);
-        if (this.los) { this.lastSeen = best.pos.clone(); if (!was) { this.reactT = (1.6 + Math.random() * 2.2 + conc * 3 + cmK * 1.5) / this.skill; this.firstShot = true; } }
+        const veil = g.fx.blocksSight(eye, tp), wasV = this.smoked; this.smoked = veil;
+        this.los = bd < range && !veil && this.hasLOS(eye, tp);
+        if (this.los) { this.lastSeen = best.pos.clone(); if (!was) { this.reactT = (1.6 + Math.random() * 2.2 + conc * 3 + cmK * 1.5 + (this.veilT > 0 ? 1.5 : 0)) / this.skill; this.firstShot = true; this.lostIn = this.veilT > 0; this.veilT = 0; } }
+        // a smoke screen has come between: the gun stays on a guess of where the target was, and that guess gets worse
+        if (veil && !wasV) { this.veilAge = 0; this.guess = null; this.guessT = 0; this.blindShots = Math.random() < 0.4 ? 1 : 0; } if (veil) this.veilT = 6;
       }
     }
-    const tgt = this.target;
+    const tgt = this.target; if (this.smoked) this.veilAge += dt; else if (this.veilT > 0) this.veilT -= dt;
+    // own smoke launchers: thrown when the tank has just been hit, then it backs away
+    if (t.hurt) { t.hurt = false; if (tgt && !this.passive && g.smokes && !this.smoked && Math.random() < 0.6 && g.smokes.use(t) === 'ok' && !this.static) this.reverseT = 2.5; }
     // ---------------- movement ----------------
     let throttle = 0, steer = 0;
     if (!this.static && tgt) {
@@ -65,6 +70,7 @@ export class AI {
       if (g.b10) this.keepGoing(dt);
       let goal = this.los ? null : this.detourT > 0 ? this.detour : (this.lastSeen || (this.hiddenBy ? tgt.pos.clone().add(this.searchPt) : tgt.pos));
       if (this.los && dist > 1100) goal = tgt.pos;
+      if (this.smoked && this.lastSeen && this.veilAge < 9) goal = null; // waits for the smoke to thin before it goes and looks
       const backOff = this.los && dist < 180;
       if (backOff) goal = t.pos.clone().addScaledVector(tmpA.subVectors(t.pos, tgt.pos).normalize(), 60); // back off
       // a casemate gun cannot look behind: it backs off in reverse, its nose (and gun) kept on the target
@@ -141,26 +147,32 @@ export class AI {
     if (!this.los && this.hiddenBy) { if (this.lastSeen) t.aimYaw = Math.atan2(this.lastSeen.x - t.pos.x, this.lastSeen.z - t.pos.z); else t.aimYaw = t.yaw + t.turretYaw; return; }
     const from = t.muzzleWorld(tmpA.clone());
     // aim at the centre of the visible mass (hull + turret ring), not a weak spot: what it then hits is luck
-    const to = tgt.root.position.clone(); to.y += 1.25;
+    const to = tgt.root.position.clone(), blind = this.smoked && !this.los;
+    if (blind) { // (never the target's real place)
+      if (!this.lastSeen) { t.aimYaw = t.yaw + t.turretYaw; return; } this.guessT -= dt;
+      if (!this.guess || this.guessT <= 0) { const s = 5 + from.distanceTo(this.lastSeen) * 0.015 + this.veilAge * 0.8; this.guessT = 2.5 + Math.random() * 2; this.guess = this.lastSeen.clone(); this.guess.x += gauss() * s; this.guess.z += gauss() * s; this.guess.y = g.world.groundAt(this.guess.x, this.guess.z, this.guess.y + 4); }
+      to.copy(this.guess); }
+    to.y += 1.25;
     const dist = from.distanceTo(to);
     // choose ammunition
     let want = 'APFSDS'; if (!t.ammo.APFSDS && !(t.loaded === 'APFSDS')) want = t.ammo.HEAT ? 'HEAT' : 'HE';
     t.selAmmo = want;
     const vm = t.vMul(t.loaded || want); // a workshop gun: its own muzzle velocity
     const tof = g.ballistics.timeOfFlight(t.loaded || want, dist, vm);
-    const vel = tgt.forward.multiplyScalar(tgt.v);
+    const vel = tgt.forward.multiplyScalar(blind ? 0 : tgt.v);
     to.addScaledVector(vel, tof * (0.6 + 0.4 * this.skill));
     const dx = to.x - from.x, dz = to.z - from.z, dy = to.y - from.y, hd = Math.hypot(dx, dz);
     const se = g.ballistics.superelevation(t.loaded || want, hd, vm);
     t.aimYaw = Math.atan2(dx, dz) + this.err.x;
     t.aimPitch = Math.atan2(dy, hd) + se + this.err.y;
+    if (blind && this.blindShots > 0 && !this.static && t.loaded && this.veilAge > 1 && dist < 1500 && Math.abs(wrap(t.yaw + t.turretYaw - t.aimYaw)) < 0.01 && !this.friendAhead(t.aimYaw, hd)) { this.blindShots--; t.input.fire = true; } // now and then a round into the smoke
     if (this.los && !this.static) {
       this.reactT -= dt;
       const ty = t.yaw + t.turretYaw;
       const aligned = Math.abs(wrap(ty - t.aimYaw)) < 0.004 && Math.abs(t.gunElev - (t.aimPitch - (t.pitch * Math.cos(t.turretYaw) + t.roll * Math.sin(t.turretYaw)))) < 0.004;
       const sigma = (0.0032 + dist * 2.2e-6) / this.skill + Math.abs(t.v) * 0.0008 + Math.abs(tgt.v) * 0.0005;
       // first shot at a newly seen target: the gunner has not yet laid on it precisely (no perfect first-round hits)
-      if (this.firstShot) { this.firstShot = false; this.err.set(gauss() * sigma * 1.6, gauss() * sigma * 1.1); }
+      if (this.firstShot) { this.firstShot = false; const k = this.lostIn ? 1.8 : 1; this.lostIn = false; this.err.set(gauss() * sigma * 1.6 * k, gauss() * sigma * 1.1 * k); }
       if (this.reactT <= 0 && t.loaded && aligned && dist < 2300 && this.friendAhead(t.aimYaw, hd)) { this.reactT = 0.6; this.creep = true; } // a team mate in the line of fire: hold, and move on
       else if (this.reactT <= 0 && t.loaded && aligned && dist < 2300) {
         t.input.fire = true;

@@ -56,7 +56,8 @@ setLang(CFG.lang); // before anything is shown
 import { attachBushes, MAX_BUSHES, onBarrel, barrelProfile, netSize } from './bush.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
 import { Battle10, TIME as TIME10, SIZE as SIZE10, LIVES as LIVES10 } from './battle10.js';
-import { classOf, classTabs, foesOf } from './classes.js';
+import { Smokes, SMK_SALVOS } from './smokes.js';
+import { classOf, classOfBp, classTabs, foesOf } from './classes.js';
 import { builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, OWNED, bpSlot, plainM1, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
 import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
@@ -166,6 +167,7 @@ class Game {
     progress(0.78, 'Memuat efek suara…'); await nextFrame();
     await this.audio.init(f => progress(0.78 + f * 0.15));
     this.ballistics = new Ballistics(this);
+    this.smokes = new Smokes(this);
     this.input = new Input(canvas);
     this.hudEdit = new HudEditor(this.input);
     this.coop = new Coop(this);
@@ -556,6 +558,7 @@ class Game {
   clearTanks() {
     for (const t of this.tanks) t.dispose(); this.parts.clear(); this.casings.clear();
     for (const id of [...this.audio.loops.keys()]) if (!id.startsWith('amb')) this.audio.stopLoop(id);
+    if (this.smokes) { this.smokes.clear(); this.fx.fires = this.fx.fires.filter(f => f.kind !== 'screen'); } // (no smoke left over from the last round)
     this.tanks = []; this.ais = []; this.player = null; this.ballistics && (this.ballistics.list.forEach(p => p.tracer && this.fx.removeTracer(p.tracer)), this.ballistics.list = []);
     this.spotted.clear();
   }
@@ -603,7 +606,7 @@ class Game {
     for (const id of ['eng' + t.id, 'trk' + t.id]) this.audio.stopLoop(id);
   }
   // the class of the vehicle the player (the host, in an online battle) is driving now: the AI, friend and foe, comes in the same one
-  battleClass() { const P = this.player, bp = P && this.tanks.includes(P) ? P.netBp : CFG.useBp ? CFG.bp : null; return classOf(bp ? bp.base : 'm1'); }
+  battleClass() { const P = this.player, bp = P && this.tanks.includes(P) ? P.netBp : CFG.useBp ? CFG.bp : null; return classOfBp(bp); }
   // the AI's vehicles: every type of that class the workshop offers (its preset designs), the standard tank being a modern one
   enemyType() {
     const ids = foesOf(this.battleClass(), ['m1', ...this.foeTypes()]).map(k => k === 'm1' ? 'b' : k); // (the AI fights in the line of sight: no artillery)
@@ -958,6 +961,7 @@ class Game {
         case 'ammo': if (P.M.noGun) break; { const i = AMMO_ORDER.indexOf(P.selAmmo); for (let k = 1; k <= 4; k++) { const n = AMMO_ORDER[(i + k) % 4]; if (P.ammo[n] > 0) { P.selAmmo = n; break; } } this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); this.audio.click(); break; }
         case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': if (P.M.noGun) break; if (P.M.rocket) { this.msg('Katyusha hanya membawa roket HE', 1.5); break; } if (P.M.howitzer && +e.slice(-1) < 3) { this.msg('Howitzer hanya membawa HE dan asap', 1.5); break; } P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
         case 'swap': this.openSwitch(); return;
+        case 'smk': { const r = this.smokes.use(P), m = { ok: 'Granat asap!', wait: 'Pelontar asap belum siap', empty: 'Granat asap habis · isi ulang di markas', none: 'Tank ini tidak punya pelontar asap' }[r]; if (m) this.msg(m, 1.6); if (r === 'empty') this.audio.click(); break; }
         case 'rkt': if (P.ln) P.lnFire(this.aimPoint); break;
         case 'reload': if (P.M.noGun) break; P.manualReload(); this.msg('Isi ulang: ' + AMMO[P.selAmmo].name, 1.5); break;
         case 'engine': P.toggleEngine(); break;
@@ -1297,7 +1301,7 @@ class Game {
   ownTanks() {
     const isA = this.artyChosen(), own = CFG.bp && !OWNED.includes(CFG.bp.base) ? CFG.bp : CFG.bpOwn, now = k => CFG.bp && CFG.bp.base === k, lorry = (id, name) => ({ id, name, far: LORRIES.includes(id), on: !!CFG.useBp && now(id), bp: now(id) ? CFG.bp : CFG[bpSlot(id)] || newBlueprint(id) });
     const m1 = this.m1Design(), m1On = !CFG.useBp || now('m1');
-    return [{ id: 'm1', name: 'M1 Abrams', on: m1On, bp: m1On && !CFG.useBp ? null : m1 }, lorry('kv2', 'KV-2'), lorry('t34', 'T-34/76'), lorry('o279', 'Object 279'), lorry('t62', 'T-62'), lorry('t72', 'T-72B3'), lorry('leo2', 'Leopard 2A4'), lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), lorry('bm8', 'Katyusha BM-8-48'), lorry('bm31', 'Katyusha BM-31-12'), ...FLEET.slice(4).map(id => lorry(id, BP_PRESETS[id].name)), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && own === CFG.bp }] : [])].map(v => ({ ...v, cls: classOf(v.id === 'own' ? own.base : v.id) }));
+    return [{ id: 'm1', name: 'M1 Abrams', on: m1On, bp: m1On && !CFG.useBp ? null : m1 }, lorry('kv2', 'KV-2'), lorry('t34', 'T-34/76'), lorry('o279', 'Object 279'), lorry('t62', 'T-62'), lorry('t72', 'T-72B3'), lorry('leo2', 'Leopard 2A4'), lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), lorry('bm8', 'Katyusha BM-8-48'), lorry('bm31', 'Katyusha BM-31-12'), ...FLEET.slice(4).map(id => lorry(id, BP_PRESETS[id].name)), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && own === CFG.bp }] : [])].map(v => ({ ...v, cls: v.id === 'own' ? classOfBp(own) : classOf(v.id) }));
   }
   // a picture (canvas) of a vehicle in the player's paint, drawn in a corner of the game's own canvas just before the frame
   // that covers it again; kept until the design or the paint changes
@@ -1611,7 +1615,7 @@ class Game {
       // physics sub-steps
       const steps = Math.max(1, Math.ceil(simDt / (1 / 60))); const h = simDt / steps;
       for (let s = 0; s < steps; s++) { this.midStep = s < steps - 1; for (const t of this.tanks) if (!t.puppet) t.update(h); this.tankCollisions(); }
-      this.ballistics.update(simDt);
+      this.ballistics.update(simDt); this.smokes.update(simDt);
       this.world.update(simDt);
       if (this.trackMarks) this.trackMarks.update(this.tanks, simDt);
       this.coop.update(simDt);
@@ -1718,6 +1722,7 @@ class Game {
   }
   updateSupply(dt) {
     const P = this.player, B = this.base = this.basePoint(); let s = null;
+    if (P && P.alive && P.M.smokeL && P.smkN < SMK_SALVOS && (['training', 'test', 'range'].includes(this.mode) || B && Math.abs(P.v) < 2.5 && Math.hypot(P.pos.x - B.x, P.pos.z - B.z) < BASE_R)) { if ((this.smkT = (this.smkT || 0) + dt) > 10) { this.smkT = 0; P.smkN++; } } else this.smkT = 0; // smoke grenades: a salvo every 10 s at the base
     if (B && P && P.alive && !this.ended) {
       const d = this.baseDist = Math.hypot(P.pos.x - B.x, P.pos.z - B.z), short = P.ammoShort(), full = AMMO_ORDER.reduce((a, k) => a + P.fullLoad[k], 0) + (P.ln ? P.M.addRk.n : 0);
       // three refills in a round: one starts by itself once a good part is missing, and lasts until full or until the tank leaves
@@ -1897,7 +1902,7 @@ class Game {
   }
 }
 
-const KEEP = ['mgAmmo', 'extinguishers', 'repairKits', 'medkits', 'halonSpare', 'mgBelts', 'selAmmo']; // supplies a vehicle keeps when it is rebuilt or parked
+const KEEP = ['mgAmmo', 'extinguishers', 'repairKits', 'medkits', 'halonSpare', 'mgBelts', 'smkN', 'selAmmo']; // supplies a vehicle keeps when it is rebuilt or parked
 // bush camouflage is placed per tank model (the surfaces differ)
 const rkTiers2 = bp => { const g = GUNS[bp.tur.type === 'open' ? bp.gun.id : bp.add.rk]; return g && g.rocket ? rkTiers(g, bp) : 0; };
 export const REFILLS = 3; // times a vehicle can fill up its ammunition in a round (not limited where nothing is at stake)

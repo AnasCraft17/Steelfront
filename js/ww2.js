@@ -30,8 +30,8 @@ export const dome = (Q, o, x, y, z, r, h) => o.push(turnY(Q, [[0, h + r * 0.8], 
 export const hatch = (Q, o, x, y, z, r, a = 0) => { o.push(turnY(Q, [[r + 0.03, -0.03], [r + 0.03, 0.02], [r, 0.025], [r, 0.045], [r * 0.9, 0.06], [0, 0.066]], x, y, z, Q.PAINT, 26)); const c = Math.cos(a), s = Math.sin(a); for (const q of [-0.09, 0.09]) o.push(Q.boxM(0.05, 0.05, 0.14, x + q * c - s * (r + 0.01), y + 0.03, z - q * s - c * (r + 0.01), Q.PAINT, a)); o.push(Q.boxM(0.16, 0.02, 0.02, x + s * r * 0.45, y + 0.09, z + c * r * 0.45, Q.METAL, a)); };
 
 // the turret's own fittings: hat = the second roof hatch, sgt = the gunner's periscope, roof(x, z) = height of the roof there
-export function turretKit(Q, tu, { ty0, tz, hat, sgt, cup, roof, plain, wall: hit, era, rk }) {
-  if (isMbt(tu.type)) return mbtTurret(Q, tu, OWN_T[tu.type], { ty0, tz, hat, sgt, cup, roof, wall: hit, era, rk, kz: zMap(OWN_T[tu.type], tu) });
+export function turretKit(Q, tu, { ty0, tz, hat, sgt, cup, roof, plain, wall: hit, era, rk, smoke, mg }) {
+  if (isMbt(tu.type)) return mbtTurret(Q, tu, OWN_T[tu.type], { ty0, tz, hat, sgt, cup, roof, wall: hit, era, rk, smoke, mg, kz: zMap(OWN_T[tu.type], tu) });
   const o = [], S = ownSecs(tu).sec, P = (i, k, s) => V(s * S[i].p[k][0], S[i].p[k][1] + ty0, S[i].z + tz), H = tu.H, kz = zMap(OWN_T[tu.type], tu), kx = tu.W / OWN_T[tu.type].W;
   // a spot on side plate i (between sections i and i + 1): u along it from the front, v up; n = outward
   const wall = (i, u, v, s) => { const a = P(i, 0, s).lerp(P(i, 2, s), v), b = P(i + 1, 0, s).lerp(P(i + 1, 2, s), v), c = a.clone().lerp(b, u), up = P(i, 2, s).lerp(P(i + 1, 2, s), u).sub(P(i, 0, s).lerp(P(i + 1, 0, s), u)).normalize(), al = b.sub(a).normalize(), n = al.clone().cross(up).normalize(); if (n.x * s < 0) n.negate(); return { c, n, up, al }; };
@@ -87,8 +87,8 @@ export function mantKit(Q, type, { gx, gy, z, z1, mw, mh, k }) {
   return o;
 }
 // the hull's fittings. on(x, z) = { y, n } of the front plate; top(z) = the deck; wall(y, z) = half width; swept = radius the turret needs
-export function hullKit(Q, cab, { W, yt, yb, yn, zN, zfT, zrT, zR0, tz, swept, on, top, wall, trackX, tw, ends, tail, fend, front, secs, runTop }) {
-  if (isMbt(cab)) return mbtHull(Q, cab, { W, yt, yb, zN, zfT, zrT, zR0, tz, swept, on, top, trackX, tw, ends, tail, fend, front, runTop });
+export function hullKit(Q, cab, { W, yt, yb, yn, zN, zfT, zrT, zR0, tz, swept, on, top, wall, trackX, tw, ends, tail, fend, front, secs, runTop, skirt }) {
+  if (isMbt(cab)) return mbtHull(Q, cab, { W, yt, yb, zN, zfT, zrT, zR0, tz, swept, on, top, trackX, tw, ends, tail, fend, front, runTop, skirt });
   if (cab === 'o279') return boatKit(Q, { S: secs, yt, zfT, zR0, tz, swept, on, top });
   const o = [], plate = (x, z, w, h, t, col = Q.PAINT, up = 0) => { const p = on(x, z); if (p) o.push(Q.orientedBox(w, h, t, V(x, p.y, z).addScaledVector(p.n, up), p.n, col)); return p; };
   const hook = (x, y, z, d) => { o.push(Q.boxM(0.05, 0.13, 0.13, x, y, z + d * 0.04, Q.PAINT), Q.boxM(0.05, 0.05, 0.1, x, y - 0.05, z + d * 0.12, Q.METAL), Q.boxM(0.05, 0.11, 0.04, x, y - 0.01, z + d * 0.16, Q.METAL)); };

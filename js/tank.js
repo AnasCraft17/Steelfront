@@ -419,7 +419,7 @@ export const SKIRT_IDS = skirtPlates().map(p => p.id);
 // 'a' = the original GLB, 'b' = the game's own tank (tools/build_mbt.mjs), both in the same model frame
 // (x left, y up, z forward, hull centred, same length) so the skirt panel layout and the hull boxes are shared.
 const V3 = a => new THREE.Vector3(...a);
-const PROF_A = { id: 'a', name: 'M1 Abrams (klasik)', stations: STATIONS, trackX: TRACK_X, trackTop: TRACK_TOP, turretPivot: TURRET_PIVOT, gunPivot: GUN_PIVOT, muzzle: MUZZLE,
+const PROF_A = { id: 'a', smokeL: true, name: 'M1 Abrams (klasik)', stations: STATIONS, trackX: TRACK_X, trackTop: TRACK_TOP, turretPivot: TURRET_PIVOT, gunPivot: GUN_PIVOT, muzzle: MUZZLE,
   sight: V3([-0.85, 3.2, 0.5]), coax: V3([-0.5, 2.1, 2.4]), bustle: V3([0, 3.0, -3.3]), plates: PLATES, modules: MODULES, links: null, fenders: true };
 // model 'b': a lower turret (roof y 2.3) whose ring sits further forward (z 0.42), a shorter gun; the side skirt
 // is the model's 9-panel set, the hull's sponson covers the tracks (no separate fenders)
@@ -451,7 +451,7 @@ const PLATES_B = [
 const MODULES_B = MODULES.map(m => m.part !== 'turret' && m.id !== 'turretDrive' ? m : m.id === 'ammoRack' ? { ...m, min: [-1.35, 1.85, -2.62], max: [1.25, 2.28, -1.55] } // the ready rack fills only the rear of the bustle, behind the blast door
   : m.id === 'turretDrive' ? { ...m, min: [-0.9, 1.25, -0.5], max: [0.9, 1.6, 1.3] } : { ...m, min: [m.min[0], Math.min(m.min[1], 1.5), m.min[2] + TB], max: [m.max[0], Math.min(m.max[1], 2.3), m.max[2] + TB] });
 function profileB(x) {
-  return { id: 'b', name: x.name, stations: x.stations, trackX: 1.445, trackTop: x.trackTop, turretPivot: V3(x.turretPivot), gunPivot: V3(x.gunPivot), muzzle: V3(x.muzzle),
+  return { id: 'b', smokeL: true, name: x.name, stations: x.stations, trackX: 1.445, trackTop: x.trackTop, turretPivot: V3(x.turretPivot), gunPivot: V3(x.gunPivot), muzzle: V3(x.muzzle),
     crewAt: { commander: { pose: 'commander', part: 'turret', p: [-0.68 * S, 2.46 * S - 1.17, -0.45 * S], y0: 2.45 * S } }, // in his open hatch (metres)
     sight: V3([-0.72, 2.42, 1.46]), coax: V3([-0.27, 1.86, 2.54]), bustle: V3([0, 2.35, -2.0]), plates: PLATES_B, modules: MODULES_B, links: x.links, rollers: [-1.2, 1.2], slack: 0.004, fenders: false, ring: x.ring };
 }
@@ -944,6 +944,7 @@ export class Tank {
     this.gunElev = 0; setupRams(this, mk); setupReload(this, model, mk); // ejection port, the howitzer's breech
     this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil }; setupHatch(this, mk); this.crewV = new CrewView(this); putEmblem(this, model);
     // a rocket launcher added to the tank: on the turret (turns with it) or on the hull (turns by itself), raised about its trunnions
+    this.smkN = this.M.smokeL ? 2 : 0; this.smkCd = 0; this.hurt = false; // smoke grenades: salvoes left, wait (smokes.js); hurt: just hit (read by the AI)
     this.ln = null; if (this.M.addRk) { const A = this.M.addRk, on = A.own ? this.body : this.turret, o = A.own ? new THREE.Vector3() : this.M.turretPivot, L = this.ln = { n: A.n, res: A.n, yaw: 0, el: 0, on: false, T: null, t: 0, rT: 0, idle: 99, solT: 0 };
       L.G = new THREE.Group(); L.G.position.copy(A.pivot).sub(o); on.add(L.G); const tw = mk('lnT', L.G); tw.position.copy(A.pivot).negate(); L.E = new THREE.Group(); L.G.add(L.E); L.F = new THREE.Group(); L.F.position.copy(A.pivot).negate(); L.E.add(L.F); mk('lnF', L.F); if (A.link) { L.rod = new THREE.Group(); on.add(L.rod); L.rod0 = this.M.turretPivot.clone().negate(); mk('lnL', L.rod); }
       const q = model.parts.lnR.geos[0], m = q.mat.clone(), X = new THREE.Matrix4(); this.mats.push({ m, mi: 8, base: q.mat.color.clone(), track: true }); const I = L.mesh = new THREE.InstancedMesh(q.geo, m, A.n); A.pos.forEach((v, i) => I.setMatrixAt(A.n - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
@@ -1980,6 +1981,7 @@ export class Tank {
   }
   // Called by ballistics when a projectile reaches this tank. Returns {stop, ricochet, report}
   shellHit(proj, p0, dir, firstHit) {
+    if (proj.type !== 'MG' && proj.owner && proj.owner.team !== this.team) this.hurt = true;
     const A = AMMO[proj.type];
     const report = { target: this, type: proj.type, zone: firstHit.plate.zone, result: '', eff: 0, pen: proj.pen, angle: 0, modules: [] };
     let hits = this.raycastPlates(p0, dir, 80);

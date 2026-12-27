@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
 import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET, OWNED, bpSlot, plainM1, QUADS, quadFits } from './builder.js';
 import { OWN_T } from './ww2.js';
-import { classOf, classTabs } from './classes.js';
+import { CLASSES, classOf, classOfBp, classTabs } from './classes.js';
 import { quadOf, quadMaxTw } from './o279.js';
 import { GUNS, gunOf, openOnly } from './design.js';
 import { AMMO } from './tank.js';
@@ -157,6 +157,7 @@ export class Workshop {
       else { if (o && !await askConfirm(`Ganti rancangan bengkel "${o.name}" dengan model "${PRESETS[id].name}"? Rancangan itu akan hilang.`, 'Ganti')) return; CFG[now] = CFG.bp; CFG.bp = newBlueprint(id); }
       this.si = 0; this.pi = 0; this.edge = null; save(); this.changed(true); });
     classTabs($('wsPre'), [...$('wsPre').children], CFG.bp.base, classOf(CFG.bp.base));
+    { let n = $('wsCls'); if (!n) { n = document.createElement('p'); n.id = 'wsCls'; n.className = 'note'; $('wsPre').after(n); } n.textContent = `Kelas mengikuti lambung: ${CLASSES[classOfBp(CFG.bp)]}. Mengganti turret atau meriam tidak mengubah kelas.`; }
     $('wsTabs').innerHTML = TABS.map(([k, l]) => `<button class="chip ${this.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('');
     $('wsTabs').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.draw(); });
     { const on = $('wsTabs').querySelector('.on'), w = $('wsTabs'); if (on) w.scrollLeft = on.offsetLeft - (w.clientWidth - on.offsetWidth) / 2; } // keep the active tab in view
@@ -333,7 +334,7 @@ export class Workshop {
         <p class="note">Bata ERA meledak ke arah jet HEAT: Kontakt-1 ≈ +400 mm terhadap HEAT (tidak menahan peluru kinetik); Kontakt-5 ≈ +450 mm HEAT dan +60 mm terhadap APFSDS. Di lambung depan dan turret depan/pipi.</p>
         ${this.slider('add.app', 'Pelat tambahan (applique) depan', ' mm', '0 = tanpa · dibaut di depan lambung & turret', [0, 80, 1])}
         ${this.toggle('add.slat', 'Armor slat (sangkar batang) di turret & belakang')}<p class="note">Slat ±35 cm dari pelat: hulu ledak HEAT hancur atau meledak terlalu dini (≈ −45% tembus + 240 mm). Tidak berguna terhadap peluru kinetik.</p>
-        ${this.toggle('add.det', 'Detail samping body & turret (kotak, kabel derek, alat, jeriken, pegangan)')}${this.toggle('add.spare', 'Rantai cadangan di glacis (+15 mm)')}${this.toggle('add.mg', 'Senapan mesin berat komandan')}${this.toggle('add.smoke', 'Pelontar granat asap')}`;
+        ${this.toggle('add.det', 'Detail samping body & turret (kotak, kabel derek, alat, jeriken, pegangan)')}${this.toggle('add.spare', 'Rantai cadangan di glacis (+15 mm)')}${this.toggle('add.mg', 'Senapan mesin berat komandan')}${this.toggle('add.smoke', 'Pelontar granat asap (tombol ASAP / J)')}`;
       case 'crew': {
         const ids = Object.keys(CREW).filter(k => k !== 'radio' || bp.crew.radio).filter(k => k !== 'loader' || !bp.crew.auto);
         if (!ids.includes(this.crewSel)) this.crewSel = ids[0];

@@ -119,6 +119,7 @@ export class Coop {
         if (!(m.k[11] & 1) && t.alive) { if (m.kb) t.lastHitBy = g.tanks.find(o => o.id === m.kb) || t.lastHitBy; this.puppetDie(t, m.k[11] & 4, true, m.why); }
         break; }
       case 'fire': { const t = P.tank; if (!t) return; const pos = new THREE.Vector3(m.p[0], m.p[1], m.p[2]), vel = new THREE.Vector3(m.v[0], m.v[1], m.v[2]);
+        if (m.type === 'SMK') { if (t.alive) g.smokes.salvo(t, pos, vel); break; }
         g.ballistics.spawn(t, m.type, pos, vel, m.tr !== 0);
         if (m.type === 'RKT') t.lnAway(pos, vel.clone().normalize()); else if (t.M.rocket && m.type !== 'MG') t.rocketAway(pos, vel.clone().normalize()); else if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false, !!t.M.howitzer); if (t.recoilImpulse) t.recoilImpulse(); } else if (m.tr) g.audio.mg(pos, false);
         break; }
@@ -283,6 +284,7 @@ export class Coop {
   cosmeticShot(e) {
     const g = this.g, owner = this.byId.get(e[1]) || null, type = e[2];
     const pos = new THREE.Vector3(e[3], e[4], e[5]), vel = new THREE.Vector3(e[6], e[7], e[8]);
+    if (type === 'SMK') { this._spawning = true; g.smokes.salvo(owner, pos, vel); this._spawning = false; return; }
     this._spawning = true; g.ballistics.spawn(owner, type, pos, vel, e[9] === 1); this._spawning = false;
     if (type === 'RKT') { if (owner && owner.ln) owner.lnAway(pos, vel.clone().normalize()); }
     else if (type !== 'MG' && owner && owner.M.rocket) owner.rocketAway(pos, vel.clone().normalize());
