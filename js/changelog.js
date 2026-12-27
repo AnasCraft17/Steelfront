@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 155, title: 'Rantai putus jatuh dengan nyata', items: [
+    'Rantai yang putus kini bergerak per mata rantai: lepas dari roda, terbawa putaran roda, tergilas, lalu tertinggal memanjang di tanah saat tank terus menggelinding.',
+    'Bila tank diam, rantai terbuka di roda ujung dan terjuntai. Menekan gas memutar roda penggerak dan menarik rantai itu lepas.',
+    'Rantai yang jatuh rebah di tanah mengikuti permukaan, dengan bunyi besi beradu. Setelah diperbaiki, rantai lama hilang dari tanah.',
+  ] },
   { id: 154, title: 'Bayangan rumput tidak berkedip, game lebih ringan', items: [
     'Bayangan pada rumput tidak lagi berkedip. Rumput di tempat teduh kini hijau gelap, bukan hitam pekat, dan bayangan tidak lagi bergetar saat tank berjalan.',
     'Benda yang tertutup penuh oleh bangunan tidak lagi digambar dan langsung kembali saat terlihat. Di kamera artileri semua yang ada di layar tetap terlihat.',

@@ -35,13 +35,13 @@ export class LooseParts {
     this.game.scene.add(strip.obj);
     const p = { obj: strip.obj, custom: strip, rest: false, t: 0 };
     this.list.push(p);
-    while (this.list.length > MAX) { const q = this.list.shift(); this.game.scene.remove(q.obj); }
+    while (this.list.length > MAX) { const q = this.list.shift(); this.game.scene.remove(q.obj); if (q.custom && q.custom.dispose) q.custom.dispose(); }
     return p;
   }
   // take a loose part away (e.g. a snapped track once a new one has been fitted)
   remove(p) {
     if (!p) return; const i = this.list.indexOf(p); if (i >= 0) this.list.splice(i, 1);
-    if (p.obj.parent) p.obj.parent.remove(p.obj);
+    if (p.obj.parent) p.obj.parent.remove(p.obj); if (p.custom && p.custom.dispose) p.custom.dispose();
   }
   update(dt) {
     const W = this.game.world;
@@ -76,5 +76,5 @@ export class LooseParts {
       if (p.t > 12) p.rest = true;
     }
   }
-  clear() { for (const p of this.list) this.game.scene.remove(p.obj); this.list = []; }
+  clear() { for (const p of this.list) { this.game.scene.remove(p.obj); if (p.custom && p.custom.dispose) p.custom.dispose(); } this.list = []; }
 }

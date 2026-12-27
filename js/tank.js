@@ -2,7 +2,7 @@
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
 import { addPort, setupReload, startCycle, updateReload, loadElev } from './breech.js';
 import * as THREE from 'three';
-import { unrollTrack } from './trackstrip.js';
+import { snapTrack, isSprocket } from './trackstrip.js';
 import { TrackSag, SAG_PARS, SAG_N } from './tracksag.js';
 import { LUX, LUX_PARS, CAUSTICS, WATER_LEVEL, RIM } from './lux.js';
 import { SURF, WATER_Y, HALF } from './terrain.js';
@@ -525,7 +525,7 @@ export function splitRack(L, R) {
 // Cast steel tracks: the raised faces that run on the ground are ground bright, the hollows keep rust and dried mud.
 // Link tracks (lk) take the wear from the height within the link (vSt: across, outward, along; the same for every
 // link, so nothing jumps as the belt runs), the workshop's belt from its texture (bright = worn).
-function steelFrag(src, lk) {
+export function steelFrag(src, lk) {
   return src.replace('#include <common>', `#include <common>
 float stW = 0.0; ${lk ? 'varying vec3 vSt;' : ''}
 float sH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -1404,7 +1404,8 @@ export class Tank {
     const inv = this.body.matrixWorld.clone().invert(), p = new THREE.Vector3();
     for (const wh of this.wheels) {
       if (wh.gone) { if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = 0; } if (wh.arm) wh.arm.set(-(this.M.susp ? this.M.susp.droop : 0.1) / S, 0); continue; } // (a bogie arm without its wheel hangs down)
-      wh.ang += (wh.side === 'L' ? this.vL : this.vR) * (1 / 60) / (wh.spinR * S) * (this.game.dtLast ? this.game.dtLast * 60 : 1);
+      const tk = this.tracks[wh.side], sp = !tk.g && tk.spin && isSprocket(this.M, wh.s) ? tk.spin : 0; // (a sprocket without its track runs free: trackstrip.js)
+      wh.ang += ((wh.side === 'L' ? this.vL : this.vR) + sp) * (1 / 60) / (wh.spinR * S) * (this.game.dtLast ? this.game.dtLast * 60 : 1);
       let travel = 0, want = 0;
       if (wh.road) {
         const gy = this.wheelGround[wh.s * 2 + (wh.side === 'L' ? 0 : 1)];
@@ -2262,11 +2263,11 @@ export class Tank {
   }
   breakTrack(side, quiet) {
     const t = this.tracks[side];
-    if (t.g) { // the snapped track opens at the break and unrolls into a straight strip on the ground
+    if (t.g) { // the snapped track runs off the wheels as a loose chain (trackstrip.js)
       const g = t.g; t.g = null;
       const bz = this._hitZ != null ? this._hitZ : (Math.random() - 0.5) * 4;
       let strip = null;
-      try { strip = unrollTrack(g, this.root, this.game.world, bz, {}); } catch (e) { strip = null; }
+      try { strip = snapTrack(this, side, g, bz, steelFrag); } catch (e) { console.warn('track', e); strip = null; }
       g.parent && g.parent.remove(g);
       if (strip && this.game.parts) t.dropped = this.game.parts.addCustom(strip);
       else if (this.game.parts) { this.body.add(g); t.dropped = this.game.parts.detach(g, { v: new THREE.Vector3(0, 0, 0), flatten: 0.12, side: (side === 'L' ? 1 : -1) * 0.35, owner: this }); }
@@ -2279,7 +2280,7 @@ export class Tank {
   }
   restoreTrack(side) {
     const t = this.tracks[side]; if (!t.g) { t.g = this.makeTrack(side); t.off = 0; t.U.uTr.value.fill(0); t.U.uTrD.value.fill(0); }
-    if (t.dropped && this.game.parts) { this.game.parts.remove(t.dropped); t.dropped = null; } // the old snapped track was used for the repair: it is no longer lying on the ground
+    t.spin = 0; if (t.dropped && this.game.parts) { this.game.parts.remove(t.dropped); t.dropped = null; } // the old snapped track was used for the repair: it is no longer lying on the ground
     for (const wh of this.wheels) if (wh.side === side && wh.gone) this.restoreWheel(wh); // spare wheels are fitted with the track
   }
   // wheel (road wheel, sprocket or idler) nearest to a hit at root-local z (metres); null if none within reach
