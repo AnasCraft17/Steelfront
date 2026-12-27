@@ -322,7 +322,7 @@ export class Workshop {
         if (!ids.includes(this.crewSel)) this.crewSel = ids[0];
         const q = (bp.crew.pos || {})[this.crewSel] || [0, 0], dm = this.mv(this.crewSel), lx = dm ? dm.x : [-1, 1], lz = dm ? dm.z : [-1.5, 1.5];
         return `<p class="note">Geser kursi kru. Kru di belakang armor tebal & jauh dari amunisi lebih selamat; lihat posisinya di "Modul & kru".</p>
-          ${this.toggle('crew.radio', 'Kru ke-5: operator radio + senapan mesin lambung')}${this.toggle('crew.auto', 'Autoloader (tanpa kru pengisi)')}
+          ${bp.tur.type !== 'open' ? this.toggle('crew.out', 'Komandan berdiri di palka terbuka (bisa tertembak dari luar)') : ''}${this.toggle('crew.radio', 'Kru ke-5: operator radio + senapan mesin lambung')}${this.toggle('crew.auto', 'Autoloader (tanpa kru pengisi)')}
           <div class="chips wsc">${ids.map(k => `<button class="chip ${this.crewSel === k ? 'on' : ''}" data-crew="${k}">${CREW[k]}</button>`).join('')}</div>
           <div class="wsr"><label>Geser kiri (+) / kanan (−)</label><b id="wsCx">${q[0].toFixed(2)} m</b><input type="range" id="wsCxR" min="${lx[0].toFixed(2)}" max="${lx[1].toFixed(2)}" step="0.01" value="${q[0]}"></div>
           <div class="wsr"><label>Geser maju (+) / mundur (−)</label><b id="wsCz">${q[1].toFixed(2)} m</b><input type="range" id="wsCzR" min="${lz[0].toFixed(2)}" max="${lz[1].toFixed(2)}" step="0.01" value="${q[1]}"></div>

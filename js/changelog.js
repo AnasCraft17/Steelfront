@@ -3,6 +3,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 159, title: 'Kru terlihat, bergerak, dan kill cam', items: [
+    'Model kru baru berseragam lapangan dan berhelm baja: pengemudi, penembak, komandan, dan pengisi. Komandan berdiri di palka terbuka; kru half-track dan meriam terbuka terlihat semua. Kru di dalam tank terlihat di x-ray garasi dan kamera tembakan.',
+    'Kru bergerak: pengisi mengambil dan mendorong peluru saat isi ulang, penembak memutar roda bidik, kru tersentak saat meriam menembak, dan komandan memakai teropong.',
+    'Kepala kru menoleh ke musuh terdekat yang terlihat di peta.',
+    'Kru yang terkena senapan mesin atau meriam langsung tewas. Komandan di palka dan kru terbuka bisa ditembak dari luar; di bengkel palka komandan bisa ditutup.',
+    'Kill cam: saat kru tewas atau tank hancur, jendela besar memutar ulang peluru dan pecahannya secara lambat, juga saat tank Anda sendiri yang hancur.',
+  ] },
   { id: 158, title: 'Tujuh kendaraan baru', items: [
     'Meriam gerak sendiri baru: M-1978 Koksan 170 mm, 2S7M Malka 203 mm, M107 175 mm, dan Type 99 155 mm. Pilih di garasi; cara menembaknya sama dengan truk artileri. Tiga yang pertama menurunkan sekop belakang saat menembak dan arah sampingnya terbatas ±30°.',
     'Half-track Amerika M2, M3, dan M3A1 dengan bodi sendiri dan senapan mesin .50. Tahan TEMBAK untuk menembak beruntun: menembus half-track dan truk, tetapi tidak menembus tank.',

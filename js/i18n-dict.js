@@ -1409,4 +1409,11 @@ export const DICT = [
   ["Belah dua berbaut (combat)", "Bolted split (combat)", "Разъёмный на болтах (боевой)"],
   ["Cekung dalam", "Deep dish", "Глубокая тарелка"],
   ["Bintang lima", "Five-point star", "Пятиконечная звезда"],
+  ["(tewas)", "(killed)", "(погиб)"],
+  ["Kru tertembak", "Crew hit", "Попадание в экипаж"],
+  ["KRU TEWAS", "CREW KILLED", "ЭКИПАЖ ПОГИБ"],
+  ["TANK HANCUR", "TANK DESTROYED", "ТАНК УНИЧТОЖЕН"],
+  ["SENAPAN MESIN", "MACHINE GUN", "ПУЛЕМЁТ"],
+  ["Ditembak oleh{}", "Shot by{}", "Подбит:{}"],
+  ["Komandan berdiri di palka terbuka (bisa tertembak dari luar)", "Commander stands in the open hatch (can be shot from outside)", "Командир стоит в открытом люке (его можно подстрелить снаружи)"],
 ];

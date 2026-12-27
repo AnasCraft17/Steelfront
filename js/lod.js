@@ -69,7 +69,7 @@ export class TankLod {
   // every mesh of a tank that has a lighter version (built on first use; the game does it behind the loading screen)
   list(t) {
     if (t._lodL) return t._lodL; const l = t._lodL = [];
-    t.root.traverse(o => { if (!o.isMesh || o.userData.decal && !o.userData.batch || o.userData.bush || !(o.layers.mask & 1)) return; const L = drawGeo(o.geometry); if (!L) return;
+    t.root.traverse(o => { if (!o.isMesh || o.userData.decal && !o.userData.batch || o.userData.bush || o.userData.crew || !(o.layers.mask & 1)) return; const L = drawGeo(o.geometry); if (!L) return;
       o.userData.lv = o.userData.lvS = 0; o.userData.cs = o.castShadow; o.onBeforeRender = this.shown; o.onBeforeShadow = this.shade; l.push(o); });
     return l;
   }

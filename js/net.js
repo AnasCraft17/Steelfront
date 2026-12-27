@@ -224,8 +224,8 @@ export class Coop {
         // resolve against our own armour; start the ray slightly before the impact point
         const p0 = pos.clone().addScaledVector(dir, -1.5), hits = P.raycastPlates(p0, dir, 6);
         if (!hits.length) return;
-        const by = P.lastHitBy; P.lastHitBy = proj.owner; const res = P.shellHit(proj, p0, dir, hits[0]); if (res.report.result === 'Meleset' && P.alive) P.lastHitBy = by;
-        if (m.type !== 'MG' || !res.silent) g.playerHit(res.report, proj.owner);
+        const by = P.lastHitBy; P.lastHitBy = proj.owner; const live = P.alive, res = P.shellHit(proj, p0, dir, hits[0]); res.report.point = (res.point || pos).clone(); res.report.dir = dir.clone(); if (live && !P.alive) res.report.killed = true; if (res.report.result === 'Meleset' && P.alive) P.lastHitBy = by;
+        if (m.type !== 'MG' || res.report.men) g.playerHit(res.report, proj.owner);
         break;
       }
       case 'blast': { const P = g.player; if (!P || !P.alive) return; const A = AMMO[m.type]; const pt = new THREE.Vector3(...m.p);
@@ -286,6 +286,7 @@ export class Coop {
     this._spawning = true; g.ballistics.spawn(owner, type, pos, vel, e[9] === 1); this._spawning = false;
     if (type === 'RKT') { if (owner && owner.ln) owner.lnAway(pos, vel.clone().normalize()); }
     else if (type !== 'MG' && owner && owner.M.rocket) owner.rocketAway(pos, vel.clone().normalize());
+    else if (type === 'MG') { if (owner && owner.crewV) owner._mgSeen = owner.crewV.now; }
     else if (type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false, !!(owner && owner.M.howitzer)); if (owner && owner.recoilImpulse) owner.recoilImpulse(); }
     else if (e[9] === 1) g.audio.mg(pos, false);
   }

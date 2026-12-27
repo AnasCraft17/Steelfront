@@ -8,6 +8,7 @@ import { LUX, LUX_PARS, CAUSTICS, WATER_LEVEL, RIM } from './lux.js';
 import { SURF, WATER_Y, HALF } from './terrain.js';
 import { rayAABB } from './world.js';
 import { PartBatch } from './partbatch.js';
+import { CrewView, crewBoxes } from './crew.js';
 
 export const WATER_LIMIT = 20;         // seconds a tank can stay in deep water (> 1.2 m) before it floods and sinks (crew lost)
 export const S = 0.92;                 // model units -> metres
@@ -445,6 +446,7 @@ const MODULES_B = MODULES.map(m => m.part !== 'turret' && m.id !== 'turretDrive'
   : m.id === 'turretDrive' ? { ...m, min: [-0.9, 1.25, -0.5], max: [0.9, 1.6, 1.3] } : { ...m, min: [m.min[0], Math.min(m.min[1], 1.5), m.min[2] + TB], max: [m.max[0], Math.min(m.max[1], 2.3), m.max[2] + TB] });
 function profileB(x) {
   return { id: 'b', name: x.name, stations: x.stations, trackX: 1.445, trackTop: x.trackTop, turretPivot: V3(x.turretPivot), gunPivot: V3(x.gunPivot), muzzle: V3(x.muzzle),
+    crewAt: { commander: { pose: 'commander', part: 'turret', p: [-0.68 * S, 2.46 * S - 1.17, -0.45 * S], y0: 2.45 * S } }, // in his open hatch (metres)
     sight: V3([-0.72, 2.42, 1.46]), coax: V3([-0.27, 1.86, 2.54]), bustle: V3([0, 2.35, -2.0]), plates: PLATES_B, modules: MODULES_B, links: x.links, rollers: [-1.2, 1.2], slack: 0.004, fenders: false, ring: x.ring };
 }
 // the game's own tank, built part by part by tools/build_mbt.mjs: one mesh per part, named by part key
@@ -924,7 +926,7 @@ export class Tank {
       const I = this.rocketMesh = new THREE.InstancedMesh(q.geo, m, P.pos.length), X = new THREE.Matrix4(); P.pos.forEach((v, i) => I.setMatrixAt(P.pos.length - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; this.barrelRecoil.add(I); }
     this.gunElev = 0; setupReload(this, model, mk); // ejection port, the howitzer's breech
-    this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil };
+    this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil }; this.crewV = new CrewView(this);
     // a rocket launcher added to the tank: on the turret (turns with it) or on the hull (turns by itself), raised about its trunnions
     this.ln = null; if (this.M.addRk) { const A = this.M.addRk, on = A.own ? this.body : this.turret, o = A.own ? new THREE.Vector3() : this.M.turretPivot, L = this.ln = { n: A.n, res: A.n, yaw: 0, el: 0, on: false, T: null, t: 0, rT: 0, idle: 99, solT: 0 };
       L.G = new THREE.Group(); L.G.position.copy(A.pivot).sub(o); on.add(L.G); const tw = mk('lnT', L.G); tw.position.copy(A.pivot).negate(); L.E = new THREE.Group(); L.G.add(L.E); L.F = new THREE.Group(); L.F.position.copy(A.pivot).negate(); L.E.add(L.F); mk('lnF', L.F); if (A.link) { L.rod = new THREE.Group(); on.add(L.rod); L.rod0 = this.M.turretPivot.clone().negate(); mk('lnL', L.rod); }
@@ -1394,6 +1396,7 @@ export class Tank {
   }
   sync() {
     if (this.spade) { const u = this.deploy, e = u * u * (3 - 2 * u); this.spade.rotation.x = this.spadeDown * e; }
+    if (this.crewV) this.crewV.update();
     this.root.position.set(this.pos.x, this.y, this.pos.z);
     this.root.rotation.set(0, this.yaw, 0);
     this.hull.rotation.set(-this.pitch + (this.vib || 0), 0, this.roll, 'YXZ');
@@ -1791,6 +1794,7 @@ export class Tank {
   // rocks on its torsion bars away from the gun (nose up when firing forward, side roll when firing abeam) and is
   // shoved back a little. The suspension spring/damper below turns that into a damped rocking.
   recoilImpulse() {
+    if (this.crewV) this.crewV.fired();
     this.recoilT = 0; this.wispT = 3.5; startCycle(this);
     const c = Math.cos(this.turretYaw), s = Math.sin(this.turretYaw), ce = Math.cos(this.gunElev);
     // Physics: the shot's momentum J (M1 120 mm ~ 25 kN·s) acts at the gun's height above the centre of gravity, so
@@ -1935,6 +1939,11 @@ export class Tank {
       const nW = r.n.clone().transformDirection(fr.matrixWorld);
       hits.push({ t: r.t / scale, plate: pl, nW, face: ax, lp, sx });
     }
+    if (this.alive) for (const B of crewBoxes(this.M)) { // men who stand clear of the armour
+      const mod = this.modules[B.id]; if (!mod || mod.hp <= 0) continue; const fr = this.frames[B.part]; if (!fr) continue; const inv = fr.matrixWorld.clone().invert();
+      lo.copy(p0).applyMatrix4(inv); ld.copy(p0).add(dir).applyMatrix4(inv).sub(lo); const sc = ld.length(); ld.divideScalar(sc); const r = rayAABB(lo, ld, ...B.min, ...B.max, maxT * sc); if (!r) continue;
+      hits.push({ t: r.t / sc, plate: crewPlate(B.id, mod.name), nW: dir.clone().negate(), face: 'f', lp: lo.clone().addScaledVector(ld, r.t), sx: 1, name: mod.name });
+    }
     hits.sort((a, b) => a.t - b.t);
     return hits;
   }
@@ -1949,11 +1958,18 @@ export class Tank {
     const A = AMMO[proj.type];
     const report = { target: this, type: proj.type, zone: firstHit.plate.zone, result: '', eff: 0, pen: proj.pen, angle: 0, modules: [] };
     let hits = this.raycastPlates(p0, dir, 80);
-    let t0 = 0;
-    for (let i = 0; i < hits.length && i < 6; i++) {
+    let t0 = 0, manHit = null;
+    for (let i = 0; i < hits.length && i < (manHit ? 9 : 6); i++) {
       const h = hits[i]; if (h.t < t0 - 1e-3) continue;
       const pl = h.plate; const point = p0.clone().addScaledVector(dir, h.t);
       if (i === 0) this._hitZ = this.root.worldToLocal(point.clone()).z; // where a snapped track breaks
+      if (pl.type === 'crew') { // a man in the open: any direct hit kills him; a shell flies on through
+        if (proj.type === 'SMOKE' || this.modules[pl.module].hp <= 0) continue;
+        this.damageModule(pl.module, 999, report); report.zone = h.name; report.result = 'Kru tertembak'; report.pen = 0;
+        if (A.kind === 'HE') { this.detonateOutside(proj, point, A, report); return { stop: true, point, report }; }
+        if (A.kind === 'MG') { report.mgTrack = true; return { stop: true, point, report }; }
+        if (!this.alive) return { stop: true, point, report }; t0 = h.t + 0.02; manHit = point; continue;
+      }
       const cos = Math.max(0.05, -dir.dot(h.nW));
       const angle = THREE.MathUtils.radToDeg(Math.acos(Math.min(1, cos)));
       let thick = pl.t[h.face] * (pl.type === 'main' ? 1 + this.upg.armor * 0.04 : 1) * (A.kind === 'CE' && pl.ceMul ? pl.ceMul : 1); // composite: stronger against shaped charges
@@ -2028,6 +2044,7 @@ export class Tank {
       this.shake(0.15);
       return { stop: true, point, report };
     }
+    if (manHit && report.result === 'Kru tertembak') return { stop: false, point: manHit, report };
     report.result = report.modules.length ? 'Kena ' + report.zone : 'Meleset'; return { stop: false, report };
   }
   // armour panel (±0.9 m square of one face of a main armour box) under a hit; null for thin faces and weak spots
@@ -2097,7 +2114,7 @@ export class Tank {
     for (const M of this.M.modules) { const mod = this.modules[M.id]; if (mod.hp <= 0) continue; const B = this.moduleBox(M); if (!B) continue;
       const inv = this.frames[M.part].matrixWorld.clone().invert(); lo.copy(point).applyMatrix4(inv); ld.copy(point).add(dir).applyMatrix4(inv).sub(lo); const sc = ld.length(); ld.divideScalar(sc);
       const r = rayAABB(lo, ld, B.min[0], B.min[1], B.min[2], B.max[0], B.max[1], B.max[2], 4 * sc); if (r) hits.push({ t: r.t, id: M.id }); }
-    hits.sort((a, b) => a.t - b.t); for (let i = 0; i < Math.min(2, hits.length); i++) this.damageModule(hits[i].id, (14 + Math.min(8, left * 0.6)) * (i ? 0.5 : 1), report);
+    hits.sort((a, b) => a.t - b.t); for (let i = 0; i < Math.min(2, hits.length); i++) this.damageModule(hits[i].id, this.isCrew(hits[i].id) ? 999 : (14 + Math.min(8, left * 0.6)) * (i ? 0.5 : 1), report); // (a man it strikes is dead)
   }
   penetrate(proj, A, point, dir, residual, report, weak = false) {
     // the penetrator / jet continues and fragments (spall) spray into the interior
@@ -2124,7 +2141,7 @@ export class Tank {
         if (r) hits.push({ t: r.t, id: M.id });
       }
       hits.sort((a, b) => a.t - b.t);
-      for (let i = 0; i < Math.min(f.pierce, hits.length); i++) this.damageModule(hits[i].id, f.dmg * (i ? 0.6 : 1), report);
+      for (let i = 0; i < Math.min(f.pierce, hits.length); i++) this.damageModule(hits[i].id, this.isCrew(hits[i].id) ? 999 : f.dmg * (i ? 0.6 : 1), report); // whoever is struck by it is dead
     }
     if (A.kind === 'HE') for (const id of this.crewIds()) this.damageModule(id, proj.hw ? (90 + 90 * Math.random()) * (proj.hw.crew / 130) : 30 * Math.random(), report);
     // internal flash
@@ -2151,8 +2168,8 @@ export class Tank {
     const m = this.modules[id]; if (!m || dmg <= 0) return;
     const before = m.hp; if (before <= 0) return;
     m.hp = Math.max(0, m.hp - dmg);
-    if (report) { report.modules = report.modules.filter(x => !x.startsWith(m.name + ' (')); report.modules.push(m.name + (m.hp <= 0 ? (m.crew ? ' (KO)' : ' (hancur)') : ' (rusak)')); }
-    const destroyed = m.hp <= 0;
+    if (report) { report.modules = report.modules.filter(x => !x.startsWith(m.name + ' (')); report.modules.push(m.name + (m.hp <= 0 ? (m.crew ? ' (tewas)' : ' (hancur)') : ' (rusak)')); }
+    const destroyed = m.hp <= 0; if (destroyed && report) { (report.dead || (report.dead = [])).push(id); if (m.crew) (report.men || (report.men = [])).push(m.name); } // for the kill camera
     switch (id) {
       case 'engine': if (Math.random() < 0.3 || destroyed) this.ignite('engine'); if (destroyed) this.engineOn = false; break;
       case 'fuelL': case 'fuelR': if (Math.random() < 0.45) this.ignite(id); break;
@@ -2537,8 +2554,9 @@ export class Tank {
     if (L.length < 3 || L.length > PartBatch.MAX || this.decals.length) return;
     this.batch = new PartBatch(this, model, L, m => camoShader(m, this.camoU, null, null, 0)); this.batch.update();
   }
-  dispose() { this.game.scene.remove(this.root); if (this.batch) this.batch.dispose(); if (this.flyingTurret) this.game.scene.remove(this.flyingTurret.obj); }
+  dispose() { this.game.scene.remove(this.root); if (this.crewV) this.crewV.dispose(); if (this.batch) this.batch.dispose(); if (this.flyingTurret) this.game.scene.remove(this.flyingTurret.obj); }
 }
 export function wrap(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
 export { MODULES, PLATES, SKIRT_SEG, REPAIR_TIME };
 const MODULE_DEF = Object.fromEntries(MODULES.map(m => [m.id, m]));
+const CREW_PL = {}, crewPlate = (id, name) => CREW_PL[id] || (CREW_PL[id] = { id: 'man_' + id, part: 'hull', type: 'crew', module: id, zone: name, t: { f: 0, b: 0, s: 0, u: 0, d: 0 } });

@@ -39,7 +39,8 @@ import { AI } from './ai.js';
 import { TestMode } from './testmode.js';
 import { Input, PAD_ACTIONS } from './input.js';
 import { HUD } from './hud.js';
-import { HitCam, crewFigure, setCrewModel } from './hitcam.js';
+import { HitCam } from './hitcam.js';
+import { crewInner, setCrewModels } from './crew.js';
 import { DroneLook, Grass, PostFX, terrainDataTexture, clearGrass } from './gfx.js';
 import { ViewCull } from './cull.js';
 import { Warm } from './warm.js';
@@ -149,7 +150,7 @@ class Game {
     progress(0.74, 'Memuat bangunan…'); await nextFrame();
     try { const r = await fetch('assets/models/buildings.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.world.addModelBuildings(gl); }
     catch (e) { console.warn('model buildings', e); }
-    try { const r = await fetch('assets/models/crewman.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); setCrewModel(gl); } catch (e) { console.warn('crew model', e); }
+    try { const r = await fetch('assets/models/crew.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); setCrewModels(gl); } catch (e) { console.warn('crew model', e); }
     try { const r = await fetch('assets/models/cars.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.world.setCarModels(gl); }
     catch (e) { console.warn('car models', e); }
     try { const r = await fetch('assets/models/uaz.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.vehicles.setJeepModel(gl); }
@@ -884,7 +885,7 @@ class Game {
         setTimeout(() => { if (this.player !== P || !r.target.alive || !this.crewSays('commander')) return; if (res) { const V = this.audio.vState, now = this.audio.ctx ? this.audio.ctx.currentTime : 0; if (!V || now - (V.last.thit ?? -99) > 2.5) this.audio.voiceSeq(['thit', res]); } else this.audio.voice('thit'); }, 350); } }
     const col = r.result === 'Tembus' ? '#7dff8a' : r.result.startsWith('Ricochet') ? '#ffd24a' : r.target ? '#ff8a6a' : '#cfd6cc';
     // short and small (top of the screen, out of the line of sight): result + at most two damaged modules
-    if (r.target && r.type !== 'MG' && r.type !== 'SMOKE' && this.hitCam && CFG.hitCam !== false) this.hitCam.show(r); // x-ray picture of the hit (penetration, non-penetration, ricochet)
+    const kill = !!(r.men && r.men.length || r.killed); if (r.target && (r.type !== 'MG' || kill) && r.type !== 'SMOKE' && this.hitCam && CFG.hitCam !== false) this.hitCam.show(r, kill); // x-ray picture of the hit (penetration, non-penetration, ricochet)
     if (!r.target && r.result !== 'Tembus') return; // misses (ground, air, buildings) are not reported
     let t = r.result.startsWith('Ricochet') ? 'Ricochet' : r.result === 'Tembus' ? 'Tembus' : r.result;
     if (r.modules && r.modules.length) t += ' · ' + r.modules.slice(0, 2).join(', ') + (r.modules.length > 2 ? ' +' + (r.modules.length - 2) : '');
@@ -892,6 +893,7 @@ class Game {
   }
   playerHit(r, from) {
     const t = (r.result === 'Tembus' ? 'Terkena · tembus' : r.result.startsWith('Ricochet') ? 'Terkena · memantul' : r.result === 'Tidak tembus' || r.result.startsWith('Tertahan') ? 'Terkena · tertahan' : r.result) + (r.modules.length ? ' · ' + r.modules.slice(0, 2).join(', ') : '');
+    if ((r.men && r.men.length || r.killed) && this.hitCam && CFG.hitCam !== false) this.hitCam.show({ ...r, target: this.player }, true, from); // the kill camera, on our own tank
     this.msg(t, 2); if (r.result === 'Tembus') this.audio.alarm(); this.camShake = Math.max(this.camShake, r.result === 'Tembus' ? 1 : 0.5);
     if (from) this.spotted.add(from);
     if (this.player && this.player.alive) this.crewVoice(r.result === 'Tembus' ? 'hit' : 'bounce', 250);
@@ -1523,16 +1525,14 @@ class Game {
       leg.innerHTML = '<b>Armor (mm RHA ekuivalen, per sisi)</b><div style="height:9px;margin:5px 0 2px;border-radius:2px;background:linear-gradient(90deg,' + ARMOR_STOPS.map(([t, c]) => `rgb(${c.map(v => Math.round(v * 255)).join(',')}) ${Math.round(t / 8)}%`).join(',') + ')"></div><div style="display:flex;justify-content:space-between;font-size:11px"><span>0</span><span>200</span><span>400</span><span>600</span><span>800</span></div><span style="color:#9aa69c">■</span> modul eksternal (track, laras, optik) · <span style="color:#5a5f5a">■</span> roda & detail<br>' + (this.gTank.M.design ? `Garis pandang depan: lambung ${this.gTank.M.design.stats.losHull} mm · turret ${this.gTank.M.design.stats.losTur} mm` : 'Depan turret 800 · glacis 600 · sisi lambung 65 + skirt 75');
     }
     if (mode === 'modules' || mode === 'interior') {
-      const figMat = this.gFigMat || (this.gFigMat = new THREE.MeshLambertMaterial({ color: 0x4aa3ff, emissive: 0x0d2a4a }));
       for (const M0 of this.gTank.M.modules) {
         const M = this.gTank.moduleBox(M0); if (!M) continue; // ammo racks as full as the loadout (empty ones not shown)
         if (!M.crew) { box(M.min, M.max, M.id.includes('mmo') ? 0xff3b2f : M.id.startsWith('fuel') ? 0xffa53a : 0x7dff8a, M.part, mode === 'interior' ? 0.6 : 0.45); continue; }
         // crew: a seated figure in his station (the station box only as a faint outline)
         box(M.min, M.max, 0x4aa3ff, M.part, 0.06);
-        const f = crewFigure(figMat, M.max[0] - M.min[0], M.max[1] - M.min[1], M.max[2] - M.min[2]);
-        f.position.set((M.min[0] + M.max[0]) / 2, (M.min[1] + M.max[1]) / 2, (M.min[2] + M.max[2]) / 2);
+        const f = crewInner(this.gTank.M, M.id, 'crew', true); if (!f || (this.gTank.crewV && this.gTank.crewV.list.some(c => c.q.id === M.id))) continue; // (who stands outside is drawn already)
         f.traverse(o => { o.renderOrder = 5; o.userData.extra = true; });
-        const parent = M.part === 'hull' ? this.gOverlay : this.gTank.frames[M.part] || this.gOverlay;
+        const parent = this.gTank.frames[f.userData.spot.part] || this.gOverlay;
         if (parent !== this.gOverlay) { f.userData.extra = true; (this.gExtra = this.gExtra || []).push(f); } parent.add(f);
       }
       leg.innerHTML = '<b>Modul internal</b><br><span style="color:#4aa3ff">■</span> kru (pengemudi, penembak, komandan, pengisi) · <span style="color:#ff3b2f">■</span> amunisi · <span style="color:#ffa53a">■</span> bahan bakar · <span style="color:#7dff8a">■</span> mesin, transmisi, sungsang, penggerak turret';

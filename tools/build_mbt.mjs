@@ -200,7 +200,9 @@ for (const x of [-0.62, 0.62]) { box(T, [x, YR + 0.004, -1.72], [1.02, 0.03, 0.9
 // commander's station (right): ring of vision blocks, hatch, remote .50
 { const c = [-0.68, -0.42]; lathe(T, [[0.44, 0], [0.44, 0.05], [0.4, 0.1], [0.3, 0.13], [0.29, 0.1]], [c[0], YR - 0.01, c[1]], 'y', TAN, 28);
   for (let j = 0; j < 8; j++) { const a = j / 8 * 2 * PI + 0.39, x = c[0] + Math.sin(a) * 0.37, z = c[1] + Math.cos(a) * 0.37; box(T, [x, YR + 0.1, z], [0.17, 0.09, 0.08], TAN2, 0.012, [0, a, 0]); flat(T, [x + Math.sin(a) * 0.042, YR + 0.107, z + Math.cos(a) * 0.042], [0.13, 0.05, 0.006], GLASS, [0, a, 0]); }
-  lathe(T, [[0.27, 0], [0.27, 0.035], [0.2, 0.06], [0, 0.07]], [c[0], YR + 0.11, c[1]], 'y', TAN2, 24); box(T, [c[0], YR + 0.15, c[1] - 0.26], [0.2, 0.05, 0.08], STEEL, 0.01);
+  // the hatch is open (the commander stands in it, js/crew.js): a dark well, the lid thrown back on its hinge
+  lathe(T, [[0.3, 0.122], [0.297, 0.02], [0, 0.02]], [c[0], YR, c[1]], 'y', HOLE, 24); box(T, [c[0], YR + 0.14, c[1] - 0.33], [0.2, 0.06, 0.08], STEEL, 0.01);
+  for (const [prof, col] of [[[[0, 0], [0.28, 0], [0.28, 0.035], [0.2, 0.06], [0, 0.07]], TAN2], [[[0, -0.012], [0.23, -0.012], [0.25, 0]], DARK]]) { const g = new THREE.LatheGeometry(prof.map(p => new THREE.Vector2(Math.max(p[0], 1e-4), p[1])), 24); g.translate(0, 0, -0.29); g.rotateX(1.92); g.translate(c[0], YR + 0.16, c[1] - 0.34); add(T, g, col); }
   mg([c[0] + 0.02, YR + 0.33, c[1] + 0.44], 1); }
 // loader's hatch (left) with its race ring and 7.62
 { const c = [0.6, -0.38]; lathe(T, [[0.4, 0], [0.4, 0.045], [0.34, 0.05], [0.33, 0.02]], [c[0], YR - 0.005, c[1]], 'y', STEEL, 28); lathe(T, [[0.31, 0], [0.31, 0.03], [0.26, 0.045], [0, 0.048]], [c[0], YR, c[1]], 'y', TAN, 24); box(T, [c[0], YR + 0.06, c[1] - 0.08], [0.05, 0.03, 0.2], TAN2, 0.006); box(T, [c[0] + 0.1, YR + 0.07, c[1] + 0.14], [0.16, 0.07, 0.08], TAN2, 0.01);

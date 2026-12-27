@@ -498,6 +498,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 #dmg{position:absolute;left:calc(max(8px,env(safe-area-inset-left)) + 32%);bottom:max(4px,env(safe-area-inset-bottom));width:92px;height:92px;opacity:.92}
 #hitCam{position:absolute;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));width:min(28vw,280px);aspect-ratio:16/9;border:1px solid rgba(255,255,255,.4);border-radius:3px;box-shadow:0 0 0 1px rgba(0,0,0,.35);transition:opacity .3s}
 #hitCam::before{content:"HIT CAMERA";position:absolute;left:5px;top:3px;font-size:9px;font-weight:700;letter-spacing:.12em;color:rgba(255,255,255,.65);text-shadow:var(--sh)}
+#hitCam.kill{width:min(40vw,430px);border-color:rgba(255,90,72,.75)}#hitCam.kill::before{content:"KILL CAM";color:#ff7a68}#hitCam.own{width:min(52vw,560px);right:50%;transform:translateX(50%)}#hitCam.kill #hitCamTxt{font-size:11px}#hitCam.kill #hitCamTxt b{font-size:18px}
 #hitCamTxt{position:absolute;left:6px;bottom:4px;right:6px;font-size:10px;line-height:1.2;text-shadow:var(--sh);color:rgba(255,255,255,.9)}
 #hitCamTxt b{display:block;font-size:15px;letter-spacing:.06em}
 #hitCamTxt small{display:block;font-size:9px;color:rgba(255,255,255,.7);margin-bottom:1px}
