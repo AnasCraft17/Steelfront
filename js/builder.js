@@ -19,6 +19,7 @@ import { casingOf, findPort, portGeo, howitzerGeo, drumGeo, drumDims, rackDims }
 import { GUNS, gunOf, gunStats, buildBarrel, rocketGeo, openOnly } from './design.js';
 import { KARL_X, karlMount, karlCradle, karlTube, karlHull, karlArms, strvArms, flakShield, flakMount, flakCradle, buflaBody, strvKit, strvTube, layingGear, ammoDeck, flakSlots, FLAK_BZ, KARL_RAIL, KARL_CRANE, karlCrane, karlGate } from './spg2.js';
 import { skirtKit } from './skirts.js';
+import { turretCage, tailCage, brickRows, brickRings, hitTris } from './cage.js';
 import { hasStock, hullMap, hullSecs, hullSkin, turretMap, turretSecs, turretSkin, shieldSkin, wheelSkin, bustleOf, EXHAUST } from './m1.js';
 import { HALF_CABS, halfBody, mgPlace, mgGeo, spgMount, spgCradle, spgSpade, wideCab } from './spg.js';
 
@@ -954,19 +955,6 @@ function tileSurface(tris, pick, off, step, mk) {
       const p = t.a.clone().addScaledVector(e1, u).addScaledVector(e2, v).addScaledVector(t.n, off);
       out.push(mk(p, t.n));
     }
-  }
-  return out;
-}
-// horizontal slats across one triangle of the slat cage: the triangle cut at every dy of height
-function slatBars(t, dy) {
-  const out = [], P = [t.a, t.b, t.c], y0 = Math.min(...P.map(p => p.y)), y1 = Math.max(...P.map(p => p.y));
-  for (let y = Math.ceil(y0 / dy) * dy; y < y1; y += dy) {
-    const pts = [];
-    for (let i = 0; i < 3; i++) { const a = P[i], b = P[(i + 1) % 3]; if ((a.y - y) * (b.y - y) < 0) pts.push(a.clone().lerp(b, (y - a.y) / (b.y - a.y))); }
-    if (pts.length < 2) continue;
-    const d = pts[1].clone().sub(pts[0]), L = d.length(); if (L < 0.02) continue;
-    const g = new THREE.BoxGeometry(0.012, 0.045, L + 0.004); const m = new THREE.Matrix4().lookAt(pts[0], pts[1], V(0, 1, 0)); g.applyMatrix4(m); g.translate((pts[0].x + pts[1].x) / 2, y, (pts[0].z + pts[1].z) / 2);
-    out.push(paint(g, DARK));
   }
   return out;
 }
@@ -1923,23 +1911,24 @@ export function buildVehicle(bp0, opts = {}) {
       for (const t of tris) { const c = t.a.clone().add(t.b).add(t.c).divideScalar(3).addScaledVector(t.n, off * 2 + 0.01); if (t.area > 0.08) G.push(orientedBox(0.05, 0.05, 0.03, c, t.n, METAL)); } // bolt heads
     }
   }
+  // the M1's cheeks are a little twisted: the bricks lie on one flat face over each
+  const cheeks1 = () => [1, -1].flatMap(s => { const [q0, q1] = sortedSecs(freeT), p = (q, i) => V(s * q.p[i][0], q.p[i][1] + ty0, q.z + tz), P = [p(q0, 0), p(q1, 1), p(q1, 2), p(q0, 2)], n = P[2].clone().sub(P[0]).cross(P[3].clone().sub(P[1])).normalize(); if (n.z < 0) n.negate();
+    const o = P.reduce((v, q) => v.add(q), V(0, 0, 0)).divideScalar(4), F = P.map(q => q.clone().addScaledVector(n, -q.clone().sub(o).dot(n) + 0.03)); return [[0, 1, 2], [0, 2, 3]].map(([a, b, c]) => ({ a: F[a], b: F[b], c: F[c], n: n.clone(), key: 'f', area: 0.4 })); });
   if (ad.era !== 'none') { // explosive reactive armour bricks: Kontakt-1 (vs HEAT only) or Kontakt-5 (also erodes long rods)
-    const k5 = ad.era === 'k5', blk = k5 ? [0.3, 0.42, 0.12] : [0.24, 0.3, 0.08], col = k5 ? PAINT : DARK;
-    for (const [tris, part, G, id] of [[hullTris.filter(frontH), 'hull', hullG, 'eraH'], [turTris.filter(t => frontT(t) || (sideT(t) && t.n.z > -0.2)), tPartA, tGA, 'eraT']]) {
+    const k5 = ad.era === 'k5', blk = k5 ? [0.3, 0.42, 0.12] : [0.24, 0.3, 0.08], col = k5 ? PAINT : PAINT.map(v => v * 0.82);
+    for (const [tris, part, G, id] of [[hullTris.filter(frontH), 'hull', hullG, 'eraH'], [turTris.filter(t => m1T ? /^(0_|cf)/.test(t.key) && frontT(t) : frontT(t) || (sideT(t) && t.n.z > -0.2)), tPartA, tGA, 'eraT']]) {
       if (!tris.length) continue;
-      G.push(...tileSurface(tris, () => true, blk[2] / 2 + 0.01, blk[0] + 0.04, (p, n) => id !== 'eraH' || offHatch(p) ? orientedBox(blk[0], blk[1], blk[2], p, n, col) : null).filter(Boolean));
-      addPlate(id, part, offsetTris(tris, () => true, blk[2]), k5 ? 60 : 8, k5 ? 'ERA Kontakt-5' : 'ERA Kontakt-1', { era: true, ceMul: k5 ? 7.5 : 45 });
-      mass.armour += areaOf(tris) * (k5 ? 0.28 : 0.16);
+      let under = tris; if (id === 'eraT' && tu.type === 'cast' && !freeT) { const R = brickRings(Q, turTris, tz, blk, col, mw / 2 + 0.04); G.push(...R.geo); under = tris.filter(t => (t.a.y + t.b.y + t.c.y) / 3 < R.top); } else G.push(...brickRows(Q, m1T && id === 'eraT' ? cheeks1() : tris, blk, col, id === 'eraH' ? offHatch : null, m1T && id === 'eraT')); // (the M1: only on its cheeks, its sides carry the stowage boxes)
+      addPlate(id, part, offsetTris(under, () => true, blk[2]), k5 ? 60 : 8, k5 ? 'ERA Kontakt-5' : 'ERA Kontakt-1', { era: true, ceMul: k5 ? 7.5 : 45 });
+      mass.armour += areaOf(under) * (k5 ? 0.28 : 0.16);
     }
   }
   if (ad.slat) { // bar armour: steel slats ~ 0.35 m off the turret sides & rear and the hull rear; HEAT warheads are crushed or set off early
-    for (const [tris, part, G, id] of [[turTris.filter(t => sideT(t) || t.n.z < -0.5), tPartA, tGA, 'slatT'], [hullTris.filter(rearH), 'hull', hullG, 'slatH']]) {
-      if (!tris.length) continue;
-      const sh = offsetTris(tris, () => true, 0.35);
-      for (const t of sh) G.push(...slatBars(t, 0.085));
-      addPlate(id, part, sh, 6, 'Armor slat', { ceMul: 40 });
-      mass.armour += areaOf(tris) * 0.045;
-    }
+    const cages = [];
+    if (turTris.some(sideT)) cages.push(['slatT', tPartA, tGA, turretCage(Q, turTris, casemate ? [] : turG, ty0 + 0.1, Math.max(ty0 + 0.45, roofY - 0.02))]);
+    const tail = hullTris.filter(rearH); if (tail.length) { const hwT = Math.max(...tail.flatMap(t => [t.a, t.b, t.c].map(p => Math.abs(p.x)))), top = Math.max(...tail.flatMap(t => [t.a.y, t.b.y, t.c.y])), low = Math.min(top - 0.35, Math.max(yb + 0.3, top - 0.75)), wideT = hwT > trackX - tw / 2;
+      cages.push(['slatH', 'hull', hullG, tailCage(Q, tail, hullG, hwT - 0.02, low, top - 0.02, wideT ? Math.min(...stations.map(q => q.z - (q.r || q.rr || 0))) - 0.14 : 1e9)]); }
+    for (const [id, part, G, c] of cages) { if (!c.tris.length) continue; G.push(...c.geo); addPlate(id, part, c.tris, 6, 'Armor slat', { ceMul: 40 }); mass.armour += areaOf(c.tris) * 0.045; }
   }
   if (ad.spare) { // spare track links on the glacis (and the turret sides): improvised armour
     const tl = hullTris.filter(t => t.cat === 'uf' && t.n.z > 0.3);
@@ -1992,7 +1981,8 @@ export function buildVehicle(bp0, opts = {}) {
   }
   if (ad.smoke && !open && !skT) for (const s of [1, -1]) for (let i = 0; i < 4; i++) { // smoke grenade launchers on the turret cheeks
     const gg = new THREE.CylinderGeometry(0.045, 0.045, 0.24, 10); gg.rotateX(Math.PI / 2 - 0.45); gg.rotateY(s * 0.5);
-    gg.translate(s * (Wt / 2 - 0.05), roofY - 0.08 + (i % 2) * 0.1, frontAt(roofY - 0.1) - 0.35 - Math.floor(i / 2) * 0.12); tGA.push(paint(gg, DARK));
+    const zs = frontAt(roofY - 0.1) - 0.35 - Math.floor(i / 2) * 0.12, ys = roofY - 0.08 + (i % 2) * 0.1, far = V(s * 6, roofY - 0.14, zs), l = hitTris(far, V(-s, 0, 0), turTris), sx = l === null ? Wt / 2 - 0.05 : Math.max(0.3, 6 - l) + 0.03; // (against the wall, also of a round turret)
+    gg.translate(s * sx, ys, zs); tGA.push(paint(gg, DARK)); if (!i) tGA.push(boxM(0.1, 0.05, 0.3, s * (sx - 0.02), roofY - 0.12, zs - 0.06, METAL));
   }
   // ---------------- a rocket launcher besides (or instead of) the gun: over the turret's roof, or on the hull behind the turret on
   // its own turntable. It stands clear of everything the turret carries, is hinged near its tail and is raised to fire. Over a turret

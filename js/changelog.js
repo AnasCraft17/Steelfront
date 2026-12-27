@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 164, title: 'Armor slat dan ERA yang lebih nyata', items: [
+    'Armor slat di Bengkel kini berupa sangkar sungguhan: panel berbingkai dengan batang rata, tiang penguat, dan penyangga yang dilas ke turret dan belakang lambung. Sangkar menutup sisi dan belakang, bagian depan terbuka untuk meriam.',
+    'Bata ERA tersusun rapi per pelat, dengan tutup dan bautnya. Pelontar granat asap menempel di dinding turret, juga pada turret bulat.',
+  ] },
   { id: 163, title: 'M1 Abrams di Bengkel, rok samping berpanel, dan logo timbul', items: [
     'M1 Abrams kini bisa diedit di Bengkel: panjang, lebar, tinggi, turret, roda, mesin, meriam, armor, dan ekstra. Bentuk aslinya ikut menyesuaikan, dan Reset mengembalikannya seperti semula.',
     'Rok samping tank di Bengkel kini berupa panel terpisah dengan engsel, baut, gagang, dan karet di tepi bawahnya, tidak lagi satu pelat polos.',
