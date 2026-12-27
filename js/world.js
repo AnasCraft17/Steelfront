@@ -696,7 +696,7 @@ export class World {
     if (!vc) return;
     if (this.mb) this.mb.cull(vc);
     for (const c of this.cars) if (c.kind === 'car') vc.object(c.g, 3);
-    if (this.newCars) { this.newCars = false; if (this.fleet) this.fleet.dispose(); this.fleet = new Fleet(this.group, this.cars); } if (this.fleet) this.fleet.update();
+    if (this.newCars) { this.newCars = false; if (this.fleet) this.fleet.dispose(); this.fleet = new Fleet(this.group, this.cars); } if (this.fleet) this.fleet.update(cam, Math.tan(fov * Math.PI / 360) / 0.466);
     // settled rubble: per-cell instanced meshes
     if (this.rCells) for (const c of this.rCells.values()) c.im.visible = c.n > 0 && vc.sphere(c.bs.center, c.bs.radius, 2);
     // flying debris: one mesh whose bounds are refitted every frame in update()

@@ -11,7 +11,7 @@ import { SkyFX } from './skyfx.js';
 import { S as CFG, save, saveHooks, PRESETS, GFX_FIELDS, applyPreset } from './config.js';
 import { Cloud, SYNC_KEYS, browserGoogleButton } from './cloud.js';
 import { CLOUD } from './cloudcfg.js';
-import { LUX, installLux, setShadow, PlanarReflection } from './lux.js';
+import { LUX, installLux, setShadow, PlanarReflection, snapSun } from './lux.js';
 import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverX, AREAS, SURF } from './terrain.js';
 import { World } from './world.js';
 import { FX } from './fx.js';
@@ -43,6 +43,7 @@ import { HitCam, crewFigure, setCrewModel } from './hitcam.js';
 import { DroneLook, Grass, PostFX, terrainDataTexture, clearGrass } from './gfx.js';
 import { ViewCull } from './cull.js';
 import { Warm } from './warm.js';
+import { TankLod } from './lod.js';
 import { CullViz } from './cullviz.js';
 import { N as TN, CELL } from './terrain.js';
 import { CHANGES, unseen } from './changelog.js';
@@ -580,7 +581,7 @@ class Game {
   // builds a type with all that is worked out on first use (how far its gun can dip); each: is given the vehicle before it goes again
   readyModel(id, each) {
     const at = this.player || this.menuTank, p = at ? at.pos : { x: 60, z: 40 }, t = this.spawnTank({ team: 1, x: p.x, z: p.z, yaw: 0, camo: 'enemy', model: 'c', preset: id, puppet: true, load: { APFSDS: 1 } });
-    try { t.depressionAt(0); if (each) each(t); } finally { this.removeTank(t); } this.readyTypes.add(id);
+    try { t.depressionAt(0); if (!t.batched) t.makeBatch(t.model); (this.tankLod || (this.tankLod = new TankLod(this))).list(t); if (each) each(t); } finally { this.removeTank(t); } this.readyTypes.add(id);
   }
   presetModel(id) {
     const C = this._presetMdl || (this._presetMdl = {});
@@ -1608,7 +1609,7 @@ class Game {
     this.cullView(); if (this.warm && this.running) this.warm.frame();
     // shadow camera follows the view
     const focus = this.b10 && this.b10.specT ? this.b10.specT.root.position : this.player && this.view === 'arty' ? this.artyT : this.player ? this.player.root.position : this.menuTank.root.position;
-    this.sun.position.copy(focus).addScaledVector(this.lightDir, 400); this.sun.target.position.copy(focus);
+    snapSun(this.sun, focus, this.lightDir);
     if (this.rain.visible) this.updateRain(dt);
     this.water.position.x = 0;
     this.fx.setScale(this.renderer.domElement.height, this.camera.fov);
@@ -1617,6 +1618,7 @@ class Game {
     if (this.test) this.test.update(this.paused ? 0 : dt);
     if (this.running) { this.hud.update(dt); this.updateSupply(this.paused ? 0 : dt); this.scoreboard(); }
     if (this.grass) { const off = !!this.terrain.zone || this.view === 'arty'; /* (nor in the infrared picture from above) */ if (this.grass.group || this.grass.mesh) (this.grass.group || this.grass.mesh).visible = !off; if (!off) this.grass.update(dt, this.camera, this.vcull); } // no tufts on the test maps
+    (this.tankLod || (this.tankLod = new TankLod(this))).begin(focus);
     this.updateLight(this.paused ? 0 : dt);
     const viz = this.cviz || (this.cviz = new CullViz(this)); const vOn = CFG.gfx.cullviz >= 1 && this.running && !this.paused; if (vOn !== viz.on) viz.setOn(vOn); viz.mode = CFG.gfx.cullviz | 0;
     viz.begin(this.renderer);
@@ -1625,6 +1627,7 @@ class Game {
     if (!(this.post && this.post.render(dt, this.night))) this.renderer.render(this.scene, this.camera);
     if (drone) (this.droneLook || (this.droneLook = new DroneLook())).render(this.renderer, dt, this.night);
     if (this.running && this.hitCam) this.hitCam.render(this.renderer, this.paused ? 0 : dt);
+    this.tankLod.end();
     viz.end(this.renderer); viz.render3D(this.renderer, this.scene, this.camera); viz.draw();
   }
   // the light effects' clock and weather, and the river's mirror image when the river is in view
@@ -1643,7 +1646,9 @@ class Game {
     const vc = this.vcull || (this.vcull = new ViewCull());
     vc.on = CFG.gfx.cull !== 0;
     vc.update(this.camera, this.night ? null : this.lightDir, this.sun.castShadow);
+    if (this.view !== 'arty' && this.world.mb) vc.screen(this.world.mb.screens); // (the artillery's camera shows everything it looks at)
     this.world.cull(this.camera.position, vc, this.camera.fov);
+    if (this.roadside) this.roadside.cull(this.camera.position, vc, CFG.gfx.view + 60);
     terrainLod(this.terrainMesh, this.camera.position);
     const c = this._cv || (this._cv = new THREE.Vector3());
     for (const t of this.tanks) {

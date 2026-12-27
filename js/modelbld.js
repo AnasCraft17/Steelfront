@@ -22,8 +22,20 @@ export const BLD_TYPES = {
   'garage-row': { sx: 3.3, sz: 5.9, h: 2.7 }, clinic: { sx: 39.6, sz: 19.1, h: 12.8 },
 };
 
+// Closed boxes inside the walls of each model [x0, z0, x1, z1, height], in its own frame: nothing can be seen through them,
+// so what is behind is not drawn (cull.js). Worked out once from the models (0.3 m grid, flooded from outside, one cell in from
+// the walls); sheds that are open at the ends, silos with gaps between them, the water tower and what is too small to hide anything have none.
+const CLOSED = {
+  clinic: [[-19.5, -9.3, 17.1, 4.5, 10.8]], container: [[-7, -2.3, 6.8, 2.5, 5.7]],
+  'fam-1': [[-7.7, -3.7, 6.7, 3.2, 5.4], [-5.6, -1.3, 3.1, 0.5, 7.2]], 'fam-2': [[-5.4, -3.7, 4.8, 3.8, 6.3], [-5.7, -1, 4.8, 1.1, 8.4]], 'fam-3': [[-5.5, -3.6, 5.6, 1.8, 4.5], [-3.4, -1.8, 3.5, 1.8, 6]],
+  'fam-4': [[-4.7, -3.6, 4.6, 1.8, 5.4]], 'fam-5': [[-4.2, -4.8, 4.2, 2.4, 6.3]], 'fam-6': [[-4.2, -1.7, 4.5, 2.8, 6.9]],
+  'flats-16': [[-35.7, -1.4, 35.7, 8.5, 46.2]], 'garage-row': [[-1.3, -2.7, 1.4, 2.7, 2.1]], 'house-b': [[-5.5, 0.3, 5.9, 3.6, 5.7]], 'house-c': [[-5.1, -1.3, -0.3, 3.2, 8.1], [-5.1, -1.3, 6, 0.8, 5.7]],
+  'house-d': [[-1.8, -4.5, 1.8, 3.3, 6.3], [-6.9, -0.3, 6.9, 2.1, 3]], 'panel-9': [[-14.3, -5.4, 14.5, 2.7, 30]], 'stucco-house': [[-3.5, -1.1, 3.7, 1.3, 4.8]],
+  'town-house': [[-4, -1.8, 4.1, 1.2, 7.8]], 'warehouse-a': [[-8.9, -24.8, 8.8, 25, 6.6]], 'warehouse-b': [[-8.9, -24.8, 8.8, 25, 6.6]], 'warehouse-c': [[-8.9, -24.8, 8.8, 25, 6.6]],
+};
+
 export class ModelBuildings {
-  constructor(world) { this.w = world; this.list = []; this.T = {}; this.mounds = []; }
+  constructor(world) { this.w = world; this.list = []; this.T = {}; this.mounds = []; this.screens = []; }
   // reserve a footprint: x, z ground position, rot in quarter turns. Returns null when the spot is taken, on a road,
   // wet, too steep, or overlapping another building / block.
   add(key, x, z, rot = 0, margin = 3) {
@@ -89,6 +101,8 @@ export class ModelBuildings {
       for (const [x, z] of [[x0, z0], [x1, z1]]) { xs.push(o.x + x * c + z * sn); zs.push(o.z - x * sn + z * c); }
       const ax = Math.min(...xs), bx = Math.max(...xs), az = Math.min(...zs), bz = Math.max(...zs);
       return { x: (ax + bx) / 2, z: (az + bz) / 2, hx: (bx - ax) / 2, hz: (bz - az) / 2 }; });
+    for (const [x0, z0, x1, z1, h] of CLOSED[o.key] || []) { const c = Math.round(Math.cos(o.q * Math.PI / 2)), s = Math.round(Math.sin(o.q * Math.PI / 2)), a = [o.x + x0 * c + z0 * s, o.x + x1 * c + z1 * s], b = [o.z - x0 * s + z0 * c, o.z - x1 * s + z1 * c];
+      this.screens.push([Math.min(...a), Math.min(...b), Math.max(...a), Math.max(...b), o.y, o.y + h]); }
     if (!T.list) T.list = []; T.list.push(o); T.im = null; // (re)built on the next cull
   }
   instances(key) {

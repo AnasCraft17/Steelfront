@@ -221,15 +221,17 @@ export function uploadTrample(renderer, tiles) {
 export class Grass {
   constructor(scene, dataTex, world, half, quality) {
     const R = quality >= 2 ? 46 : 32, n = quality >= 2 ? 26000 : 12000;
-    // one tuft = 5 curved blades
+    // one tuft = 5 curved blades; further off with fewer bends in each (see LV)
     const pos = [], up = [], idx = [];
+    const lvl = [[], [], []];
     for (let b = 0; b < 5; b++) {
       const a = b / 5 * Math.PI + rnd() * 0.5, ox = (rnd() - 0.5) * 0.35, oz = (rnd() - 0.5) * 0.35, w = 0.035 + rnd() * 0.025, h = 0.32 + rnd() * 0.36, lean = (rnd() - 0.5) * 0.5;
       const cx = Math.cos(a), cz = Math.sin(a), base = pos.length / 3;
       for (let s = 0; s <= 3; s++) { const t = s / 3, ww = w * (1 - t * 0.6), bend = lean * t * t;
         pos.push(ox - cz * ww + cx * bend, h * t, oz + cx * ww + cz * bend, ox + cz * ww + cx * bend, h * t, oz - cx * ww + cz * bend); up.push(t, t); }
-      for (let s = 0; s < 3; s++) { const q = base + s * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+      [[0, 1, 2, 3], [0, 2, 3], [0, 3]].forEach((L, l) => { for (let s = 0; s < L.length - 1; s++) { const q = base + L[s] * 2, r = base + L[s + 1] * 2; lvl[l].push(q, q + 1, r, q + 1, r + 1, r); } });
     }
+    this.lv = lvl.map(l => { const s = idx.length; idx.push(...l); return [s, l.length]; });
     const geo = new THREE.InstancedBufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('h', new THREE.Float32BufferAttribute(up, 1));
     geo.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length).fill(0).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
@@ -246,7 +248,7 @@ export class Grass {
       const o = new Float32Array(b.length * 3); b.forEach((i, j) => o.set(off.subarray(i * 3, i * 3 + 3), j * 3));
       const tg = new THREE.InstancedBufferGeometry(); for (const a of ['position', 'h', 'normal']) tg.setAttribute(a, geo.getAttribute(a)); tg.setIndex(geo.index);
       tg.setAttribute('ofs', new THREE.InstancedBufferAttribute(o, 3)); tg.instanceCount = b.length;
-      const tx = k % G, tz = Math.floor(k / G); this.tiles.push({ geo: tg, x0: -R + tx * T, x1: -R + (tx + 1) * T, z0: -R + tz * T, z1: -R + (tz + 1) * T });
+      tg.setDrawRange(...this.lv[0]); const tx = k % G, tz = Math.floor(k / G); this.tiles.push({ geo: tg, x0: -R + tx * T, x1: -R + (tx + 1) * T, z0: -R + tz * T, z1: -R + (tz + 1) * T });
     });
     this.uniforms = { uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uData: { value: dataTex }, uHalf: { value: half }, uR: { value: R }, uFwd: { value: new THREE.Vector2(0, 1) }, uCosV: { value: -1 }, uTrample: { value: TRAMPLE } };
     const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, side: THREE.DoubleSide });
@@ -268,8 +270,15 @@ float wv = sin(uTime * 1.7 + p.x * 0.21 + p.y * 0.17) * 0.5 + sin(uTime * 3.1 + 
 tr.xz += vec2(0.18, 0.1) * wv * h * h * sc;
 vec3 transformed = vec3(p.x, dat.r - 0.04, p.y) + tr;
 vH = h; vTint = fract(ofs.z * 7.31);`)
-        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying float vTint;\n' + LUX_PARS).replace('#include <lights_fragment_end>', translucent(0.55, 0.05))
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
+        // the whole tuft takes the shadow of the ground it stands on: blades that sway in and out of a shadow blink
+        .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#if defined(USE_SHADOWMAP)\nworldPosition = vec4(p.x, dat.r + 0.1, p.y, 1.0);\n#endif');
+      sh.fragmentShader = '#define LUX_GRASS\n' + sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying float vTint;\n' + LUX_PARS).replace('#include <lights_fragment_end>', translucent(0.55, 0.05) + `
+// a blade in the shade still gets the light of the sky and of the lit grass around it, as the ground does: without it the shade
+// was pitch black, and every tip swaying across its edge blinked. In full sun nothing is added
+#if NUM_DIR_LIGHTS > 0
+{ float sd = 1.0 - saturate(directLight.color.g / max(directionalLights[0].color.g, 1e-4)); reflectedLight.indirectDiffuse += sd * directionalLights[0].color * material.diffuseColor * vec3(0.95, 1.0, 1.0) * 0.105; }
+#endif`)
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);') // blades lit the same from both sides
         .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4(mix(vec3(0.10,0.13,0.04), mix(vec3(0.14,0.21,0.06), vec3(0.2,0.24,0.08), vTint), sqrt(max(vH, 0.0))), 1.0);');
     };
@@ -285,26 +294,26 @@ vH = h; vTint = fract(ofs.z * 7.31);`)
       if (l > 0.2) { this.uniforms.uFwd.value.set(fx / l, fz / l); const hh = Math.atan(Math.tan(cam.fov * Math.PI / 360) * cam.aspect); this.uniforms.uCosV.value = Math.cos(Math.min(Math.PI, hh + 0.35)); }
       else this.uniforms.uCosV.value = -1; // looking straight down: keep all
     } else this.uniforms.uCam.value.copy(cam);
-    if (vc) this.cullTiles(this.uniforms.uCam.value, vc);
+    if (vc) this.cullTiles(this.uniforms.uCam.value, vc, cam.isCamera ? Math.tan(cam.fov * Math.PI / 360) / 0.466 : 1);
   }
   // world image of a tile under the shader's wrap p = o + 2R*floor((cam - o)/2R + 0.5): along each axis the
   // tile lands at one shift or, when the wrap seam crosses it, at two; test every image against the frustum
-  cullTiles(c, vc) {
+  cullTiles(c, vc, zoom = 1) {
     const R = this.R, P = 2 * R, sh = (o, cc) => Math.floor((cc - o) / P + 0.5) * P;
     const span = (a0, a1, cc) => { const s0 = sh(a0, cc), s1 = sh(a1, cc); return s0 === s1 ? [s0] : [s0, s1]; };
     for (const t of this.tiles) {
-      let vis = false; t.wb = null;
+      let vis = false, near = 1e9; t.wb = null;
       for (const sx of span(t.x0, t.x1, c.x)) {
         const x0 = Math.max(t.x0 + sx, c.x - R), x1 = Math.min(t.x1 + sx, c.x + R); if (x0 > x1) continue;
         for (const sz of span(t.z0, t.z1, c.z)) {
           const z0 = Math.max(t.z0 + sz, c.z - R), z1 = Math.min(t.z1 + sz, c.z + R); if (z0 > z1) continue;
           const dx = Math.max(x0 - c.x, 0, c.x - x1), dz = Math.max(z0 - c.z, 0, c.z - z1); if (dx * dx + dz * dz > R * R) continue; // beyond the fade radius
+          near = Math.min(near, dx * dx + dz * dz);
           t.wb = [x0, z0, x1, z1];
-          if (vc.box(x0, -60, z0, x1, 400, z1)) { vis = true; t.wb = [x0, z0, x1, z1]; break; }
+          if (vc.box(x0, -60, z0, x1, 400, z1)) { vis = true; t.wb = [x0, z0, x1, z1]; }
         }
-        if (vis) break;
       }
-      t.m.visible = vis;
+      t.m.visible = vis; const d = Math.sqrt(near) * zoom, L = this.lv[d > 20 ? 2 : d > 9 ? 1 : 0]; t.geo.setDrawRange(L[0], L[1]);
     }
   }
   dispose() { this.mesh.parent && this.mesh.parent.remove(this.mesh); for (const t of this.tiles) t.geo.dispose(); this.mat.dispose(); }

@@ -9,13 +9,21 @@ export const WATER_LEVEL = -1.2; // = WATER_Y in terrain.js
 
 // ---------------------------------------------------------------- soft shadows
 // The PCF branch of three's shadow lookup becomes a contact-hardening one (PCSS): the farther the shadow falls from what
-// throws it, the wider its edge. shadowRadius carries the penumbra per unit of depth (see setShadow).
+// throws it, the wider its edge. The scatter of the samples is fixed to the ground, not to the screen (a pattern that
+// repeats every NOISE texels, by which steps the shadow map moves: see snapSun), or shadows crawl and blink as the camera
+// moves. Grass takes one steady value per tuft (gfx.js), with fewer samples. shadowRadius carries the penumbra per unit of depth (see setShadow).
+const NOISE = 16;
 export function installLux() {
   const C = THREE.ShaderChunk, k = 'shadowmap_pars_fragment', a = C[k].indexOf('#if defined( SHADOWMAP_TYPE_PCF )'), b = C[k].indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )');
   if (a < 0 || b < 0) return;
   C[k] = C[k].slice(0, a) + `#if defined( SHADOWMAP_TYPE_PCF )
 			vec2 texel = vec2( 1.0 ) / shadowMapSize;
-			float ang = 6.2831853 * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
+#ifdef LUX_GRASS
+			shadow = 0.25 * ( texture2DCompare( shadowMap, shadowCoord.xy + texel * vec2( 0.7, 1.7 ), shadowCoord.z ) + texture2DCompare( shadowMap, shadowCoord.xy + texel * vec2( -1.7, 0.7 ), shadowCoord.z )
+				+ texture2DCompare( shadowMap, shadowCoord.xy + texel * vec2( -0.7, -1.7 ), shadowCoord.z ) + texture2DCompare( shadowMap, shadowCoord.xy + texel * vec2( 1.7, -0.7 ), shadowCoord.z ) );
+#else
+			vec2 nc = mod( floor( shadowCoord.xy * shadowMapSize * 3.0 ), ${(NOISE * 3).toFixed(1)} );
+			float ang = 6.2831853 * fract( 52.9829189 * fract( dot( nc, vec2( 0.06711056, 0.00583715 ) ) ) );
 			float zSum = 0.0, zN = 0.0;
 			for ( int i = 0; i < 6; i ++ ) {
 				float r = sqrt( ( float( i ) + 0.5 ) / 6.0 ), t = float( i ) * 2.3999632 + ang;
@@ -31,11 +39,21 @@ export function installLux() {
 				}
 				shadow /= 12.0;
 			}
+#endif
 		` + C[k].slice(b);
 }
 export function setShadow(renderer, sun, g) {
   const soft = g.lux >= 1 && g.shadows >= 2; renderer.shadowMap.type = soft ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   const c = sun.shadow.camera; sun.shadow.radius = soft ? (c.far - c.near) * 0.045 / (c.right - c.left) : 1;
+}
+
+// The shadow map follows the tank in whole steps of its own grid (seen from the sun), so the same spot of ground always falls
+// on the same texel: a map that slides along makes every shadow edge shimmer while driving.
+const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _o = new THREE.Vector3();
+export function snapSun(sun, focus, dir) {
+  const c = sun.shadow.camera, st = (c.right - c.left) / sun.shadow.mapSize.x * NOISE; _x.crossVectors(sun.up, dir); if (_x.lengthSq() < 1e-6) _x.set(1, 0, 0); _x.normalize(); _y.crossVectors(dir, _x);
+  const q = (v, s) => Math.round(focus.dot(v) / s) * s; _o.copy(_x).multiplyScalar(q(_x, st)).addScaledVector(_y, q(_y, st)).addScaledVector(dir, q(dir, 4));
+  sun.target.position.copy(_o); sun.position.copy(_o).addScaledVector(dir, 400);
 }
 
 // ---------------------------------------------------------------- GLSL snippets
@@ -85,7 +103,7 @@ export function reliefTexture(layers, s) { // several textures as layers of one 
 // ---------------------------------------------------------------- planar reflection of the river
 // The scene once more from below the water line, small, every second frame, and only while water is in view.
 export class PlanarReflection {
-  constructor(level) { this.y = level; this.cam = new THREE.PerspectiveCamera(); this.matrix = new THREE.Matrix4(); this.on = false; this.tick = 0; this.rt = null; }
+  constructor(level) { this.y = level; this.cam = new THREE.PerspectiveCamera(); this.cam.userData.low = true; this.matrix = new THREE.Matrix4(); this.on = false; this.tick = 0; this.rt = null; }
   render(r, scene, cam, height, hide) {
     if (cam.position.y < this.y + 0.2) { this.on = false; return; }
     const w = Math.round(height * cam.aspect); if (!this.rt || this.rt.height !== height || this.rt.width !== w) { if (this.rt) this.rt.dispose(); this.rt = new THREE.WebGLRenderTarget(w, height, { type: THREE.HalfFloatType }); this.on = false; }

@@ -4,6 +4,7 @@
 // trails, shot marks, broken tracks, falling trees and lamps, wrecked cars, rubble, the other tanks) is drawn once, together
 // with the real picture (same lights, shadows and output), and the samples are kept so that their programs stay.
 import * as THREE from 'three';
+import { drawGeo } from './lod.js';
 
 export class Warm {
   constructor(g) { this.g = g; this.n = 0; this.keep = []; }
@@ -25,7 +26,7 @@ export class Warm {
     const kind = o => { const m = o.material, A = o.geometry.attributes; return [m.type, m.customProgramCacheKey(), MAPS.map(k => m[k] ? 1 : 0).join(''), m.alphaTest > 0, m.transparent, m.side, m.blending, m.vertexColors, m.flatShading, m.fog, o.isInstancedMesh, !!o.instanceColor, A.color ? A.color.itemSize : 0, !!A.uv, !!A.normal, o.castShadow, o.customDepthMaterial ? o.customDepthMaterial.customProgramCacheKey() : ''].join('|'); };
     const from = (root, geos) => root.traverse(o => { if (!o.isMesh || !o.material || o.material.isShaderMaterial || Array.isArray(o.material) || !o.geometry.attributes.position) return;
       const k = kind(o); if (kinds.has(k) && !(geos && !geos.has(o.geometry.uuid))) return; kinds.add(k); if (geos) geos.add(o.geometry.uuid);
-      add(o.geometry, o.material, { cast: o.castShadow, depth: o.customDepthMaterial, col: o.isInstancedMesh ? (o.instanceColor ? 1 : 'plain') : 0 }); });
+      add(geos ? (drawGeo(o.geometry) || { g: o.geometry }).g : o.geometry, o.material, { cast: o.castShadow, depth: o.customDepthMaterial, col: o.isInstancedMesh ? (o.instanceColor ? 1 : 'plain') : 0 }); });
     const own = new Set(), done = new Set(g.tanks.map(t => t.root)); // (vehicles of one model share their geometry: sent to the phone's graphics memory now, too)
     for (const c of g.scene.children) if (!done.has(c)) from(c);
     for (const t of g.tanks) { from(t.root, own);

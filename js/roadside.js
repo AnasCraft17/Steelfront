@@ -186,7 +186,19 @@ export class Roadside {
       this.addProp(s, 'sign', i, 2.9);
     });
     const ca = new THREE.InstancedBufferAttribute(cells, 2); this.im.front.geometry.setAttribute('aCell', ca); this.im.back.geometry.setAttribute('aCell', ca);
-    for (const m of Object.values(this.im)) { m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere(); }
+    for (const m of Object.values(this.im)) { m.instanceMatrix.needsUpdate = true; m.frustumCulled = false; if (m.castShadow) { m.onBeforeShadow = () => { m.userData.n = m.count; m.count = m.userData.near ?? m.count; }; m.onAfterShadow = () => { m.count = m.userData.n; }; } }
+  }
+  // only the lamps and signs on the screen are drawn (or, near the tank, those whose shadow is); the nearest ones come first
+  cull(cam, vc, view) {
+    if (!vc) return; const c = this._c || (this._c = new THREE.Vector3());
+    for (const [list, keys, h] of [[this.lamps, ['metal', 'head', 'lens', 'pool'], POLE_H], [this.signs, ['post', 'front', 'back'], 2.9]]) {
+      const near = [], far = [], S = this.sets || (this.sets = {}); let sig = '';
+      list.forEach((o, i) => { if (!o.alive) return; const d = Math.hypot(o.x - cam.x, o.z - cam.z); if (d > view || !vc.sphere(c.set(o.x, o.y + h / 2, o.z), h * 0.6 + (keys.length > 3 ? 9 : 0), h)) return; if (d < 140) { near.push(i); sig += i + ','; } else { far.push(i); sig += i + ';'; } });
+      if (S[h] === sig) continue; S[h] = sig; const n = near.length; near.push(...far);
+      for (const k of keys) { const im = this.im[k], M = im.userData.all || (im.userData.all = im.instanceMatrix.array.slice()), A = im.instanceMatrix.array;
+        near.forEach((i, j) => { for (let q = 0; q < 16; q++) A[j * 16 + q] = M[i * 16 + q]; }); im.count = near.length; im.userData.near = n; im.instanceMatrix.needsUpdate = true; }
+      if (keys.length === 3) { const a = this.im.front.geometry.attributes.aCell, C = this.cells || (this.cells = a.array.slice()); near.forEach((i, j) => { a.array[j * 2] = C[i * 2]; a.array[j * 2 + 1] = C[i * 2 + 1]; }); a.needsUpdate = true; }
+    }
   }
   addProp(o, what, idx, h) {
     Object.assign(o, { kind: 'pole', what, idx, h, hx: 0.25, hz: 0.25, alive: true, knock: dir => this.knock(o, dir) });
@@ -196,7 +208,7 @@ export class Roadside {
   knock(o, dir) {
     if (!o.alive) return; o.alive = false;
     const keys = o.what === 'lamp' ? ['metal', 'head', 'lens', 'pool'] : ['post', 'front', 'back'];
-    for (const k of keys) { this.im[k].setMatrixAt(o.idx, ZERO); this.im[k].instanceMatrix.needsUpdate = true; }
+    if (!this.sets) for (const k of keys) { this.im[k].setMatrixAt(o.idx, ZERO); this.im[k].instanceMatrix.needsUpdate = true; } // (else cull leaves it out)
     const g = new THREE.Group(); g.position.set(o.x, o.y, o.z);
     const inner = new THREE.Group(); inner.rotation.y = o.rot; g.add(inner);
     if (o.what === 'lamp') {

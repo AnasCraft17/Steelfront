@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 154, title: 'Bayangan rumput tidak berkedip, game lebih ringan', items: [
+    'Bayangan pada rumput tidak lagi berkedip. Rumput di tempat teduh kini hijau gelap, bukan hitam pekat, dan bayangan tidak lagi bergetar saat tank berjalan.',
+    'Benda yang tertutup penuh oleh bangunan tidak lagi digambar dan langsung kembali saat terlihat. Di kamera artileri semua yang ada di layar tetap terlihat.',
+    'Benda di belakang kamera tidak digambar. Bila bayangannya masih terlihat, hanya bayangan itu yang dibuat, dengan model paling sederhana.',
+    'Tank dan mobil yang jauh digambar tanpa detail yang lebih kecil dari satu piksel. Resolusi dan jarak pandang tetap.',
+  ] },
   { id: 153, title: 'Lebih lancar, patah-patah berkurang', items: [
     'Tembakan, ledakan, pohon tumbang, dan tank yang baru terlihat tidak lagi membuat game tersendat: semuanya disiapkan saat pertempuran dimuat.',
     'Mode dengan gelombang musuh dan 10 lawan 10 menampilkan layar persiapan kendaraan saat pertama kali dimainkan. Setelah itu musuh baru muncul tanpa jeda.',
