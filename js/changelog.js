@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 172, title: "Autoloader meriam 183 mm", items: [
+    "Autoloader penghancur tank 183 mm kini benar-benar mengambil selongsong bubuk dari rak di sebelah kiri: cakar tiga jari turun ke tabung, menjepit pangkal selongsong, dan menariknya keluar.",
+    "Lengannya lalu mengangkat selongsong, menyeberang ke belakang laras, dan meletakkannya di baki. Setelah cakar lepas dan naik, pendorong memasukkannya ke laras.",
+  ] },
   { id: 171, title: "Peta baru: Kota mati", items: [
     "Peta baru Kota mati: kota panel yang ditinggalkan, dengan lebih dari 200 bangunan di sepanjang sungai berkelok, halaman dalam, pabrik dengan tangki minyak berkarat, dan halaman derek.",
     "Sungainya bisa diseberangi di empat tempat: jembatan rangka besar, dua jembatan beton kecil, dan air dangkal di samping jembatan pejalan kaki yang runtuh.",

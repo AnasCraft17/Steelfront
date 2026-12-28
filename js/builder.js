@@ -15,7 +15,7 @@
 // values that are not published are estimates.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { casingOf, findPort, portGeo, howitzerGeo, drumGeo, drumDims, rackDims } from './breech.js';
+import { casingOf, findPort, portGeo, howitzerGeo, drumGeo, drumDims, rackDims, pickDims } from './breech.js';
 import { GUNS, gunOf, gunStats, buildBarrel, rocketGeo, openOnly } from './design.js';
 import { KARL_X, karlMount, karlCradle, karlTube, karlHull, karlArms, strvArms, flakShield, flakMount, flakCradle, buflaBody, strvKit, strvTube, layingGear, ammoDeck, flakSlots, FLAK_BZ, KARL_RAIL, KARL_CRANE, karlCrane, karlGate } from './spg2.js';
 import { skirtKit } from './skirts.js';
@@ -1704,7 +1704,7 @@ export function buildVehicle(bp0, opts = {}) {
       q.rotateY(Math.PI / 2); q.translate(s * xc - 0.045, ty0, tz); o.push(paint(q.index ? q.toNonIndexed() : q, PAINT));
       o.push(cylX(0.15, 0.13, s * xc, gyM, tz, METAL, 20), cylX(0.07, 0.16, s * xc, gyM, tz, DARK, 14)); for (const [dy, dz] of [[-0.35, 0.28], [-0.35, -0.28], [-0.55, 0]]) o.push(cylX(0.03, 0.11, s * xc, gyM + dy, tz + dz, METAL, 8));
     }
-    if (drum) { o.push(...drumGeo('table', cal, PAINT, METAL, { xc, ring: tu.ring }).map(q => (q.translate(0, ty0, tz), q))); rackAt = rackDims(cal, xc); rackAt.y += ty0; rackAt.z += tz; rackAt.e += tz; return o; }
+    if (drum) { o.push(...drumGeo('table', cal, PAINT, METAL, { xc, ring: tu.ring, gy: gyM - ty0 }).map(q => (q.translate(0, ty0, tz), q))); rackAt = rackDims(cal, xc); rackAt.pick = pickDims(cal, gyM - ty0); rackAt.pick.y = rackAt.pick.up + ty0; rackAt.y += ty0; rackAt.z += tz; rackAt.e += tz; return o; }
     o.push(boxM(0.36, 0.46, 0.3, xc + 0.26, ty0 + 0.62, tz + 0.38, PAINT), boxM(0.28, 0.2, 0.02, xc + 0.26, ty0 + 0.7, tz + 0.22, GLASS), boxM(0.5, 0.04, 0.9, xc + 0.24, ty0 + 0.24, tz - 0.05, METAL), boxM(0.34, 0.07, 0.34, xc + 0.26, ty0 + 0.52, tz - 0.32, DARK), boxM(0.34, 0.34, 0.06, xc + 0.26, ty0 + 0.7, tz - 0.5, DARK), cylY(0.03, 0.26, xc + 0.26, ty0 + 0.37, tz - 0.32, METAL, 8));
     o.push(boxM(0.5, 0.04, 0.9, -xc - 0.24, ty0 + 0.24, tz - 0.05, METAL), boxM(0.3, 0.5, 0.5, -xc - 0.22, ty0 + 0.52, tz + 0.1, PAINT)); // rammer's hydraulic pack
     return o;
@@ -2179,7 +2179,7 @@ export function buildVehicle(bp0, opts = {}) {
   if (armG.length) parts.arms = { geos: [{ geo: toModel(merge(armG)), mat, mi: 0 }] };
   // the spent cases' way out: a port in the turret's wall as wide as the gun needs, or the howitzer's open breech
   let port = null; const casing = rkt || noGun || mgun ? null : casingOf(g);
-  if (casing && open) { const q = howitzerGeo(cal, PAINT, METAL, cal * 1.22), mv3 = l => { const o = merge(l); o.translate(0, gy, pivZ + (flak ? FLAK_BZ : 0)); return toModel(o); }; parts.hring = mv3(q.ring); if (drum) { q.tray = drumGeo('tray', cal, PAINT, METAL); q.drum = drumGeo('drum', cal, PAINT, METAL); } for (const k of drum ? ['block', 'tray', 'drum'] : karl ? [] : flak ? ['block'] : ['block', 'tray']) parts['h' + k] = { geos: [{ geo: mv3(q[k]), mat, mi: 0 }] }; }
+  if (casing && open) { const q = howitzerGeo(cal, PAINT, METAL, cal * 1.22), mv3 = l => { const o = merge(l); o.translate(0, gy, pivZ + (flak ? FLAK_BZ : 0)); return toModel(o); }; parts.hring = mv3(q.ring); if (drum) { q.tray = drumGeo('tray', cal, PAINT, METAL); q.drum = drumGeo('drum', cal, PAINT, METAL); parts.hslide = { geos: [{ geo: toModel(merge(drumGeo('slide', cal, PAINT, METAL))), mat, mi: 0 }] }; } for (const k of drum ? ['block', 'tray', 'drum'] : karl ? [] : flak ? ['block'] : ['block', 'tray']) parts['h' + k] = { geos: [{ geo: mv3(q[k]), mat, mi: 0 }] }; }
   else if (casing) {
     const pos = l => l.filter(Boolean).map(q => (q.index ? q.toNonIndexed() : q).attributes.position.array), wall = [Float32Array.from(turTris.flatMap(t => [t.a, t.b, t.c].flatMap(p => [p.x, p.y, p.z])))];
     const P = findPort([...pos(casemate ? [...hullG, ...turG] : turG), ...wall], wall, casing.cal, { y: ty0 + H * 0.56, z: Math.max(pivZ - 0.75 - cal * 4, zMid - 0.45) });

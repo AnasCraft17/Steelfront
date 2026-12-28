@@ -100,6 +100,11 @@ export function howitzerGeo(cal, paint, metal, rb) {
 export function drumDims(cal) { const n = cal > 0.14 ? 8 : 10, s = Math.max(0.06, cal * 0.66), Rp = s * 1.03 / Math.sin(Math.PI / n), o = Math.max(0.09, cal * 0.72) + 0.15, len = Math.min(1, cal * 5.4), z1 = -0.8; return { n, s, Rp, R: Rp + s + 0.03, x: -(o + 0.06 + 2 * s * 0.2 + Rp + s), y: 0, len, z1, zc: z1 - len / 2 }; }
 // the rack of propellant charges on the other side: three by three tubes, open at the rear (from the turntable's middle, on the ring)
 export function rackDims(cal, xc) { const D = drumDims(cal), r = D.s, p = 2 * r + 0.045, L = Math.max(0.6, D.len * 0.72); return { r, p, L, x: xc + 0.04 + p * 1.5, y: 0.3 + p * 1.5, z: -0.72, e: -0.72 - L / 2 + 0.005 }; }
+// The picker that brings a charge from its tube to the bore: two rails slide to the rear on the rack's roof and carry a bridge; a boom
+// runs out of the bridge towards the gun, on it a trolley with a telescopic mast, at whose foot three jaws grip the rim of the case.
+// up: from the ring to the boom; lift: how high over the bore a charge crosses; pull: out of its tube; stand: jaws before the tube
+export function pickDims(cal, gy) { const D = drumDims(cal), R = rackDims(cal, 0), lift = 2 * D.s + 0.06; return { lift, up: Math.max(R.y + R.p * 1.5 + 0.34, gy + lift + D.s + 0.25), top: R.y + R.p * 1.5, w: R.p * 1.5 + 0.02, stand: 0.12, back: 0.1 }; }
+const drumCase = cal => cal * 3.2; // (length of a charge's case at most: casingOf)
 export function drumGeo(what, cal, paint, metal, q = {}) {
   const D = drumDims(cal), B = (w, h, l, x, y, z, c = paint) => { const g = new THREE.BoxGeometry(w, h, l); g.translate(x, y, z); return tint(g, c); }, T = (prof, c, x = 0, y = 0, z = 0, seg = 28) => { const g = turn(prof, c, seg); g.translate(x, y, z); return g; }, z0 = D.z1 - D.len - 0.06, zE = D.z1 + 0.06, r = D.s, o = Math.max(0.09, cal * 0.72) + 0.15;
   const rod = (rr, l, x, y, z, c = metal, ax = 'z') => { const g = new THREE.CylinderGeometry(rr, rr, l, 10); if (ax === 'z') g.rotateX(Math.PI / 2); else if (ax === 'x') g.rotateZ(Math.PI / 2); g.translate(x, y, z); return tint(g, c); };
@@ -123,6 +128,10 @@ export function drumGeo(what, cal, paint, metal, q = {}) {
       const rail = new THREE.BoxGeometry(0.02, 0.03, D.len + 0.08); rail.rotateZ(a); rail.translate(D.x + c * hub, D.y + s * hub, D.zc); out.push(tint(rail, metal)); }
     return out;
   }
+  if (what === 'slide') { // the picker's rails and bridge (from the middle of the bridge)
+    const k = pickDims(cal, 1), l = drumCase(cal) + 0.44, out = []; for (const s of [1, -1]) out.push(B(0.045, 0.05, l, s * k.w, 0, l / 2, metal), B(0.09, 0.13, 0.13, s * k.w, 0, 0), B(k.w * 2, 0.11, 0.022, 0, 0, s * 0.046));
+    out.push(B(k.w * 2, 0.02, 0.115, 0, 0.062, 0), rod(0.022, l * 0.7, k.w - 0.07, 0.02, l * 0.35, metal)); return out;
+  }
   if (what === 'tray') { // drawn with its trough under the bore; two claws, the rammer's housing behind it
     const R = r + 0.018, t = new THREE.CylinderGeometry(R, R, D.len * 0.92, 16, 1, true, Math.PI * 0.5 + 0.55 - Math.PI, Math.PI - 1.1), i = t.clone(); i.scale(0.94, 1, 0.94); { const x = i.index.array; for (let k = 0; k < x.length; k += 3) { const w = x[k]; x[k] = x[k + 1]; x[k + 1] = w; } const N = i.attributes.normal.array; for (let k = 0; k < N.length; k++) N[k] *= -1; }
     for (const g of [t, i]) { g.rotateX(Math.PI / 2); g.translate(0, 0, D.zc); } const yb = -o - 0.09, h = -R - yb - 0.1, out = [tint(t, paint), tint(i, metal)];
@@ -136,6 +145,10 @@ export function drumGeo(what, cal, paint, metal, q = {}) {
     const { p, L, x: rx, y: ry, z: rz, e } = rackDims(cal, q.xc); // three by three tubes, the charges in them are drawn by setupReload
     out.push(B(p * 3 + 0.03, 0.03, L, rx, ry + p * 1.5, rz), B(p * 3 + 0.03, 0.03, L, rx, ry - p * 1.5, rz), B(0.03, p * 3, L, rx - p * 1.5, ry, rz), B(0.03, p * 3, L, rx + p * 1.5, ry, rz), B(p * 3, p * 3, 0.03, rx, ry, rz + L / 2), B(p * 3, p * 3, 0.02, rx, ry, rz - L / 2 + 0.09), B(0.3, 0.12, 0.5, rx - 0.1, 0.24, rz + 0.05));
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { out.push(T([[r * 1.0, 0.075], [r * 1.0, 0], [r * 1.1, 0], [r * 1.1, 0.075]], metal, rx + a * p, ry + b * p, e, 18)); const g = new THREE.CircleGeometry(r, 18); g.rotateY(Math.PI); g.translate(rx + a * p, ry + b * p, e + 0.07); out.push(tint(g, DARK)); }
+    { const k = pickDims(cal, q.gy), zr = rz - L / 2; // the slides on the roof that hold the picker's rails
+      for (const s of [1, -1]) { for (const z of [zr + 0.05, zr + 0.3]) out.push(B(0.05, k.up - k.top - 0.02, 0.07, rx + s * k.w, (k.up + k.top) / 2 - 0.02, z), B(0.09, 0.03, 0.1, rx + s * k.w, k.up - 0.042, z, metal), B(0.09, 0.03, 0.1, rx + s * k.w, k.up + 0.042, z, metal), B(0.02, 0.1, 0.1, rx + s * (k.w + 0.036), k.up, z, metal));
+        out.push(rod(0.02, 0.36, rx + s * k.w, k.top + 0.06, zr + 0.175)); }
+      out.push(B(k.w * 2, 0.05, 0.05, rx, k.top + 0.05, zr + 0.3), B(0.16, 0.13, 0.22, rx + k.w - 0.14, k.top + 0.07, zr + 0.42), rod(0.05, 0.14, rx + k.w - 0.29, k.top + 0.08, zr + 0.42, metal, 'x')); } // (its motor)
     out.push(B(0.3, 0.4, 0.26, x0 + 0.2, 0.5, 0.42), B(0.24, 0.16, 0.02, x0 + 0.2, 0.58, 0.28, DARK), B(0.32, 0.06, 0.3, x0 + 0.2, 0.42, 0, DARK), B(0.32, 0.3, 0.05, x0 + 0.2, 0.6, -0.17, DARK), rod(0.03, 0.24, x0 + 0.2, 0.3, 0, metal, 'y'), B(0.46, 0.04, 0.85, x0 + 0.18, 0.2, 0.14, metal)); // the gunner beside the gun
     return out;
   }
@@ -250,6 +263,13 @@ function setupDrum(t, H, mk) {
   const free = (q, par) => { const m = new THREE.Mesh(q, FREE); m.scale.setScalar(K); m.castShadow = m.receiveShadow = true; m.userData.extra = true; m.visible = false; par.add(m); return m; }; h.round = free(g, t.gunFrame);
   const q = drumCharge(c), R = h.R = H.rack; h.Ls = shellLen(c, D); h.Lc = chargeLen(c); h.charge = free(q, t.turretMesh); // (the rack stands on the turntable, it does not follow the gun up and down)
   const J = h.charges = new THREE.InstancedMesh(q, FREE_IN, 9); J.scale.setScalar(K); J.frustumCulled = false; J.receiveShadow = true; J.userData.extra = true; t.turretMesh.add(J); h.tube = i => V(R.x + (i % 3 - 1) * R.p, R.y + (1 - (i / 3 | 0)) * R.p, R.e + 0.045 + h.Lc / 2); // (tube 0..8 from the top)
+  { const k = R.pick, box = (w, H2, l, x, y, z, c = STEEL) => { const m = new THREE.BoxGeometry(w, H2, l); m.translate(x, y, z); return tint(m, c); }, bar = (rr, l, x, y, z, ax, c = STEEL) => { const m = new THREE.CylinderGeometry(rr, rr, l, 12); if (ax === 'x') m.rotateZ(Math.PI / 2); if (ax === 'z') m.rotateX(Math.PI / 2); m.translate(x, y, z); return tint(m, c); }, all = (key, l) => { const m = free(geo(key + c.cal, () => mergeGeometries(l(), false)), t.turretMesh); m.visible = true; return m; }, rr = c.r * 1.04, YEL = [0.55, 0.36, 0.03], w = Math.max(k.w * 2, R.x - k.w + 0.08);
+    const slide = new THREE.Group(); t.turretMesh.add(slide); mk('hslide', slide); h.p = { k, slide, w, // (each from its own origin: the boom from its inner end, the mast from the boom, the head from the middle of the case's base)
+      boom: all('pb', () => [box(w, 0.075, 0.05, w / 2, 0, 0), box(w, 0.02, 0.062, w / 2, 0.03, 0, DARK), box(0.03, 0.095, 0.06, 0.0, 0, 0, YEL)]),
+      trolley: all('pt', () => [box(0.13, 0.03, 0.15, 0, -0.07, 0), box(0.13, 0.15, 0.025, 0, 0, -0.072), box(0.13, 0.03, 0.15, 0, 0.066, 0), bar(0.045, 0.1, 0.0, 0.09, -0.11, 'x', DARK), bar(0.036, 0.2, 0, -0.15, 0), bar(0.044, 0.03, 0, -0.25, 0, 'y', YEL)]),
+      mast: all('pm', () => [bar(0.025, 1, 0, -0.5, 0)]),
+      head: all('ph', () => [bar(rr * 0.62, 0.03, 0, 0, -0.03, 'z', DARK), bar(rr * 0.8, 0.03, 0, 0, -0.055, 'z'), box(0.075, 0.085, 0.06, 0, 0, -0.095), bar(0.03, 0.11, 0, 0, -0.1, 'x', DARK), ...[0, 1, 2].map(i => { const m = box(0.03, rr * 0.75, 0.024, 0, rr * 0.6, -0.055); m.rotateZ(i * 1.92); return m; })]),
+      jaws: all('pj', () => [0, 1.92, -1.92].flatMap(a => [box(0.05, 0.02, 0.085, 0, rr * 1.03 + 0.012, -0.018, YEL), box(0.05, 0.03, 0.014, 0, rr * 1.0, -0.055, YEL)].map(m => m.rotateZ(a)))) }; }
   const rod = new THREE.CylinderGeometry(0.03, 0.03, 1, 8); rod.rotateX(Math.PI / 2); rod.translate(0, 0, -0.5); h.rod = free(tint(rod, STEEL), t.gunFrame); const hd = new THREE.CylinderGeometry(H.cal * 0.4, H.cal * 0.4, 0.05, 14); hd.rotateX(Math.PI / 2); h.head = free(tint(hd, DARK), t.gunFrame);
 }
 const _m = new THREE.Matrix4();
@@ -257,13 +277,29 @@ const stock = (t, n) => t.puppet || !t.ammo ? n : Math.min(n, Object.values(t.am
 // Every loading turns the drum on by one slot and takes its shell, then a charge out of the rack. Once the last slot is empty,
 // drum and rack are filled again from the tank's supply, one after the other.
 const PICK = 0.33, FILL = 0.84, _a = new THREE.Vector3(), _b = new THREE.Vector3(), _i = new THREE.Quaternion();
+// what the picker does, in parts of the loading time
+export const PICKER = { over: [0.03, 0.12], on: [0.13, 0.17], grip: [0.17, 0.195], pull: [0.2, 0.31], lift: [0.31, 0.385], cross: [0.385, 0.5], down: [0.56, 0.6], open: [0.602, 0.612], up: [0.613, 0.648], home: [0.65, 0.75] };
+function posePicker(t, f, w, zq, rear, r2) {
+  const h = t.hbr, K = h.K, P = h.p, k = P.k, o = t.M.gunPivot, g = t.gun.quaternion, at = n => sm(f, ...PICKER[n]) * w, T = h.tube(h.rk), base = h.R.e + 0.045, yT = k.y - 0.27; // (all in metres; H: the middle of the case's base)
+  const zPark = base - k.stand, zOut = base - h.Lc - 0.12, bore = z => _b.set(0, 0, z * K).applyQuaternion(g).add(o).divideScalar(K);
+  bore(zq); const hi = Math.max(yT - 0.12, Math.min(yT, _b.y + k.lift)), H = P.H || (P.H = new THREE.Vector3()), q = P.q || (P.q = new THREE.Quaternion()), c = at('cross');
+  H.set(h.R.x + (T.x - h.R.x) * at('over'), yT + (T.y - yT) * at('over'), zPark + (base - zPark) * at('on') + (zOut - base) * at('pull')); H.y += (hi - H.y) * at('lift'); // out of the tube, up
+  H.x += (_b.x - H.x) * c; H.z += (_b.z - H.z) * c; H.y += (_b.y - H.y) * at('down'); q.copy(_i.identity()).slerp(g, c); // over the bore, down into the trough
+  if (h.charge.visible) { _a.set(0, 0, h.Lc / 2).applyQuaternion(q); h.charge.position.copy(H).add(_a).multiplyScalar(K); h.charge.quaternion.copy(q);
+    if (r2 > 0) h.charge.position.set(0, 0, (zq + (rear - zq) * r2 + h.Lc / 2) * K).applyQuaternion(g).add(o); }
+  const u = at('up'), b = at('home'); _a.set(0, 0, -0.06 * at('open')).applyQuaternion(q); H.add(_a); H.y += (Math.min(hi, _b.y + k.lift) - H.y) * u; H.x += (h.R.x - H.x) * b; H.y += (yT - H.y) * b; H.z += (zPark - H.z) * b; q.slerp(_i, b); // and home
+  const put = (m, x, y, z) => m.position.set(x, y, z).multiplyScalar(K), open = 1 - at('grip') * (1 - at('open')); _a.set(0, 0, -0.1).applyQuaternion(q).add(H); const zb = _a.z, xt = _a.x;
+  put(P.slide, h.R.x, k.y, zb); put(P.boom, Math.min(h.R.x - k.w, xt), k.y, zb); put(P.trolley, xt, k.y, zb); put(P.mast, xt, k.y - 0.24, zb); P.mast.scale.set(K, Math.max(0.01, k.y - 0.24 - _a.y) * K, K);
+  put(P.head, H.x, H.y, H.z); P.head.quaternion.copy(q); P.jaws.position.copy(P.head.position); P.jaws.quaternion.copy(q); P.jaws.scale.set(K * (1 + 0.16 * open), K * (1 + 0.16 * open), K);
+}
 function poseDrum(t, f) {
   const h = t.hbr, K = h.K, D = h.D, n = D.n, o = t.M.gunPivot, fed = t.puppet || !!t.loading || !!t.loaded, da = Math.PI * 2 / n, slot = k => ((-k) % n + n) % n;
-  if (!h.full) { h.full = Array(n).fill(false); for (let j = 0, s = stock(t, n); j < s; j++) h.full[slot(1 + j)] = true; h.rack = Array.from({ length: 9 }, (_, i) => i >= 9 - stock(t, 9)); h.from = h.step = 0; h.took = h.idle = true; h.rk = 0; h.f0 = 1; }
-  if (f < h.f0) { if (h.took && h.f0 < 0.8 && !h.idle) h.full[slot(h.step)] = h.rack[h.rk] = true; h.need = true; h.took = h.refill = false; h.idle = true; h.from = h.step; } h.f0 = f; // (broken off half-way: shell and charge go back)
+  if (!h.full) { h.full = Array(n).fill(false); for (let j = 0, s = stock(t, n); j < s; j++) h.full[slot(1 + j)] = true; h.rack = Array.from({ length: 9 }, (_, i) => i >= 9 - stock(t, 9)); h.from = h.step = 0; h.took = h.got = h.idle = true; h.rk = 0; h.f0 = 1; }
+  if (f < h.f0) { if (h.f0 < 0.8 && !h.idle) { if (h.took) h.full[slot(h.step)] = true; if (h.got) h.rack[h.rk] = true; } h.need = true; h.took = h.got = h.refill = false; h.idle = true; h.from = h.step; } h.f0 = f; // (broken off half-way: shell and charge go back)
   if (h.need && fed) { h.need = h.idle = false; if (!h.full.some(Boolean)) h.full.fill(true); if (!h.rack.some(Boolean)) h.rack.fill(true); let k = h.step + 1; while (!h.full[slot(k)]) k++; h.step = k; h.rk = h.rack.indexOf(true); }
   const at = slot(h.step), w = h.idle ? 0 : 1;
-  if (w && !h.took && f >= PICK) { h.took = true; h.full[at] = h.rack[h.rk] = false; h.refill = !h.full.some(Boolean); }
+  if (w && !h.got && f >= PICKER.grip[1]) { h.got = true; h.rack[h.rk] = false; }
+  if (w && !h.took && f >= PICK) { h.took = true; h.full[at] = false; h.refill = !h.full.some(Boolean); }
   h.block.position.x = 0.3 * K * Math.max(1, t.M.hbr.cal / 0.155) * sm(f, 0.03, 0.07) * (1 - sm(f, 0.78, 0.82));
   const p = h.refill ? sm(f, FILL, 0.99) : 0; h.drum.rotation.z = (h.from + (h.step - h.from) * sm(f, 0.16, PICK - 0.01)) * da;
   if (h.refill && f > FILL) { const s = stock(t, n), s9 = stock(t, 9); for (let j = 0; j < s; j++) if ((j + 0.5) / n <= p) h.full[slot(h.step + 1 + j)] = true; for (let i = 0; i < 9; i++) if (8 - i < s9 && (8.5 - i) / 9 <= p) h.rack[i] = true; if (f >= 1) h.refill = false; }
@@ -271,16 +307,12 @@ function poseDrum(t, f) {
   if (h.F !== key) { h.F = key; const zs = D.zc - (D.len - h.Ls) / 2 + 0.02;
     for (let i = 0; i < n; i++) { const a = i * da, s = h.full[i] ? 1 : 0; h.rounds.setMatrixAt(i, _m.makeScale(s, s, s).setPosition(Math.cos(a) * D.Rp, Math.sin(a) * D.Rp, zs)); } h.rounds.instanceMatrix.needsUpdate = true;
     for (let i = 0; i < 9; i++) { const s = h.rack[i] ? 1 : 0; h.charges.setMatrixAt(i, _m.makeScale(s, s, s).setPosition(h.tube(i))); } h.charges.instanceMatrix.needsUpdate = true; }
-  const x = (D.x + D.Rp) * (1 - sm(f, 0.35, 0.44) * (1 - sm(f, 0.71, 0.77)) * w); h.tray.position.x = x * K;
+  const x = (D.x + D.Rp) * (1 - sm(f, 0.35, 0.44) * (1 - sm(f, 0.72, 0.78)) * w); h.tray.position.x = x * K;
   // the shell on the cradle and into the bore; then the charge behind it
-  const rear = -0.42, back = D.zc - D.len / 2 + 0.02, r1 = sm(f, 0.45, 0.52), r2 = sm(f, 0.61, 0.665), o1 = sm(f, 0.525, 0.56), o2 = sm(f, 0.67, 0.705), on = h.took && w, e1 = rear + h.Lc + 0.01, zq = D.zc - h.Lc / 2;
+  const rear = -0.42, back = D.zc - D.len / 2 + 0.02, r1 = sm(f, 0.45, 0.52), r2 = sm(f, 0.635, 0.685), o1 = sm(f, 0.525, 0.56), o2 = sm(f, 0.69, 0.718), on = h.took && w, e1 = rear + h.Lc + 0.01, zq = D.zc - h.Lc / 2;
   h.round.visible = on && f < 0.7; h.round.position.set(o.x + (f < 0.45 ? x : 0) * K, o.y, o.z + (back + (e1 - back) * r1 + h.Ls / 2) * K);
-  h.charge.visible = on && f > 0.37 && f < 0.82;
-  if (h.charge.visible) { // out of its tube to the rear, over to the bore (which may be raised), and in
-    const u = sm(f, 0.455, 0.6), g = t.gun.quaternion; _a.copy(h.tube(h.rk)); _a.z -= (h.Lc + 0.1) * sm(f, 0.37, 0.455); _a.multiplyScalar(K);
-    _b.set(0, 0, (zq + (rear - zq) * r2 + h.Lc / 2) * K).applyQuaternion(g).add(o); _a.lerp(_b, u); _a.y += Math.sin(u * Math.PI) * 0.22 * K; h.charge.position.copy(_a); h.charge.quaternion.copy(_i.identity()).slerp(g, u);
-  }
-  h.rod.visible = h.head.visible = !!w && (f > 0.445 && f < 0.56 || f > 0.605 && f < 0.705); const z = f < 0.58 ? back - 0.03 + (e1 - back) * r1 * (1 - o1) : back - 0.03 + (rear - back) * r2 * (1 - o2), zr = back - 0.2;
+  h.charge.visible = !!(h.got && w) && f < 0.82; posePicker(t, f, w, zq, rear, r2); // the picker fetches the charge and lays it in the trough, the rammer drives it in
+  h.rod.visible = h.head.visible = !!w && (f > 0.445 && f < 0.56 || f > 0.62 && f < 0.718); const z = f < 0.58 ? back - 0.03 + (e1 - back) * r1 * (1 - o1) : back - 0.03 + (rear - back) * r2 * (1 - o2), zr = back - 0.2;
   h.head.position.set(o.x, o.y, o.z + z * K); h.rod.position.copy(h.head.position); h.rod.scale.set(K, K, Math.max(0.02, z - zr) * K);
 }
 // f: 0 the gun has just fired .. 1 loaded
