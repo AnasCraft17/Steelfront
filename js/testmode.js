@@ -9,10 +9,12 @@
 //    armour vs remaining penetration, result) and the target is rebuilt undamaged a moment later.
 import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
+import { SITES, buildSite, Snowfall } from './sites.js';
+import { setIcon } from './icons.js';
 
 const CZ = 0, CX0 = 3870; // course centre line (z) and start (x), on the suspension map
 const FP = { x: 0, z: 4000, yaw: 0 }; // the shooting range's firing point; the targets stand down the range (+z)
-const DISTS = [100, 250, 500, 1000, 1500, 2000], ANGLES = [0, 30, 45, 60, 90, 180];
+export const DISTS = [100, 250, 500, 1000, 1500, 2000], ANGLES = [0, 30, 45, 60, 90, 180];
 // the two maps' ground: flat, y 0 (well above the main map's water level), with their own edges
 export const ZONES = { susp: { x0: 3640, x1: 4400, z0: -260, z1: 260, y: 0 }, range: { x0: -380, x1: 380, z0: 3860, z1: 6220, y: 0 } };
 // the targets' formation on the shooting range (chosen in the panel, kept in CFG.range): how many vehicles, in what order,
@@ -25,7 +27,7 @@ const ORDERS = [
   { name: 'Baji', at: (i, n, g) => [row2(i) * g * 0.7, i ? flank(i) * row2(i) * 7 : 0] },
   { name: 'Berjajar', at: (i, n, g) => [0, (i - (n - 1) / 2) * 7] },
 ];
-const COUNTS = [1, 2, 3, 4, 5, 6], GAPS = [{ name: 'rapat', m: 16 }, { name: 'normal', m: 20 }, { name: 'renggang', m: 30 }], SPEED = 6.5; // m/s
+export const COUNTS = [1, 2, 3, 4, 5, 6], GAPS = [{ name: 'rapat', m: 16 }, { name: 'normal', m: 20 }, { name: 'renggang', m: 30 }], SPEED = 6.5; // m/s
 const angle = a => Math.atan2(Math.sin(a), Math.cos(a));
 const smooth = t => t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
 // sections along +x from CX0: [length, name, half width, f(u along, w across) -> height above the ground]
@@ -49,8 +51,23 @@ export class TestMode {
     this.part = part; this.g = game; this.group = new THREE.Group(); this.log = []; this.kind = 0; this.di = 1; this.ai = 0; this.men = []; this.loop = null;
     const R = CFG.range || {}, in_ = (v, l, d) => Number.isInteger(v) && v >= 0 && v < l ? v : d; // (which count, order and spacing; driving or not)
     this.ni = in_(R.n, COUNTS.length, 0); this.oi = in_(R.o, ORDERS.length, 0); this.gi = in_(R.g, GAPS.length, 1); this.moving = !!R.move;
+    this.sites = SITES.filter(q => !q.only || q.only === part); this.si = Math.max(0, this.sites.findIndex(q => q.id === CFG.testSite));
     this.prev = null; this.gPeak = 1; this.gMax = 1; this.travelMax = 0;
   }
+  get site() { return this.sites[this.si]; }
+  // the training place: its ground, weather and scenery (sites.js); the course or the range itself stays the same
+  setSite() {
+    const g = this.g, S = this.site, Z = ZONES[this.part], range = this.part === 'range', x0 = CX0 - 22; this.clearSite();
+    Z.surf = S.surf; Z.f = S.hill ? (range ? (x, z) => S.hill(z - FP.z, x - FP.x) : (x, z) => S.hill(x - x0, z - CZ)) : null; g.terrain.zone = Z;
+    this.env = new THREE.Group(); g.scene.add(this.env); this.buildGround(); if (range) this.buildRange();
+    this.forget = buildSite(S, this.part, DISTS, g.world, this.env, range ? [Z.x1, Z.z0 - FP.z, Z.z1 - FP.z] : [Z.z1, Z.x0 - x0, Z.x1 - x0], range ? (u, w) => [FP.x + w, FP.z + u, 0] : (u, w) => [x0 + u, CZ + w, -Math.PI / 2], g.world.gfx);
+    if (S.snow) { this.snow = new Snowfall(Math.round(1600 * (CFG.gfx.particles || 0.5))); this.env.add(this.snow.mesh); }
+    if (this.sky === undefined) this.sky = g.weather; const w = S.weather || this.sky; if (g.setWeather && g.weather !== w) g.setWeather(w);
+  }
+  clearSite() {
+    if (this.forget) this.forget(); this.forget = this.snow = null; if (!this.env) return; this.g.scene.remove(this.env); this.drop(this.env); this.env = null;
+  }
+  drop(G) { G.traverse(o => { if (o.userData.keep) { o.dispose && o.dispose(); return; } if (o.isInstancedMesh || (o.parent && o.parent.isInstancedMesh)) return; if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
   // height of the course surface (absolute y) at x,z, or -Infinity off it: world.groundAt takes the higher one
   heightAt(x, z) {
     if (x < CX0 || x > CX1 || Math.abs(z - CZ) > 16) return -Infinity;
@@ -95,39 +112,41 @@ export class TestMode {
   // the map's own ground: a big textured field (beyond the drivable edge it carries on to the fog), edge posts
   buildGround() {
     const Z = ZONES[this.part], c = document.createElement('canvas'); c.width = c.height = 256; const k = c.getContext('2d');
-    const base = this.part === 'range' ? [96, 104, 64] : [88, 100, 60];
+    const base = this.site.base;
     k.fillStyle = `rgb(${base})`; k.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 2600; i++) { const v = (Math.random() - 0.5) * 34; k.fillStyle = `rgba(${base[0] + v | 0},${base[1] + v | 0},${base[2] + v * 0.6 | 0},0.55)`; k.fillRect(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 5, 2 + Math.random() * 5); }
-    const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(600, 600); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    const tex = new THREE.CanvasTexture(c); tex.wrapS = tex.wrapT = THREE.RepeatWrapping;  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
     const cx = (Z.x0 + Z.x1) / 2, cz = (Z.z0 + Z.z1) / 2;
-    const gm = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0 }));
-    gm.rotation.x = -Math.PI / 2; gm.position.set(cx, Z.y - 0.02, cz); gm.receiveShadow = true; this.group.add(gm);
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 1, metalness: 0, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }), H = Z.f; // (behind the lines and roads painted on it; one huge triangle had too coarse a depth)
+    const field = (w, d, nx, nz, y) => { const q = new THREE.PlaneGeometry(w, d, nx, nz); q.rotateX(-Math.PI / 2); q.translate(cx, 0, cz); const P = q.attributes.position, U = q.attributes.uv; for (let i = 0; i < P.count; i++) { U.setXY(i, P.getX(i) / 10, P.getZ(i) / 10); P.setY(i, y(P.getX(i), P.getZ(i))); } q.computeVertexNormals(); const m = new THREE.Mesh(q, mat); m.receiveShadow = true; this.env.add(m); };
+    field(6000, 6000, 60, 60, () => Z.y - (H ? 0.6 : 0.02));
+    if (H) { const M = 240, w = Z.x1 - Z.x0 + 2 * M, d = Z.z1 - Z.z0 + 2 * M; // hills: they run out beyond the edge
+      field(w, d, Math.round(w / 10), Math.round(d / 10), (x, z) => { const o = Math.max(Z.x0 - x, x - Z.x1, Z.z0 - z, z - Z.z1, 0), k = Math.max(0, 1 - o / M); return Z.y + H(x, z) * k * k * (3 - 2 * k) - 0.02 - (o > 0 ? o / M * 0.7 : 0); }); }
     // the drivable area: red-white posts every 20 m along its edge
     const pm = new THREE.MeshStandardMaterial({ color: 0xd8d2c4 }), pr = new THREE.MeshStandardMaterial({ color: 0xa8322a }), pg = new THREE.CylinderGeometry(0.08, 0.08, 1.2, 6), rg = new THREE.CylinderGeometry(0.085, 0.085, 0.3, 6);
-    const post = (x, z) => { const a = new THREE.Mesh(pg, pm); a.position.set(x, Z.y + 0.6, z); const b = new THREE.Mesh(rg, pr); b.position.set(x, Z.y + 1.05, z); this.group.add(a, b); };
+    const post = (x, z) => { const a = new THREE.Mesh(pg, pm); const y = this.g.terrain.heightAt(x, z); a.position.set(x, y + 0.6, z); const b = new THREE.Mesh(rg, pr); b.position.set(x, y + 1.05, z); this.env.add(a, b); };
     for (let x = Z.x0 + 4; x <= Z.x1 - 4; x += 20) { post(x, Z.z0 + 4); post(x, Z.z1 - 4); }
     for (let z = Z.z0 + 4; z <= Z.z1 - 4; z += 20) { post(Z.x0 + 4, z); post(Z.x1 - 4, z); }
     // a low earth bank all round, so the field does not look like a floating plate
-    const bank = new THREE.MeshStandardMaterial({ color: 0x5c5a3e, roughness: 1 });
-    const wall = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), bank); m.position.set(x, Z.y + 0.4, z); m.castShadow = m.receiveShadow = true; this.group.add(m); };
+    const bank = new THREE.MeshStandardMaterial({ color: this.site.bank, roughness: 1 }); if (H) return;
+    const wall = (w, d, x, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 2.2, d), bank); m.position.set(x, Z.y + 0.4, z); m.castShadow = m.receiveShadow = true; this.env.add(m); };
     const W = Z.x1 - Z.x0, D = Z.z1 - Z.z0; wall(W + 20, 8, cx, Z.z0 - 6); wall(W + 20, 8, cx, Z.z1 + 6); wall(8, D, Z.x0 - 6, cz); wall(8, D, Z.x1 + 6, cz);
   }
   // the shooting range: firing line, lane and distance boards
   buildRange() {
-    const Z = ZONES.range, mk = (w, d, x, z, col) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 })); m.position.set(x, Z.y + 0.02, z); m.receiveShadow = true; this.group.add(m); };
+    const Z = ZONES.range, mk = (w, d, x, z, col) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 })); m.position.set(x, this.g.terrain.heightAt(x, z) + 0.03, z); m.receiveShadow = true; this.env.add(m); };
+    if (this.site.surf === 5) mk(15, 1200, FP.x, FP.z + 520, 0x3d3d3e); // (a road down the lane)
     mk(40, 0.5, FP.x, FP.z + 4, 0xd8c23a); mk(30, 14, FP.x, FP.z - 4, 0x55554e); // firing line, concrete pad
-    for (const d of DISTS) { mk(24, 0.35, FP.x, FP.z + d, 0xd8d2c4); const b = this.sign(d + ' m', FP.x + 16, FP.z + d); b.rotation.y = Math.PI; this.group.add(b); }
-    const b0 = this.sign('Lapangan tembak · garis tembak', FP.x - 12, FP.z + 6); b0.rotation.y = Math.PI; this.group.add(b0);
+    for (const d of DISTS) { mk(24, 0.35, FP.x, FP.z + d, 0xd8d2c4); const b = this.sign(d + ' m', FP.x + 16, FP.z + d); b.rotation.y = Math.PI; this.env.add(b); }
+    const b0 = this.sign('Lapangan tembak · garis tembak', FP.x - 12, FP.z + 6); b0.rotation.y = Math.PI; this.env.add(b0);
   }
   start() {
-    const g = this.g; g.terrain.zone = ZONES[this.part]; this.buildGround();
-    if (this.part === 'susp') { this.build(); g.world.testCourse = this; } else { g.scene.add(this.group); this.buildRange(); }
+    const g = this.g; this.setSite(); if (this.part === 'susp') this.build(); else g.scene.add(this.group);
     this.makePanel();
     if (this.part === 'susp') this.toCourse(); else { this.toRange(); this.placeTarget(); }
   }
   dispose() {
-    const g = this.g; g.scene.remove(this.group);
-    this.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } });
+    const g = this.g; this.clearSite(); if (g.setWeather && this.sky !== undefined && g.weather !== this.sky) g.setWeather(this.sky); g.scene.remove(this.group); this.drop(this.group); removeEventListener('resize', this.onSize);
     if (g.world.testCourse === this) g.world.testCourse = null;
     if (g.terrain.zone === ZONES[this.part]) g.terrain.zone = null;
     if (this.panel) this.panel.remove();
@@ -149,7 +168,8 @@ export class TestMode {
     for (const m of this.men) this.takeAway(m); this.men = [];
     const d = DISTS[this.di], n = COUNTS[this.ni], gap = GAPS[this.gi].m, x = FP.x + Math.sin(FP.yaw) * d, z = FP.z + Math.cos(FP.yaw) * d, a = FP.yaw + Math.PI + ANGLES[this.ai] * Math.PI / 180, T = this.types();
     const fx = Math.sin(a), fz = Math.cos(a), P = Array.from({ length: n }, (_, i) => ORDERS[this.oi].at(i, n, gap)), deep = Math.max(...P.map(p => p[0]));
-    if (this.moving) { const r = 34, L = d < 200 ? 25 : 80; this.loop = { x, z, fx, fz, r, L, len: 4 * L + 2 * Math.PI * r }; } else this.loop = null;
+    if (this.moving) { const town = this.site.kinds || this.site.trees, r = town ? 26 : 34, L = d < 200 ? 25 : town ? 50 : 80; // (short enough for the clearing in the scenery)
+      this.loop = { x, z, fx, fz, r, L, len: 4 * L + 2 * Math.PI * r }; } else this.loop = null;
     P.forEach(([back, lane], i) => {
       const m = { ty: T[(this.kind + i) % T.length], t: null, restT: 0, back, lane, s: 0, x: x + fx * (deep / 2 - back) - fz * lane, z: z + fz * (deep / 2 - back) + fx * lane, yaw: a };
       if (this.loop) { m.s = this.wrapS(this.loop.L + deep / 2 - back); const p = this.onLoop(m.s, lane); m.x = p.x; m.z = p.z; m.yaw = p.yaw; }
@@ -216,40 +236,46 @@ export class TestMode {
       if (m.restT > 0 && (m.restT -= dt) <= 0) { m.down = false; if (this.loop) { const p = this.onLoop(m.s, m.lane); m.x = p.x; m.z = p.z; m.yaw = p.yaw; } this.place(m); }
     }
   }
+  // A small board of icon buttons: tap one to step through its values. It is dragged by its top bar; where it lies is kept
   makePanel() {
-    const p = this.panel = document.createElement('div'); p.id = 'testPanel';
-    p.innerHTML = `<div class="tpH"><b>${this.part === 'susp' ? 'TES SUSPENSI' : 'LAPANGAN TEMBAK'}</b><button data-a="min">▾</button></div><div class="tpB">
-      <div class="tpRow tpNav"><button data-a="${this.part === 'susp' ? 'course' : 'range'}">${this.part === 'susp' ? 'Kembali ke awal lintasan' : 'Kembali ke garis tembak'}</button></div>
-      <div id="tpSusp" class="tpData"></div>
-      <div class="tpRow tpRange tpCtl"><button data-a="kind" id="tpKind"></button></div>
-      <div class="tpRow tpRange tpCtl"><button data-a="n" id="tpN"></button><button data-a="move" id="tpMove"></button><button data-a="order" id="tpOrder"></button><button data-a="gap" id="tpGap"></button></div>
-      <div class="tpRow tpRange tpCtl"><button data-a="dist" id="tpDist"></button><button data-a="ang" id="tpAng"></button><button data-a="clr">Hapus log</button></div>
-      <div id="tpLog" class="tpData tpRange"></div></div>`;
+    const p = this.panel = document.createElement('div'), sus = this.part === 'susp'; p.id = 'testPanel';
+    const B = sus ? ['home', 'place'] : ['home', 'place', 'kind', 'dist', 'ang', 'n', 'move', 'order', 'gap', 'clr'];
+    p.innerHTML = `<div class="tpH"><i id="tpGrip"></i><b id="tpT"></b><button data-a="min" id="tpMin"></button></div><div class="tpB"><div class="tpGrid">${B.map(a => `<button data-a="${a}" id="tp_${a}"></button>`).join('')}</div>
+      <div id="tpSusp" class="tpData"></div></div><div id="tpLog" class="tpData tpRange"></div>`;
     p.addEventListener('pointerdown', e => e.stopPropagation()); p.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
-    p.addEventListener('click', e => { const a = e.target.dataset && e.target.dataset.a; if (!a) return; e.stopPropagation();
-      if (a === 'min') { p.classList.toggle('min'); e.target.textContent = p.classList.contains('min') ? '▸' : '▾'; }
-      if (a === 'course') this.toCourse(); if (a === 'range') this.toRange();
-      if (a === 'kind') { this.kind = (this.kind + 1) % this.types().length; this.placeTarget(); }
-      if (a === 'n' || a === 'order' || a === 'gap' || a === 'move') {
-        if (a === 'n') { this.ni = (this.ni + 1) % COUNTS.length; if (COUNTS[this.ni] === 2 && this.ai === 0) this.ai = ANGLES.indexOf(90); } // (a column is best seen from the side)
-        if (a === 'order') this.oi = (this.oi + 1) % ORDERS.length; if (a === 'gap') this.gi = (this.gi + 1) % GAPS.length; if (a === 'move') this.moving = !this.moving;
-        CFG.range = { n: this.ni, o: this.oi, g: this.gi, move: this.moving ? 1 : 0 }; save(); this.placeTarget(); }
-      if (a === 'dist') { this.di = (this.di + 1) % DISTS.length; this.placeTarget(); }
-      if (a === 'ang') { this.ai = (this.ai + 1) % ANGLES.length; this.placeTarget(); }
-      if (a === 'clr') { this.log = []; this.refresh(); }
-      e.target.blur && e.target.blur(); });
-    document.body.appendChild(p); this.refresh();
+    p.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-a]'); if (!b) return; e.stopPropagation(); this.press(b.dataset.a); b.blur && b.blur(); });
+    const H = p.querySelector('.tpH'); let d = null;
+    H.addEventListener('pointerdown', e => { if (e.target.closest('[data-a]')) return; e.preventDefault(); const r = p.getBoundingClientRect(); d = [e.clientX - r.left, e.clientY - r.top]; H.setPointerCapture && H.setPointerCapture(e.pointerId); p.classList.add('drag'); });
+    H.addEventListener('pointermove', e => { if (d) this.movePanel(e.clientX - d[0], e.clientY - d[1]); });
+    const end = () => { if (!d) return; d = null; p.classList.remove('drag'); const r = p.getBoundingClientRect(); CFG.tpPos = [r.left / innerWidth, r.top / innerHeight]; save(); }; H.addEventListener('pointerup', end); H.addEventListener('pointercancel', end);
+    if (CFG.tpMin) p.classList.add('min'); document.body.appendChild(p); setIcon(p.querySelector('#tpGrip'), 'grip', 'Geser panel');
+    this.onSize = () => { if (Array.isArray(CFG.tpPos)) this.movePanel(CFG.tpPos[0] * innerWidth, CFG.tpPos[1] * innerHeight); }; addEventListener('resize', this.onSize); this.onSize(); this.refresh();
+  }
+  movePanel(x, y) { const p = this.panel; if (!p) return; p.style.left = Math.max(0, Math.min(innerWidth - (p.offsetWidth || 170), x)) + 'px'; p.style.top = Math.max(0, Math.min(innerHeight - (p.offsetHeight || 60), y)) + 'px'; }
+  press(a) {
+    const next = (k, l) => { this[k] = (this[k] + 1) % l.length; };
+    if (a === 'min') { CFG.tpMin = this.panel.classList.toggle('min') ? 1 : 0; save(); this.refresh(); this.onSize(); return; }
+    if (a === 'home') { if (this.part === 'susp') this.toCourse(); else this.toRange(); }
+    else if (a === 'place') { next('si', this.sites); CFG.testSite = this.site.id; save(); this.setSite(); if (this.part === 'susp') this.toCourse(); else { this.toRange(); this.placeTarget(); } }
+    else if (a === 'clr') this.log = [];
+    else {
+      if (a === 'kind') next('kind', this.types()); if (a === 'dist') next('di', DISTS); if (a === 'ang') next('ai', ANGLES);
+      if (a === 'n') { next('ni', COUNTS); if (COUNTS[this.ni] === 2 && this.ai === 0) this.ai = ANGLES.indexOf(90); } // (a column is best seen from the side)
+      if (a === 'order') next('oi', ORDERS); if (a === 'gap') next('gi', GAPS); if (a === 'move') this.moving = !this.moving;
+      CFG.range = { n: this.ni, o: this.oi, g: this.gi, move: this.moving ? 1 : 0 }; this.placeTarget(); save(); }
+    this.said = { home: this.part === 'susp' ? 'Awal lintasan' : 'Garis tembak', place: this.site.name, kind: null, dist: 'Jarak target', ang: 'Sudut target', n: 'Jumlah target', move: 'Gerak target', order: ORDERS[this.oi].name, gap: 'Spasi target', clr: 'Log dihapus' }[a]; this.saidT = 1.6; this.refresh();
   }
   refresh() {
-    if (!this.panel) return; const q = id => this.panel.querySelector('#' + id);
-    q('tpKind').textContent = 'Target: ' + this.types()[this.kind].name + ' ▸';
-    const one = COUNTS[this.ni] === 1; q('tpN').textContent = one ? 'Jumlah: 1 ▸' : 'Konvoi: ' + COUNTS[this.ni] + ' ▸'; q('tpMove').textContent = this.moving ? 'Gerak: jalan ▸' : 'Gerak: diam ▸';
-    q('tpOrder').textContent = 'Formasi: ' + ORDERS[this.oi].name + ' ▸'; q('tpGap').textContent = 'Spasi: ' + GAPS[this.gi].name + ' ▸'; q('tpOrder').hidden = q('tpGap').hidden = one;
-    q('tpDist').textContent = 'Jarak ' + DISTS[this.di] + ' m ▸';
-    const A = ANGLES[this.ai]; q('tpAng').textContent = 'Sudut ' + A + '°' + (A === 0 ? ' depan' : A === 90 ? ' samping' : A === 180 ? ' belakang' : '') + ' ▸';
+    if (!this.panel) return; const q = id => this.panel.querySelector('#' + id), set = (a, k, name, v) => { const b = q('tp_' + a); if (b) setIcon(b, k, name, v); }, one = COUNTS[this.ni] === 1, name = this.part === 'susp' ? 'TES SUSPENSI' : this.types()[this.kind].name;
+    q('tpT').textContent = this.said || name; setIcon(q('tpMin'), this.panel.classList.contains('min') ? 'down' : 'up', 'Buka / tutup panel');
+    set('home', 'home', 'Kembali ke awal', ''); set('place', 'place', 'Tempat latihan', this.site.short);
+    if (this.part !== 'susp') {
+      set('kind', 'target', 'Jenis target', this.kind + 1 + '/' + this.types().length); set('dist', 'dist', 'Jarak target', DISTS[this.di] + ' m'); set('ang', 'angle', 'Sudut target', ANGLES[this.ai] + '°'); set('n', 'count', 'Jumlah target', '×' + COUNTS[this.ni]);
+      set('move', 'move', 'Gerak target', this.moving ? 'maju' : 'diam'); set('order', 'order', 'Formasi target', this.oi + 1 + '/' + ORDERS.length); set('gap', 'gap', 'Spasi target', GAPS[this.gi].m + ' m'); set('clr', 'clear', 'Hapus log', '');
+      q('tp_move').classList.toggle('on', this.moving); q('tp_order').hidden = q('tp_gap').hidden = one; q('tp_clr').hidden = !this.log.length;
+    }
     const col = s => s === 'Tembus' ? '#7dff8a' : s.startsWith('Ricochet') ? '#ffd24a' : s.startsWith('Meleset') ? '#aab0a6' : '#ff8a6a';
-    q('tpLog').innerHTML = this.log.length ? this.log.map(e => `<div><span style="color:${col(e.res)}">${e.res}</span> · ${e.type} · ${e.range} m${e.zone ? ' · ' + e.zone : ''}${e.eff ? ` · ${Math.round(e.angle || 0)}° · armor ${Math.round(e.eff)} / pen ${Math.max(0, Math.round(e.pen || 0))} mm` : ''}</div>`).join('')
-      : '<div style="opacity:.6;white-space:normal">Tembak target: hasil tiap tembakan muncul di sini. Target diganti 2,5 dtk setelah kena.</div>';
+    q('tpLog').innerHTML = this.log.map(e => `<div><span style="color:${col(e.res)}">${e.res}</span> · ${e.type} · ${e.range} m${e.zone ? ' · ' + e.zone : ''}${e.eff ? ` · ${Math.round(e.angle || 0)}° · ${Math.round(e.eff)}/${Math.max(0, Math.round(e.pen || 0))} mm` : ''}</div>`).join('');
   }
   section(x, z) {
     if (Math.abs(z - CZ) > 18) return null;
@@ -257,7 +283,8 @@ export class TestMode {
     return null;
   }
   update(dt) {
-    const g = this.g, P = g.player; if (!this.panel || !P) return;
+    const g = this.g, P = g.player; if (!this.panel || !P) return; if (this.snow && dt > 0 && g.camera) this.snow.update(dt, g.camera.position);
+    if (this.said && (this.saidT -= dt || 0.016) <= 0) { this.said = ''; this.refresh(); }
     this.panel.classList.toggle('hidden', !g.running || g.paused || g.inGarage);
     // only what matters where the tank is: the course read-out on the course, target controls and the log on the
     // range; through the sight just the last results (the panel must not cover the view)

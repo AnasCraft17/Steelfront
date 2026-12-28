@@ -1,8 +1,8 @@
 // Loading by hand: the loader's hands are on the rounds he carries, the crate empties and is filled again, the layer's hands stay on his
-// turning handwheels, Karl's crane and extra men; the emblem on every vehicle. Run: node tests/t32_loading.mjs
+// turning handwheels, Karl's crane and extra men; the number on every vehicle. Run: node tests/t32_loading.mjs
 import { readFileSync } from 'fs'; import { setup } from './harness.js';
 const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; } else console.log('ok', m); };
-const { game } = await setup(), THREE = await import('three'), B = await import('../js/builder.js'), { Tank } = await import('../js/tank.js'), C = await import('../js/crew.js'), R = await import('../js/breech.js'), E = await import('../js/emblem.js');
+const { game } = await setup(), THREE = await import('three'), B = await import('../js/builder.js'), { Tank } = await import('../js/tank.js'), C = await import('../js/crew.js'), R = await import('../js/breech.js'), E = await import('../js/number.js');
 const f = readFileSync(new URL('../assets/models/crew.glb', import.meta.url)), x = JSON.parse(f.subarray(20, 20 + f.readUInt32LE(12)).toString()).scenes[0].extras; C.setRig(x, { near: new THREE.BufferGeometry(), far: new THREE.BufferGeometry() });
 let now = 1000; performance.now = () => now; const K = 1 / 0.92, V = (...a) => new THREE.Vector3(...a);
 const mk = id => { const t = new Tank(game, B.builderModel(B.sanitizeBP(B.newBlueprint(id))), { team: 0, x: 380, z: 520, yaw: 0, player: true, load: { APFSDS: 6, HEAT: 0, HE: 12 } }); t.y = game.world.groundAt(380, 520, 200); t.sync(); return t; };
@@ -21,6 +21,5 @@ for (const id of ['koksan', 'malka', 'm107', 'bufla', 'karl']) {
   ok(wheel < 0.13, `${id}: the layer's hands stay on the handwheels, ${(wheel * 100).toFixed(1)} cm`); ok(step / K < 0.16, `${id}: the loader walks, ${(step / K * 100).toFixed(1)} cm a frame`); ok(t.loaded, id + ': loaded');
   if (id === 'karl') { ok(L.length === 4, 'karl: gunner, two loaders, crane operator'); const d0 = t.reloadDuration(); ok(!t.needsRepair() && !t.needsMed(), 'karl: all well'); t.damageModule('crane', 999, null); ok(t.alive && t.reloadDuration() > d0 && t.needsMed() && !t.needsRepair(), 'karl: slower without the crane operator'); t.healing = 0; t.finishMed(); ok(t.modules.crane.hp > 0, 'karl: patched up'); ok(t.M.travLim < 0.02 && t.M.hullTurn, 'karl: the hull turns to the target'); ok(new Set(C.crewBoxes(t.M).map(b => b.id)).size === 4, 'karl: all four can be hit'); }
 }
-const none = Object.keys(B.PRESETS).filter(id => !E.emblemPlaces(B.builderModel(B.sanitizeBP(B.newBlueprint(id)))).length); ok(!none.length, 'emblem on every vehicle ' + none);
-// the relief: finite, small, above the running gear, faces turned outwards, with the attributes of the paint's material
-const odd = []; for (const id in B.PRESETS) { const M = B.builderModel(B.sanitizeBP(B.newBlueprint(id))), low = Math.max(0, ...M.prof.stations.map(q => q.y + q.r)); for (const { geo, h } of E.emblemPlaces(M)) { const p = geo.attributes.position, n = geo.attributes.normal, a = V(), b = V(), c = V(), m = V(); geo.computeBoundingBox(); if (!geo.attributes.color || ![...p.array].every(Number.isFinite)) odd.push(id + ' numbers'); if (Math.max(...h) > 0.17 || geo.boundingBox.min.y < low) odd.push(id + ' size or height'); let wrong = 0; for (let i = 0; i < p.count; i += 3) { a.fromBufferAttribute(p, i); b.fromBufferAttribute(p, i + 1).sub(a); c.fromBufferAttribute(p, i + 2).sub(a); if (b.cross(c).dot(m.fromBufferAttribute(n, i)) < -1e-9) wrong++; } if (wrong) odd.push(id + ' faces ' + wrong); } } ok(!odd.length, 'emblem relief ' + odd.slice(0, 5));
+{ const bad = []; for (const id in B.PRESETS) { const M = B.builderModel(B.sanitizeBP(B.newBlueprint(id))), N = E.numberPlaces(M); if (N.length !== 2 || N[0].side === N[1].side) bad.push(id); }
+  ok(!bad.length, 'the number on both sides of every vehicle ' + bad); }

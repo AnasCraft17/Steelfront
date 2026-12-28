@@ -693,7 +693,7 @@ export class World {
   }
   // per-frame: hide instance cells past their draw distance (frustum culling of cells is done by three.js)
   cull(cam, vc, fov) {
-    if (this.treeIM) this.treeIM.cull(cam, vc, fov);
+    if (this.treeIM) this.treeIM.cull(cam, vc, fov); if (this.siteTrees) this.siteTrees.cull(cam, vc, fov); // (a training place's own)
     for (const im of [...Object.values(this.im), ...Object.values(this.dIMs), this.fenceIM]) im && im.cull(cam, vc);
     if (!vc) return;
     if (this.mb) this.mb.cull(vc);
@@ -948,10 +948,10 @@ export class World {
   }
   flush() { if (!this.dirty.size) return; const list = [...this.dirty]; this.dirty.clear(); for (const B of list) this.checkSupport(B); }
   fellTree(t, dir) {
-    if (!t.alive) return; t.alive = false; this.treeIM.fell(t);
+    if (!t.alive) return; t.alive = false; const IM = t.im || this.treeIM; IM.fell(t);
     dir.y = 0; if (dir.lengthSq() < 1e-4) dir.set(1, 0, 0); dir.normalize();
     const g = new THREE.Group(); g.position.set(t.x, t.y - 0.2, t.z);
-    g.add(this.treeIM.single(t)); this.group.add(g);
+    g.add(IM.single(t)); this.group.add(g);
     const axis = new THREE.Vector3(dir.z, 0, -dir.x);
     this.falling.push({ g, axis, ang: 0, vel: 0.3, t: 0 });
     if (this.falling.length > 50) { const f = this.falling.shift(); this.group.remove(f.g); }

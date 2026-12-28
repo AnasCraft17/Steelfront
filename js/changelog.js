@@ -8,6 +8,10 @@ export const CHANGES = [
     "Bila tank maju dengan laras menghadap dinding, tank berhenti saat ujung laras menyentuhnya. Bila larasnya menyerempet sudut bangunan, turret terdorong ke samping.",
     "Mode artileri: bila putaran meriam sudah mentok, kendaraan berbelok sendiri ke arah sasaran lalu menurunkan kaki penahannya lagi. Truk roket maju mundur pendek untuk berputar.",
     "Tombol di layar kini memakai logo: tembak, bidik, zoom, kamera, mesin, komandan, asap, MG, pemadam, dan lainnya. Logo mesin berwarna oranye saat mesin mati.",
+    "Panel latihan kini ringkas: tombol berlogo dengan nilainya di bawah. Geser lewat bilah atasnya ke mana saja; posisinya tersimpan. Panah di pojok menutup panel.",
+    "Tempat latihan kini beragam: padang rumput, gurun, salju, kota, pangkalan, dan perbukitan. Ganti lewat logo pin di panel. Tes suspensi memakai lima di antaranya, tanpa perbukitan.",
+    "Logo K17 di badan kendaraan dihapus.",
+    "Setiap kendaraan memakai angka 17 di kedua sisinya. Bisa dihilangkan di Garasi, bagian cat: tombol Angka 17 di samping.",
   ] },
   { id: 172, title: "Autoloader 183 mm dan bangunan baru", items: [
     "Autoloader penghancur tank 183 mm kini benar-benar mengambil selongsong bubuk dari rak di sebelah kiri: cakar tiga jari turun ke tabung, menjepit pangkal selongsong, dan menariknya keluar.",

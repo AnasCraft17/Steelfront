@@ -37,7 +37,7 @@ import { Casings } from './breech.js';
 // how hard each surface (SURF order) sounds under the tracks: grass, asphalt, sand, mud, rock, concrete, water
 // track noise hardness per terrain SURF entry (grass, asphalt, sand, mud, rock, concrete, water, dirt path); a
 // surface missing here reads as grass (a missing entry once froze the game: NaN into the audio graph each frame)
-const HARD = [0.3, 1, 0.15, 0, 0.75, 1, 0, 0.4], hardOf = i => HARD[i] ?? 0.3;
+const HARD = [0.3, 1, 0.15, 0, 0.75, 1, 0, 0.4, 0.05], hardOf = i => HARD[i] ?? 0.3;
 import { AI } from './ai.js';
 import { TestMode } from './testmode.js';
 import { Input, PAD_ACTIONS } from './input.js';
@@ -677,7 +677,7 @@ class Game {
       this.targets = [[180, 512], [30, 528], [-170, 515], [-470, 525]].map(([x, z]) => this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }));
       this.objective = () => `Target tersisa: ${this.tanks.filter(t => t.team === 1 && t.alive).length}/4 · amunisi tak terbatas`;
     } else if (mode === 'free') this.objective = () => '';
-    else if (mode === 'test' || mode === 'range') { this.test = new TestMode(this, mode === 'test' ? 'susp' : 'range'); this.test.start(); this.objective = () => mode === 'test' ? 'Panel TES SUSPENSI di kiri' : 'Amunisi tak terbatas · panel LAPANGAN TEMBAK di kiri'; }
+    else if (mode === 'test' || mode === 'range') { this.test = new TestMode(this, mode === 'test' ? 'susp' : 'range'); this.test.start(); this.objective = () => mode === 'test' ? '' : 'Amunisi tak terbatas'; }
     else if (mode === 'sbox') this.objective = () => `Mabar sandbox · ${1 + this.coop.peers.size} pemain · bebas saling uji tembak`;
     else if (mode === 'combat') {
       // the enemy platoon in a line abreast at its base, facing the centre
@@ -1489,6 +1489,7 @@ class Game {
     $('paintPat').innerHTML = PAINT_PATTERNS.map(([k, n]) => `<button class="chip ${P.pattern === k ? 'on' : ''}" data-p="${k}">${n}</button>`).join('');
     $('paintPat').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { P.pattern = b.dataset.p; apply(); });
     $('paintMore').classList.toggle('hidden', P.pattern === 'none');
+    $('paintNum').classList.toggle('on', P.num !== 0); $('paintNum').onclick = () => { P.num = P.num === 0 ? 1 : 0; apply(); }; // the number on the vehicle's sides
     $('paintPal').innerHTML = PAINT_PALETTES.map(([n, c], i) => `<button class="chip ${c.join() === P.cols.join() ? 'on' : ''}" data-i="${i}"><span class="sw">${c.map(x => `<i style="background:${x}"></i>`).join('')}</span>${n}</button>`).join('');
     $('paintPal').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { P.cols = [...PAINT_PALETTES[+b.dataset.i][1]]; apply(); });
     [0, 1, 2].forEach(i => { const el = $('paintC' + i); el.value = P.cols[i]; el.oninput = () => { P.cols[i] = el.value; this.gTank && this.gTank.applyPaint(P); }; el.onchange = () => apply(); });

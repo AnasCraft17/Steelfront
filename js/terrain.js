@@ -23,6 +23,7 @@ export const SURF = [
   { name: 'Beton',  rr: 0.03, mu: 0.95, dust: [0.55, 0.55, 0.53], col: [0.33, 0.32, 0.30] },
   { name: 'Air',    rr: 0.12, mu: 0.60, dust: [0.60, 0.70, 0.80], col: [0.24, 0.22, 0.17] }, // river bed (wet ground); the water's drag comes from the depth
   { name: 'Jalan tanah', rr: 0.05, mu: 0.78, dust: [0.58, 0.50, 0.38], col: [0.46, 0.38, 0.27] },
+  { name: 'Salju',  rr: 0.08, mu: 0.62, dust: [0.90, 0.93, 0.97], col: [0.88, 0.90, 0.93] }, // (training place only)
 ];
 
 // ---- noise ----
@@ -276,7 +277,7 @@ export class Terrain {
   // height of the ground exactly as the terrain mesh draws it: with a coarse mesh (terrainStep 2: a vertex every 8 m)
   // the triangles are interpolated over the coarse grid too, so tanks, tracks, props and roads sit on what is seen
   heightAt(x, z) {
-    const Z = this.zone; if (Z && x > Z.x0 && x < Z.x1 && z > Z.z0 && z < Z.z1) return Z.y; // a dedicated test map (flat ground away from the main map)
+    const Z = this.zone; if (Z && x > Z.x0 && x < Z.x1 && z > Z.z0 && z < Z.z1) return Z.f ? Z.y + Z.f(x, z) : Z.y; // a dedicated test map (flat ground away from the main map)
     const st = this.vstep || 1, M = N - 1;
     const fx = Math.min(M - 0.001, Math.max(0, (x + HALF) / CELL)) / st, fz = Math.min(M - 0.001, Math.max(0, (z + HALF) / CELL)) / st;
     const i0 = Math.floor(fx), j0 = Math.floor(fz), u = fx - i0, v = fz - j0, h = this.h;
@@ -287,7 +288,7 @@ export class Terrain {
     return d + (c - d) * (1 - u) + (b - d) * (1 - v);
   }
   surfaceAt(x, z) {
-    const Z = this.zone; if (Z && x > Z.x0 && x < Z.x1 && z > Z.z0 && z < Z.z1) return 0;
+    const Z = this.zone; if (Z && x > Z.x0 && x < Z.x1 && z > Z.z0 && z < Z.z1) return Z.surf || 0;
     const i = Math.round((x + HALF) / CELL), j = Math.round((z + HALF) / CELL);
     if (i < 0 || j < 0 || i >= N || j >= N) return 4;
     return this.s[j * N + i];

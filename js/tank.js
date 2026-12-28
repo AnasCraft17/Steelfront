@@ -13,7 +13,7 @@ import { PartBatch } from './partbatch.js';
 import { CrewView, crewBoxes } from './crew.js';
 import { setupHatch, cutLid } from './hatch.js';
 import { setupRams, stepRams } from './rams.js';
-import { putEmblem } from './emblem.js';
+import { putNumber } from './number.js';
 
 export const WATER_LIMIT = 20;         // seconds a tank can stay in deep water (> 1.2 m) before it floods and sinks (crew lost)
 export const S = 0.92;                 // model units -> metres
@@ -942,7 +942,7 @@ export class Tank {
       const I = this.rocketMesh = new THREE.InstancedMesh(q.geo, m, P.pos.length), X = new THREE.Matrix4(); P.pos.forEach((v, i) => I.setMatrixAt(P.pos.length - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; this.barrelRecoil.add(I); }
     this.gunElev = 0; setupRams(this, mk); setupReload(this, model, mk); // ejection port, the howitzer's breech
-    this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil }; setupHatch(this, mk); this.crewV = new CrewView(this); putEmblem(this, model);
+    this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil }; setupHatch(this, mk); this.crewV = new CrewView(this); putNumber(this, model);
     // a rocket launcher added to the tank: on the turret (turns with it) or on the hull (turns by itself), raised about its trunnions
     this.smkN = this.M.smokeL ? 2 : 0; this.smkCd = 0; this.hurt = false; // smoke grenades: salvoes left, wait (smokes.js); hurt: just hit (read by the AI)
     this.ln = null; if (this.M.addRk) { const A = this.M.addRk, on = A.own ? this.body : this.turret, o = A.own ? new THREE.Vector3() : this.M.turretPivot, L = this.ln = { n: A.n, res: A.n, yaw: 0, el: 0, on: false, T: null, t: 0, rT: 0, idle: 99, solT: 0 };
@@ -997,7 +997,7 @@ export class Tank {
   }
   // camouflage paint pattern (overrides the plain colour tint while a pattern is chosen)
   applyPaint(p) {
-    this.paint = p; const U = this.camoU, on = p && PATTERN_ID[p.pattern];
+    this.paint = p; for (const m of this.numbers || []) m.visible = !(p && p.num === 0); const U = this.camoU, on = p && PATTERN_ID[p.pattern];
     U.uCamoMode.value = on || 0; U.uCamoScale.value = (p && p.scale) || 1;
     if (on) { U.uCamoA.value.set(p.cols[0]).convertSRGBToLinear(); U.uCamoB.value.set(p.cols[1]).convertSRGBToLinear(); U.uCamoC.value.set(p.cols[2]).convertSRGBToLinear();
       for (const e of this.mats) if (!(e.track || e.mi === 3)) e.m.color.copy(e.base); }
@@ -1432,6 +1432,7 @@ export class Tank {
       T.room[k] = Math.max(rim * 1.08, out) / S; }
   }
   sync() {
+    if (!this.gunSet) { this.gunSet = true; if (this.depressionAt(this.turretYaw) > this.gunElev) this.restGun(); } // clear of the cab from the very first picture on
     if (this.spade) { const u = this.deploy, e = u * u * (3 - 2 * u); this.spade.rotation.x = this.spadeDown * e; }
     this.root.position.set(this.pos.x, this.y, this.pos.z);
     this.root.rotation.set(0, this.yaw, 0);

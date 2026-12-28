@@ -41,10 +41,6 @@ const slab = (Q, P, x0, x1, col) => prism(Q, P.map(([z, y]) => V(x0, y, z)), P.m
 // a stowage bin with a lid's lip, hasps and hinges on side s
 const bin = (Q, o, x, y, z, w, h, l, s, n = 2) => { o.push(Q.boxM(w, h - 0.03, l, x, y + (h - 0.03) / 2, z, Q.PAINT), Q.boxM(w + 0.018, 0.035, l + 0.018, x, y + h - 0.02, z, shade(Q, 1.04))); for (let i = 0; i < n; i++) o.push(Q.boxM(0.018, 0.09, 0.05, x + s * (w / 2 + 0.008), y + h - 0.075, z + ((i + 0.5) / n - 0.5) * l * 0.9, Q.METAL)); };
 const louvres = (Q, o, x, y, z, w, l, n) => { o.push(Q.boxM(w, 0.02, l, x, y + 0.01, z, Q.DARK), Q.boxM(0.03, 0.05, l + 0.03, x - w / 2, y + 0.02, z, Q.PAINT), Q.boxM(0.03, 0.05, l + 0.03, x + w / 2, y + 0.02, z, Q.PAINT)); for (const q of [-1, 1]) o.push(Q.boxM(w + 0.03, 0.05, 0.03, x, y + 0.02, z + q * l / 2, Q.PAINT)); for (let i = 0; i < n; i++) o.push(Q.boxM(w - 0.02, 0.012, l / n * 0.8, x, y + 0.035, z + l * ((i + 0.5) / n - 0.5), shade(Q, 0.85), 0, 0.55)); };
-// white figures on a side: seven strokes each. at(u, v) -> { c, n }: the place u metres to the reader's right, v up from the middle
-const SEG = { 0: 'abcdef', 1: 'hi', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg' }, WHITE = [0.8, 0.8, 0.77];
-const digits = (Q, o, text, h, at) => { const w = h * 0.5, t = h * 0.15, step = w + h * 0.22, B = { a: [0, 0.5, 1], g: [0, 0, 1], d: [0, -0.5, 1], f: [-0.5, 0.25, 0], b: [0.5, 0.25, 0], e: [-0.5, -0.25, 0], c: [0.5, -0.25, 0], h: [0.1, 0.25, 0], i: [0.1, -0.25, 0] };
-  [...text].forEach((ch, i) => { const u0 = (i - (text.length - 1) / 2) * step; for (const k of SEG[ch] || '') { const [a, b, flat] = B[k], q = at(u0 + a * (w - t), b * (h - t)); if (q) o.push(Q.orientedBox(flat ? w : t, flat ? t : h / 2 + t * 0.4, 0.008, q.c, q.n, WHITE)); } }); };
 // a frame of four bars lying on a deck
 const frame = (Q, o, x, y, z, w, l, t = 0.03, h = 0.03) => { for (const q of [-1, 1]) o.push(Q.boxM(t, h, l, x + q * (w - t) / 2, y + h / 2, z, Q.PAINT), Q.boxM(w, h, t, x, y + h / 2, z + q * (l - t) / 2, Q.PAINT)); };
 // a grille of thin slats along the vehicle in a frame, n x m fields
@@ -72,7 +68,6 @@ export function mbtTurret(Q, tu, O, { ty0, tz, hat, sgt, cup, roof, wall, era, r
       const P = []; for (let i = 0; i <= 10; i++) { const w = wall(s * lerp(a0, a1, i / 10), H * y); if (w) P.push(w.c.addScaledVector(w.n, i && i < 10 ? 0.075 : 0)); } if (P.length > 3) o.push(tube(Q, P, 0.013, Q.PAINT, 24)); }
     for (const s of [1, -1]) for (const a of [0.62, 2.4]) { const w = wall(s * a, H * 0.7); if (w) o.push(Q.orientedBox(0.05, 0.1, 0.09, w.c, w.n, Q.PAINT)); }
     { const z = tz + kz(-0.72), x = 0.42 * kx; aerial(Q, o, x, top(x, z), z, 1.9); }
-    if (era === 'none') for (const s of [1, -1]) digits(Q, o, '953', 0.27, (u, v) => { const w = wall(s * 1.98 + u / 1.28, H * 0.28 + v); if (w) w.c.addScaledVector(w.n, 0.004); return w; });
     { const w = wall(-0.44, H * 0.42); if (w) o.push(Q.orientedBox(0.13, 0.15, 0.09, w.c, w.n, Q.PAINT), Q.orientedBox(0.03, 0.03, 0.2, w.c, w.n, Q.METAL)); } // the infrared lamp's junction box
     { const z = tz + kz(-0.98), x = 0.4 * kx; pad(x, z, 0.24, 0.24, 0.05); const z2 = tz + kz(0.2), x2 = 0.14 * kx; pad(x2, z2, 0.1, 0.24, 0.05); pad(-0.02 * kx, tz + kz(-0.02), 0.14, 0.14, 0.05); }
     return o;
@@ -93,7 +88,6 @@ export function mbtTurret(Q, tu, O, { ty0, tz, hat, sgt, cup, roof, wall, era, r
       const n = s < 0 ? 5 : 4, A = s < 0 ? [1.66, 0.13] : [1.62, -0.2], B = s < 0 ? [0.97, -1.12] : [0.99, -1.14], P = u => V(s * lerp(A[0], B[0], u) * R, 0, tz + kz(lerp(A[1], B[1], u))), d = P(1).sub(P(0)), len = d.length(); d.normalize(); const out = V(-d.z * s, 0, d.x * s); if (out.x * s < 0) out.negate(); const at = (u, q, y) => P(u).addScaledVector(out, q).setY(y);
       for (let i = 0; i < n; i++) { const a = (i + 0.012) / n, b = (i + 0.988) / n, F = u => [at(u, 0, y0 + 0.03), at(u, 0, yh), at(u, -0.05, yh + 0.025), at(u, -0.3, yh + 0.025), at(u, -0.3, y0), at(u, -0.03, y0)]; o.push(prism(Q, F(a), F(b), shade(Q, i % 2 ? 0.97 : 1.03)));
         for (const q of [0.12, 0.88]) for (const v of [0.12, 0.88]) o.push(Q.orientedBox(0.026, 0.026, 0.012, at(lerp(a, b, q), 0.004, lerp(y0, yh, v)), out, Q.METAL)); }
-      if (H > 0.35) digits(Q, o, '110', h * 0.62, (u, v) => ({ c: at(0.52 + s * u / len, 0.005, (y0 + yh) / 2 + v), n: out.clone() }));
       for (const u of [0.25, 0.8]) o.push(bar(Q, at(u, -0.28, y0 - 0.02), at(u, -0.62, y0 - 0.02), 0.03, Q.METAL));
       for (const y of [yh - 0.04, y0 + 0.08]) o.push(bar(Q, at(0.98, -0.1, y), V(s * 0.5 * R, y, tz - tu.Lr * 1.12 - 0.4), 0.02, Q.PAINT)); } // pipes back to the cage
     // eight smoke launchers standing behind the left wedges

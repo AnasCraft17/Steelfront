@@ -21,6 +21,19 @@ const P = {
   ext: '<path d="M8 10.5a3 3 0 0 1 6 0V21H8zM11 7.5V5M8.5 5H14l4 2.5M8 5C5.5 5.5 4.5 7.5 4.5 10.5M8 14h6M8 17.5h6"/>',
   repair: '<path d="M20.5 6.8a5 5 0 0 1-6.7 5.7L7 19.3a2 2 0 0 1-2.8-2.8L11 9.7A5 5 0 0 1 16.7 3L13.9 5.8l.6 3.2 3.2.6z"/>',
   med: '<rect x="3" y="6.5" width="18" height="13.5" rx="1.8"/><path d="M8.5 6.5V4h7v2.5M12 9.8v7M8.5 13.3h7"/>',
+  home: '<path d="M4 11a8 8 0 1 1 1.5 6"/><path d="M3.5 5.5V11H9"/>',
+  place: '<path d="M12 21c-4.5-5-6.5-8.3-6.5-11.3a6.5 6.5 0 0 1 13 0c0 3-2 6.3-6.5 11.3z"/><circle cx="12" cy="9.7" r="2.3"/>',
+  target: '<path d="M2.5 13.5h19l-2 4.5h-15zM6.5 13.5l1.3-4.5h7l1.2 4.5M14.9 10.8H22"/><path d="M7 18v.1M12 18v.1M17 18v.1"/>',
+  count: '<rect x="3" y="4" width="7" height="7" rx="1"/><rect x="14" y="4" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M17.5 14v7M14 17.5h7"/>',
+  move: '<path d="M4 8h13M13.5 4.5 17 8l-3.5 3.5M20 16H7M10.5 12.5 7 16l3.5 3.5"/>',
+  dist: '<path d="M3 6v12M21 6v12M3 12h18M7 8.5 3.5 12 7 15.5M17 8.5l3.5 3.5-3.5 3.5"/>',
+  angle: '<path d="M20 19H4L15 5"/><path d="M12.5 19a8.5 8.5 0 0 0-3.2-6.6"/>',
+  order: '<path d="m12 3 3 5H9zM5.5 13l3 5h-6zM18.5 13l3 5h-6z"/>',
+  gap: '<path d="M12 3v18M8.5 6.5 12 3l3.5 3.5M8.5 17.5 12 21l3.5-3.5M4 12h4M16 12h4"/>',
+  clear: '<path d="M4 6.5h16M9 6.5V4h6v2.5M6.5 6.5l1 14h9l1-14M10.3 10.5v6M13.7 10.5v6"/>',
+  grip: '<path d="M9 6v.1M15 6v.1M9 12v.1M15 12v.1M9 18v.1M15 18v.1" stroke-width="3"/>',
+  up: '<path d="m6 15 6-6 6 6"/>',
+  down: '<path d="m6 9 6 6 6-6"/>',
 };
 // puts icon k into a button; name is what it does, for screen readers (translated by i18n.js)
 export function setIcon(el, k, name, n = '') { // n: a count under it
