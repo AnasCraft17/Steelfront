@@ -1039,11 +1039,28 @@ export class Tank {
   howitzerLoad(L) { const n = AMMO_ORDER.reduce((a, k) => a + (L[k] || 0), 0); if (this.M.rocket) { this.hLoad = { HE: n ? this.M.rocket * 3 : 0, SMOKE: 0 }; return; } // (a rocket lorry: three salvoes, one of them on the rails)
     const sm = n ? Math.min(4, L.SMOKE || 0) : 0; this.hLoad = { HE: n ? 18 - sm : 0, SMOKE: sm }; }
   // the spade: down when wanted and the lorry stands still; it cannot drive until it is up again
+  // (a gun whose mount has reached its stop: the jacks come up, the vehicle turns itself towards the target, and they go down again)
+  artyTurn(dt) {
+    const A = this.artyAim, L = this.M.travLim, dv = this.M.drive || 'track', SG = this.M.steering, tn = SG ? SG.turn : 1; let T = this.aTurn;
+    if (!L || !this.faceAim || !A || !this.indirect || !this.alive || !this.engineOn || this.puppet || !this.canDrive() || dv === 'wheel' && Math.abs(tn) < 0.03) { this.aTurn = null; return null; }
+    const l = A.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()), off = Math.atan2(l.x, l.z);
+    if (!T) { if (Math.abs(off) <= L + 0.003) return null; T = this.aTurn = { w: dv === 'track' ? 0 : 1, d: 0, t: 0 }; } // w: which way a wheeled one is rolling
+    if (Math.abs(off) < Math.max(0.3 * L, L - 0.2)) { this.aTurn = null; return null; }
+    T.off = off; return T;
+  }
+  artyDrive(dt, T) {
+    const I = this.input, s = THREE.MathUtils.clamp(-(T.off * 2.2 + this.yawRate * 0.7), -1, 1); I.brake = false; I.throttle = 0; I.steer = Math.abs(s) < 0.25 ? 0.25 * Math.sign(s) : s; if (!T.w) return;
+    // wheels do not turn on the spot: forwards and backwards in short arcs, the other way after 6 m, at an obstacle or before deep water
+    T.t += dt; T.d += Math.abs(this.v) * dt; const f = this.forward, x = this.pos.x + f.x * T.w * 9, z = this.pos.z + f.z * T.w * 9;
+    if (T.d > 6 || T.t > 2.5 && Math.abs(this.v) < 0.2 || this.game.world.groundAt(x, z, this.y + 3) < WATER_Y - 0.6 && T.t > 0.5) { T.w = -T.w; T.d = T.t = 0; }
+    const tn = this.M.steering ? this.M.steering.turn : 1; I.throttle = 0.5 * T.w; I.steer = -Math.sign(T.off) * T.w * (tn < 0 ? -1 : 1);
+  }
   deployUpdate(dt) {
     if (!this.M.howitzer) return;
-    const want = this.deployWant && this.alive, still = Math.abs(this.v) < 0.4 && !this.airborne;
+    const turn = this.artyTurn(dt); if (turn && !this.spade) this.deploy = 0;
+    const want = this.deployWant && this.alive && !turn, still = Math.abs(this.v) < 0.4 && !this.airborne;
     if (want && (still || this.deploy > 0)) this.deploy = Math.min(1, this.deploy + dt / 2.4); else if (!want && this.alive) this.deploy = Math.max(0, this.deploy - dt / 1.8);
-    if (want || this.deploy > 0) { this.input.throttle = 0; this.input.steer = 0; this.input.brake = true; }
+    if (want || this.deploy > 0) { this.input.throttle = 0; this.input.steer = 0; this.input.brake = true; } else if (turn) this.artyDrive(dt, turn);
   }
   update(dt) {
     this.deployUpdate(dt);
@@ -1070,7 +1087,8 @@ export class Tank {
     const driverPenalty = driveFactor(this);
     thr *= driverPenalty; steer *= driverPenalty;
     // automatic gear selection
-    if (!this.manual && this.alive) {
+    const man = this.manual && !this.aTurn;
+    if (!man && this.alive) {
       const v = this.v;
       const NI = this.NI, GR = this.GEARS, top0 = GR.length - 1;
       if (thr > 0.05 && this.gear <= NI && v > -0.6) this.shift(NI + 1 - this.gear);
@@ -1142,7 +1160,7 @@ export class Tank {
     // brakes, rolling resistance, water drag (per track)
     // analog braking: stick against the direction of travel brakes in proportion to how far it is pulled
     // (full service brake at ~65 % travel); once stopped the gearbox drops into reverse / first and it drives off
-    const opposing = !this.manual ? ((dir > 0 && thr < -0.05 && this.v > 0.6) || (dir < 0 && thr > 0.05 && this.v < -0.6))
+    const opposing = !man ? ((dir > 0 && thr < -0.05 && this.v > 0.6) || (dir < 0 && thr > 0.05 && this.v < -0.6))
       : this.gear !== NI && ((dir > 0 && thr < -0.05) || (dir < 0 && thr > 0.05));
     const brakeK = inp.brake || !this.alive ? 1 : opposing ? Math.min(1, (Math.abs(thr) - 0.05) / 0.6) : 0.1;
     const brakeOn = inp.brake || !this.alive || opposing;
@@ -1602,6 +1620,44 @@ export class Tank {
     const s = (a, b) => { const x = Math.max(0, Math.min(1, (L.up - a) / (b - a))); return x * x * (3 - 2 * x); }; L.g.rotation.x = L.down * (1 - s(0, 0.75)); L.c.rotation.z = 2.5 * (1 - s(0.7, 1));
     if (L.fire > 0 && L.up <= 0.4) { L.fire -= dt; if (!this.alive || !this.loaded) L.fire = 0; else if (L.fire < 2.4 && Math.abs(this.turretRate || 0) + Math.abs(this.elevRate || 0) < 0.02 || L.fire <= 0) { L.fire = 0; if (this.fireMain() && this.isPlayer) this.game.crewVoice('fire'); } }
   }
+  // ---- the barrel against walls and buildings
+  gunLine(yaw, elev) { // from the trunnions to the muzzle, for a lay of the gun
+    const G = this._gl || (this._gl = { a: new THREE.Vector3(), b: new THREE.Vector3(), q: new THREE.Quaternion(), e: new THREE.Euler() }), M = this.M, P = M.turretPivot, g = M.gunPivot, z = M.muzzle, sy = Math.sin(yaw), cy = Math.cos(yaw), HA = M.hullAim ? elev : 0, el = elev - HA;
+    const ox = g.x - P.x, oz = g.z - P.z, mx = ox + z.x - g.x, l = z.z - g.z, h = z.y - g.y, my = g.y + l * Math.sin(el) + h * Math.cos(el), mz = oz + l * Math.cos(el) - h * Math.sin(el);
+    G.q.setFromEuler(G.e.set(-this.pitch - HA, this.yaw, this.roll, 'YXZ')); G.a.set(P.x + ox * cy + oz * sy, g.y, P.z - ox * sy + oz * cy); G.b.set(P.x + mx * cy + mz * sy, my, P.z - mx * sy + mz * cy);
+    for (const v of [G.a, G.b]) { v.multiplyScalar(S).applyQuaternion(G.q); v.x += this.pos.x; v.y += this.y; v.z += this.pos.z; } return G;
+  }
+  gunAt(yaw, elev) { const G = this.gunLine(yaw, elev); return this.game.world.gunHit(this._gs2.l, G.a, G.b, 0.13); }
+  // Driven or turned into a wall: along the wall the turret is swung aside, square on the barrel stops the vehicle. Returns whether
+  // there is anything within the barrel's reach at all
+  gunWall(dt, held) {
+    const q = this._gs2 || (this._gs2 = { x: NaN, z: 0, l: [] }), M = this.M, w = this.game.world; if (!this.alive || !w.gunHit || w.queryBlocks === undefined) { q.l = []; return false; }
+    if (!(Math.hypot(q.x - this.pos.x, q.z - this.pos.z) < 1)) { q.x = this.pos.x; q.z = this.pos.z; q.l = w.gunSolids(q.x, q.z, (Math.hypot(M.muzzle.x, M.muzzle.z - M.turretPivot.z) + Math.abs(M.turretPivot.z)) * S + 1.5); }
+    if (!q.l.length) return false;
+    const h = this.gunAt(this.turretYaw, this.gunElev); if (!h || h.pen < 0.005) return true;
+    const A = this.yaw + this.turretYaw, side = h.nx * Math.cos(A) - h.nz * Math.sin(A); // how much of the push is across the barrel
+    if (Math.abs(side) > 0.5 && !held && !M.hullAim) {
+      const m = dt * (2 + Math.abs(this.yawRate) * 1.5 + Math.abs(this.v) / Math.max(1, h.s) * 1.5), d = THREE.MathUtils.clamp(h.pen / (Math.max(1, h.s) * side), -m, m); let y = this.turretYaw + d; if (M.travLim) y = THREE.MathUtils.clamp(y, -M.travLim, M.travLim);
+      const n = this.gunAt(y, this.gunElev); if (!n || n.pen < h.pen - 1e-4) { this.turretYaw = wrap(y); this.gunElev = Math.max(this.gunElev, this.depressionAt(this.turretYaw)); return true; } }
+    const sp = Math.abs(this.v); if (h.obj.kind !== 'bld' && sp > 1.8 && w.damageBlock(h.obj, sp * 38 * (this.mass / 62000), this.forward)) { this.vL *= 0.9; this.vR *= 0.9; w.flush(); return true; }
+    const k = Math.min(h.pen, dt * (3 + sp * 1.5)); this.pos.x += h.nx * k; this.pos.z += h.nz * k;
+    if (this.v * (this.forward.x * h.nx + this.forward.z * h.nz) < 0) { if (sp > 3) this.shake(0.4); this.vL *= 0.2; this.vR *= 0.2; }
+    return true;
+  }
+  // is it still worth going round: a wall on the short way, none where the gun is to point?
+  gunBetween(dy) {
+    this.gunTry = 0.4; if (this.gunAt(this.turretYaw + dy, this.gunElev)) return false;
+    for (let a = 0.06; a < Math.abs(dy); a += 0.06) if (this.gunAt(this.turretYaw + Math.sign(dy) * a, this.gunElev)) return true; return false;
+  }
+  // the turret's next step, held back by a wall; with the way round the other side free it goes there instead
+  gunStep(st, dy, dt, TL) {
+    const cur = this.gunAt(this.turretYaw, this.gunElev), p = (cur ? cur.pen : 0) + 0.002, bad = a => { const h = this.gunAt(a, this.gunElev); return h && h.pen > p; };
+    if (!st || !bad(this.turretYaw + st)) { this.gunStuck = Math.max(0, (this.gunStuck || 0) - dt * 2); if (!this.gunStuck) this.gunSaid = false; return st; }
+    this.gunStuck = Math.min(4, (this.gunStuck || 0) + dt); this.gunRound = 0;
+    if (!TL && (this.gunTry = (this.gunTry || 0) - dt) <= 0) { this.gunTry = 0.4; const s = -Math.sign(dy), far = Math.PI * 2 - Math.abs(dy); let free = true; for (let a = 0.06; free && a < far; a += 0.06) free = !bad(this.turretYaw + s * a); if (free && !bad(this.turretYaw + dy)) this.gunRound = s; }
+    if (this.isPlayer && !this.gunRound && this.gunStuck > 0.4 && !this.gunSaid) { this.gunSaid = true; this.game.msg('Meriam tertahan bangunan', 1.8); }
+    return 0;
+  }
   turretUpdate(dt) {
     const drive = this.modules.turretDrive.hp;
     let rate = THREE.MathUtils.degToRad(this.M.trav || 40) * (drive <= 0 ? 0.12 : drive < 50 ? 0.5 : 1) * turretFactor(this);
@@ -1616,14 +1672,17 @@ export class Tank {
     let AL = null; if (this.artyAim) { AL = this.artyAim.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()); }
     // desired local angles from world aim
     const desiredYaw = AL ? Math.atan2(AL.x, AL.z) : wrap(this.aimYaw - this.yaw);
-    const LO = this.tl ? this.lockUpdate(dt, desiredYaw) : 0; if (LO === 2) rate = erate = 0;
+    const LO = this.tl ? this.lockUpdate(dt, desiredYaw) : 0, wall = this.gunWall(dt, LO > 0); if (LO === 2) rate = erate = 0;
     if (this.isPlayer && this.M.addRk && this.M.addRk.lim) { const off = Math.abs(wrap(desiredYaw)) > this.M.addRk.lim + 0.03; if (off && !this.limSaid && Math.abs(this.turretYaw) > this.M.addRk.lim - 0.02) { this.limSaid = true; this.game.msg('Turret terhalang peluncur roket', 1.8); } else if (!off) this.limSaid = false; }
-    const TL = this.M.travLim, dy = LO === 1 ? wrap(-this.turretYaw) : TL ? THREE.MathUtils.clamp(desiredYaw, -TL, TL) - this.turretYaw : wrap(desiredYaw - this.turretYaw); // (a limited mount never takes the way round the back)
+    const TL = this.M.travLim;
+    let dy = LO === 1 ? wrap(-this.turretYaw) : TL ? THREE.MathUtils.clamp(desiredYaw, -TL, TL) - this.turretYaw : wrap(desiredYaw - this.turretYaw); // (a limited mount never takes the way round the back)
     if (!this.gunSet) { this.gunSet = true; if (this.depressionAt(this.turretYaw) > this.gunElev) this.restGun(); }
+    if (this.gunRound) { if (!wall || LO || Math.abs(dy) < 0.03 || (this.gunTry -= dt) <= 0 && !this.gunBetween(dy)) this.gunRound = 0; else if (Math.sign(dy) !== this.gunRound) dy = this.gunRound * (Math.PI * 2 - Math.abs(dy)); } // (round the other way, a wall being in between)
     let st = THREE.MathUtils.clamp(dy, -rate * dt, rate * dt);
     // the gun is lifted over whatever stands in its way (a cab, a hatch, the engine deck) before the turret swings it there
     const way = this.depressionOver(this.turretYaw, dy), nextE = this.depressionAt(this.turretYaw + st);
     if (nextE > this.gunElev + 0.003 && nextE > this.depressionAt(this.turretYaw) + 1e-4) st = 0;
+    if (wall) st = this.gunStep(st, dy, dt, TL); else { this.gunStuck = 0; this.gunSaid = false; }
     this.turretYaw = wrap(this.turretYaw + st); this.turretRate = st / dt;
     if (this.M.travLim) { const l = this.M.travLim, c = THREE.MathUtils.clamp(this.turretYaw, -l, l); if (c !== this.turretYaw) { this.turretYaw = c; this.turretRate = 0; } } // casemate: limited traverse
     // pitch of hull along the turret direction
@@ -1631,7 +1690,8 @@ export class Tank {
     const LK = this.ln && this.ln.on && this.M.addRk.link && this.ln.we !== undefined; // the salvo lays the gun: the rockets are linked to it
     const low = loadElev(this); if (this.hbr && this.loading) erate *= 1.7; // (a howitzer is let down to load it)
     const desiredElev = THREE.MathUtils.clamp(Math.min(low === null ? 9 : low, LO === 1 ? 0 : LK ? this.ln.we : AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong), Math.max(way, THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
-    const de = THREE.MathUtils.clamp(desiredElev - this.gunElev, -erate * dt, erate * dt);
+    let de = THREE.MathUtils.clamp(desiredElev - this.gunElev, -erate * dt, erate * dt);
+    if (wall && Math.abs(de) > 1e-5) { const a = this.gunAt(this.turretYaw, this.gunElev), b = this.gunAt(this.turretYaw, this.gunElev + de); if (b && b.pen > (a ? a.pen : 0) + 0.002) de = 0; }
     this.gunElev += de; this.elevRate = de / dt;
     if (!stab) this.aimPitch = this.gunElev + hullPitchAlong + (this.aimPitch - this.gunElev - hullPitchAlong) * 0.98;
   }
@@ -1695,6 +1755,7 @@ export class Tank {
   // ready for an indirect shot: null, or why not
   artyWait() {
     const S = this.artyAim; if (!S) return this.artyWhy || 'Di luar jangkauan';
+    if (this.aTurn) return 'Kendaraan berputar ke arah sasaran';
     if (S.direct || (this.M.rocket && !this.deployWant)) { if (Math.abs(this.v) > 1.5) return 'Berhenti dulu'; } // (rockets can be let off without the jacks, less evenly; so can a howitzer at a target near by)
     else if (this.deploy < 1) return Math.abs(this.v) > 0.4 ? 'Berhenti dulu' : this.spade ? 'Menurunkan kaki penahan' : 'Menyiapkan tembakan';
     const l = S.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()), e = Math.asin(THREE.MathUtils.clamp(l.y, -1, 1)) * 180 / Math.PI;

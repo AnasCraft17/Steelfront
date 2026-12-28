@@ -123,7 +123,7 @@ export class AI {
       if (slow) throttle = 0;
       // stuck detection
       if (speed > 0.3 && Math.abs(t.v) < 0.4) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
-      if (this.stuckT > 2.5) { this.reverseT = 2.2; this.stuckT = 0; this.strafe = -this.strafe; }
+      if (this.stuckT > 2.5 || t.gunStuck > 2.5 && this.reverseT <= 0) { t.gunStuck = 0; /* or the barrel held by a wall */ this.reverseT = 2.2; this.stuckT = 0; this.strafe = -this.strafe; }
       if (this.reverseT > 0) { this.reverseT -= dt; throttle = -0.7; steer = this.crossing ? 0 : this.strafe * 0.8;
         if (probe(Math.PI, 8) || probe(Math.PI, 14)) { throttle = 0.4; this.reverseT = 0; } } // water / wall behind: don't back into it
       // backing off / creeping with the gear in reverse: same check behind

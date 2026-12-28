@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 173, title: "Laras tidak tembus bangunan dan tombol berlogo", items: [
+    "Laras meriam tidak lagi menembus bangunan: turret berhenti di dinding, atau berputar lewat sisi lain bila jalannya kosong. Berlaku untuk pemain dan AI.",
+    "Bila tank maju dengan laras menghadap dinding, tank berhenti saat ujung laras menyentuhnya. Bila larasnya menyerempet sudut bangunan, turret terdorong ke samping.",
+    "Mode artileri: bila putaran meriam sudah mentok, kendaraan berbelok sendiri ke arah sasaran lalu menurunkan kaki penahannya lagi. Truk roket maju mundur pendek untuk berputar.",
+    "Tombol di layar kini memakai logo: tembak, bidik, zoom, kamera, mesin, komandan, asap, MG, pemadam, dan lainnya. Logo mesin berwarna oranye saat mesin mati.",
+  ] },
   { id: 172, title: "Autoloader 183 mm dan bangunan baru", items: [
     "Autoloader penghancur tank 183 mm kini benar-benar mengambil selongsong bubuk dari rak di sebelah kiri: cakar tiga jari turun ke tabung, menjepit pangkal selongsong, dan menariknya keluar.",
     "Lengannya lalu mengangkat selongsong, menyeberang ke belakang laras, dan meletakkannya di baki. Setelah cakar lepas dan naik, pendorong memasukkannya ke laras.",

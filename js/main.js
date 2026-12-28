@@ -996,9 +996,10 @@ class Game {
     if (!P || this.paused) return;
     const d = I.driveOut;
     const own = P.M.hullTurn && P.alive && Math.abs(d.x) < 0.1 && Math.abs(d.y) < 0.1, face = () => { const e = Math.atan2(Math.sin(P.aimYaw - P.yaw), Math.cos(P.aimYaw - P.yaw)); P.input.steer = Math.abs(e) < 0.012 ? 0 : THREE.MathUtils.clamp(-(e * 2.2 + (P.yawRate || 0) * 0.7), -1, 1); }; // (a gun fixed in the hull: standing still, the vehicle turns itself to the aim)
-    if (this.view === 'free' || this.view === 'arty') { P.input.throttle = 0; P.input.steer = 0; if (own && !P.M.hullAim && P.artyAim && this.view === 'arty') face(); }
+    if (this.view === 'free' || this.view === 'arty') { P.input.throttle = 0; P.input.steer = 0; }
     else { P.input.throttle = d.y; P.input.steer = d.x;
-      if (own && (!this.look || this.look.hold && !P.M.hullAim)) face(); }
+      if (own && !this.look) face(); }
+    P.faceAim = this.view === 'arty' || !!(this.look && this.look.hold) && Math.hypot(d.x, d.y) < 0.15; // (artillery laid from above: the vehicle turns itself when the mount is at its stop)
     P.input.brake = I.isHeld('brake');
     P.input.mg = (I.isHeld('mg') || P.M.mgun && this.view !== 'loader' && I.isHeld('fire')) && this.view !== 'free' && !P.M.howitzer; // (an artillery lorry has no machine gun)
     // aim

@@ -1,5 +1,6 @@
 // HUD: gunner primary sight, driver / commander / loader interior instrument panels,
 // module damage diagram, minimap, status readouts and hit reports.
+import { setIcon } from './icons.js';
 import { reliefIn, loadFactor } from './relief.js';
 import { cmdOut, CMD_NEAR } from './hatch.js';
 import { pick } from './i18n.js';
@@ -43,13 +44,15 @@ export class HUD {
   drawShells() {
     const P = this.g.player;
     const hw = !!P.M.howitzer, mb = this.g.input.btnEls && this.g.input.btnEls.mg; if (mb) mb.style.visibility = hw || P.M.mgun ? 'hidden' : '';
-    const fb = this.g.input.btnEls && this.g.input.btnEls.fire; if (fb) { const t = P.M.mgun ? 'TEMBAK\n' + P.mgAmmo + (P.mgHeat > 0.7 ? '\nPANAS' : '') : 'TEMBAK'; if (fb._t !== t) { fb.textContent = fb._t = t; fb.style.whiteSpace = 'pre'; } }
-    const sb = this.g.input.btnEls && this.g.input.btnEls.sight; if (sb) { const t = hw ? (this.g.view === 'arty' || this.g.view === 'gunner' ? 'KEMBALI' : 'ARTILERI') : 'SIGHT'; if (sb._t !== t) { sb.textContent = sb._t = t; sb.style.fontSize = hw ? '10px' : ''; } }
+    const fb = this.g.input.btnEls && this.g.input.btnEls.fire; if (fb) { setIcon(fb, 'fire', 'TEMBAK', P.M.mgun ? P.mgAmmo : ''); fb.classList.toggle('hot', !!P.M.mgun && P.mgHeat > 0.7); }
+    const V = this.g.view, sb = this.g.input.btnEls && this.g.input.btnEls.sight; if (sb) { if (!hw) setIcon(sb, 'sight', 'SIGHT'); else if (V === 'arty' || V === 'gunner') setIcon(sb, 'back', 'KEMBALI'); else setIcon(sb, 'arty', 'ARTILERI'); }
     const lb = this.g.input.btnEls && this.g.input.btnEls.look; if (lb) { lb.style.visibility = this.g.view === 'arty' ? 'hidden' : ''; lb.classList.toggle('on', !!this.g.look); }
-    const cb = this.g.input.btnEls && this.g.input.btnEls.cam; if (cb) { const t = this.g.view === 'arty' ? (CFG_S.artyCam === 'drone' ? 'KAMERA\nINFRARED' : 'KAMERA\nDRONE') : hw ? (this.g.view === 'gunner' ? 'ARTILERI' : 'BIDIK\nDEKAT') : 'KAMERA'; if (cb._t !== t) { cb.textContent = cb._t = t; cb.style.whiteSpace = 'pre'; cb.classList.toggle('camSw', t !== 'KAMERA'); } } // (names the picture it changes to)
-    const kb = this.g.input.btnEls && this.g.input.btnEls.cmd; if (kb) { kb.style.visibility = P.lid && P.alive ? '' : 'hidden'; const t = P.cmdIn ? 'KOMANDAN\nKELUAR' : 'KOMANDAN\nMASUK'; if (kb._t !== t) { kb.textContent = kb._t = t; kb.style.whiteSpace = 'pre'; kb.style.fontSize = '8px'; } kb.classList.toggle('on', !P.cmdIn); }
-    const rb = this.g.input.btnEls && this.g.input.btnEls.rkt, L = P.ln; if (rb) { rb.style.visibility = L && this.g.view !== 'arty' ? '' : 'hidden'; if (L) { const t = L.on ? 'STOP\n' + L.n : 'ROKET\n' + L.n + '+' + L.res; if (rb._t !== t) { rb.textContent = rb._t = t; rb.style.whiteSpace = 'normal'; rb.style.fontSize = '10px'; } rb.classList.toggle('on', L.on); } }
-    const gb = this.g.input.btnEls && this.g.input.btnEls.smk; if (gb) { gb.style.visibility = P.M.smokeL && this.g.view !== 'arty' ? '' : 'hidden'; const w = P.smkN > 0 && P.smkCd > 0, t = 'ASAP\n' + (w ? Math.ceil(P.smkCd) + ' s' : P.smkN); if (gb._t !== t) { gb.textContent = gb._t = t; gb.style.whiteSpace = 'pre'; gb.style.fontSize = '10px'; gb.style.opacity = w || !P.smkN ? 0.5 : ''; } }
+    const cb = this.g.input.btnEls && this.g.input.btnEls.cam; if (cb) { // (shows the picture it changes to)
+      if (V === 'arty') { if (CFG_S.artyCam === 'drone') setIcon(cb, 'ir', 'KAMERA\nINFRARED'); else setIcon(cb, 'drone', 'KAMERA\nDRONE'); } else if (!hw) setIcon(cb, 'cam', 'KAMERA'); else if (V === 'gunner') setIcon(cb, 'arty', 'ARTILERI'); else setIcon(cb, 'sight', 'BIDIK DEKAT'); }
+    const eb = this.g.input.btnEls && this.g.input.btnEls.engine; if (eb) eb.classList.toggle('off', !P.engineOn);
+    const kb = this.g.input.btnEls && this.g.input.btnEls.cmd; if (kb) { kb.style.visibility = P.lid && P.alive ? '' : 'hidden'; if (P.cmdIn) setIcon(kb, 'cmdOut', 'KOMANDAN KELUAR'); else setIcon(kb, 'cmdIn', 'KOMANDAN MASUK'); kb.classList.toggle('on', !P.cmdIn); }
+    const rb = this.g.input.btnEls && this.g.input.btnEls.rkt, L = P.ln; if (rb) { rb.style.visibility = L && this.g.view !== 'arty' ? '' : 'hidden'; if (L) { if (L.on) setIcon(rb, 'stop', 'STOP', L.n); else setIcon(rb, 'rocket', 'ROKET', L.n + '+' + L.res); rb.classList.toggle('on', L.on); } }
+    const gb = this.g.input.btnEls && this.g.input.btnEls.smk; if (gb) { gb.style.visibility = P.M.smokeL && this.g.view !== 'arty' ? '' : 'hidden'; const w = P.smkN > 0 && P.smkCd > 0; setIcon(gb, 'smoke', 'ASAP', w ? Math.ceil(P.smkCd) + ' s' : P.smkN); const o = w || !P.smkN ? 0.5 : ''; if (gb._o !== o) gb.style.opacity = gb._o = o; }
     for (const k of AMMO_ORDER) {
       const b = this.shellEls[k]; if (P.M.noGun) { b.style.display = 'none'; continue; } b.style.display = hw && k !== 'HE' && (k !== 'SMOKE' || P.M.rocket) ? 'none' : '';
       b.classList.toggle('sel', P.selAmmo === k);
@@ -66,7 +69,7 @@ export class HUD {
     { const mb = document.getElementById('btnMed'); mb.classList.toggle('hidden', !(P.medkits > 0 || P.healing > 0)); document.getElementById('medN').textContent = P.medkits; document.getElementById('medBar').style.width = P.healing > 0 ? Math.round((1 - P.healing / MED_TIME) * 100) + '%' : '0'; mb.classList.toggle('alert', P.medkits > 0 && P.alive && !(P.healing > 0) && P.needsMed()); }
     document.getElementById('repBar').style.width = P.repairing > 0 ? Math.round((1 - P.repairing / REPAIR_TIME) * 100) + '%' : '0';
     document.getElementById('btnRep').classList.toggle('alert', P.repairKits > 0 && !(P.repairing > 0) && P.alive && (P.modules.trackL.hp <= 0 || P.modules.trackR.hp <= 0 || P.modules.engine.hp <= 0 || P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0));
-    const mg = this.g.input.btnEls && this.g.input.btnEls.mg; if (mg) { const t = 'MG\n' + P.mgAmmo + (P.mgHeat > 0.7 ? '\nPANAS' : ''); if (mg._t !== t) mg.textContent = mg._t = t; }
+    const mg = this.g.input.btnEls && this.g.input.btnEls.mg; if (mg) { setIcon(mg, 'mg', 'MG', P.mgAmmo); mg.classList.toggle('hot', P.mgHeat > 0.7); }
   }
   resize() {
     const r = Math.min(2, devicePixelRatio || 1);

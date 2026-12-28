@@ -1,19 +1,20 @@
 // Unified input: touch (joystick, aim pad, customisable buttons), keyboard + mouse, Bluetooth/USB gamepads.
 import { S, save } from './config.js';
+import { setIcon } from './icons.js';
 
 export const BUTTONS = [ // mobile tank-game placement (fractions of the screen); sizes kept small so the view stays clear
-  { id: 'fire', label: 'TEMBAK', big: true, sz: 80, x: 0.885, y: 0.72 },
-  { id: 'mg', label: 'MG', hold: true, sz: 48, x: 0.76, y: 0.78 },
-  { id: 'sight', label: 'SIGHT', sz: 48, x: 0.955, y: 0.5 },
-  { id: 'zoom', label: 'ZOOM', sz: 42, x: 0.8, y: 0.52 },
-  { id: 'look', label: 'BEBAS', sz: 42, x: 0.878, y: 0.44 }, // free camera: look round while the gun stays where it was laid
-  { id: 'rkt', label: 'ROKET', sz: 46, x: 0.79, y: 0.65 }, // the launcher added to a tank (only shown with one)
-  { id: 'smk', label: 'ASAP', sz: 44, x: 0.715, y: 0.64 }, // smoke grenades (only shown with launchers)
-  { id: 'gearDown', label: 'GIGI −', sq: true, sz: 40, x: 0.28, y: 0.6 },
-  { id: 'gearUp', label: 'GIGI +', sq: true, sz: 40, x: 0.34, y: 0.6 },
-  { id: 'cam', label: 'KAMERA', sq: true, sz: 40, x: 0.03, y: 0.24 }, // left column under the pause button (the hit camera has the top right)
-  { id: 'engine', label: 'MESIN', sq: true, sz: 40, x: 0.03, y: 0.36 },
-  { id: 'cmd', label: 'KOMANDAN', sq: true, sz: 40, x: 0.03, y: 0.48 }, // the commander goes down into the turret / comes up (hatch.js)
+  { id: 'fire', label: 'TEMBAK', icon: 'fire', big: true, sz: 80, x: 0.885, y: 0.72 },
+  { id: 'mg', label: 'MG', icon: 'mg', hold: true, sz: 48, x: 0.76, y: 0.78 },
+  { id: 'sight', label: 'SIGHT', icon: 'sight', sz: 48, x: 0.955, y: 0.5 },
+  { id: 'zoom', label: 'ZOOM', icon: 'zoom', sz: 42, x: 0.8, y: 0.52 },
+  { id: 'look', label: 'BEBAS', icon: 'look', sz: 42, x: 0.878, y: 0.44 }, // free camera: look round while the gun stays where it was laid
+  { id: 'rkt', label: 'ROKET', icon: 'rocket', sz: 46, x: 0.79, y: 0.65 }, // the launcher added to a tank (only shown with one)
+  { id: 'smk', label: 'ASAP', icon: 'smoke', sz: 44, x: 0.715, y: 0.64 }, // smoke grenades (only shown with launchers)
+  { id: 'gearDown', label: 'GIGI −', icon: 'gearDown', sq: true, sz: 40, x: 0.28, y: 0.6 },
+  { id: 'gearUp', label: 'GIGI +', icon: 'gearUp', sq: true, sz: 40, x: 0.34, y: 0.6 },
+  { id: 'cam', label: 'KAMERA', icon: 'cam', sq: true, sz: 40, x: 0.03, y: 0.24 }, // left column under the pause button (the hit camera has the top right)
+  { id: 'engine', label: 'MESIN', icon: 'engine', sq: true, sz: 40, x: 0.03, y: 0.36 },
+  { id: 'cmd', label: 'KOMANDAN', icon: 'cmdIn', sq: true, sz: 40, x: 0.03, y: 0.48 }, // the commander goes down into the turret / comes up (hatch.js)
 ];
 export const PAD_ACTIONS = [
   ['fire', 'Tembak'], ['zoom', 'Zoom / sight'], ['mg', 'Senapan mesin'], ['ammo', 'Ganti amunisi'], ['cam', 'Kamera / aim'], ['look', 'Kamera bebas'], ['brake', 'Rem'], ['rkt', 'Roket tambahan'], ['smk', 'Granat asap'],
@@ -41,7 +42,7 @@ export class Input {
     const root = document.getElementById('touch');
     this.btnEls = {};
     for (const b of BUTTONS) {
-      const el = document.createElement('button'); el.className = 'tb' + (b.big ? ' big' : '') + (b.sq ? ' sq' : ''); el.style.setProperty('--sz', (b.sz || 58) + 'px'); el.textContent = b.label; el.dataset.id = b.id;
+      const el = document.createElement('button'); el.className = 'tb' + (b.big ? ' big' : '') + (b.sq ? ' sq' : ''); el.style.setProperty('--sz', (b.sz || 58) + 'px'); el.dataset.id = b.id; if (b.icon) setIcon(el, b.icon, b.label); else el.textContent = b.label;
       root.appendChild(el); this.btnEls[b.id] = el;
       el.addEventListener('pointerdown', e => {
         e.preventDefault(); e.stopPropagation(); this.touchUsed = true;

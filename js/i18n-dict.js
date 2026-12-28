@@ -1509,4 +1509,6 @@ export const DICT = [
   ["Kota tua", "Old town", "Старый город"],
   ["Pangkalan militer", "Military base", "Военная база"],
   ["Kompleks gudang", "Depot area", "Склады"],
+  ["Meriam tertahan bangunan", "Gun blocked by a building", "Орудие упёрлось в здание"],
+  ["Kendaraan berputar ke arah sasaran", "Vehicle turning towards the target", "Машина поворачивается к цели"],
 ];

@@ -1017,6 +1017,24 @@ export class World {
     }
     return out;
   }
+  // ---------------- gun barrel contact ----------------
+  // what a barrel reaching r metres round (x, z) could touch: walls and buildings
+  gunSolids(x, z, r) { return [...this.queryBlocks(x, z, r).filter(b => !b.deck), ...this.queryProps(x, z, r).filter(o => o.kind === 'bld' && nearBld(o, x, z, r))]; }
+  // the barrel from p0 to p1, k metres thick: the deepest contact { nx, nz, pen, s: how far out along it (level), obj }, or null
+  gunHit(list, p0, p1, k) {
+    let best = null; const dx = p1.x - p0.x, dy = p1.y - p0.y, dz = p1.z - p0.z, L = Math.hypot(dx, dz); if (L < 0.3) return null;
+    for (const o of list) {
+      if (!o.alive) continue; const bld = o.kind === 'bld', T = bld && o.turned, C = T ? o.c0 : 1, S0 = T ? o.s0 : 0, X = T ? p0.x - o.x : p0.x, Z = T ? p0.z - o.z : p0.z;
+      const ax = X * C - Z * S0, az = X * S0 + Z * C, ux = (dx * C - dz * S0) / L, uz = (dx * S0 + dz * C) / L;
+      for (const b of bld && o.boxes || (T ? [{ x: 0, z: 0, hx: o.lx, hz: o.lz }] : [o])) {
+        const y0 = bld ? o.y : o.y - o.hy, y1 = bld ? o.y + (b.h && b !== o ? b.h : o.h) : o.y + o.hy; let a = 0, e = 1; // the part of it between the wall's foot and its top
+        if (Math.abs(dy) < 1e-4) { if (p0.y < y0 - k || p0.y > y1 + k) continue; } else { const t0 = (y0 - k - p0.y) / dy, t1 = (y1 + k - p0.y) / dy; a = Math.max(0, Math.min(t0, t1)); e = Math.min(1, Math.max(t0, t1)); if (a >= e) continue; }
+        const m = (a + e) / 2 * L, q = obbVsAabb(ax + ux * m, az + uz * m, ux, uz, -uz, ux, (e - a) / 2 * L, k, b.x, b.z, b.hx, b.hz); if (!q || best && q.pen <= best.pen) continue;
+        const s = Math.max(a * L, Math.min(e * L, (b.x - ax) * ux + (b.z - az) * uz)); best = { nx: q.nx * C + q.nz * S0, nz: -q.nx * S0 + q.nz * C, pen: q.pen, s, obj: o };
+      }
+    }
+    return best;
+  }
   // ---------------- debris ----------------
   initDebris(n) {
     this.dmax = n;
