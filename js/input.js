@@ -14,11 +14,12 @@ export const BUTTONS = [ // mobile tank-game placement (fractions of the screen)
   { id: 'gearUp', label: 'GIGI +', icon: 'gearUp', sq: true, sz: 40, x: 0.34, y: 0.6 },
   { id: 'cam', label: 'KAMERA', icon: 'cam', sq: true, sz: 40, x: 0.03, y: 0.24 }, // left column under the pause button (the hit camera has the top right)
   { id: 'engine', label: 'MESIN', icon: 'engine', sq: true, sz: 40, x: 0.03, y: 0.36 },
+  { id: 'spade', label: 'KAKI PENAHAN', icon: 'spadeDn', sq: true, sz: 40, x: 0.03, y: 0.6 }, // artillery: its rear support down / up (only shown with one)
   { id: 'cmd', label: 'KOMANDAN', icon: 'cmdIn', sq: true, sz: 40, x: 0.03, y: 0.48 }, // the commander goes down into the turret / comes up (hatch.js)
 ];
 export const PAD_ACTIONS = [
   ['fire', 'Tembak'], ['zoom', 'Zoom / sight'], ['mg', 'Senapan mesin'], ['ammo', 'Ganti amunisi'], ['cam', 'Kamera / aim'], ['look', 'Kamera bebas'], ['brake', 'Rem'], ['rkt', 'Roket tambahan'], ['smk', 'Granat asap'],
-  ['reload', 'Isi ulang'], ['pause', 'Jeda'], ['ext', 'Pemadam'], ['repair', 'Repair kit'], ['med', 'P3K'], ['gearUp', 'Gigi naik'], ['gearDown', 'Gigi turun'], ['cmd', 'Komandan masuk / keluar'],
+  ['reload', 'Isi ulang'], ['pause', 'Jeda'], ['ext', 'Pemadam'], ['repair', 'Repair kit'], ['med', 'P3K'], ['gearUp', 'Gigi naik'], ['gearDown', 'Gigi turun'], ['cmd', 'Komandan masuk / keluar'], ['spade', 'Kaki penahan'],
 ];
 
 export class Input {
@@ -110,7 +111,7 @@ export class Input {
   // ---------------- keyboard & mouse ----------------
   bindKeys() {
     const map = { Space: 'brake', KeyM: 'mg', Enter: 'fire' };
-    const press = { KeyR: 'reload', KeyC: 'cam', KeyB: 'look', KeyN: 'rkt', KeyJ: 'smk', KeyE: 'swap', KeyF: 'engine', KeyK: 'cmd', KeyG: 'gearUp', KeyT: 'gearDown', KeyX: 'ext', KeyH: 'repair', KeyV: 'med', KeyZ: 'zoom', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', Digit4: 'ammo4', KeyQ: 'ammo', Escape: 'pause', KeyP: 'pause', ShiftLeft: 'sight', ShiftRight: 'sight', Tab: 'sight' };
+    const press = { KeyR: 'reload', KeyC: 'cam', KeyB: 'look', KeyN: 'rkt', KeyJ: 'smk', KeyE: 'swap', KeyF: 'engine', KeyK: 'cmd', KeyL: 'spade', KeyG: 'gearUp', KeyT: 'gearDown', KeyX: 'ext', KeyH: 'repair', KeyV: 'med', KeyZ: 'zoom', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', Digit4: 'ammo4', KeyQ: 'ammo', Escape: 'pause', KeyP: 'pause', ShiftLeft: 'sight', ShiftRight: 'sight', Tab: 'sight' };
     addEventListener('keydown', e => {
       if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
       if (e.code === 'Tab') e.preventDefault();

@@ -260,7 +260,7 @@ export const PRESETS = {
     hull: { L: 7.35, W: 1.5, H: 0.72, clr: 0.5, nose: 0.4, rnose: 0.5, ufA: 0, lfA: 20, urA: 0, lrA: 20, sideA: 0, spon: false, mat: 'rha', t: { uf: 15, lf: 8, side: 10, roof: 8, floor: 6, rear: 8 }, skirt: 0, engFront: true, cab: 'sdkfz8' },
     run: { n: 6, D: 0.92, tw: 0.4, susp: 'torsion', steerAx: 1, halfLen: 0.66, lay: 'inter', rn: 0, wm: 'spoke', fender: 'none', tt: 'block', tr: 'holes', fw: { D: 1.2, w: 0.3 }, tl: 4.2, tz: 0.1, se: { rs: 0.47, ri: 0.43, ys: 0.68, yi: 0.64, sf: 1, f: 0.86, r: 0.8 } },
     eng: 'hl85', trans: 'sync5', vmax: 51,
-    tur: { type: 'open', ring: 1.2, W: 1.3, Lf: 0.6, Lr: 0.6, H: 1.5, fA: 0, sA: 0, rA: 0, z: -0.86, bustle: 0, mat: 'rha', t: { f: 10, s: 8, r: 8, u: 5 } },
+    tur: { type: 'open', ring: 1.2, W: 1.3, Lf: 0.6, Lr: 0.6, H: 1.5, fA: 0, sA: 0, rA: 0, z: -1.95, bustle: 0, mat: 'rha', t: { f: 10, s: 8, r: 8, u: 5 } },
     gun: { id: 'flak18', L: 56, brake: 'none', evac: 'none', sleeve: false, mrs: false }, crew: { auto: false }, add: { era: 'none', slat: false, app: 0, spare: false, mg: false, det: false, smoke: false } }),
   strv103: T({ name: 'Strv 103 (S-Tank)', drive: 'track',
     hull: { L: 7.04, W: 2.2, H: 1.34, clr: 0.44, nose: 0.58, rnose: 0.6, ufA: 78, lfA: 66, urA: 0, lrA: 45, sideA: 0, spon: true, mat: 'rha', t: { uf: 70, lf: 50, side: 30, roof: 25, floor: 15, rear: 25 }, skirt: 0, engFront: true, cab: 'strv' },
@@ -419,6 +419,7 @@ export function sanitizeBP(bp0) {
   const fill = (a, b) => { for (const k in b) { if (b[k] && typeof b[k] === 'object') { if (!a[k] || typeof a[k] !== 'object') a[k] = {}; fill(a[k], b[k]); } else if (a[k] === undefined || typeof a[k] !== typeof b[k]) a[k] = b[k]; } };
   { const n = PRESETS[bp.base], h = bp.hull || {}, r = bp.run || {}; // saved in 0.1.178 (no end wheels of their own yet): these take their later, truer shape
     if (n && !r.se && (bp.base === 'strv103' ? h.H === 1.2 : bp.base === 'karl' ? h.H === 1.62 : bp.base === 'bufla' && r.fw && r.fw.D === 1.08)) for (const k of ['hull', 'run', 'tur']) bp[k] = JSON.parse(JSON.stringify(n[k])); }
+  if (bp.base === 'bufla' && bp.tur && bp.tur.z === -0.86) bp.tur.z = D.tur.z; // (up to 0.1.197 its mount stood so close behind the cab that shield and crew turned through it)
   fill(bp, D);
   for (const [k, [a, b, st]] of Object.entries(LIMITS)) { let v = +getK(bp, k); if (!isFinite(v)) v = +getK(D, k) || 0; v = Math.min(b, Math.max(a, v)); if (st >= 1) v = Math.round(v); setK(bp, k, v); }
   if (typeof bp.base !== 'string' || !PRESETS[bp.base]) bp.base = 'mbt';
@@ -1953,7 +1954,7 @@ export function buildVehicle(bp0, opts = {}) {
   if (Math.abs(gX) > 0.02) { const B = modules.find(m => m.id === 'breech'); // a gun set to one side narrows that side's seat
     for (const [id, l] of [['gunner', 'penembak'], ['loader', 'pengisi']]) { const m = modules.find(q => q.id === id); if (m && m.crew && !(id === 'gunner' && Math.hypot(...mv.gunner.v) > 0.05) && [0, 1, 2].every(i => Math.min(B.max[i], m.max[i]) - Math.max(B.min[i], m.min[i]) > 0.12)) warn.push(`Meriam terlalu ke samping: ruang ${l} terjepit.`); } }
   if (open && (!truck || flak) && !mgun && !rkt) { // the gun crew of an open mount: the layer on his seat, the loader on the platform behind the gun
-    const xc = mnt ? Math.max(0.5, 0.36 + cal * 1.15) : 0.52 + Math.max(0, Wt / 2 - 0.55), S = karl ? [KARL_X + 0.36, 0.42, -0.49] : flak ? [0.72, 0.45, -0.42] : mnt === 'koksan' ? [xc + 0.42, 0.77, -0.5] : mnt === 'malka' ? [xc + 0.42, 0.79, -0.3] : mnt === 'm107' ? [xc + 0.56, 0.59, -0.35] : [xc + 0.26, 0.555, -0.32], P = karl ? [-0.72, 0.17, -3.98] : flak ? [-0.7, 0.05, -1.12] : [-1.175, (mnt === 'koksan' ? 0.36 : mnt === 'malka' ? 0.34 : mnt === 'm107' ? 0.3 : 0.28) + 0.035, -1.14];
+    const xc = mnt ? Math.max(0.5, 0.36 + cal * 1.15) : 0.52 + Math.max(0, Wt / 2 - 0.55), S = karl ? [KARL_X + 0.36, 0.42, -0.49] : flak ? [0.72, 0.45, -0.42] : mnt === 'koksan' ? [xc + 0.42, 0.77, -0.5] : mnt === 'malka' ? [xc + 0.42, 0.79, -0.3] : mnt === 'm107' ? [xc + 0.56, 0.59, -0.35] : [xc + 0.26, 0.555, -0.32], P = karl ? [-0.72, 0.17, -3.98] : flak ? [-0.95, 0.05, -0.98] : [-1.175, (mnt === 'koksan' ? 0.36 : mnt === 'malka' ? 0.34 : mnt === 'm107' ? 0.3 : 0.28) + 0.035, -1.14];
     const put = (id, pose, q, yaw = 0) => { const m = modules.find(v => v.id === id); if (!m || !m.crew) return; const st = pose === 'loader'; m.part = 'turret'; m.min = [q[0] - 0.24, ty0 + q[1], tz + q[2] - 0.2].map(v => v * K); m.max = [q[0] + 0.24, ty0 + q[1] + (st ? 1.65 : 0.95), tz + q[2] + 0.3].map(v => v * K); crewAt[id] = { pose, part: 'turret', p: [q[0], ty0 + q[1], tz + q[2]], yaw }; };
     if (!(bp.crew.pos.gunner && Math.hypot(...bp.crew.pos.gunner) > 0.05)) put('gunner', 'gunner', S); put('loader', 'loader', P, flak ? 0 : Math.PI / 2);
     const karlGear = () => { // the crane, the breech's door and two more men: one at the crane's winch, one on the other side of the rail

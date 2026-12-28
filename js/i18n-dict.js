@@ -1538,4 +1538,13 @@ export const DICT = [
   ["Interior kabin (truk & Malka)", "Cab interior (trucks & Malka)", "Интерьер кабины (грузовики и «Малка»)"],
   ["Sembunyikan (ringan)", "Hide (lighter)", "Скрыть (легче)"],
   ["Tampilkan", "Show", "Показать"],
+  ["KAKI PENAHAN", "REAR SUPPORT", "СОШНИК"],
+  ["Kaki penahan", "Rear support", "Сошник"],
+  ["NAIKKAN KAKI PENAHAN", "RAISE THE REAR SUPPORT", "ПОДНЯТЬ СОШНИК"],
+  ["TURUNKAN KAKI PENAHAN", "LOWER THE REAR SUPPORT", "ОПУСТИТЬ СОШНИК"],
+  ["Kaki penahan turun · kendaraan tidak bisa jalan", "Rear support down · the vehicle cannot drive", "Сошник опущен · машина не может ехать"],
+  ["Kaki penahan naik", "Rear support up", "Сошник поднят"],
+  ["Kaki penahan masih terangkat", "The rear support is still up", "Сошник ещё поднят"],
+  ["Naikkan kaki penahan dulu untuk jalan", "Raise the rear support first to drive", "Сначала поднимите сошник, чтобы ехать"],
+  ["Meriam tetap di bidikan terakhir · BEBAS untuk melepas", "The gun keeps its last aim · FREE to release", "Орудие сохраняет последнюю наводку · ОБЗОР — отпустить"],
 ];

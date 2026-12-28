@@ -926,7 +926,7 @@ export class Tank {
       this.wheels.push({ key, inner, hp: 100, gone: false, side, s, pivot, rest: P.pivot.clone(), r: this.M.stations[s].r || this.M.stations[s].rr, spinR: road ? Math.max(0.3, P.rad) : this.M.stations[s].rr, seat: road ? Math.min(0, this.M.trackTop - P.minY) : 0, road, travel: 0, ang: 0, arm: this.armU && roadS.includes(s) ? this.armU.value[2 * roadS.indexOf(s) + (side === 'L' ? 0 : 1)] : null });
     }
     // an artillery lorry's rear spade: folded up on the move, let down on the ground to fire (deploy 0..1)
-    this.deploy = 0; this.deployWant = false; this.artyAim = null;
+    this.deploy = 0; this.deployWant = this.spadeMan = this.spadeOff = this.down = false; this.artyAim = null;
     if (model.parts.spade) { const P = model.parts.spade; this.spade = new THREE.Group(); this.spade.position.copy(P.pivot); this.body.add(this.spade); mk('spade', this.spade).position.copy(P.pivot).negate(); this.spadeDown = P.down; }
     // the barrel's travel lock on the front plate: up 1 = it holds the barrel, 0 = folded down
     if (model.parts.tlock) { const P = model.parts.tlock, g = new THREE.Group(), c = new THREE.Group(); g.position.copy(P.pivot); this.body.add(g); mk('tlock', g).position.copy(P.pivot).negate(); c.position.copy(P.hinge).sub(P.pivot); g.add(c); mk('tlcap', c).position.copy(P.hinge).negate(); this.tl = { g, c, down: P.down, on: true, up: 1, still: 0, fire: 0, ref: null }; }
@@ -1056,10 +1056,12 @@ export class Tank {
     if (T.d > 6 || T.t > 2.5 && Math.abs(this.v) < 0.2 || this.game.world.groundAt(x, z, this.y + 3) < WATER_Y - 0.6 && T.t > 0.5) { T.w = -T.w; T.d = T.t = 0; }
     const tn = this.M.steering ? this.M.steering.turn : 1; I.throttle = 0.5 * T.w; I.steer = -Math.sign(T.off) * T.w * (tn < 0 ? -1 : 1);
   }
+  // the player lets the rear support down himself, or takes it up again (then it stays up until he wants it, or lays the gun from above)
+  toggleSpade() { const dn = this.deployWant && !this.spadeOff || this.spadeMan; this.spadeMan = !dn; this.spadeOff = !!dn; return !dn; }
   deployUpdate(dt) {
     if (!this.M.howitzer) return;
     const turn = this.artyTurn(dt); if (turn && !this.spade) this.deploy = 0;
-    const want = this.deployWant && this.alive && !turn, still = Math.abs(this.v) < 0.4 && !this.airborne;
+    const want = this.down = (this.deployWant && !this.spadeOff || this.spadeMan) && this.alive && !turn, still = Math.abs(this.v) < 0.4 && !this.airborne;
     if (want && (still || this.deploy > 0)) this.deploy = Math.min(1, this.deploy + dt / 2.4); else if (!want && this.alive) this.deploy = Math.max(0, this.deploy - dt / 1.8);
     if (want || this.deploy > 0) { this.input.throttle = 0; this.input.steer = 0; this.input.brake = true; } else if (turn) this.artyDrive(dt, turn);
   }
@@ -1760,7 +1762,8 @@ export class Tank {
   artyWait() {
     const S = this.artyAim; if (!S) return this.artyWhy || 'Di luar jangkauan';
     if (this.aTurn) return 'Kendaraan berputar ke arah sasaran';
-    if (S.direct || (this.M.rocket && !this.deployWant)) { if (Math.abs(this.v) > 1.5) return 'Berhenti dulu'; } // (rockets can be let off without the jacks, less evenly; so can a howitzer at a target near by)
+    if (S.direct || (this.M.rocket && !this.down && !(this.deployWant && !this.spadeOff))) { if (Math.abs(this.v) > 1.5) return 'Berhenti dulu'; } // (rockets can be let off without the jacks, less evenly; so can a howitzer at a target near by)
+    else if (this.deploy < 1 && this.spadeOff) return 'Kaki penahan masih terangkat';
     else if (this.deploy < 1) return Math.abs(this.v) > 0.4 ? 'Berhenti dulu' : this.spade ? 'Menurunkan kaki penahan' : 'Menyiapkan tembakan';
     const l = S.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()), e = Math.asin(THREE.MathUtils.clamp(l.y, -1, 1)) * 180 / Math.PI;
     if (this.M.travLim && Math.abs(Math.atan2(l.x, l.z)) > this.M.travLim + 0.004) return 'Putar kendaraan ke arah sasaran';

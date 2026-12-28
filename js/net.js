@@ -335,7 +335,7 @@ export class Coop {
     if (t.puppetFresh === undefined) { t.puppetFresh = false; t.pos.set(k[0], 0, k[2]); t.y = k[1]; t.yaw = k[3]; t.turretYaw = k[6]; t.gunElev = k[7]; }
   }
   poseOf(t) {
-    const fl = (t.alive ? 1 : 0) | (t.fire ? 2 : 0) | (t.catastrophic ? 4 : 0) | (t.engineOn ? 8 : 0) | (t.deployWant && !t.aTurn && t.deploy > 0 ? 16 : 0) | (Math.max(1, Math.min(63, Math.round((t.steerAng || 0) * 50) + 32)) << 5) | (t.cmdIn ? 2048 : 0); // bits 5-10: how far the wheels are turned (as others see them); 11: the commander is down in his turret
+    const fl = (t.alive ? 1 : 0) | (t.fire ? 2 : 0) | (t.catastrophic ? 4 : 0) | (t.engineOn ? 8 : 0) | (t.down && t.deploy > 0 ? 16 : 0) | (Math.max(1, Math.min(63, Math.round((t.steerAng || 0) * 50) + 32)) << 5) | (t.cmdIn ? 2048 : 0); // bits 5-10: how far the wheels are turned (as others see them); 11: the commander is down in his turret
     return [r2(t.pos.x), r2(t.y), r2(t.pos.z), r3(t.yaw), r3(t.pitch), r3(t.roll), r3(t.turretYaw), r3(t.gunElev), r2(t.vL), r2(t.vR), r2(t.rpm), fl, t.damageMask ? t.damageMask() : 0, t.wheelMask ? t.wheelMask() : 0, t.tileMask ? t.tileMask() : ''];
   }
   // destroyed puppet: same look as knockOut, without scoring/game-over logic on this machine

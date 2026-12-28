@@ -10,6 +10,8 @@ const P = {
   engine: '<path d="M6.5 9h2.8l1.7-1.8h4.5L18 9.7v2h1.8V10H22v8h-2.2v-1.8H18V19H10l-2.3-2.5H6.5zM6.5 12.8H3M3 10v5.6M12.8 7.2V4.5M10 4.5h5.6"/>',
   cmdIn: '<circle cx="8.6" cy="6" r="2.6"/><path d="M3.8 16v-1.8a4.8 4.8 0 0 1 9.6 0V16"/><path d="M2 16.5h5M10.2 16.5h5M2 20h13.2"/><path d="M19 5v9M16 11.2l3 3 3-3"/>',
   cmdOut: '<circle cx="8.6" cy="6" r="2.6" stroke-dasharray="1.7 1.3"/><path d="M3.8 16v-1.8a4.8 4.8 0 0 1 9.6 0V16" stroke-dasharray="1.7 1.3"/><path d="M2 16.5h13.2M2 20h13.2"/><path d="M19 14V5M16 7.8l3-3 3 3"/>',
+  spadeDn: '<path d="M2.5 6.5h11v5.5h-11z"/><circle cx="5.6" cy="15" r="2.4"/><circle cx="11" cy="15" r="2.4"/><path d="m13.5 10.5 4 8.5M14.8 20.5h6"/><path d="M19.5 4.5v7M17 9l2.5 2.5L22 9"/>',
+  spadeUp: '<path d="M2.5 6.5h11v5.5h-11z"/><circle cx="5.6" cy="15" r="2.4"/><circle cx="11" cy="15" r="2.4"/><path d="m13.5 10.5 4 8.5M14.8 20.5h6" stroke-dasharray="1.7 1.3"/><path d="M19.5 12V4.5M17 7l2.5-2.5L22 7"/>',
   fire: '<path d="M12 2.4c2.3 2.2 3.4 5 3.4 8.1v6.3H8.6v-6.3c0-3.1 1.1-5.9 3.4-8.1z"/><path d="M8.6 10.6h6.8M7.6 16.8h8.8v3H7.6z"/><path d="M4.6 5.6 3 4M4 10H1.8M19.4 5.6 21 4M20 10h2.2"/>',
   mg: '<path d="M2.5 9.5h12v3.2h-12zM14.5 11.1H22M17 9.6v3M5 12.7l-1 4.8M9.5 12.7l-3 6.3M9.5 12.7l3 6.3M6.5 9.5V7h4v2.5"/>',
   look: '<path d="M2 12c2.7-4.3 6-6.4 10-6.4s7.3 2.1 10 6.4c-2.7 4.3-6 6.4-10 6.4S4.7 16.3 2 12z"/><circle cx="12" cy="12" r="3.1"/>',
