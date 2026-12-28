@@ -146,7 +146,7 @@ sk = subdiv(take(G['helper-skirt'], C['tunic']), 1); sk = part(sk, (sk.v[:, 1] <
 sk.v += n * (0.24 + 0.14 * fl + 0.10 * fl * np.sin(np.arctan2(sk.v[:, 0], sk.v[:, 2]) * 9))[:, None]; folds(sk, 0.04, 1.3); sk.c = sk.c * (grime(sk.v, 0.2) - 0.1 * fl[:, None])
 outer = join([tunic, sk])
 # head, neck and hands of the body
-b = V; hn = (b[:, 1] > 6.35) & (np.abs(b[:, 0]) < 1.25); hw = WT[:, [i for i, q in enumerate(BN) if 'finger' in q or 'metacarpal' in q or 'wrist' in q]].sum(1) > 0.25
+b = V; hn = (b[:, 1] > 6.35) & (np.abs(b[:, 0]) < 1.25); hw = WT[:, [i for i, q in enumerate(BN) if 'finger' in q or 'metacarpal' in q or 'wrist' in q or 'lowerarm02' in q]].sum(1) > 0.25 # (with a piece of the forearm: the cuffs are open)
 hd = take([f for f in G['body'] if hn[f].all()], C['skin']); hands = subdiv(take([f for f in G['body'] if hw[f].all()], C['skin']), 0)
 ori = hd.w[:, [i for i, q in enumerate(BN) if 'oris' in q]].sum(1); p = hd.v; EL = head('eye.L')
 hd.c = hd.c * (1 + 0.10 * noise(p * 2.2))[:, None]
@@ -236,7 +236,7 @@ for i, (yy, r, g) in enumerate(((6.88, 0.80, 0.17), (7.10, 0.74, 0.16), (7.28, 0
     for j in range(32): d = np.array([math.sin(a[j]), 0, math.cos(a[j])]); g2 = g * (1 + 0.18 * math.sin(q_ := a[j] * 5 + i)); R.append([P[j] + g2 * (math.cos(u) * d + math.sin(u) * np.array([0, 1, 0])) for u in np.arange(8) / 8 * 2 * np.pi])
     R = np.array(R); m = grid(np.concatenate([R, R[:1]]), C['scarf'], cap=False); m.f = [f[::-1] for f in m.f]; m.w = one('neck01', len(m.v)) * 0.6 + one('neck02', len(m.v)) * 0.4; sc.append(m)
 cuffs = []
-FIG = lambda bk: join([tunic, sk, trous, boots, *soles, hd, hands, *eyes, *trim, *kit, *(back if bk else []), *sc])
+FIG = lambda bk, hand=True: join([tunic, sk, trous, boots, *soles, hd, *([hands] if hand else []), *eyes, *trim, *kit, *(back if bk else []), *sc])
 # ---------------------------------------------------------------- bending the skeleton
 def rotm(a, d):
     a = np.array(a, float); a /= np.linalg.norm(a); c, s = math.cos(math.radians(d)), math.sin(math.radians(d)); K = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]]); return np.eye(3) + s * K + (1 - c) * K @ K
@@ -250,7 +250,7 @@ class Pose:
     def curl(s, sd, deg, thumb=25):
         for f in range(2, 6):
             for j in range(1, 4):
-                b = f'finger{f}-{j}.{sd}'; d = s.at(b, 'tail') - s.at(b); side = s.at(f'finger2-1.{sd}') - s.at(f'finger5-1.{sd}'); s.rot(b, side - d * (side @ d) / (d @ d), deg * (1 if sd == 'L' else -1) * (1 if j < 3 else 0.7))
+                b = f'finger{f}-{j}.{sd}'; d = s.at(b, 'tail') - s.at(b); side = s.at(f'finger2-1.{sd}') - s.at(f'finger5-1.{sd}'); s.rot(b, side - d * (side @ d) / (d @ d), deg * (-1 if sd == 'L' else 1) * (1 if j < 3 else 0.7)) # (towards the palm)
         b = f'finger1-2.{sd}'; side = s.at(f'finger2-1.{sd}') - s.at(f'finger5-1.{sd}'); s.rot(b, np.cross(s.at(b, 'tail') - s.at(b), side), thumb * (1 if sd == 'L' else -1))
     def skin(s, m):
         T = np.stack([s.M[b] for b in BN]); A = np.einsum('vb,bij->vij', m.w / np.maximum(m.w.sum(1, keepdims=True), 1e-9), T); return np.einsum('vij,vj->vi', A[:, :3, :3], m.v) + A[:, :3, 3]
@@ -272,10 +272,11 @@ def todecim(name, v, T, c, tris):
     at.data.foreach_set('color', col.ravel())
     for q in me.polygons: q.use_smooth = True
     return o
-# ---------------------------------------------------------------- the rig: 16 bones, moved by js/crew.js
+# ---------------------------------------------------------------- the rig, moved by js/crew.js: 17 bones, and two for every finger (a at the knuckle, b at the next joint)
 def group(b):
     k = b.split('.')[0]; sd = '.' + b[-1] if b[-2:] in ('.L', '.R') else ''
-    if k.startswith(('finger', 'metacarpal', 'wrist')): return 'ha' + sd
+    if k.startswith('finger'): return f'f{k[6]}' + ('a' if k[8] == '1' else 'b') + sd
+    if k.startswith(('metacarpal', 'wrist')): return 'ha' + sd
     if k.startswith('lowerarm'): return 'fa' + sd
     if k.startswith('upperarm'): return 'ua' + sd
     if k.startswith(('foot', 'toe')): return 'ft' + sd
@@ -285,15 +286,19 @@ def group(b):
     if k in ('spine05', 'spine04'): return 'spA'
     if k.startswith(('spine', 'clavicle', 'shoulder', 'breast')): return 'spB'
     return 'neck' if k.startswith('neck') else 'head'
-BONES = ['root', 'spA', 'spB', 'neck', 'head'] + [q + s for s in ('.L', '.R') for q in ('ua', 'fa', 'ha', 'th', 'sh', 'ft')]
+BONES = ['root', 'spA', 'spB', 'neck', 'head'] + [q + s for s in ('.L', '.R') for q in ('ua', 'fa', 'ha', 'th', 'sh', 'ft')] + [f'f{f}{q}.{s}' for s in 'LR' for f in range(1, 6) for q in 'ab']
 RED = np.zeros((len(BN), len(BONES)))
 for i, b in enumerate(BN): RED[i, BONES.index(group(b))] = 1
 FLOOR = -8.42
 conv = lambda v: (np.array(v) - [0, FLOOR, 0]) / 10 # metres, soles at 0
 JT = {'root': (head('upperleg01.L') + head('upperleg01.R')) / 2, 'spA': head('spine05'), 'spB': head('spine03'), 'neck': head('neck01'), 'head': head('head')}
 for s_ in 'LR': JT.update({'ua.' + s_: head('upperarm01.' + s_), 'fa.' + s_: head('lowerarm01.' + s_), 'ha.' + s_: head('wrist.' + s_), 'th.' + s_: head('upperleg01.' + s_), 'sh.' + s_: head('lowerleg01.' + s_), 'ft.' + s_: head('foot.' + s_), 'fin.' + s_: head('finger3-1.' + s_), 'toe.' + s_: head('toe3-1.' + s_), 'side.' + s_: head('wrist.' + s_) + head('finger2-1.' + s_) - head('finger5-1.' + s_)})
+REST = Pose()
+for s_ in 'LR':
+    REST.curl(s_, 6, 0) # (nearly straight: crew.js closes them)
+    for f in range(1, 6): JT.update({f'f{f}a.{s_}': REST.at(f'finger{f}-1.{s_}'), f'f{f}b.{s_}': REST.at(f'finger{f}-2.{s_}'), f'f{f}t.{s_}': REST.at(f'finger{f}-3.{s_}', 'tail')})
 def rest(m):
-    p = Pose(); p.curl('L', 34, 20); p.curl('R', 34, 20); return conv(p.skin(m)), m.w @ RED
+    p = REST; return conv(p.skin(m)), m.w @ RED
 def reduced(name, m, tris, ao=None):
     v, w = rest(m); T = [[f[0], f[i], f[i + 1]] for f in m.f for i in range(1, len(f) - 1)]
     o = todecim(name, v, T, m.c, tris); me = o.data; n = len(me.vertices); P = np.empty(n * 3); me.vertices.foreach_get('co', P); P = P.reshape(-1, 3); N = np.empty(n * 3); me.vertices.foreach_get('normal', N); N = N.reshape(-1, 3); c = np.empty(n * 4); me.color_attributes['Color'].data.foreach_get('color', c); c = c.reshape(-1, 4)
@@ -302,7 +307,7 @@ def cat(a, b): return tuple(np.vstack([x, y]) for x, y in zip(a[:4], b[:4])) + (
 import struct
 from mathutils.kdtree import KDTree
 bpy.ops.wm.read_factory_settings(use_empty=True)
-body = reduced('body', FIG(0), 6600); pack = reduced('pack', join(back), 520); near_ = cat(body, pack); far_ = reduced('far', FIG(0), 950)
+body = cat(reduced('body', FIG(0, False), 6300), reduced('hands', hands, 1500)); pack = reduced('pack', join(back), 520); near_ = cat(body, pack); far_ = reduced('far', FIG(0), 950)
 bin_, views, accs, meshes = b'', [], [], []
 def acc(a, ct, ty, norm=False, target=34962):
     global bin_; a = np.ascontiguousarray(a); raw = a.tobytes(); raw += b'\0' * (-len(raw) % 4); views.append(dict(buffer=0, byteOffset=len(bin_), byteLength=len(raw), target=target)); bin_ += raw; d = dict(bufferView=len(views) - 1, componentType=ct, count=len(a.ravel()) if ty == 'SCALAR' else len(a), type=ty)

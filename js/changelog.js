@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 179, title: "Tangan kru menggenggam seperti asli", items: [
+    "Jari kru kini punya sendi: menggenggam setir, tuas, engkol, dan pegangan senapan mesin, serta melengkung mengikuti peluru yang dibawa.",
+    "Perbaikan: jari kru sebelumnya tertekuk ke arah punggung tangan dan telapaknya terbalik.",
+  ] },
   { id: 178, title: "Komandan: \"Fire now!\"", items: [
     "Komandan langsung berteriak \"Fire now!\" begitu laras tepat di musuh dan peluru sudah terisi. Berlaku di bidikan, kamera luar, dan mode artileri.",
     "Perbaikan: lantai lapangan tembak di Kota dan Pangkalan tidak lagi berkedip dan bergaris saat kamera bergerak.",

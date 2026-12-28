@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { stepCab } from './cabin.js';
 import { stepControls, driverLimbs } from './controls.js';
 import { stepFeet } from './feet.js';
+import { GRIP, IN } from './grip.js';
 import { sinkAt, lidOpen, grasp, stepHatch, HANDLE } from './hatch.js';
 import { roundAt, trayAt, gunPoint, gripOf, karlRound, crankGrip, PICKS, LAID, PUSHED } from './breech.js';
 
@@ -18,7 +19,7 @@ const NEAR = 28, FAR = 260; // (m) the finer model up to here; nobody drawn beyo
 let RIG = null; // { near, pack, far: geometries, bones, J: joints, par, inv }
 const mats = {}, mat = (k, f) => mats[k] || (mats[k] = f()), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), D2R = Math.PI / 180, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 const skin = burnt => mat(burnt ? 'burnt' : 'field', () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, color: 0x5a5148 }); if (!burnt) m.color.setRGB(1.3, 1.24, 1.16); return m; });
-const PAR = { spA: 'root', spB: 'spA', neck: 'spB', head: 'neck', ...Object.fromEntries(['.L', '.R'].flatMap(s => [['ua' + s, 'spB'], ['fa' + s, 'ua' + s], ['ha' + s, 'fa' + s], ['th' + s, 'root'], ['sh' + s, 'th' + s], ['ft' + s, 'sh' + s]])) };
+const PAR = { spA: 'root', spB: 'spA', neck: 'spB', head: 'neck', ...Object.fromEntries(['.L', '.R'].flatMap(s => [['ua' + s, 'spB'], ['fa' + s, 'ua' + s], ['ha' + s, 'fa' + s], ['th' + s, 'root'], ['sh' + s, 'th' + s], ['ft' + s, 'sh' + s], ...[1, 2, 3, 4, 5].flatMap(f => [['f' + f + 'a' + s, 'ha' + s], ['f' + f + 'b' + s, 'f' + f + 'a' + s]])])) };
 
 export function setCrewModels(gltf) {
   const x = gltf.scene.userData, G = {}; gltf.scene.traverse(o => { if (!o.isMesh) return; const g = new THREE.BufferGeometry(), A = o.geometry.attributes;
@@ -28,21 +29,26 @@ export function setCrewModels(gltf) {
 export function setRig(x, G) {
   if (!x || !x.joints || !G.near) return; const J = Object.fromEntries(Object.entries(x.joints).map(([k, v]) => [k, V(...v)]));
   const body = G.near.clone(); body.setDrawRange(0, x.body); // (without the pack on his back)
-  RIG = { near: body, pack: G.near, far: G.far, bones: x.bones, J, inv: x.bones.map(b => new THREE.Matrix4().makeTranslation(-J[b].x, -J[b].y, -J[b].z)) };
+  // each finger's bending axes, at rest: towards the palm, the thumb also across it
+  const fin = []; for (const s of ['.L', '.R']) { const m = s === '.L' ? 1 : -1, D = J['fin' + s].clone().sub(J['ha' + s]).normalize(), S = J['side' + s].clone().sub(J['ha' + s]); S.addScaledVector(D, -S.dot(D)).normalize(); const palm = D.clone().cross(S).multiplyScalar(m), ax = (n, a, b, to) => { const d = J[b].clone().sub(J[a]).normalize(); fin.push([n, d.cross(to).normalize()]); };
+    for (let f = 2; f < 6; f++) { ax('f' + f + 'a' + s, 'f' + f + 'a' + s, 'f' + f + 'b' + s, palm); ax('f' + f + 'b' + s, 'f' + f + 'b' + s, 'f' + f + 't' + s, palm); }
+    ax('f1a' + s, 'f1a' + s, 'f1b' + s, palm); ax('f1b' + s, 'f1b' + s, 'f1t' + s, S.clone().negate().addScaledVector(palm, 0.12)); }
+  RIG = { fin, near: body, pack: G.near, far: G.far, bones: x.bones, J, inv: x.bones.map(b => new THREE.Matrix4().makeTranslation(-J[b].x, -J[b].y, -J[b].z)) };
 }
 export const crewReady = () => !!RIG;
 
 // ---------------------------------------------------------------- poses. Hands: h = place of the wrist, p = where the elbow points, d = direction of
 // the hand, n = way the palm faces, for the left; the right hand's are mirrored. rel: the hands hang from the shoulders
-const pose = (o, both) => { const P = { lean: 0, side: 0, tw: 0, neck: [0, 0, 0], head: [0, 0, 0], rel: 0, by: 0, dy: 0, ...o }; for (const c of ['k', 'a', 't']) for (const s of ['L', 'R']) P[c + s] ||= o[c] || { k: [0.1, -1, 0.06], a: [0.02, -1, -0.04], t: [0.12, -0.25, 1] }[c]; for (const c of ['h', 'p', 'd', 'n']) for (const s of ['L', 'R']) P[c + s] ||= o[c]; for (const c of 'katpdnh') delete P[c]; return P; };
+const pose = (o, both) => { const P = { lean: 0, side: 0, tw: 0, neck: [0, 0, 0], head: [0, 0, 0], rel: 0, by: 0, dy: 0, ...o }; for (const s of ['L', 'R']) P['g' + s] ||= o.g || GRIP.rest; delete P.g; for (const c of ['k', 'a', 't']) for (const s of ['L', 'R']) P[c + s] ||= o[c] || { k: [0.1, -1, 0.06], a: [0.02, -1, -0.04], t: [0.12, -0.25, 1] }[c]; for (const c of ['h', 'p', 'd', 'n']) for (const s of ['L', 'R']) P[c + s] ||= o[c]; for (const c of 'katpdnh') delete P[c]; return P; };
 const RIMP = [1, -0.55, -0.7], KNEE = { k: [0.30, 0, 1], a: [0, -1, 0.1] };
+const lerpG = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
 export const POSES = {
-  driver: pose({ lean: -4, neck: [8, 0, 0], k: [0.24, 0.10, 1], a: [0, -0.62, 0.78], t: [0.1, 0.45, 1], h: [0.16, 1.15, 0.40], p: [0.9, -0.8, -0.2], d: [-0.15, 0.35, 1], n: [-1, -0.3, 0] }),
-  gunner: pose({ lean: 13, neck: [-4, 0, 0], head: [-4, 0, 0], ...KNEE, hL: [0.135, 1.142, 0.47], hR: [0.11, 1.262, 0.46], p: [1, -0.7, -0.3], dL: [-0.5, -0.1, 1], dR: [-0.35, 0.2, 1], nL: [-0.4, -1, 0], nR: [-1, -0.1, 0] }),
-  commander: pose({ lean: 5, hL: [0.255, 1.207, 0.30], hR: [0.245, 1.217, 0.31], p: RIMP, dL: [-0.35, -0.12, 1], dR: [-0.5, -0.1, 1], n: [0, -1, 0.05] }),
-  bino: pose({ lean: 3, neck: [2, 0, 0], h: [0.075, 1.585, 0.20], p: [1, -1.1, 0.25], d: [-0.16, 0.9, 0.42], n: [-1, 0, 0] }),
-  duck: pose({ lean: 24, neck: [18, 0, 0], head: [10, 0, 0], k: [0.2, -0.86, 0.5], a: [0.02, -0.9, -0.44], hL: [0.24, 1.30, 0.34], hR: [0.24, 1.30, 0.34], p: RIMP, d: [-0.4, 0, 1], n: [0, -1, 0] }),
-  mg: pose({ lean: 6, neck: [4, 0, 0], h: [0.075, 1.215, 0.30], p: [1, -0.8, -0.35], d: [-0.05, 0.25, 1], n: [-1, -0.1, 0], kL: [0.12, -1, 0.2], kR: [0.16, -1, -0.12], aL: [0.02, -1, -0.12] }),
+  driver: pose({ g: GRIP.rod, lean: -4, neck: [8, 0, 0], k: [0.24, 0.10, 1], a: [0, -0.62, 0.78], t: [0.1, 0.45, 1], h: [0.16, 1.15, 0.40], p: [0.9, -0.8, -0.2], d: [-0.15, 0.35, 1], n: [-1, -0.3, 0] }),
+  gunner: pose({ g: GRIP.rod, lean: 13, neck: [-4, 0, 0], head: [-4, 0, 0], ...KNEE, hL: [0.135, 1.142, 0.47], hR: [0.11, 1.262, 0.46], p: [1, -0.7, -0.3], dL: [-0.5, -0.1, 1], dR: [-0.35, 0.2, 1], nL: [-0.4, -1, 0], nR: [-1, -0.1, 0] }),
+  commander: pose({ g: GRIP.rod, lean: 5, hL: [0.255, 1.207, 0.30], hR: [0.245, 1.217, 0.31], p: RIMP, dL: [-0.35, -0.12, 1], dR: [-0.5, -0.1, 1], n: [0, -1, 0.05] }),
+  bino: pose({ g: GRIP.cup, lean: 3, neck: [2, 0, 0], h: [0.075, 1.585, 0.20], p: [1, -1.1, 0.25], d: [-0.16, 0.9, 0.42], n: [-1, 0, 0] }),
+  duck: pose({ g: GRIP.rod, lean: 24, neck: [18, 0, 0], head: [10, 0, 0], k: [0.2, -0.86, 0.5], a: [0.02, -0.9, -0.44], hL: [0.24, 1.30, 0.34], hR: [0.24, 1.30, 0.34], p: RIMP, d: [-0.4, 0, 1], n: [0, -1, 0] }),
+  mg: pose({ g: GRIP.rod, lean: 6, neck: [4, 0, 0], h: [0.075, 1.215, 0.30], p: [1, -0.8, -0.35], d: [-0.05, 0.25, 1], n: [-1, -0.1, 0], kL: [0.12, -1, 0.2], kR: [0.16, -1, -0.12], aL: [0.02, -1, -0.12] }),
   stand: pose({ lean: 3, h: [0.25, 0.93, 0.13], p: [0.5, -0.1, -1], d: [-0.05, -1, 0.25], n: [-1, 0, 0] }),
   loader: null, // = stand
   sit: pose({ lean: 3, ...KNEE, h: [0.15, 1.017, 0.33], p: [1, -0.4, -0.7], d: [-0.25, -0.15, 1], n: [0, -1, 0] }),
@@ -82,7 +88,7 @@ export class Man {
   // pose P with the hands at H = [left, right], each { w: wrist, d, n } in his own frame (over his seat or soles); standing, he bends
   // his back and, for something low, his knees just as far as his arms need
   hold(P, H, mem = null, h = 0) { // mem: he bends and rises no faster than a man does (kept in mem.bend)
-    const put = R0 => { const dy = this.drop(R0); H.forEach((q, i) => { const c = i ? 'R' : 'L', m = i ? -1 : 1; R0['h' + c] = [q.w.x * m, q.w.y - dy, q.w.z]; R0['d' + c] = [q.d.x * m, q.d.y, q.d.z]; R0['n' + c] = [q.n.x * m, q.n.y, q.n.z]; if (q.p) R0['p' + c] = q.p; }); return R0; };
+    const put = R0 => { const dy = this.drop(R0); H.forEach((q, i) => { const c = i ? 'R' : 'L', m = i ? -1 : 1; R0['h' + c] = [q.w.x * m, q.w.y - dy, q.w.z]; R0['d' + c] = [q.d.x * m, q.d.y, q.d.z]; R0['n' + c] = [q.n.x * m, q.n.y, q.n.z]; if (q.g) R0['g' + c] = q.g; if (q.p) R0['p' + c] = q.p; }); return R0; };
     if (this.seat) return put({ ...P }); let squat = clamp((1.0 - Math.min(H[0].w.y, H[1].w.y)) / 0.4, 0, 1); if (mem) squat = mem.squat = mem.squat === undefined ? squat : mem.squat + clamp(squat - mem.squat, -2.2 * h, 2.2 * h); const L = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
     const at = u => { const c = u * squat, R0 = { ...P, lean: P.lean + u * 58 }; for (const e of 'LR') { R0['k' + e] = L(P['k' + e], [0.3, -0.52, 0.85], c); R0['a' + e] = L(P['a' + e], [-0.02, -0.74, -0.67], c); } R0.neck = [P.neck[0] + 6 - u * 14, P.neck[1], 0]; return put(R0); };
     const far = R0 => { this.spine(R0); let d = 0; for (const e of 'LR') { const o = this.joint('ua.' + e), h = R0['h' + e]; d = Math.max(d, Math.hypot(h[0] * (e === 'R' ? -1 : 1) - o.x, h[1] - o.y, h[2] - o.z)); } return d; };
@@ -103,10 +109,11 @@ export class Man {
       const u = 'ua' + s, f = 'fa' + s, h = 'ha' + s, o = this.joint(u), T = v4; if (P.mixRel) { const [A, C, w] = P.mixRel, g = (R0, z) => { const e = R0['h' + c]; z.set(e[0] * m, e[1], e[2]); return R0.rel ? z.add(o) : z; }; g(A, T).lerp(g(C, v3), w); } else { const e = P['h' + c]; T.set(e[0] * m, e[1], e[2]); if (P.rel) T.add(o); }
       const l1 = B[f].position.length(), l2 = B[h].position.length(); T.sub(o); const d = clamp(T.length(), 0.08, (l1 + l2) * 0.995); T.normalize(); const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)), pl = P['p' + c];
       v2.set(pl[0] * m, pl[1], pl[2]); v2.addScaledVector(T, -v2.dot(T)).normalize().multiplyScalar(y).addScaledVector(T, x); this.turnTo(u, f, v2); this.joint(f); v2.copy(T).multiplyScalar(d).add(o).sub(S[f]); this.turnTo(f, h, v2); this.joint(h);
-      const dd = P['d' + c], nn = P['n' + c], w = this.turnTo(h, 'fin' + s, v2.set(dd[0] * m, dd[1], dd[2])); v2.normalize(); v3.copy(J['side' + s]).sub(J[h]).applyQuaternion(w); const n0 = v0.crossVectors(v3, v2).multiplyScalar(m); n0.addScaledVector(v2, -n0.dot(v2)); const n1 = v1.set(nn[0] * m, nn[1], nn[2]); n1.addScaledVector(v2, -n1.dot(v2)); w.premultiply(q0.setFromAxisAngle(v2, Math.atan2(v3.crossVectors(n0, n1).dot(v2), n0.dot(n1))));
+      const dd = P['d' + c], nn = P['n' + c], w = this.turnTo(h, 'fin' + s, v2.set(dd[0] * m, dd[1], dd[2])); v2.normalize(); v3.copy(J['side' + s]).sub(J[h]).applyQuaternion(w); const n0 = v0.crossVectors(v2, v3).multiplyScalar(m); n0.addScaledVector(v2, -n0.dot(v2)); const n1 = v1.set(nn[0] * m, nn[1], nn[2]); n1.addScaledVector(v2, -n1.dot(v2)); w.premultiply(q0.setFromAxisAngle(v2, Math.atan2(v3.crossVectors(n0, n1).dot(v2), n0.dot(n1))));
       this.hands[i].copy(J['fin' + s]).sub(J[h]).applyQuaternion(w).add(S[h]); }
     const dy = this.dy = F ? dy0 : (this.seat ? 0.115 - J.root.y : J['ft.L'].y - low) + P.dy; B.root.position.set(J.root.x + (P.hx || 0), J.root.y + dy, J.root.z + (P.hz || 0)); this.hands[0].y += dy; this.hands[1].y += dy;
-    for (const n of RIG.bones) { const p = PAR[n]; if (p) B[n].quaternion.copy(q1.copy(W[p]).invert()).multiply(W[n]); }
+    for (const n of RIG.bones) { const p = PAR[n]; if (p && !(n[0] === 'f' && n[2] !== '.')) B[n].quaternion.copy(q1.copy(W[p]).invert()).multiply(W[n]); }
+    for (const [n, a] of RIG.fin) B[n].quaternion.setFromAxisAngle(a, P[n[4] === 'R' ? 'gR' : 'gL'][n[1] === '1' ? (n[2] === 'a' ? 2 : 3) : n[2] === 'a' ? 0 : 1] * D2R);
   }
   dispose() { this.sk.dispose(); }
 }
@@ -211,7 +218,7 @@ export class CrewView {
       m.position.y = q.p[1] - sink * K;
     } else if (q.pose === 'gunner') { // his hands go round with the two handwheels, which are geared to the gun; he keeps to his sight while laying
       const w = Math.abs(s.tv) + Math.abs(s.ev) > 0.004; c.busy = mv(c.busy || 0, w || since < 1 ? 1 : 0, 2.5); P = { ...P, lean: P.lean - 5 * jolt, neck: [P.neck[0] + 16 * jolt, 0, 0] };
-      if (T.hw) P = o.hold(P, T.hw.slice(0, 2).map((w, i) => { const d = i ? V(-0.12, -0.12, 1).normalize() : V(-0.72, 0.05, 0.68).normalize(), n = V(0, -1, i ? -0.1 : 0); return { w: this.toMan(c, gripOf(w), q.p[0] / K, q.p[1] / K, q.p[2] / K, q.yaw).addScaledVector(d, -0.082).addScaledVector(n, -0.028), d, n }; }));
+      if (T.hw) P = o.hold(P, T.hw.slice(0, 2).map((w, i) => { const d = i ? V(-0.12, -0.12, 1).normalize() : V(-0.72, 0.05, 0.68).normalize(), n = V(0, -1, i ? -0.1 : 0); return { w: this.toMan(c, gripOf(w), q.p[0] / K, q.p[1] / K, q.p[2] / K, q.yaw).addScaledVector(d, -IN.rod[0]).addScaledVector(n, -IN.rod[1]), d, n }; }));
     } else if (q.pose === 'mg') { // behind the machine gun: holds its grips, up and down with it, shaken when it fires
       const el = T.gunElev || 0, on = T.mgAmmo !== undefined && c.am !== undefined && T.mgAmmo < c.am; c.am = T.mgAmmo; c.sh = mv(c.sh || 0, on || T._mgSeen && now - T._mgSeen < 0.2 ? 1 : 0, 8); const k = c.sh * 0.012 * Math.sin(now * 75), g = q.grip || [0.075, 1.215, 0.30], y = g[1] - 0.34 * Math.sin(el), z = g[2] + 0.34 * (1 - Math.cos(el)) + k;
       P = { ...P, hL: [g[0], y, z], hR: [g[0], y, z], lean: P.lean + 7 * c.sh + 20 * Math.max(0, -el), neck: [P.neck[0] - el / D2R * 0.5 + k * 60, 0, 0] };
@@ -219,7 +226,7 @@ export class CrewView {
       const L = driverLimbs(T), I = q.p.map(v => v / K), dir = v => v.applyAxisAngle(Y, -q.yaw), acc = clamp(T.ctl.acc, -6, 6); L.hands.forEach((g, i) => { g.w = this.toMan(c, g.w, ...I, q.yaw); dir(g.d); dir(g.n); g.p = i ? [0.8, -0.9, -0.35] : [0.8, -0.9, -0.35]; });
       P = o.hold({ ...P, lean: P.lean + 11 - acc * 0.7 + 8 * jolt + 9 * L.reach, tw: P.tw - 14 * L.reach, side: P.side + clamp(s.yv * (T.v || 0) * 0.8, -6, 6), neck: [P.neck[0] + 10 * jolt, 0, 0] }, L.hands); P.feet = L.feet.map(f => ({ p: this.toMan(c, f.p, ...I, q.yaw), t: dir(f.t) }));
     } else if (q.pose === 'driver') { // steering levers: he pulls the one on the inside of the turn
-      c.turn = mv(c.turn, clamp(s.yv * 2.2, -1, 1), 3); const a = c.turn, l = u => { const e = ease(u); return [0.17, 1.10 - 0.04 * e, 0.43 - 0.17 * e]; }; P = { ...P, hL: l(a), hR: l(-a), dL: [-0.1, 0.5, 0.8], dR: [-0.1, 0.5, 0.8], tw: 6 * a, neck: [P.neck[0] + 10 * jolt, 0, 0] };
+      c.turn = mv(c.turn, clamp(s.yv * 2.2, -1, 1), 3); const a = c.turn, l = u => { const e = ease(u); return [0.17, 1.10 - 0.04 * e, 0.43 - 0.17 * e]; }; P = { ...P, hL: l(a), hR: l(-a), dL: [-0.1, 0.5, 0.8], dR: [-0.1, 0.5, 0.8], gL: GRIP.rod, gR: GRIP.rod, tw: 6 * a, neck: [P.neck[0] + 10 * jolt, 0, 0] };
     } else if (q.pose === 'loader') { [P, by] = this.loading(c, s, h); } else if (jolt > 0.02) P = { ...P, lean: P.lean + 10 * jolt, neck: [14 * jolt, 0, 0] };
     if (!s.far && q.pose !== 'loader') P = this.legs(c, P, s, h, by, cf);
     const lim = LOOKS[q.pose], busy = c.busy || 0; if (foe) yaw = clamp(wrap(brg - by) / D2R, -lim, lim); else if (q.pose === 'driver') yaw *= 0.4; if (q.pose === 'gunner' || q.pose === 'loader') { yaw *= 1 - 0.85 * busy; pit *= 1 - busy; } if (q.pose === 'commander' && c.bino > 0.5) yaw *= 0.6;
@@ -256,11 +263,11 @@ export class CrewView {
       const b1 = gunPoint(T, V(0, 0, -1.62 + push * (0.72 + h2))); p.z -= 0.74 * pull; p.lerp(b1, over); p.y += 0.1 * Math.sin(over * Math.PI);
       const on = ramp(f, 0, a) * (1 - ramp(f, PUSHED + 0.02, PUSHED + 0.2)), w = V(p.x - 0.47, y0, p.z + 0.17 + 0.03 * over); at.lerp(w, on); yaw += Math.PI / 2 * on; // (beside the round, his face to the gun: so he keeps within the circle the shield turns in, clear of the cab and on the deck)
       if (v >= 0 && f < PUSHED + 0.05) R0 = [B.cs, p, r]; G = this.grips(p, r, T.M.casing.r, [[-0.3, 0.12], [-0.3, 0.12]], 1, yaw); const palm = p.clone().addScaledVector(ax, -h2 - 0.02), d = V(0, 1, 0.15).normalize(), e = ramp(v, 0.6, 0.68);
-      G[0].w.lerp(palm.addScaledVector(d, -0.08), e); G[0].d.lerp(d, e); G[0].n.lerp(ax, e); hw = [ramp(f, a - 0.06, a) * (1 - ramp(f, PUSHED + 0.01, PUSHED + 0.06)), ramp(f, a - 0.06, a) * (1 - ramp(v, 0.7, 0.85))];
+      G[0].w.lerp(palm.addScaledVector(d, -0.08), e); G[0].d.lerp(d, e); G[0].n.lerp(ax, e); G[0].g = lerpG(GRIP.cup, GRIP.flat, e); hw = [ramp(f, a - 0.06, a) * (1 - ramp(f, PUSHED + 0.01, PUSHED + 0.06)), ramp(f, a - 0.06, a) * (1 - ramp(v, 0.7, 0.85))];
       { const l = ramp(f, a - 0.05, a) * (1 - ramp(v, 0.5, 0.65)); st = { w: 0.07 * l + 0.1 * push * (1 - ramp(f, PUSHED, PUSHED + 0.05)), f: 0, hz: 0, dy: -0.04 * l, hx: 0.06 * push * (1 - ramp(f, PUSHED, PUSHED + 0.05)) }; } // legs apart with the round's weight; his weight goes with the push
     } else if (A && A.kind === 'karl' && q.role === 'crane') { // at the crane's winch: both hands on the crank
       const d = V(1, -0.1, 0).normalize(), n = V(0, -1, 0), l = [0, 1].map(i => crankGrip(T, i)); if (l[0].z > l[1].z) l.reverse(); hw = busy && f < 0.76 ? [1, 1].map(() => ramp(f, 0, 0.02) * (1 - ramp(f, 0.73, 0.76))) : hw;
-      G = l.map(p => ({ w: p.addScaledVector(d, -0.08).addScaledVector(n, -0.028), d: d.clone(), n: n.clone() }));
+      G = l.map(p => ({ w: p.addScaledVector(d, -IN.rod[0]).addScaledVector(n, -IN.rod[1]), d: d.clone(), n: n.clone(), g: GRIP.rod }));
     } else if (busy && A.kind === 'karl') { // shell and charge weigh too much for them: from both sides of the rail they turn them down on it and push along
       const m = home.x < 0 ? -1 : 1, k = f < 0.5 ? 'S' : 'C', e = f < 0.86 ? karlRound(T, k, f) : null, far = v => c.on = clamp((c.on || 0) + clamp(v - (c.on || 0), -3 * h, 3 * h), 0, 1);
       if (e) { const [p, r, go, hl, rad] = e, ax = V(0, 0, 1).applyQuaternion(r), flat = clamp(1 - ax.y, 0, 1); at.z = clamp(p.z + (go > 0 ? -0.1 : 0.2), home.z, home.z + 0.75); const s0 = clamp((at.z - p.z) * flat, -hl * 0.72, hl * 0.6), cp = p.clone().addScaledVector(ax, s0), gone = go > 0 ? Math.abs(at.z - cp.z) : 0;
@@ -273,14 +280,14 @@ export class CrewView {
     if (R0 && c.m.visible) { const [m, p, r] = R0; m.visible = true; m.position.copy(p).multiplyScalar(K); m.quaternion.copy(r); }
     if (!(G && hw[0] + hw[1] > 0) && c.bend > 0) { const dy = c.o.drop(P); P = c.o.hold(P, [0, 1].map(i => { const e = i ? 'R' : 'L', m = i ? -1 : 1, a = P['h' + e], d = P['d' + e], n = P['n' + e]; return { w: V(a[0] * m, a[1] + dy, a[2]), d: V(d[0] * m, d[1], d[2]), n: V(n[0] * m, n[1], n[2]) }; }), c, h); }
     if (G && hw[0] + hw[1] > 0) { const dy = c.o.drop(P); P = c.o.hold(P, G.map((g, i) => { const e = i ? 'R' : 'L', m = i ? -1 : 1, a = P['h' + e], d = P['d' + e], n = P['n' + e], u = hw[i], dir = v => v.applyAxisAngle(Y, -yaw), z = Math.sin(u * Math.PI) * 0.08;
-      return { w: V(a[0] * m, a[1] + dy, a[2] + z).lerp(this.toMan(c, g.w, at.x, at.y, at.z, yaw), u), d: V(d[0] * m, d[1], d[2]).lerp(dir(g.d), u), n: V(n[0] * m, n[1], n[2]).lerp(dir(g.n), u), p: [1, -0.5 - 0.3 * u, -0.7] }; }), c, h); }
+      return { w: V(a[0] * m, a[1] + dy, a[2] + z).lerp(this.toMan(c, g.w, at.x, at.y, at.z, yaw), u), d: V(d[0] * m, d[1], d[2]).lerp(dir(g.d), u), n: V(n[0] * m, n[1], n[2]).lerp(dir(g.n), u), p: [1, -0.5 - 0.3 * u, -0.7], g: lerpG(P['g' + e], g.g || GRIP.cup, u) }; }), c, h); }
     return [P, yaw - q.yaw];
   }
   // both hands on a round at p, turned by r, radius rad: standing (flat 0) held at its sides, lying (1) carried from below; off: [left, right] along its axis, standing and lying
   grips(p, r, rad, off, flat, yaw, end = false) {
     const ax = V(0, 0, 1).applyQuaternion(r), left = V(Math.cos(yaw), 0, -Math.sin(yaw)), fwd = V(Math.sin(yaw), 0, Math.cos(yaw));
     return [1, -1].map((m, i) => { const o = V().addScaledVector(left, m * (1 - flat + (end ? 0.75 * flat : 0))).addScaledVector(Y, -flat).addScaledVector(fwd, end ? 0 : -0.15 * flat); o.addScaledVector(ax, -o.dot(ax)).normalize(); const d = fwd.clone().addScaledVector(Y, 0.1); d.addScaledVector(o, -d.dot(o)).normalize();
-      return { w: p.clone().addScaledVector(ax, off[0][i] + (off[1][i] - off[0][i]) * flat).addScaledVector(o, rad + 0.022).addScaledVector(d, -0.07), d, n: o.multiplyScalar(-1) }; });
+      return { w: p.clone().addScaledVector(ax, off[0][i] + (off[1][i] - off[0][i]) * flat).addScaledVector(o, rad + 0.022).addScaledVector(d, -0.07), d, n: o.multiplyScalar(-1), g: GRIP.cup }; });
   }
 }
 // what of him stands clear: chest and head, in his part's frame -> [{ id, part, min, max }]

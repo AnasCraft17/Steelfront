@@ -2,6 +2,7 @@
 // buildControls makes them for a cab (cabin.js) or an open half-track (spg.js); stepControls moves them by what the vehicle does and
 // says where his hands and feet are (crew.js puts them there). Metres, z ahead, x to his left.
 import * as THREE from 'three';
+import { GRIP, IN } from './grip.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), K = 1 / 0.92, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); }, D2R = Math.PI / 180, NEAR = 42;
 const TURN = 5, HOME = [28 * D2R, 152 * D2R], REACH = 48 * D2R; // the wheel turns 5 times as far as the road wheels; where the hands hold it (0 = his left, 90 = the top), how far they go along with it
@@ -49,10 +50,10 @@ export function stepControls(t, h, d, show) {
 export function driverLimbs(t) {
   const G = t.ctl, C = G.C, ct = Math.cos(C.tilt), st = Math.sin(C.tilt), U = V(0, ct, st), N = V(0, st, -ct), c = V(...C.wheel), hands = [], feet = []; let reach = 0;
   G.hand.forEach((q, i) => { const cs = Math.cos(q.phi), sn = Math.sin(q.phi), rad = V(cs, 0, 0).addScaledVector(U, sn), tan = V(-sn, 0, 0).addScaledVector(U, cs).multiplyScalar(i ? -1 : 1), up = Math.sin(q.u * Math.PI) * 0.05;
-    const d = N.clone().multiplyScalar(-0.8).addScaledVector(tan, 0.45).addScaledVector(rad, -0.25).normalize(), n = rad.clone().multiplyScalar(-1).addScaledVector(N, -0.35).normalize();
-    hands.push({ w: c.clone().addScaledVector(rad, C.r + up * 0.6).addScaledVector(N, up).addScaledVector(d, -0.082).addScaledVector(n, -0.026), d, n }); });
+    const d = N.clone().multiplyScalar(-0.8).addScaledVector(tan, 0.45).addScaledVector(rad, -0.25).normalize(), n = rad.clone().multiplyScalar(-1).addScaledVector(N, -0.35); n.addScaledVector(d, -n.dot(d)).normalize();
+    hands.push({ w: c.clone().addScaledVector(rad, C.r + up * 0.6).addScaledVector(N, up).addScaledVector(d, -IN.rod[0]).addScaledVector(n, -IN.rod[1]), d, n, g: GRIP.rod.map((v, j) => v + (GRIP.rest[j] - v) * Math.sin(q.u * Math.PI)) }); }); // (a hand on its way to another place opens)
   { const s = G.sh, u = s < 0.95 ? ease(s / 0.22) * (1 - ease((s - 0.6) / 0.3)) : 0; // over to the gear lever and back
-    reach = u; if (u > 0) { const L = G.lv, k = V(0, C.lever, 0).applyEuler(new THREE.Euler(L.z, 0, -L.x)).add(V(...C.gear)), d = V(-0.1, -0.25, 1).normalize(), n = V(0.12, -1, -0.2).normalize(), h = hands[1], g = k.addScaledVector(d, -0.115).addScaledVector(n, -0.036); g.y += 0.05 * Math.sin(u * Math.PI); h.w.lerp(g, u); h.d.lerp(d, u).normalize(); h.n.lerp(n, u).normalize(); } }
+    reach = u; if (u > 0) { const L = G.lv, k = V(0, C.lever, 0).applyEuler(new THREE.Euler(L.z, 0, -L.x)).add(V(...C.gear)), d = V(-0.1, -0.25, 1).normalize(), n = V(0.12, -1, -0.2), h = hands[1]; n.addScaledVector(d, -n.dot(d)).normalize(); const g = k.addScaledVector(d, -IN.ball[0]).addScaledVector(n, -IN.ball[1]); g.y += 0.05 * Math.sin(u * Math.PI); h.w.lerp(g, u); h.d.lerp(d, u).normalize(); h.n.lerp(n, u).normalize(); h.g = h.g.map((v, j) => v + (GRIP.ball[j] - v) * u); } }
   // heels on the floor, the balls of the feet on the pedals
   const pad = (i, u) => V(0, -PEDAL, -0.03).applyAxisAngle(V(1, 0, 0), -u * 0.3).add(V(...C.ped[i])), y = C.floor + 0.1, put = (x, z, b, lift) => { const p = V(x, y + lift, z), t = b.clone().sub(p); t.y += lift * 0.6; return { p, t: t.normalize() }; };
   { const u = G.ped[0], k = ease(Math.min(1, u * 3)), b = pad(0, u), r = V(C.ped[0][0] + 0.09, y - 0.045, C.ped[0][2] - 0.1); feet.push(put(r.x + (C.ped[0][0] - r.x) * k, C.ped[0][2] - 0.25 + 0.05 * k, r.lerp(b, k), 0.05 * Math.sin(k * Math.PI))); } // (at rest beside the clutch)
