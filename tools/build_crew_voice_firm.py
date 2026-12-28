@@ -29,6 +29,7 @@ T = {  # kind: (role, steady, loud, shouted)
  'ric':    ('C', ["Ricochet! Fire again!"], ["Ricochet! Fire again!"], ["It bounced! Hit him again!"]),
  'relocate': ('C', ["Driver! Back up! They see us!"], ["Driver! Back up! They see us!"], ["Back up! Back up! Move it!"]),
  'drv_move': ('D', ["Roger! Moving!"], ["Moving! Moving!"], ["Moving now! Hold on!"]),
+ 'now':    ('C', ["Fire now!", "Fire! Now!"], ["Fire now!", "Fire! Fire now!"], ["Fire now! Fire now!", "Fire! Fire! Fire now!"]), # laid and loaded
  'dir_on': ('C', ["On target!"], ["You're on target!"], ["You're on him! Fire!"]),
 }
 CLOCK = ['Twelve', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven']

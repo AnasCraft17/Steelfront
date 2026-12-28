@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 178, title: "Komandan: \"Fire now!\"", items: [
+    "Komandan langsung berteriak \"Fire now!\" begitu laras tepat di musuh dan peluru sudah terisi. Berlaku di bidikan, kamera luar, dan mode artileri.",
+    "Perbaikan: lantai lapangan tembak di Kota dan Pangkalan tidak lagi berkedip dan bergaris saat kamera bergerak.",
+    "Perbaikan: laras T-72 kini bisa turun di bawah mendatar. Sebelumnya tertahan palka pengemudi, sehingga musuh di tanah datar sulit dikenai.",
+  ] },
   { id: 177, title: "Kru bergerak seperti asli, kaki penahan manual", items: [
     "Kaki kru kini bergerak: pengisi meriam melangkah, melebarkan kaki saat mengangkat peluru, dan menekuk lutut. Kakinya tidak lagi meluncur di lantai.",
     "Driver truk dan half-track memutar setir, memindah tuas gigi, dan menginjak kopling, rem, dan gas sesuai gerak kendaraan. Setir, tuas, dan pedalnya ikut bergerak.",

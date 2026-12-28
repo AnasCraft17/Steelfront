@@ -134,10 +134,11 @@ export class TestMode {
   }
   // the shooting range: firing line, lane and distance boards
   buildRange() {
-    const Z = ZONES.range, mk = (w, d, x, z, col) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d), new THREE.MeshStandardMaterial({ color: col, roughness: 0.9 })); m.position.set(x, this.g.terrain.heightAt(x, z) + 0.03, z); m.receiveShadow = true; this.env.add(m); };
+    const Z = ZONES.range, mk = (w, d, x, z, col, on = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, 0.04, d, 1, 1, Math.ceil(d / 20)), new THREE.MeshStandardMaterial({ color: col, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: -on, polygonOffsetUnits: -8 * on })); m.position.set(x, this.g.terrain.heightAt(x, z) + 0.03 + on * 0.004, z); m.renderOrder = on; // (on: how many lie below it: road, pad, painted lines. In one plane they flickered through each other)
+      m.receiveShadow = true; this.env.add(m); };
     if (this.site.surf === 5) mk(15, 1200, FP.x, FP.z + 520, 0x3d3d3e); // (a road down the lane)
-    mk(40, 0.5, FP.x, FP.z + 4, 0xd8c23a); mk(30, 14, FP.x, FP.z - 4, 0x55554e); // firing line, concrete pad
-    for (const d of DISTS) { mk(24, 0.35, FP.x, FP.z + d, 0xd8d2c4); const b = this.sign(d + ' m', FP.x + 16, FP.z + d); b.rotation.y = Math.PI; this.env.add(b); }
+    mk(40, 0.5, FP.x, FP.z + 4, 0xd8c23a, 2); mk(30, 14, FP.x, FP.z - 4, 0x55554e, 1); // firing line, concrete pad
+    for (const d of DISTS) { mk(24, 0.35, FP.x, FP.z + d, 0xd8d2c4, 2); const b = this.sign(d + ' m', FP.x + 16, FP.z + d); b.rotation.y = Math.PI; this.env.add(b); }
     const b0 = this.sign('Lapangan tembak · garis tembak', FP.x - 12, FP.z + 6); b0.rotation.y = Math.PI; this.env.add(b0);
   }
   start() {

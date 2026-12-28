@@ -1853,6 +1853,7 @@ class Game {
     const P = this.player; if (CFG.cmdDir === 0 || !P || !P.alive || !this.crewSays('commander')) return;
     this.commanderCalls(P, L);
     if (!this.crewSays('gunner')) return;
+    if (this.fireNow(P, L)) return;
     // "voice auto-aim": the commander talks the player onto the enemy that is on the screen nearest the crosshair
     // (where the player is aiming: the camera's heading in both views), left / right / higher / lower, short calls
     // while the aim closes in, then the fire command once it is on. An enemy behind the gun gets a warning instead.
@@ -1873,13 +1874,14 @@ class Game {
       const ec = Math.abs(wrap(Math.atan2(t.pos.x - eye.x, t.pos.z - eye.z) - cy)) * (scr ? 0.2 : 1) * threat;
       if (ec < bs) { bs = ec; best = t; onScr = scr; }
     }
+    if (this.look || this.view === 'arty') return; // (the gun stays laid, the camera only looks round: nothing to talk him onto)
     if (!best && rear && d1500(rear.t, P)) {
       if ((L.rearT = (L.rearT || 0) - 0.3) <= 0) { L.rearT = 1.2; L.rearLos = AI.prototype.hasLOS.call({ g: this }, P.sightWorld(), rear.t.root.position.clone().setY(rear.t.y + 1.6)) || rd < 120; }
       L.backT = (L.backT || 0) - 0.3;
       if (L.rearLos && L.backT <= 0) { L.backT = 20; this.audio.voiceSeq(['dir_back', rear.ey > 0 ? 'dir_l' : 'dir_r']); }
     }
     if (!best) { L.tgt = null; return; }
-    if (best !== L.tgt) { L.tgt = best; L.on = false; L.onSaid = false; L.losT = 0; L.offT = 0; L.callT = 0; L.lastDir = null; L.coarseT = 0; }
+    if (best !== L.tgt) { L.tgt = best; L.on = false; L.onSaid = L.fcSaid = false; L.losT = 0; L.offT = 0; L.callT = 0; L.lastDir = null; L.coarseT = 0; }
     if ((L.losT -= 0.3) <= 0) { L.losT = 1; L.los = AI.prototype.hasLOS.call({ g: this }, P.sightWorld(), best.root.position.clone().setY(best.y + 1.6)); }
     // where the crosshair has to go: the target's bearing and elevation from the camera (the sight adds the
     // superelevation itself), against the target's own size at that range
@@ -1910,14 +1912,31 @@ class Game {
       const past = L.lastDir && L.lastDir !== dir && ((L.lastDir === 'l' && dir === 'r') || (L.lastDir === 'r' && dir === 'l') || (L.lastDir === 'u' && dir === 'd') || (L.lastDir === 'd' && dir === 'u'));
       this.crewVoice(past && k < 8 ? 'dir_st' : 'dir_' + dir + (k < 6 ? '2' : ''));
       L.lastDir = dir;
-    } else if (!L.onSaid && Math.abs(ey) < tolY && Math.abs(ep) < tolP) {
-      // on target: the fire command for the round in the breech ("Gunner, sabot, tank!" - "Identified!"), or "On!"
-      L.on = L.onSaid = true; L.lastDir = null;
+    } else if (!L.fcSaid && !P.loaded && P.loading && Math.abs(ey) < tolY && Math.abs(ep) < tolP) {
+      // on target with the gun still being loaded: the fire command for the round that is coming ("Gunner, sabot, tank!" - "Identified!"), or "On!"; loaded: fireNow
+      L.on = L.fcSaid = true; L.lastDir = null;
       const am = P.loaded || P.selAmmo, ap = am === 'APFSDS' && P.M.design && P.M.design.stats.keName === 'AP';
       const fc = am && am !== 'SMOKE' ? 'fc_' + (ap ? 'AP' : am) : null;
       if (fc && this.crewSays('gunner') && !(this.drillT && performance.now() - this.drillT < 25000)) { this.drillT = performance.now(); this.audio.voiceSeq([fc, 'ident']); }
       else this.crewVoice('dir_on');
     }
+  }
+  // "Fire now!": the bore itself lies on an enemy the crew sees and the round is in. Once for every round; again after a while if he
+  // still has him and has not fired. Holds for the sight, the outside camera, a gun left laid on its point, and artillery on its target
+  fireNow(P, L) {
+    L.nowT = (L.nowT || 0) - 0.3; const now = this.cmdClock || 0, ready = !P.M.noGun && P.loaded && P.loaded !== 'SMOKE' && P.canFire(); if (!ready) { L.nowT = 0; L.on2 = 0; return false; }
+    const T = this.view === 'arty' ? this.artyT : this.look ? this.look.T : null, far = P.M.howitzer && P.indirect && T; if (far && P.artyWait() !== null) { L.on2 = 0; return false; }
+    const b = P.muzzleWorld(), g = P.gunDirWorld(), gy = Math.atan2(g.x, g.z), gp = Math.asin(THREE.MathUtils.clamp(g.y, -1, 1)); let hit = null;
+    for (const t of this.spotted) {
+      if (!t.alive || t.team === P.team || now - (t._seenT || -99) > 12) continue; const x = t.pos.x, z = t.pos.z, y = t.root.position.y + 1.25;
+      if (far) { if (Math.hypot(T.x - x, T.z - z) < 9) { hit = t; break; } continue; }
+      const d = Math.hypot(x - b.x, z - b.z); if (d > 2500 || d < 6) continue; const el = Math.atan2(y - b.y, d) + this.ballistics.superelevation(P.loaded, Math.min(3000, d), P.vMul(P.loaded));
+      if (Math.abs(wrap(Math.atan2(x - b.x, z - b.z) - gy)) < 1.6 / d && Math.abs(el - gp) < Math.max(0.0012, 1.05 / d)) { hit = t; break; }
+    }
+    if (hit && !far) { if (hit !== L.nowTgt || (L.nowLosT = (L.nowLosT || 0) - 0.3) <= 0) { L.nowLosT = 1; L.nowLos = AI.prototype.hasLOS.call({ g: this }, P.sightWorld(), hit.root.position.clone().setY(hit.y + 1.6)); } if (!L.nowLos) { L.nowTgt = hit; hit = null; } }
+    if (!hit) { L.on2 = 0; return false; } if (hit !== L.nowTgt) { L.nowTgt = hit; L.nowT = 0; } L.on = true; L.lastDir = null;
+    if ((L.on2 = (L.on2 || 0) + 1) < 2 || L.nowT > 0) return true; // (held on him for a moment, not just swept over)
+    if (this.audio.voice('now') === false) return true; L.nowT = 10; return true;
   }
   // here: at the same place; from: the tank it replaces in a mission, whose damage and spent supplies carry over
   // (rebuilding is no free repair)

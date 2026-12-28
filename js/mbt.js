@@ -20,7 +20,7 @@ function t62Secs(R, Lf, Lr, H) {
 }
 export const MBT_T = {
   t62: { W: 2.56, Lf: 1.32, Lr: 1.3, H: 0.8, gun: 0.42, mw: 0.62, mh: 0.42, out: 0.34, cast: true, walk: true, mg: 'hat', rim: [0.33, 0.275, 0.12], cup: [0.45, -0.34, 0.36], hat: [-0.45, -0.28, 0.3], sgt: [0.36, 0.38, 0.12], sec: t62Secs(1.28, 1.32, 1.3, 0.8) },
-  t72: { W: 2.7, Lf: 1.3, Lr: 1.35, H: 0.6, gun: 0.42, mw: 0.6, mh: 0.36, out: 0.42, cast: true, walk: true, petals: true, rim: [0.34, 0.28, 0.14], cup: [-0.5, -0.3, 0.4], hat: [0.5, -0.4, 0.3], sgt: [0.72, 0.13, 0.2], sec: castSecs(1.35, 1.3, 1.35, 0.6, 3.4, 0.6) },
+  t72: { W: 2.7, Lf: 1.3, Lr: 1.35, H: 0.6, gun: 0.6, mw: 0.6, mh: 0.36, out: 0.42, cast: true, walk: true, petals: true, rim: [0.34, 0.28, 0.14], cup: [-0.5, -0.3, 0.4], hat: [0.5, -0.4, 0.3], sgt: [0.72, 0.13, 0.2], sec: castSecs(1.35, 1.3, 1.35, 0.6, 3.4, 0.6) },
   leo2: { W: 2.8, Lf: 1.62, Lr: 2.95, H: 0.83, gun: 0.43, mw: 0.78, mh: 0.5, out: 0.34, walk: true, mg: 'hat', rim: [0.33, 0.275, 0.09], cup: [-0.5, -0.42, 0.36], hat: [0.52, -0.42, 0.3], sgt: [-0.6, 0.72, 0.24],
     sec: [[1.62, [0.78, 0], [0.76, 0.36], [0.66, 0.65]], [0.98, [1.36, 0], [1.34, 0.42], [1.06, 0.72]], [0.12, [1.4, 0], [1.38, 0.45], [1.1, 0.83]], [-1.0, [1.4, 0], [1.38, 0.45], [1.12, 0.83]], [-1.75, [1.36, 0.15], [1.34, 0.45], [1.12, 0.82]], [-2.4, [1.27, 0.17], [1.26, 0.45], [1.08, 0.79]], [-2.95, [0.9, 0.18], [0.89, 0.45], [0.8, 0.75]]] },
 };
@@ -191,7 +191,7 @@ export function mbtHull(Q, cab, { W, yt, yb, zN, zfT, zrT, zR0, tz, swept, on, t
     return o;
   }
   if (cab === 't72') {
-    { const z = Math.max(zfT - 0.1, tz + 1.62), y = Math.min(top(z), (on(0, z) || { y: yt }).y); hatch(Q, o, 0, y + 0.03, z, 0.27, Math.PI / 2); o.push(Q.boxM(0.3, 0.12, 0.1, 0, y + 0.03, z + 0.36, Q.PAINT), Q.boxM(0.24, 0.05, 0.015, 0, y + 0.05, z + 0.415, Q.GLASS)); } // driver on the centre line
+    { const z = Math.max(zfT - 0.1, tz + 1.62), y = Math.min(top(z), (on(0, z) || { y: yt }).y); hatch(Q, o, 0, y - 0.045, z, 0.27, Math.PI / 2); o.push(Q.boxM(0.3, 0.12, 0.1, 0, y - 0.03, z + 0.36, Q.PAINT), Q.boxM(0.24, 0.05, 0.015, 0, y - 0.005, z + 0.415, Q.GLASS)); } // driver on the centre line: flat in the deck, the gun has to dip over it
     if (fend) { const { y, z0, z1, x1 } = fend, h = yt - y, x0 = W / 2 - 0.01, a = z0 + 0.1, b = Math.min(z1 - 0.15, zfT + 0.55); // tanks and bins fill the fenders up to the deck
       for (const s of [1, -1]) { o.push(slab(Q, [[a, y - 0.01], [a, yt - 0.08], [a + 0.08, yt - 0.01], [b - 0.05, yt - 0.01], [b + 0.05, y - 0.01]], s * x0, s * x1, Q.PAINT)); const w = x1 - x0 - 0.1, xm = (x0 + x1) / 2, n = 6, l = (b - 0.1 - a) / n;
         for (let i = 0; i < n; i++) { const z = a + l * (i + 0.5) + 0.03, box = s > 0 && i !== 1; o.push(Q.boxM(w, 0.022, l - 0.05, s * xm, yt, z, shade(Q, i % 2 ? 0.96 : 1.03)));
@@ -205,9 +205,9 @@ export function mbtHull(Q, cab, { W, yt, yb, zN, zfT, zrT, zR0, tz, swept, on, t
         for (const q of [0.25, 0.5, 0.75]) o.push(Q.boxM(0.035, 0.014, 0.3, s * lerp(x0, x1, q), yT - 0.035, za + 0.24, shade(Q, 0.82), 0, 0.19)); for (let i = 0; i < 3; i++) o.push(Q.cylX(0.013, 0.012, s * (x1 + 0.004), yT - 0.05 - i * 0.02, za + 0.05 + i * 0.07, Q.METAL, 6)); } }
     for (const s of [1, -1]) { const z = lerp(zfT, zN, 0.62), x = s * W * 0.4, p = on(x, z); if (p) { lamp(Q, o, x, p.y + 0.22, z, 0.09, s > 0 ? GLOW : FILTER); const G = [[-0.15, 0], [-0.15, 0.26], [0, 0.36], [0.15, 0.26], [0.15, 0]].map(([q, h]) => V(x + q, p.y + h, z + 0.12)); o.push(tube(Q, G, 0.013, Q.PAINT, 24)); } const z2 = lerp(zfT, zN, 0.9), q = on(s * W * 0.32, z2); if (q) tow(Q, o, s * W * 0.32, q.y, z2 + 0.06, 1); tow(Q, o, s * W * 0.34, yb + 0.34, tail(yb + 0.34), -1); }
     // square bolted covers on the glacis, bolts in rows, a bar across it
-    for (const [u, X] of [[0.44, [0.2, 0.6]], [0.19, [0.3]]]) for (const s of [1, -1]) for (const x of X) { const z = lerp(zfT, zN, u); if (lay(s * x, z, 0.23, 0.27, 0.17, shade(Q, 1.05), 0.075)) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (a || b) lay(s * x + a * 0.09, z + b * 0.1, 0.03, 0.03, 0.02, Q.METAL, 0.17); }
+    for (const [u, X] of [[0.44, [0.2, 0.6]], [0.19, [0.3]]]) for (const s of [1, -1]) for (const x of X) { const z = lerp(zfT, zN, u); { const h = u < 0.3 ? 0.07 : 0.17; /* (the upper ones flat: under the gun) */ if (lay(s * x, z, 0.23, 0.27, h, shade(Q, 1.05), h - 0.095)) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (a || b) lay(s * x + a * 0.09, z + b * 0.1, 0.03, 0.03, 0.02, Q.METAL, h); } }
     for (const s of [1, -1]) for (const x of [0.76, 0.86]) for (let i = 0; i < 5; i++) lay(s * x, lerp(zfT, zN, 0.12 + i * 0.1), 0.045, 0.045, 0.02, shade(Q, 0.8), 0.13);
-    { const z = lerp(zfT, zN, 0.32), p = on(0, z); if (p) for (const s of [1, -1]) o.push(Q.cylX(0.022, W * 0.36, s * W * 0.24, p.y + 0.17, z, Q.METAL, 8)); }
+    { const z = lerp(zfT, zN, 0.32), p = on(0, z); if (p) for (const s of [1, -1]) o.push(Q.cylX(0.022, W * 0.36, s * W * 0.24, p.y + 0.05, z, Q.METAL, 8)); }
     { const y = lerp(yb, yt, 0.3), z = front(y); o.push(Q.boxM(W * 0.86, 0.22, 0.05, 0, y - 0.02, z + 0.05, shade(Q, 0.9))); } // the dozer blade under the nose
     // engine deck: covers, two big grilles
     const e1 = tz - 1.5, e0 = zrT + 0.04, el = e1 - e0; if (el > 0.6) { const w = Math.min(W * 0.94, 1.95), at = u => e1 - el * u;
