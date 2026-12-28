@@ -51,22 +51,6 @@ def group(key, objs, scale=1.0, drop=(), dec=0):
     for o in objs: mw = o.matrix_world.copy(); o.parent = root; o.matrix_world = mw
     print('TYPE', key, len(objs), 'size', [round(mx[i]-mn[i], 1) for i in range(3)])
     return root
-# ---- half-timbered houses (Daniel Andersson): old Blender Internal materials, map by name ----
-ALIAS = {'greybrick2': 'greybricks2', 'brick': 'greybricks', 'logedgeweathered': 'treelogedgeweathered', 'plaster': 'plasterlarge', 'windowblue2': 'windowsblue2'}
-for k, f in [('house-a', 'x_75519_House1Upload_blend/House1Upload.blend'), ('house-b', 'x_75861_House2_1Upload_blend/House2_1Upload.blend'), ('house-c', 'x_75862_House3Upload_blend/House3Upload.blend'), ('house-d', 'x_75864_House4Upload_blend/House4Upload.blend')]:
-    before = set(bpy.data.images)
-    objs = append(os.path.join(D, f), images=True)
-    objs = [o for o in objs if 'Handle' not in o.name and not o.hide_render]
-    imgs = {}
-    for i in bpy.data.images:
-        if i.packed_file: imgs.setdefault(norm(i.name), i)
-    for o in objs:
-        for s in o.material_slots:
-            m = s.material
-            if not m or m.get('fixed'): continue
-            kk = norm(m.name); kk = ALIAS.get(kk, kk); simple_mat(m, imgs.get(kk)); m['fixed'] = 1
-            if kk.startswith('window'): m.node_tree.nodes['Principled BSDF'].inputs['Roughness'].default_value = 0.25
-    group(k, objs, dec=0.45)
 # ---- Soviet 9-storey panel block (ggbotnet), 0.1 units ----
 objs = append(os.path.join(D, 'x_Soviet_Panel_Apartment_House_3D/spah9lvl.blend'))
 img = bpy.data.images.load(os.path.join(D, 'x_Soviet_Panel_Apartment_House_3D/spah9lvl.png'))

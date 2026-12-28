@@ -569,7 +569,7 @@ export class World {
     // two tall blocks on the edge of town
     for (const [x, z, rot] of [[-150, 215, 0], [215, 120, 1]]) near('flats-16', x, z, rot, 50);
     // village: farmsteads along the dirt streets (DIRT_ROADS), each house facing its street with a fenced yard and a
-    // shed or garage behind; half-timbered houses, family houses and a stucco cottage, ≥ 30 m apart along a street
+    // shed or garage behind; old town houses, family houses and a stucco cottage, ≥ 30 m apart along a street
     const VS = AREAS.filter(a => a.village);
     const VH = ['house-a', 'fam-1', 'house-b', 'fam-2', 'stucco-house', 'house-c', 'fam-3', 'house-d', 'fam-4'];
     const homes = []; let hk = 0;

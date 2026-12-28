@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 175, title: "Rumah kota yang baru", items: [
+    "Rumah kayu lama berjendela biru dibuang. Gantinya empat rumah kota baru dengan dinding plester, jendela berkusen dan bertirai, daun jendela, atap genteng, talang, cerobong, dan balkon.",
+    "File bangunan lebih kecil, jadi unduhan game lebih ringan.",
+  ] },
   { id: 174, title: "Interior kabin dan angka 17 di pintu", items: [
     "Kabin truk artileri, tiga truk roket, dan Malka kini berkaca bening dengan interior: kursi, setir, dasbor, radio, dan awak yang duduk di dalamnya.",
     "Interior kabin bisa disembunyikan di Pengaturan, bagian grafis, agar ringan di HP lemah. Pada preset Very Low dan Low sudah tersembunyi.",

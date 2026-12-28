@@ -1,6 +1,6 @@
 // Static model buildings (indestructible, so they cost nothing at runtime: one mesh per material, view-culled).
 // Models: CC0 packs from OpenGameArt, combined by tools/build_buildings.py into assets/models/buildings.glb
-// (credits in the README): half-timbered houses (Daniel Andersson), a 9-storey Soviet panel block (ggbotnet),
+// (credits in the README): a 9-storey Soviet panel block (ggbotnet),
 // a 16-storey Moscow apartment block, a brick/stone warehouse in three skins, and the industrial set from
 // rubberduck's pack (PBR edit): silos, Quonset sheds, smokestack, water tower, gas capsule, shipping container.
 // The layout is planned from the size table below while the world is generated (before the GLB arrives), so it
@@ -10,9 +10,11 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { roadDist, dirtDist, riverDist, LAYOUT } from './terrain.js';
 import { MADE } from './citybits.js';
 import { KIT, kitSizes, kitMake } from './ruinkit.js';
+import { HOUSES } from './houses.js';
 
 // footprint (x, z) and height in metres, as built (footprint centred on the origin, base at y = 0)
 export const BLD_TYPES = {
+  // old town houses made in code (houses.js)
   'house-a': { sx: 16.5, sz: 8.5, h: 12.3 }, 'house-b': { sx: 13.5, sz: 9.5, h: 8.9 }, 'house-c': { sx: 13.1, sz: 8.5, h: 14.7 }, 'house-d': { sx: 15.1, sz: 10.1, h: 9.8 },
   'panel-9': { sx: 29.3, sz: 13.3, h: 31.5 }, 'flats-16': { sx: 72.0, sz: 23.2, h: 49.3 },
   'warehouse-a': { sx: 23.8, sz: 52.0, h: 8.2 }, 'warehouse-b': { sx: 23.8, sz: 52.0, h: 8.2 }, 'warehouse-c': { sx: 23.8, sz: 52.0, h: 8.2 },
@@ -49,8 +51,8 @@ const CLOSED = {
   clinic: [[-19.5, -9.3, 17.1, 4.5, 10.8]], container: [[-7, -2.3, 6.8, 2.5, 5.7]],
   'fam-1': [[-7.7, -3.7, 6.7, 3.2, 5.4], [-5.6, -1.3, 3.1, 0.5, 7.2]], 'fam-2': [[-5.4, -3.7, 4.8, 3.8, 6.3], [-5.7, -1, 4.8, 1.1, 8.4]], 'fam-3': [[-5.5, -3.6, 5.6, 1.8, 4.5], [-3.4, -1.8, 3.5, 1.8, 6]],
   'fam-4': [[-4.7, -3.6, 4.6, 1.8, 5.4]], 'fam-5': [[-4.2, -4.8, 4.2, 2.4, 6.3]], 'fam-6': [[-4.2, -1.7, 4.5, 2.8, 6.9]],
-  'flats-16': [[-35.7, -1.4, 35.7, 8.5, 46.2]], 'garage-row': [[-1.3, -2.7, 1.4, 2.7, 2.1]], 'house-b': [[-5.5, 0.3, 5.9, 3.6, 5.7]], 'house-c': [[-5.1, -1.3, -0.3, 3.2, 8.1], [-5.1, -1.3, 6, 0.8, 5.7]],
-  'house-d': [[-1.8, -4.5, 1.8, 3.3, 6.3], [-6.9, -0.3, 6.9, 2.1, 3]], 'panel-9': [[-14.3, -5.4, 14.5, 2.7, 30]], 'stucco-house': [[-3.5, -1.1, 3.7, 1.3, 4.8]],
+  'flats-16': [[-35.7, -1.4, 35.7, 8.5, 46.2]], 'garage-row': [[-1.3, -2.7, 1.4, 2.7, 2.1]], 'house-a': [[-7.5, -3.4, 7.5, 3.4, 6.3], [-7.5, -1, 7.5, 1, 8.7]], 'house-b': [[-6, -3.9, 6, 3.9, 3.1], [-6, -1, 6, 1, 6]], 'house-c': [[-5.8, -3.4, 5.8, 3.4, 9.9], [-5.8, -1, 5.8, 1, 12.3]],
+  'house-d': [[-6.7, -4.2, 6.7, 3.4, 6]], 'panel-9': [[-14.3, -5.4, 14.5, 2.7, 30]], 'stucco-house': [[-3.5, -1.1, 3.7, 1.3, 4.8]],
   'town-house': [[-4, -1.8, 4.1, 1.2, 7.8]], 'warehouse-a': [[-8.9, -24.8, 8.8, 25, 6.6]], 'warehouse-b': [[-8.9, -24.8, 8.8, 25, 6.6]], 'warehouse-c': [[-8.9, -24.8, 8.8, 25, 6.6]],
 };
 
@@ -124,6 +126,7 @@ export class ModelBuildings {
       this.T[n.name] = { parts, solid: solidBoxes(parts.map(p => p.g)) };
     }
     for (const k in MADE) if (this.list.some(o => o.key === k)) { const parts = MADE[k](); this.T[k] = { parts, solid: solidBoxes(parts.map(p => p.g)) }; }
+    for (const k in HOUSES) if (this.list.some(o => o.key === k)) this.T[k] = { parts: HOUSES[k].make(), solid: HOUSES[k].solid };
     for (const k in KIT) if (this.list.some(o => o.key === k)) this.T[k] = { parts: kitMake(k), solid: KIT[k].solid };
     for (const o of this.list) if (!o.g) this.build(o);
     return this.list.length;
@@ -145,10 +148,10 @@ export class ModelBuildings {
         for (let i = 0; i < n; i++) { const u = x0 + (i + 0.5) * w / n, v = (z0 + z1) / 2, cx = o.x + u * o.c0 + v * o.s0, cz = o.z - u * o.s0 + v * o.c0; let ex, ez;
           if (sq) { const al = Math.abs(o.c0) > 0.7; ex = (al ? w : d) / 2; ez = (al ? d : w) / 2; } else ex = ez = Math.min(w / n, d) / 2 / kk;
           this.screens.push([cx - ex, cz - ez, cx + ex, cz + ez, o.y, o.y + h]); } }
-    } else if (T.solid && T.solid.length) o.boxes = T.solid.map(([x0, z0, x1, z1]) => { const xs = [], zs = [];
+    } else if (T.solid && T.solid.length) o.boxes = T.solid.map(([x0, z0, x1, z1, h]) => { const xs = [], zs = [];
       for (const [x, z] of [[x0, z0], [x1, z1]]) { xs.push(o.x + x * c + z * sn); zs.push(o.z - x * sn + z * c); }
       const ax = Math.min(...xs), bx = Math.max(...xs), az = Math.min(...zs), bz = Math.max(...zs);
-      return { x: (ax + bx) / 2, z: (az + bz) / 2, hx: (bx - ax) / 2, hz: (bz - az) / 2 }; });
+      return { x: (ax + bx) / 2, z: (az + bz) / 2, hx: (bx - ax) / 2, hz: (bz - az) / 2, h: h || o.h }; });
     if (!o.turned) for (const [x0, z0, x1, z1, h] of CLOSED[o.key] || []) { const c = Math.round(Math.cos(o.q * Math.PI / 2)), s = Math.round(Math.sin(o.q * Math.PI / 2)), a = [o.x + x0 * c + z0 * s, o.x + x1 * c + z1 * s], b = [o.z - x0 * s + z0 * c, o.z - x1 * s + z1 * c];
       this.screens.push([Math.min(...a), Math.min(...b), Math.max(...a), Math.max(...b), o.y, o.y + h]); }
     if (!T.list) T.list = []; T.list.push(o); T.im = null; // (re)built on the next cull
@@ -170,8 +173,8 @@ export class ModelBuildings {
     }
     const r = rayAABB(p0, d, o.x - o.hx, o.y, o.z - o.hz, o.x + o.hx, o.y + o.h, o.z + o.hz, max); if (!r) return null;
     if (!o.boxes) return { t: r.t, n: r.n, chunk: null };
-    let best = null; // inside the bounding box: the first of the real ground-plan blocks (full height)
-    for (const b of o.boxes) { const q = rayAABB(p0, d, b.x - b.hx, o.y, b.z - b.hz, b.x + b.hx, o.y + o.h, b.z + b.hz, best ? best.t : max); if (q && (!best || q.t < best.t)) best = q; }
+    let best = null; // inside the bounding box: the first of the real ground-plan blocks (up to its own height: a porch is lower than its house)
+    for (const b of o.boxes) { const q = rayAABB(p0, d, b.x - b.hx, o.y, b.z - b.hz, b.x + b.hx, o.y + (b.h || o.h), b.z + b.hz, best ? best.t : max); if (q && (!best || q.t < best.t)) best = q; }
     return best ? { t: best.t, n: best.n, chunk: null } : null;
   }
   hit() {} // indestructible: the shell leaves dust and sparks only (ballistics.js)
