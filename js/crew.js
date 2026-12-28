@@ -6,6 +6,8 @@
 // A man's origin is the seat under his hips, or his soles when he stands; metres, z ahead, x to his left.
 import * as THREE from 'three';
 import { stepCab } from './cabin.js';
+import { stepControls, driverLimbs } from './controls.js';
+import { stepFeet } from './feet.js';
 import { sinkAt, lidOpen, grasp, stepHatch, HANDLE } from './hatch.js';
 import { roundAt, trayAt, gunPoint, gripOf, karlRound, crankGrip, PICKS, LAID, PUSHED } from './breech.js';
 
@@ -50,9 +52,9 @@ export const POSES = {
   deadsit: pose({ lean: 24, side: -12, tw: 8, neck: [26, 0, 0], head: [16, 0, -14], k: [0.42, 0, 1], a: [0.1, -1, 0.2], rel: 1, h: [0.035, -0.53, 0.05], p: [1, 0, -0.7], d: [0, -1, 0.2], n: [-1, 0, 0.1] }),
 };
 POSES.loader = POSES.stand;
-export function mix(A, B, u) { if (u <= 0) return A; if (u >= 1) return B; const P = {}; for (const k in A) { const a = A[k], b = B[k]; P[k] = typeof a === 'number' ? a + (b - a) * u : a.map((v, i) => v + (b[i] - v) * u); } if (A.rel !== B.rel) P.mixRel = [A, B, u]; return P; }
+export function mix(A, B, u) { if (u <= 0) return A; if (u >= 1) return B; const P = {}; for (const k in A) { const a = A[k], b = B[k]; if (k === 'feet') { P.feet = a; P.fw = (A.fw ?? 1) * (1 - u); continue; } if (k === 'fw') continue; if (b === undefined) { P[k] = typeof a === 'number' ? a * (1 - u) : a; continue; } P[k] = typeof a === 'number' ? a + (b - a) * u : a.map((v, i) => v + (b[i] - v) * u); } if (A.rel !== B.rel) P.mixRel = [A, B, u]; return P; }
 
-const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), q0 = Q(), q1 = Q(), v0 = V(), v1 = V(), v2 = V(), v3 = V(), v4 = V();
+const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), q0 = Q(), q1 = Q(), v0 = V(), v1 = V(), v2 = V(), v3 = V(), v4 = V(), v5 = V(), v6 = V(), v7 = V();
 const ramp = (f, a, b) => ease((f - a) / (b - a));
 const spin = (q, ax, deg) => q.premultiply(q0.setFromAxisAngle(ax, deg * D2R));
 export class Man {
@@ -68,35 +70,42 @@ export class Man {
     const J = RIG.J, w = this.W[n].copy(this.W[PAR[n]]); v0.copy(J[tip]).sub(J[n]).normalize().applyQuaternion(w); return w.premultiply(q0.setFromUnitVectors(v0, v1.copy(dir).normalize()));
   }
   spine(P) {
-    const W = this.W; this.P.root.copy(RIG.J.root); W.root.identity(); let q = W.spA.identity(); spin(q, X, P.lean / 2); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spA'); q = W.spB.copy(W.spA); spin(q, X, P.lean / 2); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spB');
+    const W = this.W, J0 = RIG.J.root; this.P.root.set(J0.x + (P.hx || 0), J0.y, J0.z + (P.hz || 0)); W.root.identity(); let q = W.spA.identity(); spin(q, X, P.lean / 2); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spA'); q = W.spB.copy(W.spA); spin(q, X, P.lean / 2); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spB');
   }
   // how far he is shifted up (seat) or down (bent legs): what set() adds after the arms
   drop(P) {
     const J = RIG.J; if (this.seat) return 0.115 - J.root.y + P.dy; const l1 = J['th.L'].distanceTo(J['sh.L']), l2 = J['sh.L'].distanceTo(J['ft.L']), n = a => a[1] / Math.hypot(...a);
-    return J['ft.L'].y - J['th.L'].y - Math.min(l1 * n(P.kL) + l2 * n(P.aL), l1 * n(P.kR) + l2 * n(P.aR)) + P.dy;
+    let dy = J['ft.L'].y - J['th.L'].y - Math.min(l1 * n(P.kL) + l2 * n(P.aL), l1 * n(P.kR) + l2 * n(P.aR)) + P.dy;
+    if (P.feet) { const w = P.fw ?? 1, L = (l1 + l2) * 0.992; let d1 = dy; P.feet.forEach((f, i) => { const o = J[i ? 'th.R' : 'th.L'], h = Math.hypot(f.p.x - o.x - (P.hx || 0), f.p.z - o.z - (P.hz || 0)); d1 = Math.min(d1, f.p.y + Math.sqrt(Math.max(0.3, L * L - h * h)) - o.y); }); dy += (d1 - dy) * w; } // (both feet reach the ground)
+    return dy;
   }
   // pose P with the hands at H = [left, right], each { w: wrist, d, n } in his own frame (over his seat or soles); standing, he bends
   // his back and, for something low, his knees just as far as his arms need
-  hold(P, H) {
+  hold(P, H, mem = null, h = 0) { // mem: he bends and rises no faster than a man does (kept in mem.bend)
     const put = R0 => { const dy = this.drop(R0); H.forEach((q, i) => { const c = i ? 'R' : 'L', m = i ? -1 : 1; R0['h' + c] = [q.w.x * m, q.w.y - dy, q.w.z]; R0['d' + c] = [q.d.x * m, q.d.y, q.d.z]; R0['n' + c] = [q.n.x * m, q.n.y, q.n.z]; if (q.p) R0['p' + c] = q.p; }); return R0; };
-    if (this.seat) return put({ ...P }); const squat = clamp((1.0 - Math.min(H[0].w.y, H[1].w.y)) / 0.4, 0, 1), L = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
+    if (this.seat) return put({ ...P }); let squat = clamp((1.0 - Math.min(H[0].w.y, H[1].w.y)) / 0.4, 0, 1); if (mem) squat = mem.squat = mem.squat === undefined ? squat : mem.squat + clamp(squat - mem.squat, -2.2 * h, 2.2 * h); const L = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
     const at = u => { const c = u * squat, R0 = { ...P, lean: P.lean + u * 58 }; for (const e of 'LR') { R0['k' + e] = L(P['k' + e], [0.3, -0.52, 0.85], c); R0['a' + e] = L(P['a' + e], [-0.02, -0.74, -0.67], c); } R0.neck = [P.neck[0] + 6 - u * 14, P.neck[1], 0]; return put(R0); };
     const far = R0 => { this.spine(R0); let d = 0; for (const e of 'LR') { const o = this.joint('ua.' + e), h = R0['h' + e]; d = Math.max(d, Math.hypot(h[0] * (e === 'R' ? -1 : 1) - o.x, h[1] - o.y, h[2] - o.z)); } return d; };
-    let a = 0, b = 1; if (far(at(0)) <= 0.49) return at(0); for (let i = 0; i < 7; i++) { const u = (a + b) / 2; if (far(at(u)) > 0.49) a = u; else b = u; } return at(b);
+    let a = 0, b = 1; if (far(at(0)) <= 0.49) b = 0; else for (let i = 0; i < 7; i++) { const u = (a + b) / 2; if (far(at(u)) > 0.49) a = u; else b = u; }
+    if (mem) b = mem.bend = mem.bend === undefined ? b : mem.bend + clamp(b - mem.bend, -2.2 * h, 2.2 * h); return at(b);
   }
   set(P, look = null) {
     const J = RIG.J, W = this.W, S = this.P, B = this.B, k = [1, -1]; let q; this.spine(P);
     for (const n of ['neck', 'head']) { this.joint(n); q = W[n].copy(W[PAR[n]]); const a = P[n]; spin(q, Z, a[2]); spin(q, X, a[0] + (look ? look[1] / 2 : 0)); spin(q, Y, a[1] + (look ? look[0] / 2 : 0)); }
-    let low = 9;
+    let low = 9; const F = P.feet, fw = F ? P.fw ?? 1 : 0, dy0 = F ? this.drop(P) : 0;
     for (let i = 0; i < 2; i++) { const s = i ? '.R' : '.L', c = i ? 'R' : 'L', m = k[i]; this.joint('th' + s); const a = P['k' + c], b = P['a' + c], t = P['t' + c];
-      this.turnTo('th' + s, 'sh' + s, v2.set(a[0] * m, a[1], a[2])); this.joint('sh' + s); this.turnTo('sh' + s, 'ft' + s, v2.set(b[0] * m, b[1], b[2])); low = Math.min(low, this.joint('ft' + s).y); this.turnTo('ft' + s, 'toe' + s, v2.set(t[0] * m, t[1], t[2]));
+      const f0 = F && F[i], th = v5.set(a[0] * m, a[1], a[2]).normalize(), sh = v6.set(b[0] * m, b[1], b[2]).normalize(), to = v7.set(t[0] * m, t[1], t[2]).normalize();
+      if (f0) { // the leg to where the foot stands: thigh and shin, the knee forwards (and a little outwards)
+        const T = v2.copy(f0.p).sub(S['th' + s]); T.y -= dy0; const l1 = B['sh' + s].position.length(), l2 = B['ft' + s].position.length(), d = clamp(T.length(), 0.25, (l1 + l2) * 0.998); T.normalize(); const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), y = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+        const pl = v3.copy(f0.k || v4.set(0.16 * m, 0.1, 1)); pl.addScaledVector(T, -pl.dot(T)).normalize(); const k0 = v4.copy(T).multiplyScalar(x).addScaledVector(pl, y); T.multiplyScalar(d).sub(k0).normalize(); th.lerp(k0.normalize(), fw); sh.lerp(T, fw); to.lerp(f0.t, fw); }
+      this.turnTo('th' + s, 'sh' + s, th); this.joint('sh' + s); this.turnTo('sh' + s, 'ft' + s, sh); low = Math.min(low, this.joint('ft' + s).y); this.turnTo('ft' + s, 'toe' + s, to);
       // the arm: two bones to the wrist's place, the elbow towards the pole
       const u = 'ua' + s, f = 'fa' + s, h = 'ha' + s, o = this.joint(u), T = v4; if (P.mixRel) { const [A, C, w] = P.mixRel, g = (R0, z) => { const e = R0['h' + c]; z.set(e[0] * m, e[1], e[2]); return R0.rel ? z.add(o) : z; }; g(A, T).lerp(g(C, v3), w); } else { const e = P['h' + c]; T.set(e[0] * m, e[1], e[2]); if (P.rel) T.add(o); }
       const l1 = B[f].position.length(), l2 = B[h].position.length(); T.sub(o); const d = clamp(T.length(), 0.08, (l1 + l2) * 0.995); T.normalize(); const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), y = Math.sqrt(Math.max(0, l1 * l1 - x * x)), pl = P['p' + c];
       v2.set(pl[0] * m, pl[1], pl[2]); v2.addScaledVector(T, -v2.dot(T)).normalize().multiplyScalar(y).addScaledVector(T, x); this.turnTo(u, f, v2); this.joint(f); v2.copy(T).multiplyScalar(d).add(o).sub(S[f]); this.turnTo(f, h, v2); this.joint(h);
       const dd = P['d' + c], nn = P['n' + c], w = this.turnTo(h, 'fin' + s, v2.set(dd[0] * m, dd[1], dd[2])); v2.normalize(); v3.copy(J['side' + s]).sub(J[h]).applyQuaternion(w); const n0 = v0.crossVectors(v3, v2).multiplyScalar(m); n0.addScaledVector(v2, -n0.dot(v2)); const n1 = v1.set(nn[0] * m, nn[1], nn[2]); n1.addScaledVector(v2, -n1.dot(v2)); w.premultiply(q0.setFromAxisAngle(v2, Math.atan2(v3.crossVectors(n0, n1).dot(v2), n0.dot(n1))));
       this.hands[i].copy(J['fin' + s]).sub(J[h]).applyQuaternion(w).add(S[h]); }
-    const dy = this.dy = (this.seat ? 0.115 - J.root.y : J['ft.L'].y - low) + P.dy; B.root.position.y = J.root.y + dy; this.hands[0].y += dy; this.hands[1].y += dy;
+    const dy = this.dy = F ? dy0 : (this.seat ? 0.115 - J.root.y : J['ft.L'].y - low) + P.dy; B.root.position.set(J.root.x + (P.hx || 0), J.root.y + dy, J.root.z + (P.hz || 0)); this.hands[0].y += dy; this.hands[1].y += dy;
     for (const n of RIG.bones) { const p = PAR[n]; if (p) B[n].quaternion.copy(q1.copy(W[p]).invert()).multiply(W[n]); }
   }
   dispose() { this.sk.dispose(); }
@@ -170,6 +179,7 @@ export class CrewView {
     const real = g.running ? g.clock || 0 : performance.now() / 1000, dt = clamp(real - (this.real ?? real), 0, 0.1); this.real = real; this.now += dt; stepHatch(T, dt); if (!L.length && !T.cab) return;
     const inside = T.isPlayer && g.running && (g.view === 'gunner' || g.view === 'driver' || g.view === 'commander' || g.view === 'loader'), d = g.running && g.camera ? Math.hypot(g.camera.position.x - T.pos.x, g.camera.position.z - T.pos.z) * (g.camera.fov ? g.camera.fov / 60 : 1) : 0, far = d > NEAR;
     const cab = stepCab(T, d) || T.cab && T.mats[0].m.transparent; // (x-ray: the men are seen through the walls)
+    stepControls(T, dt, inside ? 999 : d, !T.cab || cab);
     const seen = !inside && d < FAR && !T.catastrophic; for (const c of L) c.m.visible = seen && (!c.q.cab || cab); if (!seen) { if (T.hbr && T.hbr.cs && T.hbr.A.kind !== 'karl') T.hbr.cs.visible = T.hbr.cc.visible = false; return; }
     this.acc = (this.acc || 0) + dt; this.n = (this.n || 0) + 1; if (this.n > 2 && far && this.acc < (d > 80 ? 0.25 : 0.07)) return; const h = this.acc; this.acc = 0; // far away: fewer steps
     if ((this.look -= h) <= 0) { this.look = 0.35; this.foe = this.target(); }
@@ -205,11 +215,28 @@ export class CrewView {
     } else if (q.pose === 'mg') { // behind the machine gun: holds its grips, up and down with it, shaken when it fires
       const el = T.gunElev || 0, on = T.mgAmmo !== undefined && c.am !== undefined && T.mgAmmo < c.am; c.am = T.mgAmmo; c.sh = mv(c.sh || 0, on || T._mgSeen && now - T._mgSeen < 0.2 ? 1 : 0, 8); const k = c.sh * 0.012 * Math.sin(now * 75), g = q.grip || [0.075, 1.215, 0.30], y = g[1] - 0.34 * Math.sin(el), z = g[2] + 0.34 * (1 - Math.cos(el)) + k;
       P = { ...P, hL: [g[0], y, z], hR: [g[0], y, z], lean: P.lean + 7 * c.sh + 20 * Math.max(0, -el), neck: [P.neck[0] - el / D2R * 0.5 + k * 60, 0, 0] };
-    } else if (q.pose === 'driver') { // the wheel turns with the vehicle
-      c.turn = mv(c.turn, clamp(s.yv * 1.6, -0.9, 0.9), 2.5); const a = c.turn, w = (x0, sd) => [x0 * Math.cos(a) , 1.15 + sd * x0 * Math.sin(a), 0.40]; P = { ...P, hL: w(0.16, 1), hR: w(0.16, -1), neck: [P.neck[0] + 10 * jolt, 0, 0] };
+    } else if (q.pose === 'driver' && T.ctl) { // hands on the wheel's rim and the gear lever, feet on the pedals (controls.js)
+      const L = driverLimbs(T), I = q.p.map(v => v / K), dir = v => v.applyAxisAngle(Y, -q.yaw), acc = clamp(T.ctl.acc, -6, 6); L.hands.forEach((g, i) => { g.w = this.toMan(c, g.w, ...I, q.yaw); dir(g.d); dir(g.n); g.p = i ? [0.8, -0.9, -0.35] : [0.8, -0.9, -0.35]; });
+      P = o.hold({ ...P, lean: P.lean + 11 - acc * 0.7 + 8 * jolt + 9 * L.reach, tw: P.tw - 14 * L.reach, side: P.side + clamp(s.yv * (T.v || 0) * 0.8, -6, 6), neck: [P.neck[0] + 10 * jolt, 0, 0] }, L.hands); P.feet = L.feet.map(f => ({ p: this.toMan(c, f.p, ...I, q.yaw), t: dir(f.t) }));
+    } else if (q.pose === 'driver') { // steering levers: he pulls the one on the inside of the turn
+      c.turn = mv(c.turn, clamp(s.yv * 2.2, -1, 1), 3); const a = c.turn, l = u => { const e = ease(u); return [0.17, 1.10 - 0.04 * e, 0.43 - 0.17 * e]; }; P = { ...P, hL: l(a), hR: l(-a), dL: [-0.1, 0.5, 0.8], dR: [-0.1, 0.5, 0.8], tw: 6 * a, neck: [P.neck[0] + 10 * jolt, 0, 0] };
     } else if (q.pose === 'loader') { [P, by] = this.loading(c, s, h); } else if (jolt > 0.02) P = { ...P, lean: P.lean + 10 * jolt, neck: [14 * jolt, 0, 0] };
+    if (!s.far && q.pose !== 'loader') P = this.legs(c, P, s, h, by, cf);
     const lim = LOOKS[q.pose], busy = c.busy || 0; if (foe) yaw = clamp(wrap(brg - by) / D2R, -lim, lim); else if (q.pose === 'driver') yaw *= 0.4; if (q.pose === 'gunner' || q.pose === 'loader') { yaw *= 1 - 0.85 * busy; pit *= 1 - busy; } if (q.pose === 'commander' && c.bino > 0.5) yaw *= 0.6;
     if (first) { c.yaw = yaw; c.pit = pit; } c.yaw = mv(c.yaw, yaw, 150); c.pit = mv(c.pit, pit, 90); c.P = P; m.rotation.y = q.yaw + by; o.set(P, [c.yaw, c.pit]);
+  }
+  // his legs. On his feet he steps wherever he goes or turns, never slides; seated, his feet shift now and then and brace when the gun fires
+  legs(c, P, s, h, by, cf) {
+    const { q } = c, k = q.s, id = s.id + q.p[0] * 5 + q.p[2] * 3;
+    if (P.feet) return P;
+    if (!SEATED.has(q.pose)) {
+      if (cf > 0) { c.ft = null; return P; } const ld = q.pose === 'loader', at = ld ? c.at : c.home || (c.home = V(...q.p).divideScalar(K)), yaw = ld ? c.yw : q.yaw + by, st = ld && c.st || { w: 0, f: q.pose === 'mg' ? 0.2 : 0, hz: 0, dy: 0 };
+      const F = stepFeet(c, h, at, yaw, k, st), sway = st.f || st.w || F.go ? 0 : 0.028 * clamp(1.6 * Math.sin(s.now * 0.45 + id), -1, 1); c.sway = (c.sway || 0) + clamp(sway - (c.sway || 0), -0.06 * h, 0.06 * h);
+      return { ...P, feet: F.feet.map(f => ({ p: this.toMan(c, f.p, at.x, at.y, at.z, yaw), t: f.t.applyAxisAngle(Y, -yaw), k: f.k.applyAxisAngle(Y, -yaw) })), hx: c.sway + F.hx + (st.hx || 0), hz: st.hz + (P.lean > 20 ? -0.0025 * (P.lean - 20) : 0), dy: P.dy + st.dy - 0.05 * s.jolt - F.dip };
+    }
+    const w = (e, r) => { const u = (s.now * r + id + e * 0.43) % 1; return u < 0.06 ? ease(u / 0.06) : u < 0.5 ? 1 : u < 0.56 ? 1 - ease((u - 0.5) / 0.06) : 0; }, tap = e => { const u = (s.now * 0.09 + id * 0.7 + e * 0.5) % 1; return u < 0.12 ? Math.max(0, Math.sin(u / 0.12 * Math.PI * 6)) : 0; }, R = { ...P }, tr = q.pose === 'gunner' && s.since < 0.35 ? 1 : 0;
+    ['L', 'R'].forEach((e, i) => { const a = P['a' + e], t = P['t' + e], n = P['k' + e], g = w(i, 0.055 + 0.013 * i); R['a' + e] = [a[0] + 0.05 * g, a[1], a[2] + 0.16 * g - 0.12 * s.jolt]; R['k' + e] = [n[0] + 0.06 * g, n[1] + 0.05 * s.jolt, n[2]]; R['t' + e] = [t[0], t[1] + 0.32 * tap(i) + (i ? -0.25 * tr : 0) + 0.3 * s.jolt, t[2]]; });
+    return R;
   }
   // a point of the turret (metres) seen by a man at x, y, z turned by yaw
   toMan(c, p, x, y, z, yaw) { return p.clone().sub(v3.set(x, y, z)).applyAxisAngle(Y, -yaw).divideScalar(c.q.s); }
@@ -217,18 +244,20 @@ export class CrewView {
   // he moves them (hbr.cs shell, hbr.cc charge) and has his hands on them
   loading(c, s, h) {
     const T = this.t, q = c.q, B = T.hbr, A = B && B.A, f = T.rlF === undefined ? 1 : T.rlF, busy = !!A && f < 1 && (T.puppet || !!T.loading), y0 = q.p[1] / K, home = V(q.p[0] / K, y0, q.p[2] / K), idle = s.jolt > 0.02 ? mix(POSES.stand, POSES.duck, s.jolt * 0.6) : POSES.stand;
-    c.busy = busy ? 1 : 0; const at = home.clone(); let yaw = q.yaw, R0 = null, hw = [0, 0], G = null;
+    c.busy = busy ? 1 : 0; const at = home.clone(); let yaw = q.yaw, R0 = null, hw = [0, 0], G = null, st = null;
     if (busy && A.kind === 'tray') { const k = f < 0.31 ? 0 : 1, id = k ? 'C' : 'S', a = PICKS.tray[k], b = LAID[k], v = (f - a) / (b - a), [p0, q0] = roundAt(T, id, B.slot || 0);
       const u = ramp(f, k ? 0.32 : 0.03, a - 0.025) * (1 - ramp(v, 0.3, 0.85)), box = V(clamp(p0.x, A.x[0], A.x[1]), y0, A.z); at.lerp(box, u); let yb = Math.atan2(p0.x - box.x, p0.z - box.z); if (yb < 0) yb += Math.PI * 2; yaw += (yb - yaw) * u;
       const [p1, q1] = trayAt(T, id); let p = p0, r = q0, flat = 0;
       if (v > 0) { p = p0.clone(); p.y += 0.38 * ramp(v, 0, 0.3); const g = ramp(v, 0.24, 0.9), m = home.clone().lerp(box, 0.4).add(V(0.36, 1.12, -0.3)), e = p1.clone(); e.y += 0.1 * (1 - ramp(v, 0.86, 1)); p = p.lerp(m, g).lerp(m.lerp(e, g), g); flat = ramp(v, 0.35, 0.85); r = q0.clone().slerp(q1, flat); }
       if (v >= 0 && v < 1) R0 = [k ? B.cc : B.cs, p, r]; if (v >= 1) { p = p1; r = q1; flat = 1; }
       G = this.grips(p, r, T.M.hbr.cal * (k ? 0.6 : 0.5), k ? [[0.0, 0.17], [-0.17, 0.17]] : [[-0.04, 0.16], [-0.22, 0.16]], flat, yaw); hw = [0, 1].map(() => ramp(f, a - 0.05, a) * (1 - ramp(f, b + 0.012, b + 0.05)));
+      { const l = ramp(f, a - 0.05, a) * (1 - ramp(v, 0.2, 0.4)), e = ramp(v, 0.7, 0.92) * (1 - ramp(f, b + 0.01, b + 0.04)); st = { w: 0.08 * l + 0.03 * e, f: 0.1 * l + 0.3 * e, hz: 0.07 * e, dy: -0.03 * e }; } // feet apart to lift, a step forward to lay it on the tray
     } else if (busy && A.kind === 'hand') { const a = PICKS.hand[0], v = (f - a) / (PUSHED - a), [p0, q0] = roundAt(T, 'S', B.slot || 0), h2 = B.halfC, g = T.gun.quaternion, pull = ramp(v, 0, 0.3), over = ramp(v, 0.22, 0.62), push = ramp(v, 0.66, 1), p = p0.clone(), r = q0.clone().slerp(g, over), ax = V(0, 0, 1).applyQuaternion(r);
       const b1 = gunPoint(T, V(0, 0, -1.62 + push * (0.72 + h2))); p.z -= 0.74 * pull; p.lerp(b1, over); p.y += 0.1 * Math.sin(over * Math.PI);
       const on = ramp(f, 0, a) * (1 - ramp(f, PUSHED + 0.02, PUSHED + 0.2)), w = V(p.x - 0.47, y0, p.z + 0.17 + 0.03 * over); at.lerp(w, on); yaw += Math.PI / 2 * on; // (beside the round, his face to the gun: so he keeps within the circle the shield turns in, clear of the cab and on the deck)
       if (v >= 0 && f < PUSHED + 0.05) R0 = [B.cs, p, r]; G = this.grips(p, r, T.M.casing.r, [[-0.3, 0.12], [-0.3, 0.12]], 1, yaw); const palm = p.clone().addScaledVector(ax, -h2 - 0.02), d = V(0, 1, 0.15).normalize(), e = ramp(v, 0.6, 0.68);
       G[0].w.lerp(palm.addScaledVector(d, -0.08), e); G[0].d.lerp(d, e); G[0].n.lerp(ax, e); hw = [ramp(f, a - 0.06, a) * (1 - ramp(f, PUSHED + 0.01, PUSHED + 0.06)), ramp(f, a - 0.06, a) * (1 - ramp(v, 0.7, 0.85))];
+      { const l = ramp(f, a - 0.05, a) * (1 - ramp(v, 0.5, 0.65)); st = { w: 0.07 * l + 0.1 * push * (1 - ramp(f, PUSHED, PUSHED + 0.05)), f: 0, hz: 0, dy: -0.04 * l, hx: 0.06 * push * (1 - ramp(f, PUSHED, PUSHED + 0.05)) }; } // legs apart with the round's weight; his weight goes with the push
     } else if (A && A.kind === 'karl' && q.role === 'crane') { // at the crane's winch: both hands on the crank
       const d = V(1, -0.1, 0).normalize(), n = V(0, -1, 0), l = [0, 1].map(i => crankGrip(T, i)); if (l[0].z > l[1].z) l.reverse(); hw = busy && f < 0.76 ? [1, 1].map(() => ramp(f, 0, 0.02) * (1 - ramp(f, 0.73, 0.76))) : hw;
       G = l.map(p => ({ w: p.addScaledVector(d, -0.08).addScaledVector(n, -0.028), d: d.clone(), n: n.clone() }));
@@ -237,14 +266,14 @@ export class CrewView {
       if (e) { const [p, r, go, hl, rad] = e, ax = V(0, 0, 1).applyQuaternion(r), flat = clamp(1 - ax.y, 0, 1); at.z = clamp(p.z + (go > 0 ? -0.1 : 0.2), home.z, home.z + 0.75); const s0 = clamp((at.z - p.z) * flat, -hl * 0.72, hl * 0.6), cp = p.clone().addScaledVector(ax, s0), gone = go > 0 ? Math.abs(at.z - cp.z) : 0;
         far(f > (k === 'S' ? 0.18 : 0.54) && Math.abs(p.x) < 0.14 && gone < 0.3 ? 1 : 0); c.gp = [cp, ax, rad]; } else far(0);
       if (c.at) at.z = c.at.z + clamp(at.z - c.at.z, -1.1 * h, 1.1 * h); // (on foot)
-      if (c.on > 0 && c.gp) { hw = [c.on, c.on]; const [cp, ax, rad] = c.gp, n = V(-m * 0.8, -0.6, 0), d = V(-m * 0.6, 0.8, 0); G = [m, -m].map(z => ({ w: cp.clone().addScaledVector(ax, -0.0).add(V(m * rad * 0.8, rad * 0.6, z * -0.17)).addScaledVector(d, -0.08).addScaledVector(n, -0.02), d: d.clone(), n: n.clone() })); }
+      if (c.on > 0 && c.gp) { st = { w: 0.05 * c.on, f: -m * 0.0 + 0.22 * c.on, hz: 0.05 * c.on, dy: -0.07 * c.on }; hw = [c.on, c.on]; const [cp, ax, rad] = c.gp, n = V(-m * 0.8, -0.6, 0), d = V(-m * 0.6, 0.8, 0); G = [m, -m].map(z => ({ w: cp.clone().addScaledVector(ax, -0.0).add(V(m * rad * 0.8, rad * 0.6, z * -0.17)).addScaledVector(d, -0.08).addScaledVector(n, -0.02), d: d.clone(), n: n.clone() })); }
     }
-    // he walks there: his steps follow the way he makes
-    const go = c.at && h > 0 ? (at.distanceTo(c.at) + Math.abs(wrap(yaw - c.yw)) * 0.3) / h : 0; c.go = clamp((c.go || 0) + clamp(Math.min(1, go / 0.7) - (c.go || 0), -5 * h, 5 * h), 0, 1); c.st = (c.st || 0) + Math.min(1.8, Math.max(0.5, go)) * h * 6; c.at = at; c.yw = yaw; c.m.position.set(at.x * K, q.p[1], at.z * K);
-    let P = idle; if (c.go > 0.03) { const k = c.go; P = { ...P }; for (const [e, m] of [['L', 1], ['R', -1]]) { const w = Math.sin(c.st) * m, l = Math.max(0, w); P['k' + e] = [0.1, -1, 0.06 + k * 0.42 * l]; P['a' + e] = [0.02, -1, -0.04 - k * 0.45 * l]; } }
+    // he walks there (his feet: legs, feet.js). st: how he stands to it, { w: wider, f: left foot ahead of the right, hz: his weight forward, dy: knees bent }
+    c.at = at; c.yw = yaw; c.m.position.set(at.x * K, q.p[1], at.z * K); c.st = st; let P = s.far ? idle : this.legs(c, idle, s, h, 0, 0);
     if (R0 && c.m.visible) { const [m, p, r] = R0; m.visible = true; m.position.copy(p).multiplyScalar(K); m.quaternion.copy(r); }
+    if (!(G && hw[0] + hw[1] > 0) && c.bend > 0) { const dy = c.o.drop(P); P = c.o.hold(P, [0, 1].map(i => { const e = i ? 'R' : 'L', m = i ? -1 : 1, a = P['h' + e], d = P['d' + e], n = P['n' + e]; return { w: V(a[0] * m, a[1] + dy, a[2]), d: V(d[0] * m, d[1], d[2]), n: V(n[0] * m, n[1], n[2]) }; }), c, h); }
     if (G && hw[0] + hw[1] > 0) { const dy = c.o.drop(P); P = c.o.hold(P, G.map((g, i) => { const e = i ? 'R' : 'L', m = i ? -1 : 1, a = P['h' + e], d = P['d' + e], n = P['n' + e], u = hw[i], dir = v => v.applyAxisAngle(Y, -yaw), z = Math.sin(u * Math.PI) * 0.08;
-      return { w: V(a[0] * m, a[1] + dy, a[2] + z).lerp(this.toMan(c, g.w, at.x, at.y, at.z, yaw), u), d: V(d[0] * m, d[1], d[2]).lerp(dir(g.d), u), n: V(n[0] * m, n[1], n[2]).lerp(dir(g.n), u), p: [1, -0.5 - 0.3 * u, -0.7] }; })); }
+      return { w: V(a[0] * m, a[1] + dy, a[2] + z).lerp(this.toMan(c, g.w, at.x, at.y, at.z, yaw), u), d: V(d[0] * m, d[1], d[2]).lerp(dir(g.d), u), n: V(n[0] * m, n[1], n[2]).lerp(dir(g.n), u), p: [1, -0.5 - 0.3 * u, -0.7] }; }), c, h); }
     return [P, yaw - q.yaw];
   }
   // both hands on a round at p, turned by r, radius rad: standing (flat 0) held at its sides, lying (1) carried from below; off: [left, right] along its axis, standing and lying

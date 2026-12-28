@@ -3,6 +3,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 177, title: "Kru bergerak seperti asli, kaki penahan manual", items: [
+    "Kaki kru kini bergerak: pengisi meriam melangkah, melebarkan kaki saat mengangkat peluru, dan menekuk lutut. Kakinya tidak lagi meluncur di lantai.",
+    "Driver truk dan half-track memutar setir, memindah tuas gigi, dan menginjak kopling, rem, dan gas sesuai gerak kendaraan. Setir, tuas, dan pedalnya ikut bergerak.",
+    "Tombol baru untuk menurunkan dan menaikkan kaki penahan belakang artileri dan truk roket (keyboard: L). Selama turun, kendaraan tidak bisa jalan.",
+    "Keluar dari bidikan ke kamera luar: meriam semua kendaraan tetap di titik bidikan terakhir, juga saat jalan, jadi bisa langsung menembak. Tombol BEBAS melepasnya.",
+    "Perbaikan: perisai dan kru meriam 88 mm half-track tidak lagi menembus kabin saat meriam berputar.",
+  ] },
   { id: 176, title: "Bangunan yang bisa dimasuki tank", items: [
     "Empat bangunan baru di kedua peta: garasi tank, pabrik bata, lumbung, dan toko setengah hancur. Masuk lewat pintunya untuk berlindung atau menyergap.",
     "Peluru lolos lewat pintu, tetapi tertahan dinding dan atap. Laras tidak menembus atap, kamera tetap di dalam ruangan, dan hujan tidak turun di bawah atap.",

@@ -3,6 +3,7 @@
 // windows are the dark panes they always were (parts cabIn + cabGlass against cabShut).
 import * as THREE from 'three';
 import { S as CFG } from './config.js';
+import { buildControls, setupControls } from './controls.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Y = V(0, 1, 0), NEAR = 42;
 const LINING = [0.13, 0.135, 0.11], FLOOR = [0.05, 0.048, 0.042], ROOF = [0.17, 0.17, 0.145], SEAT = [0.075, 0.045, 0.025], DASH = [0.06, 0.062, 0.055], DIAL = [0.55, 0.55, 0.47];
@@ -27,7 +28,7 @@ function sheets(faces, wins, col, inset = 0) {
 // q: the builder's shapes; bodies: the cab's convex bodies, from below to the roof; wins: [{ p, n, w, h, f }] glass size, f: width of the dark frame round it.
 // men: { id: [x, y, z] } the seats (y: the cushion), metres; floor: its height; front: [z, y] the dashboard's upper edge; wheel: with a steering wheel
 export function buildCab(q, { bodies, wins, men, floor, front, back, half, wheel = true }) {
-  const { boxM, cylX, cylY, cylZ, orientedBox, paint, PAINT, DARK, METAL, GLASS, RED } = q, last = bodies.length - 1, out = [], o = [], glass = [], shut = [];
+  const { boxM, cylX, cylY, cylZ, orientedBox, paint, PAINT, DARK, METAL, GLASS, RED } = q, last = bodies.length - 1; let ctl = null; const out = [], o = [], glass = [], shut = [];
   bodies.forEach((B, i) => { const open = l => l === 'd' && i > 0 || l === 'u' && i < last; // (no sheet between two bodies)
     out.push(...sheets(B, wins, l => open(l) ? null : PAINT)); o.push(...sheets(B, wins, l => open(l) ? null : l === 'd' ? FLOOR : l === 'u' ? ROOF : LINING, 0.025)); });
   for (const { p, n, w, h, f } of wins) { const [x, y] = axes(n), bar = (a, b, c, d) => out.push(orientedBox(a, b, 0.03, p.clone().addScaledVector(x, c).addScaledVector(y, d), n, DARK));
@@ -43,24 +44,22 @@ export function buildCab(q, { bodies, wins, men, floor, front, back, half, wheel
   for (let i = 0; i < 4; i++) o.push(cylZ(0.01, 0.03, dx - 0.12 + i * 0.075, fy - 0.185, fz - 0.24, i === 3 ? RED : METAL, 8));
   o.push(cylX(0.011, 0.34, -dx, fy - 0.07, fz - 0.27, METAL, 8)); box(0.3, 0.12, 0.015, -dx, fy - 0.15, fz - 0.235, METAL);
   if (wheel) { // wheel on its column, levers, pedals; the doors' handles, armrests and pockets
-    const c = V(dx, dy + 0.275, dz + 0.37), rod = (a, b, r, k) => { const d = b.clone().sub(a), g = new THREE.CylinderGeometry(r, r, d.length(), 8); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, d.clone().normalize())); const m = a.clone().add(b).multiplyScalar(0.5); g.translate(m.x, m.y, m.z); o.push(paint(g, k)); };
-    const g = new THREE.TorusGeometry(0.165, 0.013, 7, 26); g.rotateX(-0.9); g.translate(c.x, c.y, c.z); o.push(paint(g, DARK)); rod(V(dx, floor + 0.12, fz - 0.16), c, 0.018, METAL); for (const a of [0.5, 2.64, 4.71]) rod(c, V(c.x + Math.cos(a) * 0.16, c.y + Math.sin(a) * 0.16 * Math.cos(0.9), c.z - Math.sin(a) * 0.16 * Math.sin(0.9)), 0.008, DARK);
-    for (const [x, l, k] of [[0, 0.5, DARK], [0.09, 0.34, RED]]) { const a = V(x, floor, dz + 0.36), b = V(x + 0.02, floor + l, dz + 0.27); rod(a, b, 0.01, METAL); o.push(cylY(0.022, 0.05, b.x, b.y + 0.015, b.z, k, 10)); }
-    for (const x of [-0.13, 0, 0.12]) o.push(boxM(0.07, 0.1, 0.02, dx + x, floor + 0.12, fz - 0.14, METAL, 0, -0.5));
+    ctl = buildControls(q, { seat: men.driver, wheel: [dx, dy + 0.265, dz + 0.36], r: 0.165, foot: [dx, floor + 0.12, fz - 0.16], gear: [dx - 0.31, floor, dz + 0.36], floor, front: fz }); o.push(...ctl.still);
+    { const a = V(dx - 0.45, floor, dz + 0.3), d = V(0, 0.32, -0.1), g = new THREE.CylinderGeometry(0.01, 0.01, d.length(), 8); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(Y, d.clone().normalize())); g.translate(a.x, a.y + d.y / 2, a.z + d.z / 2); o.push(paint(g, METAL), cylY(0.018, 0.09, a.x, a.y + d.y, a.z + d.z, RED, 10)); } // the hand brake
     for (const s of [1, -1]) { box(0.03, 0.05, 0.3, s * (half - 0.06), fy - 0.16, dz + 0.24, SEAT); box(0.02, 0.16, 0.34, s * (half - 0.05), fy - 0.42, dz + 0.26, DASH); o.push(cylX(0.012, 0.05, s * (half - 0.07), fy - 0.06, dz + 0.42, METAL, 8)); }
   }
   else box(2 * half, 0.012, fz - back - 0.06, 0, floor + 0.015, (fz + back) / 2, FLOOR); // over the hull's roof
   // on the rear wall: extinguisher, radio
   o.push(cylY(0.05, 0.3, 0, floor + 0.42, back + 0.1, RED, 12), cylY(0.018, 0.05, 0, floor + 0.6, back + 0.1, METAL, 8)); box(0.26, 0.17, 0.12, -dx, fy + 0.02, back + 0.09, DASH);
   for (const x of [-0.06, 0.05]) o.push(cylZ(0.02, 0.02, -dx + x, fy + 0.04, back + 0.155, DIAL, 10));
-  return { out, in: o, glass, shut, men };
+  return { out, in: o, glass, shut, men, ctl };
 }
 let PANE = null; // clear, slightly green glass that mirrors the sky; one material for all
 export const pane = () => PANE || (PANE = new THREE.MeshStandardMaterial({ color: 0x33423f, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.2, depthWrite: false }));
 
 // ---------------------------------------------------------------- on a tank
 export function setupCab(t, mk) {
-  t.cab = null; if (!t.model.parts.cabIn) return; const c = t.cab = { in: mk('cabIn', t.body), glass: mk('cabGlass', t.body), shut: mk('cabShut', t.body), on: null, dark: false };
+  setupControls(t, mk); t.cab = null; if (!t.model.parts.cabIn) return; const c = t.cab = { in: mk('cabIn', t.body), glass: mk('cabGlass', t.body), shut: mk('cabShut', t.body), on: null, dark: false };
   for (const k of ['in', 'glass']) c[k].traverse(o => { if (o.isMesh) { o.userData.extra = true; o.castShadow = false; o.raycast = () => {}; } }); c.glass.traverse(o => { o.renderOrder = 2; });
 }
 // d: distance to the camera (0 in the garage). -> whether the inside is drawn

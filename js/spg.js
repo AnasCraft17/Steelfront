@@ -2,6 +2,7 @@
 // machine gun, and the mounts, rear spades and front cab of the big self-propelled guns. All in metres, z forward, x left, y up.
 // Each function is given the builder's own shape makers (q) and returns lists of coloured geometries.
 import * as THREE from 'three';
+import { buildControls } from './controls.js';
 import { buildCab } from './cabin.js';
 
 export const HALF_CABS = { m3: 'M3', m3a1: 'M3A1', m2: 'M2', sdkfz8: 'Sd.Kfz. 8 lapis baja' };
@@ -63,7 +64,7 @@ export function halfBody(q, c) {
   const ws = [V(xw, yW, zw), V(sx(zt), yT, zt), V(-sx(zt), yT, zt), V(-xw, yW, zw)], nw = V(0, zw - zt, yT - yW).normalize(); o.push(plate(ws));
   for (const s of [1, -1]) { const p = V(s * 0.42, (yW + yT) / 2 + 0.01, (zw + zt) / 2); o.push(orientedBox(0.5, 0.23, 0.02, p.clone().addScaledVector(nw, 0.012), nw, PAINT), orientedBox(0.36, 0.045, 0.012, p.clone().addScaledVector(nw, 0.026), nw, DARK)); for (const k of [-0.18, 0.18]) o.push(orientedBox(0.05, 0.06, 0.03, p.clone().add(V(k, 0.1, -0.07)).addScaledVector(nw, 0.018), nw, METAL)); }
   o.push(boxM(1.5, 0.2, 0.05, 0, yW - 0.14, zw - 0.04, CHASSIS)); for (const x of [0.22, 0.42, 0.62]) o.push(cylZ(0.045, 0.02, x, yW - 0.13, zw - 0.07, METAL, 14), cylZ(0.036, 0.022, x, yW - 0.13, zw - 0.072, LAMP, 14));
-  { const p = V(0.46, D + 0.52, zw - 0.36); o.push(tube(V(0.46, D + 0.05, zw - 0.08), p, 0.018, DARK, 8)); const g = new THREE.TorusGeometry(0.19, 0.013, 7, 26); g.rotateX(-0.62); g.translate(p.x, p.y, p.z); o.push(q.paint(g, DARK)); for (const a of [0, 2.1, 4.2]) o.push(tube(p, V(p.x + Math.cos(a) * 0.185, p.y + Math.sin(a) * 0.15, p.z + Math.sin(a) * 0.107), 0.008, DARK, 5)); o.push(tube(V(0.1, D, zw - 0.42), V(0.12, D + 0.42, zw - 0.5), 0.011, METAL, 6)); }
+  q.ctl = buildControls(q, { seat: [0.5, D + 0.38, zc + 0.2], wheel: [0.5, D + 0.645, zc + 0.56], r: 0.18, foot: [0.5, D + 0.08, zw - 0.06], gear: [0.19, D, zc + 0.56], floor: D + 0.01, front: zw - 0.05 }); o.push(...q.ctl.still);
   const seat = (x, z, w = 0.44) => o.push(boxM(w, 0.26, 0.4, x, D + 0.13, z, CHASSIS), boxM(w, 0.11, 0.44, x, D + 0.31, z, LEATHER), boxM(w, 0.4, 0.09, x, D + 0.55, z - 0.24, LEATHER, 0, -0.14)); seat(0.5, zc + 0.36); if (!a1) seat(0, zc + 0.36); seat(-0.5, zc + 0.36);
   // troop compartment: open at the top, ten-millimetre sheet over the tracks, floor, benches
   o.push(boxM(2 * X, 0.025, zc - R, 0, D - 0.005, (zc + R) / 2, CHASSIS), boxM(1.6, 0.02, zw - zc, 0, D, (zw + zc) / 2, CHASSIS));
