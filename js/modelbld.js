@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { roadDist, dirtDist, riverDist, LAYOUT } from './terrain.js';
 import { MADE } from './citybits.js';
+import { KIT, kitSizes, kitMake } from './ruinkit.js';
 
 // footprint (x, z) and height in metres, as built (footprint centred on the origin, base at y = 0)
 export const BLD_TYPES = {
@@ -24,6 +25,7 @@ export const BLD_TYPES = {
   'garage-row': { sx: 3.3, sz: 5.9, h: 2.7 }, clinic: { sx: 39.6, sz: 19.1, h: 12.8 },
   // made in code (citybits.js): a riveted oil tank and a gantry crane
   'oil-tank': { sx: 16.6, sz: 16.6, h: 9.6 }, gantry: { sx: 27, sz: 9, h: 13.6 },
+  ...kitSizes, // ruinkit.js
 };
 // Is (x, z) inside a building's footprint, or within m metres of it? (turned buildings: measured along their own walls)
 export function nearBld(o, x, z, m = 0) {
@@ -122,6 +124,7 @@ export class ModelBuildings {
       this.T[n.name] = { parts, solid: solidBoxes(parts.map(p => p.g)) };
     }
     for (const k in MADE) if (this.list.some(o => o.key === k)) { const parts = MADE[k](); this.T[k] = { parts, solid: solidBoxes(parts.map(p => p.g)) }; }
+    for (const k in KIT) if (this.list.some(o => o.key === k)) this.T[k] = { parts: kitMake(k), solid: KIT[k].solid };
     for (const o of this.list) if (!o.g) this.build(o);
     return this.list.length;
   }
@@ -136,7 +139,7 @@ export class ModelBuildings {
     // the real ground plan (world-space boxes) for tank contact and shells, instead of the whole bounding box
     const c = Math.round(Math.cos(o.q * Math.PI / 2)), sn = Math.round(Math.sin(o.q * Math.PI / 2));
     if (o.turned) { // boxes stay in the building's own frame; as a screen: squares inside its closed part
-      if (T.solid && T.solid.length) o.boxes = T.solid.map(([x0, z0, x1, z1]) => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2 }));
+      if (T.solid && T.solid.length) o.boxes = T.solid.map(([x0, z0, x1, z1, h]) => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, h: h || o.h })); // (h: a yard's wall is lower than its house)
       for (const [x0, z0, x1, z1, h] of CLOSED[o.key] || []) {
         const sq = Math.abs(o.c0 * o.s0) < 0.04, w = x1 - x0, d = z1 - z0, n = sq ? 1 : Math.max(1, Math.round(w / d)), kk = Math.abs(o.c0) + Math.abs(o.s0);
         for (let i = 0; i < n; i++) { const u = x0 + (i + 0.5) * w / n, v = (z0 + z1) / 2, cx = o.x + u * o.c0 + v * o.s0, cz = o.z - u * o.s0 + v * o.c0; let ex, ez;
@@ -162,7 +165,7 @@ export class ModelBuildings {
     if (o.turned) { // the same in the building's own frame
       const X = p0.x - o.x, Z = p0.z - o.z, lp = { x: X * o.c0 - Z * o.s0, y: p0.y, z: X * o.s0 + Z * o.c0 }, ld = { x: d.x * o.c0 - d.z * o.s0, y: d.y, z: d.x * o.s0 + d.z * o.c0 };
       let best = null; const all = rayAABB(lp, ld, -o.lx, o.y, -o.lz, o.lx, o.y + o.h, o.lz, max); if (!all) return null;
-      if (!o.boxes) best = all; else for (const b of o.boxes) { const q = rayAABB(lp, ld, b.x - b.hx, o.y, b.z - b.hz, b.x + b.hx, o.y + o.h, b.z + b.hz, best ? best.t : max); if (q && (!best || q.t < best.t)) best = q; }
+      if (!o.boxes) best = all; else for (const b of o.boxes) { const q = rayAABB(lp, ld, b.x - b.hx, o.y, b.z - b.hz, b.x + b.hx, o.y + (b.h || o.h), b.z + b.hz, best ? best.t : max); if (q && (!best || q.t < best.t)) best = q; }
       if (!best) return null; const n = best.n, nx = n.x * o.c0 + n.z * o.s0, nz = -n.x * o.s0 + n.z * o.c0; n.x = nx; n.z = nz; return { t: best.t, n, chunk: null };
     }
     const r = rayAABB(p0, d, o.x - o.hx, o.y, o.z - o.hz, o.x + o.hx, o.y + o.h, o.z + o.hz, max); if (!r) return null;

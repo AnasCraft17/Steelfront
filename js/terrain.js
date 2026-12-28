@@ -171,7 +171,8 @@ export function desertAt(x, z) {
   const w = k > 0 ? k * (fbm(x / 170 + 9, z / 170 + 2, 3) - 0.45) * 420 : 0; return sstep(280, 400, x + w) * sstep(-220, -120, z + w);
 }
 // second map: 1 in the built-up part (nearly flat), falling to 0 over 150 m around it; and its concrete yards
-const cityT = (x, z) => { const C = K.CITY, d = Math.hypot(Math.max(C.x0 - x, 0, x - C.x1), Math.max(C.z0 - z, 0, z - C.z1)); return sstep(150, 0, d); };
+const cityT = (x, z) => { const C = K.CITY; let d = Math.hypot(Math.max(C.x0 - x, 0, x - C.x1), Math.max(C.z0 - z, 0, z - C.z1)); for (const q of K.DUST) { const e = Math.hypot(Math.max(q.x0 - x, 0, x - q.x1), Math.max(q.z0 - z, 0, z - q.z1)); if (e < d) d = e; } return sstep(150, 0, d); };
+const dustT = (x, z) => { let t = 0; for (const q of K.DUST) t = Math.max(t, sstep(60, -20, Math.max(q.x0 - x, x - q.x1, q.z0 - z, z - q.z1) + 24 * (fbm(x / 40 + 3, z / 40, 2) - 0.5))); return t; }; // how dusty: the outer quarters
 const LOTS = K ? K.LOTS.map(l => [...K.P([l[0], l[1]]), ...K.P([l[2], l[3]])]) : [];
 const inLot = (x, z) => LOTS.some(l => x > l[0] && x < l[2] && z > l[1] && z < l[3]);
 function rawHeight(x, z) {
@@ -259,7 +260,7 @@ export class Terrain {
       else if (rd < 0) s = PAVED_TO_DIRT.some(p => Math.hypot(x - p[0], z - p[1]) < 9) ? 7 : 1;
       else if (dirtDist(x, z) < 0.4) s = 7;
       else if (AREAS.some(a => a.surf === 5 && Math.hypot(x - a.x, z - a.z) < a.r * 0.78)) s = 5;
-      else if (K) s = inLot(x, z) ? 5 : dx < 27 && h < 1.9 ? 2 : mount > 0.45 || sl > 0.6 ? 4 : fbm(x / 34 + 40, z / 34, 3) > 0.62 ? 3 : 0;
+      else if (K) s = inLot(x, z) ? 5 : dx < 27 && h < 1.9 ? 2 : mount > 0.45 || sl > 0.6 ? 4 : fbm(x / 34 + 40, z / 34, 3) > 0.62 ? 3 : dustT(x, z) > 0.35 + 0.5 * fbm(x / 13, z / 13, 2) ? 2 : 0;
       else if (dx < 75 && h < 2.2) s = 3;
       else if (sl > 0.55 || mount > 0.45) s = 4;
       else if (desert > 0.5) s = 2;
@@ -317,7 +318,7 @@ export class Terrain {
       const nz = 0.88 + fbm(x / 9, z / 9, 2) * 0.24;
       const forest = (z < -250 && x < 250) ? 0.82 : 1;
       col[k * 3] = r / cnt * nz * forest; col[k * 3 + 1] = g / cnt * nz * (forest < 1 ? 0.92 : 1); col[k * 3 + 2] = b / cnt * nz * forest;
-      if (K) { const q = w.map(v => v / cnt), dry = fbm(x / 70 + 21, z / 70, 3); col[k * 3] *= q[0] * (0.74 + dry * 0.24) + q[1] * 0.68 + q[2] * 0.58 + q[3] * 0.8; col[k * 3 + 1] *= q[0] * (0.56 + dry * 0.12) + q[1] * 0.66 + q[2] * 0.56 + q[3] * 0.8; col[k * 3 + 2] *= q[0] * 0.56 + q[1] * 0.66 + q[2] * 0.52 + q[3] * 0.8; } // a neglected, dry town
+      if (K) { const q = w.map(v => v / cnt), dry = fbm(x / 70 + 21, z / 70, 3); col[k * 3] *= q[0] * (0.74 + dry * 0.24) + q[1] * 0.68 + q[2] * 0.57 + q[3] * 0.8; col[k * 3 + 1] *= q[0] * (0.56 + dry * 0.12) + q[1] * 0.66 + q[2] * 0.62 + q[3] * 0.8; col[k * 3 + 2] *= q[0] * 0.56 + q[1] * 0.66 + q[2] * 0.78 + q[3] * 0.8; } // a neglected, dry town
       for (let c = 0; c < 4; c++) splat[k * 4 + c] = w[c] / cnt;
       paved[k] = pc ? pv / pc : 0;
       uv[k * 2] = x / 6; uv[k * 2 + 1] = z / 6;

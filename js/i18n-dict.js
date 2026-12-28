@@ -1506,4 +1506,7 @@ export const DICT = [
   ["Blok barat daya", "South-west blocks", "Юго-западный квартал"],
   ["Pabrik", "Factory", "Завод"],
   ["Peta", "Map", "Карта"],
+  ["Kota tua", "Old town", "Старый город"],
+  ["Pangkalan militer", "Military base", "Военная база"],
+  ["Kompleks gudang", "Depot area", "Склады"],
 ];

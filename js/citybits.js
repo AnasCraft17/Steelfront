@@ -37,16 +37,16 @@ export function cityLayout(world, rnd) {
   let fl = 0;
   for (const [k, x, y, deg] of K.BLD) {
     if (k === 'garages') { for (let i = 0; i < 16; i++) { const [X, Z] = K.P([x, y]); mb.place('garage-row', X, Z + (i - 7.5) * 3.35, Math.PI / 2, { gap: 0, R: 0 }); } continue; }
-    const [key, long, sunk = 0] = KIND[k], [X, Z] = K.P([x, y]), t = deg * Math.PI / 180;
+    const [key, long, sunk = 0] = KIND[k] || [k], [X, Z] = K.P([x, y]), t = deg * Math.PI / 180;
     // every other long slab is a nine-storey one
-    const o = mb.place(key, X, Z, long ? Math.PI / 2 - t : -t, { sunk: k === 'flats' && fl++ % 2 ? 20.5 : sunk, gap: k === 'box' || k === 'oil' || k === 'gantry' ? 0.6 : 1.2 });
+    const o = mb.place(key, X, Z, long ? Math.PI / 2 - t : -t, { sunk: k === 'flats' && fl++ % 2 ? 20.5 : sunk, ...(k === 'flats' ? { R: 26 } : 0), gap: k === 'k-wall' || k === 'k-hesco' ? 0 : k === 'box' || k === 'oil' || k === 'gantry' ? 0.6 : 1.2, ...(k === 'k-wall' || k === 'k-hesco' || k === 'k-block' ? { R: 0 } : 0) });
     if (!o) world.lost.push([k, x, y]);
   }
   // trees and scrub in every green space of the town, then the woods round it
   const C = K.CITY;
   for (let i = 0; i < 16000 && world.trees.length < 2500; i++) { const x = C.x0 - 60 + rnd() * (C.x1 - C.x0 + 120), z = C.z0 - 60 + rnd() * (C.z1 - C.z0 + 120); if (fbm(x / 45 + 11, z / 45, 2) < 0.36) continue; world.tryTree(x, z, rnd() < 0.14 ? 'pine' : 'leaf'); }
   for (let i = 0, n = world.trees.length; i < 15000 && world.trees.length < n + 3600; i++) {
-    const x = (rnd() - 0.5) * 2 * (HALF - 230), z = (rnd() - 0.5) * 2 * (HALF - 230), k = rnd(); if (x > C.x0 - 60 && x < C.x1 + 60 && z > C.z0 - 60 && z < C.z1 + 60) continue;
+    const x = (rnd() - 0.5) * 2 * (HALF - 230), z = (rnd() - 0.5) * 2 * (HALF - 230), k = rnd(); if (x > C.x0 - 60 && x < C.x1 + 60 && z > C.z0 - 60 && z < C.z1 + 60) continue; if (K.DUST.some(d => x > d.x0 && x < d.x1 && z > d.z0 && z < d.z1) && rnd() < 0.93) continue; // (hardly a tree in the dusty quarters)
     const near = Math.abs(x) < 800 && z > -1300 && z < 900; if (fbm(x / 130 + 5, z / 130, 2) < (near ? 0.36 : 0.46)) continue; world.tryTree(x, z, k < 0.45 ? 'pine' : 'leaf');
   }
 }
