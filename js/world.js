@@ -5,9 +5,10 @@ import { Trees } from './trees.js';
 import { Fleet } from './fleet.js';
 import { RubbleField } from './rubble.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ModelBuildings, BLD_TYPES, mergedClone } from './modelbld.js';
+import { ModelBuildings, BLD_TYPES, mergedClone, nearBld } from './modelbld.js';
+import { cityLayout, cityDecks } from './citybits.js';
 import { asphaltTexture } from './roads.js';
-import { AREAS, BRIDGE, HALF, desertAt, riverX, roadDist, fbm, WATER_Y, DIRT_ROADS, dirtDist, ROADS } from './terrain.js';
+import { AREAS, BRIDGE, HALF, desertAt, riverX, roadDist, fbm, WATER_Y, DIRT_ROADS, dirtDist, ROADS, LAYOUT, riverDist } from './terrain.js';
 import { facadeTextures, worldMappedMaterial, wedgeGeometry, chunkGeometry, CellIM, TRAMPLE, TRAMPLE_N } from './gfx.js';
 import { onBridge as onBridgeXZ } from './roads.js';
 
@@ -48,6 +49,7 @@ export class World {
   // ---------------- generation ----------------
   generate() {
     const T = this.T;
+    if (LAYOUT) { this.rangeBoards = []; this.addBridge(); cityDecks(this); cityLayout(this, rnd); return; } // the second map
     const dense = true; // layout must not depend on graphics settings (co-op peers share block ids)
     const B = AREAS.find(a => a.id === 'base');
     for (let i = 0; i < 8; i++) {
@@ -85,11 +87,11 @@ export class World {
   tryTree(x, z, kind) {
     const T = this.T; const s = T.surfaceAt(x, z);
     if (s === 1 || s === 5 || s === 6) return;
-    if (roadDist(x, z).d < 6 || dirtDist(x, z) < 2.5) return;
-    if (Math.abs(x - riverX(z)) < 26) return;
+    if (roadDist(x, z).d < (LAYOUT ? 3.4 : 6) || dirtDist(x, z) < (LAYOUT ? 1.5 : 2.5)) return;
+    if (riverDist(x, z) < (LAYOUT ? 24 : 26)) return;
     if (AREAS.some(a => !a.village && Math.hypot(x - a.x, z - a.z) < a.r * 0.85)) return;
     if (this.queryBlocks(x, z, 4).length) return;
-    if (this.queryProps(x, z, 6).some(o => o.kind === 'bld' && Math.abs(o.x - x) < o.hx + 2 && Math.abs(o.z - z) < o.hz + 2)) return;
+    if (this.queryProps(x, z, 6).some(o => o.kind === 'bld' && nearBld(o, x, z, 2))) return;
     const y = T.heightAt(x, z); if (y > 95) return;
     const t = { x, z, y, kind: 'tree', type: kind, h: kind === 'pine' ? 9 + rnd() * 7 : 6 + rnd() * 4, r: 0.35, alive: true, idx: this.trees.length, rot: rnd() * 6.28 };
     this.trees.push(t); this.pinsert(t, x, z);
@@ -746,7 +748,7 @@ export class World {
       if (this._padN !== this.pads.length) { this._padN = this.pads.length; const G = this._padG = new Map();
         for (const p of this.pads) for (let i = Math.floor((p.x - p.hx) / 8); i <= Math.floor((p.x + p.hx) / 8); i++) for (let k = Math.floor((p.z - p.hz) / 8); k <= Math.floor((p.z + p.hz) / 8); k++) { const key = i * 4096 + k; let l = G.get(key); if (!l) G.set(key, l = []); l.push(p); } }
       const l = this._padG.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8));
-      if (l) for (const p of l) if (Math.abs(x - p.x) <= p.hx && Math.abs(z - p.z) <= p.hz && p.top > h) h = p.top; }
+      if (l) for (const p of l) if (Math.abs(x - p.x) <= p.hx && Math.abs(z - p.z) <= p.hz && p.top > h && !(p.deck && p.top > refY + 1.2)) h = p.top; }
     if (this.testCourse) { const t = this.testCourse.heightAt(x, z); if (t > h) h = t; } // test mode: suspension course obstacles
     if (!bare && this.rub) h += this.rub.at(x, z); // rubble heaps and the remains of buildings (rubble.js)
     const a = this.hash.get(hkey(Math.floor(x / HC), Math.floor(z / HC)));
@@ -1005,7 +1007,11 @@ export class World {
       if (o.kind === 'tree') res = obbVsAabb(c.x, c.z, f.x, f.z, rx, rz, hl, hw, o.x, o.z, 0.35, 0.35);
       else if (o.kind === 'fence') res = obbVsAabb(c.x, c.z, f.x, f.z, rx, rz, hl, hw, o.x, o.z, 0.5, 0.5);
       else if (o.kind === 'bld' && o.boxes) { // model building: its real ground plan, block by block
-        for (const b of o.boxes) { const q = obbVsAabb(c.x, c.z, f.x, f.z, rx, rz, hl, hw, b.x, b.z, b.hx, b.hz); if (q && (!res || q.pen > res.pen)) res = q; } }
+        if (o.turned) { // turned on the plan: the tank is taken into the building's own frame, and the push back out
+          const X = c.x - o.x, Z = c.z - o.z, C0 = o.c0, S0 = o.s0, gx = f.x * C0 - f.z * S0, gz = f.x * S0 + f.z * C0;
+          for (const b of o.boxes) { const q = obbVsAabb(X * C0 - Z * S0, X * S0 + Z * C0, gx, gz, -gz, gx, hl, hw, b.x, b.z, b.hx, b.hz); if (q && (!res || q.pen > res.pen)) res = q; }
+          if (res) { const nx = res.nx * C0 + res.nz * S0, nz = -res.nx * S0 + res.nz * C0; res.nx = nx; res.nz = nz; }
+        } else for (const b of o.boxes) { const q = obbVsAabb(c.x, c.z, f.x, f.z, rx, rz, hl, hw, b.x, b.z, b.hx, b.hz); if (q && (!res || q.pen > res.pen)) res = q; } }
       else res = obbVsAabb(c.x, c.z, f.x, f.z, rx, rz, hl, hw, o.x, o.z, o.hx, o.hz);
       if (res) { res.obj = o; res.kind = o.kind; out.push(res); }
     }

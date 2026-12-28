@@ -59,6 +59,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 (function () {
   var I = document.getElementById('intro'), v = I.firstChild, o = {}, url = null, over = false, ready = false, t0, end, go;
   try { o = JSON.parse(localStorage.getItem('steelfront.v1')) || {}; } catch (e) {}
+  try { if (sessionStorage.getItem('steelfront.go')) o.intro = 0; } catch (e) {} // started again only to load another map: no opening video
   window.__intro = new Promise(function (r) { end = r; }); window.__introGo = new Promise(function (r) { go = r; }); window.__intro.then(go);
   function begin() { // two pictures later, when all of the file is in the player
     var t1 = Date.now(); (function look() { var b = v.buffered; if (over || Date.now() - t1 > 1500 || b.length && b.end(b.length - 1) > v.duration - .3 && v.currentTime > .05) requestAnimationFrame(function () { requestAnimationFrame(go); }); else setTimeout(look, 30); })();
@@ -189,9 +190,11 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 <div id="scrPlay" class="screen hidden">
   <button class="back" data-go="scrMain">← Kembali</button>
   <h2>Pilih mode</h2>
-  <p class="sub">Peta 3,2 km: tiga kota, tiga desa, gurun, hutan, pegunungan, area industri, pangkalan militer, lapangan terbang, sungai dan jembatan.</p>
+  <p class="sub">Pilih peta, cuaca dan waktu di bawah. Latihan dan Kampanye selalu memakai Lembah sungai.</p>
   <div class="grid2" id="modeCards"></div>
   <div class="card" style="max-width:900px;margin-top:10px">
+    <div class="row"><label for="selMap">Peta</label><select id="selMap"></select></div>
+    <p class="note" id="mapNote" style="margin:0 0 6px"></p>
     <div class="row"><label for="selWeather">Cuaca</label><select id="selWeather"><option value="clear">Cerah</option><option value="overcast">Mendung</option><option value="rain">Hujan</option><option value="fog">Kabut</option></select></div>
     <div class="row"><label for="selTime">Waktu</label><select id="selTime"><option value="9">Pagi</option><option value="13">Siang</option><option value="17.6">Senja</option><option value="22">Malam</option></select></div>
     <div class="row"><label for="chkCycle">Siklus siang–malam berjalan</label><input type="checkbox" id="chkCycle" style="width:24px;height:24px"></div>
@@ -204,6 +207,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
   <h2>Multiplayer</h2>
   <div class="card" style="max-width:640px;margin-bottom:10px"><h3>Pengaturan room (untuk host)</h3>
     <div class="row"><label for="mpKind">Mode</label><select id="mpKind" style="flex:1"><option value="coop">Co-op vs AI (2–10 pemain)</option><option value="pvp">PvP tim Biru vs Merah (2–20 pemain)</option><option value="pvp10">10 vs 10, kursi kosong diisi AI (1–20 pemain)</option><option value="sandbox">Mabar sandbox: rancangan tank sendiri (2–10 pemain)</option></select></div>
+    <div class="row"><label for="mpMap">Peta</label><select id="mpMap" style="flex:1"></select></div>
     <div class="row"><label for="mpMax">Jumlah pemain maks</label><select id="mpMax" style="flex:1"></select></div>
     <div class="row" id="mpTargetRow"><label for="mpTarget">Target kill tim</label><select id="mpTarget" style="flex:1"><option>10</option><option selected>20</option><option>30</option><option>50</option></select></div>
     <p class="note" id="mpKindNote"></p>

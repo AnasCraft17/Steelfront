@@ -12,7 +12,9 @@ import { S as CFG, save, saveHooks, PRESETS, GFX_FIELDS, applyPreset } from './c
 import { Cloud, SYNC_KEYS, browserGoogleButton } from './cloud.js';
 import { CLOUD } from './cloudcfg.js';
 import { LUX, installLux, setShadow, PlanarReflection, snapSun } from './lux.js';
-import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverX, AREAS, SURF } from './terrain.js';
+import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverDist, riverPoints, RIVER_CLEAR, LAYOUT, AREAS, SURF } from './terrain.js';
+import { MAPS, MAP_ID, ownMap, wanted, choose, go as goMap, take as takeMap } from './maps.js';
+import { nearBld } from './modelbld.js';
 import { World } from './world.js';
 import { FX } from './fx.js';
 import { manned, coveredBy } from './relief.js';
@@ -95,11 +97,13 @@ const MODES = [
 ];
 
 // combat mode team bases: [player, enemy] at the road entries of the map, on dry open ground
-const COMBAT_BASES = [[[430, 12], [-480, -24]], [[-480, -24], [430, 12]], [[12, -440], [-14, 440]], [[-14, 440], [12, -440]],
+const COMBAT_BASES = LAYOUT ? LAYOUT.START.combat.flatMap(([a, b]) => [[a, b], [b, a]]) : [[[430, 12], [-480, -24]], [[-480, -24], [430, 12]], [[12, -440], [-14, 440]], [[-14, 440], [12, -440]],
   [[480, 12], [1290, -14]], [[1290, -14], [480, 12]], [[-1300, 14], [-560, -12]], [[12, 640], [-14, 1330]], [[-14, -1330], [12, -640]]]; // round the outer towns and villages
 // the gunner's sight has three powers: near, middle and far (the garage's optics raise the last one); shot-up optics leave the first
 const aimSteps = P => P.modules.optics.hp <= 0 ? [3] : [3, 8, 16 + CFG.upg.optics * 2];
 const ROLES = { C: 'commander', G: 'gunner', L: 'loader', D: 'driver', R: 'radio' }; // who speaks a line (VROLE in audio.js)
+// a building's ground plan as upright rectangles (a turned one: small squares along it)
+const bareRects = o => { if (!o.turned || Math.abs(o.c0 * o.s0) < 0.04) return [o]; const L = [], n = Math.ceil(o.lx / 2.5), m = Math.ceil(o.lz / 2.5); for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { const u = (i + 0.5) / n * 2 * o.lx - o.lx, v = (k + 0.5) / m * 2 * o.lz - o.lz; L.push({ x: o.x + u * o.c0 + v * o.s0, z: o.z - u * o.s0 + v * o.c0, hx: 0.6, hz: 0.6 }); } return L; };
 class Game {
   constructor() {
     this.view = 'third'; this.zoom = 1; this.camYaw = 0; this.camPitch = 0.05; this.camDist = 13; this.camShake = 0;
@@ -129,7 +133,7 @@ class Game {
     this.scene.fog = new THREE.FogExp2(0xb8c4cc, 0.0012);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     await nextFrame();
-    progress(0.12, 'Membangun medan 3,2 km…'); await nextFrame();
+    progress(0.12, LAYOUT ? 'Membangun medan Kota mati…' : 'Membangun medan 3,2 km…'); await nextFrame();
     this.terrain = new Terrain();
     this.terrainMesh = this.terrain.buildMesh(CFG.gfx.terrainStep, CFG.gfx.texture); this.scene.add(this.terrainMesh);
     this.roads = buildRoads(this.terrain, this.scene, CFG.gfx.terrainStep);
@@ -142,7 +146,7 @@ class Game {
     this.audio = new Audio(); this.audio.mute = k => this.deadVoice(k); this.audio.alt = k => this.otherVoice(k);
     this.world = new World(this.scene, this.terrain, this.fx, this.audio, CFG.gfx);
     this.vehicles = new Vehicles(this.world, this.scene); // roadside parking bays + military motor pool
-    clearGrass(this.terrainData, TN, HALF, CELL, [...this.world.reserved, ...this.world.mb.list, ...this.roads.userData.bare]); // no tufts through the bays' asphalt or the buildings' floors
+    clearGrass(this.terrainData, TN, HALF, CELL, [...this.world.reserved, ...this.world.mb.list.flatMap(bareRects), ...this.roads.userData.bare]); // no tufts through the bays' asphalt or the buildings' floors
     this.roadside = new Roadside(this.world, this.terrain, this.scene); // street lights & traffic signs
     this.trackMarks = new TrackMarks(this); // track imprints on the ground
     this.trackMarks.setLevel(CFG.gfx.tracks);
@@ -186,7 +190,7 @@ class Game {
     this.showScreen('scrMain'); this.audio.bgm('menu');
     for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => this.audio.resume(), { once: true }); // browsers start audio on the first touch
     this.last = performance.now();
-    this.renderer.setAnimationLoop(t => this.frame(t));
+    this.renderer.setAnimationLoop(t => this.frame(t)); this.resumeOnMap();
   }
   applyGfx() {
     const g = CFG.gfx, r = this.renderer;
@@ -333,7 +337,7 @@ class Game {
     this.checkUpdate();
     this.bindChanges();
     // play options
-    $('selTime').value = '13'; $('selWeather').value = 'clear';
+    $('selTime').value = '13'; $('selWeather').value = 'clear'; this.drawMaps();
     // pause
     $('pauseBtn').onclick = () => this.setPaused(true);
     this.bindCoopUI();
@@ -484,7 +488,7 @@ class Game {
   // the vehicle the player has chosen in the garage, in its paint and with its bushes
   menuScene() {
     this.clearTanks();
-    const o = { team: 0, x: 14, z: 30, yaw: -2.4, camo: CFG.camo, paint: CFG.paint, bushes: true, upg: CFG.upg, load: CFG.load, rack: CFG.rack }; let t;
+    const o = { team: 0, ...(LAYOUT ? { x: LAYOUT.START.menu[0], z: LAYOUT.START.menu[1] } : { x: 14, z: 30 }), yaw: -2.4, camo: CFG.camo, paint: CFG.paint, bushes: true, upg: CFG.upg, load: CFG.load, rack: CFG.rack }; let t;
     try { t = this.spawnTank({ ...o, model: this.playerModel() }); } catch (e) { console.warn('menu vehicle', e); this.clearTanks(); t = this.spawnTank({ ...o, model: CFG.tankModel }); } // (a broken design must not keep the menu from opening)
     t.restGun(); t.sync(); t.engineOn = true; this.menuTank = t; this.menuKey = this.menuLook();
     this.menuT = 0;
@@ -539,7 +543,7 @@ class Game {
       const r = i * 6, a = i * 2.4; const px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
       if (this.terrain.heightAt(px, pz) < WATER_Y + 0.6) continue;
       if (this.world.queryBlocks(px, pz, 7).some(b => !b.deck)) continue;
-      if (this.world.queryProps(px, pz, 8).some(o => o.kind === 'bld' && Math.abs(o.x - px) < o.hx + 5 && Math.abs(o.z - pz) < o.hz + 5)) continue;
+      if (this.world.queryProps(px, pz, 8).some(o => o.kind === 'bld' && nearBld(o, px, pz, 5))) continue;
       if (!first) first = { x: px, z: pz };
       if (this.world.queryProps(px, pz, 8).some(o => o.kind === 'tree' && Math.hypot(o.x - px, o.z - pz) < 6.5)) continue;
       return { x: px, z: pz };
@@ -567,10 +571,10 @@ class Game {
   spawnSpot(x, z) {
     const W = this.world, T = this.terrain;
     const ok = (px, pz) => {
-      if (Math.abs(px - riverX(pz)) < 70 || T.heightAt(px, pz) < WATER_Y + 2) return false;
+      if (riverDist(px, pz) < RIVER_CLEAR || T.heightAt(px, pz) < WATER_Y + 2) return false;
       let lo = 1e9, hi = -1e9; for (const [a, b] of [[-5, -5], [5, -5], [-5, 5], [5, 5], [0, 0]]) { const h = T.heightAt(px + a, pz + b); lo = Math.min(lo, h); hi = Math.max(hi, h); }
       if (hi - lo > 1.6) return false;
-      if (W.mb && W.mb.list.some(o => Math.abs(o.x - px) < o.hx + 7 && Math.abs(o.z - pz) < o.hz + 7)) return false;
+      if (W.mb && W.mb.list.some(o => nearBld(o, px, pz, LAYOUT ? 5 : 7))) return false;
       if (W.queryBlocks(px, pz, 8).length || W.queryProps(px, pz, 6).some(o => o.kind !== 'tree')) return false;
       return true;
     };
@@ -587,7 +591,20 @@ class Game {
     for (let i = 0; i < l.length; i++) { progress((i + 0.5) / l.length * 0.99, 'Menyiapkan kendaraan tempur…'); await nextFrame(); this.readyModel(l[i]); }
     el.classList.add('hidden');
   }
-  async launch(mode, idx = 0) { if (this.launching) return; this.launching = true; try { await this.prepare(mode, idx); } catch (e) { console.warn('prepare', e); $('boot').classList.add('hidden'); } this.launching = false; this.startMode(mode, idx); }
+  async launch(mode, idx = 0) { if (this.launching) return;
+    const map = this.mapFor(mode); if (map && goMap(map, { do: 'mode', mode, idx, briefed: this.briefed, ...this.playOpts() })) return; this.launching = true; try { await this.prepare(mode, idx); } catch (e) { console.warn('prepare', e); $('boot').classList.add('hidden'); } this.launching = false; this.startMode(mode, idx); }
+  // another map than the loaded one is wanted for this mode: its name (the shooting range and the test course lie outside every map)
+  mapFor(mode) { const w = ownMap(mode) || (mode === 'test' || mode === 'range' ? MAP_ID : wanted()); return w !== MAP_ID ? w : null; }
+  playOpts() { return { opts: { selTime: $('selTime').value, selWeather: $('selWeather').value, selDiff: $('selDiff').value }, cycle: $('chkCycle').checked }; }
+  // the game's page was started again for another map: carry on with what was about to begin
+  resumeOnMap() {
+    const g = takeMap(); if (!g) return; if (g.keep) choose(g.keep); this.drawMaps();
+    for (const k in g.opts || {}) $(k).value = g.opts[k]; if (g.opts) $('chkCycle').checked = !!g.cycle;
+    if (g.do === 'mode') { this.briefed = !!g.briefed; this.launch(g.mode, g.idx || 0); }
+    else if (g.do === 'host') { this.showScreen('scrMP'); const k = $('mpKind'); k.value = g.kind; k.onchange(); $('mpMax').value = g.max; $('mpTarget').value = g.target; $('mpRoom').value = g.room; $(g.btn).onclick(); }
+    else if (g.do === 'join') { this.showScreen('scrMP'); $('mpRoom').value = g.lan ? $('mpRoom').value : g.args[1] || ''; this.joinCoop(g.lan ? new AndroidLan() : new WsRelay(), ...g.args); }
+  }
+  drawMaps() { for (const id of ['selMap', 'mpMap']) { const el = $(id); if (!el.options.length) el.innerHTML = MAPS.map(m => `<option value="${m.id}">${m.name}</option>`).join(''); el.value = wanted(); el.onchange = () => { choose(el.value); this.drawMaps(); }; } $('mapNote').textContent = MAPS.find(m => m.id === wanted()).desc; }
   // builds a type with all that is worked out on first use (how far its gun can dip); each: is given the vehicle before it goes again
   readyModel(id, each) {
     const at = this.player || this.menuTank, p = at ? at.pos : { x: 60, z: 40 }, t = this.spawnTank({ team: 1, x: p.x, z: p.z, yaw: 0, camo: 'enemy', model: 'c', preset: id, puppet: true, load: { APFSDS: 1 } });
@@ -639,13 +656,13 @@ class Game {
     this.setWeather(weather); this.setTime(hour);
     this.clearTanks();
     this.stats = { shots: 0, hits: 0, pens: 0, kills: 0 }; this.wave = 0; this.waveT = 0; this.ended = false; this.respawnT = 0; this.lasedRange = 0;
-    let ps = [60, 40, 0];
+    let ps = LAYOUT ? [...LAYOUT.START.free, -Math.PI / 2] : [60, 40, 0];
     if (mode === 'training') ps = [330, 520, -Math.PI / 2];
     // combat: fixed team bases at the map's road entries (as in War Thunder), the enemy at the opposite one; one of
     // four match-ups. Never a random spot (that could be on a river bank or in a field of trees).
     let foe = null;
     if (mode === 'combat') { const [a, b] = COMBAT_BASES[Math.floor(Math.random() * COMBAT_BASES.length)]; const p = this.spawnSpot(a[0], a[1]); ps = [p.x, p.z, Math.atan2(b[0] - p.x, b[1] - p.z)]; foe = b; }
-    if (mode === 'survival' || mode === 'coop') ps = [-40, 260, Math.PI];
+    if (mode === 'survival' || mode === 'coop') ps = LAYOUT ? [...LAYOUT.START.survival, Math.PI] : [-40, 260, Math.PI];
     if (ten || (CI && CI.b10)) this.b10 = new Battle10(this, !!CI);
     if (mode === 'pvp') { const b = this.teamBase(0, 0, this.artyChosen()); ps = [b.x, b.z, b.yaw]; }
     if (CI) ps = [CI.x, CI.z, CI.yaw];
@@ -709,7 +726,8 @@ class Game {
     maxSel.onchange = () => { saved[kindSel.value] = +maxSel.value; saved.kind = kindSel.value; localStorage.setItem('steelfront.room', JSON.stringify(saved)); };
     const room = () => ({ kind: kindSel.value, max: +maxSel.value, target: +$('mpTarget').value });
     const hostGame = () => { const R = room(); Object.assign(this.coop, R); if (R.kind === 'pvp10') this.coop.kind = 'pvp'; saved.kind = R.kind; saved[R.kind] = R.max; localStorage.setItem('steelfront.room', JSON.stringify(saved)); this.audio.resume(); this.startMode(R.kind === 'sandbox' ? 'sbox' : R.kind === 'pvp10' ? 'b10' : R.kind); return R; };
-    $('mpLanHost').onclick = async () => {
+    const elsewhere = btn => { const m = this.mapFor(kindSel.value); return !!m && goMap(m, { do: 'host', btn, ...room(), room: $('mpRoom').value, ...this.playOpts() }); }; // another map: the page starts again and then opens the room
+    $('mpLanHost').onclick = async () => { if (elsewhere('mpLanHost')) return;
       await this.prepare(kindSel.value); const T = new AndroidLan(), R = hostGame();
       this.coop.onHostOpen = ip => this.msg(`Room ${R.kind === 'pvp10' ? '10 vs 10' : R.kind === 'pvp' ? 'PvP' : R.kind === 'sandbox' ? 'mabar sandbox' : 'co-op'} (maks ${R.max}) dibuka · IP ` + (ip || T.ip()), 6);
       this.coop.startHost(T, CFG.profile.name, R.max, R.kind);
@@ -725,7 +743,7 @@ class Game {
     };
     $('mpLanJoin').onclick = () => { const ip = $('mpLanIp').value.trim(); if (ip) this.joinCoop(new AndroidLan(), ip); };
     const relay = () => { const a = $('mpRelay').value.trim(); localStorage.setItem('steelfront.relay', a); return a; };
-    $('mpRelayHost').onclick = async () => { const a = relay(); if (!a) return st('Isi alamat relay'); await this.prepare(kindSel.value); const R = hostGame(); this.coop.onHostOpen = () => this.msg(`Room ${R.kind === 'pvp10' ? '10 vs 10' : R.kind === 'pvp' ? 'PvP' : R.kind === 'sandbox' ? 'mabar sandbox' : 'co-op'} (maks ${R.max}) dibuka di relay ` + a, 5); this.coop.startHost(new WsRelay(), a, $('mpRoom').value.trim(), R.max); };
+    $('mpRelayHost').onclick = async () => { const a = relay(); if (!a) return st('Isi alamat relay'); if (elsewhere('mpRelayHost')) return; await this.prepare(kindSel.value); const R = hostGame(); this.coop.onHostOpen = () => this.msg(`Room ${R.kind === 'pvp10' ? '10 vs 10' : R.kind === 'pvp' ? 'PvP' : R.kind === 'sandbox' ? 'mabar sandbox' : 'co-op'} (maks ${R.max}) dibuka di relay ` + a, 5); this.coop.startHost(new WsRelay(), a, $('mpRoom').value.trim(), R.max); };
     $('mpRelayJoin').onclick = () => { const a = relay(); if (!a) return st('Isi alamat relay'); this.joinCoop(new WsRelay(), a, $('mpRoom').value.trim()); };
   }
   joinCoop(T, ...args) { this.audio.resume(); this.coop.startClient(T, ...args); }
@@ -760,7 +778,9 @@ class Game {
     return p;
   }
   basePlace(team, i, arty) {
-    const k = (this.b10 ? 1.7 : 1) + (arty ? 1.1 : 0), A = [-380 * k, 300 * k], B = [380 * k, -300 * k], me = team === 0 ? A : B, en = team === 0 ? B : A;
+    const k = (this.b10 ? 1.7 : 1) + (arty ? 1.1 : 0); let A = [-380 * k, 300 * k], B = [380 * k, -300 * k];
+    if (LAYOUT) { const [a, b] = LAYOUT.START.teams, L = Math.hypot(b[0] - a[0], b[1] - a[1]), o = (this.b10 ? 60 : 0) + (arty ? 260 : 0), out = (p, q) => [p[0] + (p[0] - q[0]) / L * o, p[1] + (p[1] - q[1]) / L * o]; A = out(a, b); B = out(b, a); }
+    const me = team === 0 ? A : B, en = team === 0 ? B : A;
     const yaw = Math.atan2(en[0] - me[0], en[1] - me[1]), rx = Math.cos(yaw), rz = -Math.sin(yaw), fx = Math.sin(yaw), fz = Math.cos(yaw);
     const col = (i % 5) - 2, row = Math.floor(i / 5);
     const p = this.findLand(me[0] + rx * col * 13 - fx * row * 15, me[1] + rz * col * 13 - fz * row * 15);
@@ -1657,7 +1677,7 @@ class Game {
     LUX.uSunK.value = this.night ? 0 : Math.min(1, this.sun.intensity / 3); const L = this.post && this.post.light;
     if (L) { const el = Math.max(0, this.lightDir.y), w = this.weather; L.density = this.night ? 0.0006 : (w === 'fog' ? 0.011 : w === 'rain' ? 0.004 : w === 'overcast' ? 0.0018 : 0.0009) * (1 + 1.4 * Math.max(0, 1 - el / 0.5)); }
     const U = this.water.material.userData.u, c = this.camera, M = this.mirror; if (CFG.gfx.reflection < 2 || !this.terrain || this.terrain.zone || !this.vcull) { U.uPlanar.value = 0; return; }
-    const v = this._mv || (this._mv = new THREE.Vector3()); let see = false; for (let z = -360; z <= 360 && !see; z += 30) { v.set(riverX(c.position.z + z), WATER_Y, c.position.z + z); see = Math.hypot(v.x - c.position.x, z) < 380 && this.vcull.sphere(v, 24, 0); }
+    const v = this._mv || (this._mv = new THREE.Vector3()); let see = false; for (const [x, z] of riverPoints(c.position.x, c.position.z, 380)) if (this.vcull.sphere(v.set(x, WATER_Y, z), 24, 0)) { see = true; break; }
     if (see) { M.render(this.renderer, this.scene, c, CFG.gfx.lux >= 3 ? 540 : 360, [this.water, this.grass && this.grass.mesh, this.fx.smoke.pts, this.contact && this.contact.group, this.warm && this.warm.group]); U.tRefl.value = M.rt && M.rt.texture; U.uReflM.value.copy(M.matrix); }
     U.uPlanar.value = see && M.on ? 1 : 0;
   }

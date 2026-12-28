@@ -8,7 +8,8 @@
 // All of them are world 'car' props: shells and blasts set them on fire, tanks crush them.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { dirtDist, roadDist, ROADS, AREAS } from './terrain.js';
+import { dirtDist, roadDist, ROADS, AREAS, LAYOUT } from './terrain.js';
+import { cityWrecks } from './citybits.js';
 import { mergedClone } from './modelbld.js';
 import { inOtherRoad, onBridge } from './roads.js';
 
@@ -95,7 +96,37 @@ function blocked(world, x, z, hx, hz) {
 const STALL_W = 2.6, STALL_D = 5.5;
 // top of a bay's asphalt pad (the pad is a 4 cm slab laid 10 cm over the highest of its corners and centre)
 const padTop = (T, p) => Math.max(T.heightAt(p.cx - p.hx, p.cz - p.hz), T.heightAt(p.cx + p.hx, p.cz + p.hz), T.heightAt(p.cx, p.cz)) + 0.12;
+function rubbleHeaps(world, scene, heaps) {
+  // rubble heaps: broken concrete slabs, bricks and a few bent rebars, merged into one mesh (one draw call)
+  if (heaps.length) {
+    let vn = 0; const track = nn => { const c = nn.attributes.position.count, r = [vn, c]; vn += c; return r; }; // vertex range of each piece in the merged mesh (World.blastRubble)
+    const hg = [], col = [], tmp = new THREE.Color();
+    const PAL = [0x8d8a84, 0x77736c, 0x9c968b, 0xa39e94, 0x6e6a64, 0x8d8a84, 0x6f5b50, 0x7d6255, 0x5a5650];
+    for (const h of heaps) {
+      const n = 24 + Math.floor(rnd() * 10), solid = [], bars = [];
+      for (let i = 0; i < n; i++) {
+        const a = rnd() * 6.283, d = Math.sqrt(rnd()) * 1.9 * h.s, w = 0.2 + rnd() * 1.0, hh = 0.1 + rnd() * 0.35, l = 0.2 + rnd() * 0.9;
+        const up = Math.max(0, (1 - d / (2.0 * h.s)) * 0.75 * h.s); // a heap: higher in the middle
+        const g = new THREE.BoxGeometry(w, hh, l), rx = (rnd() - 0.5) * 0.9, rz = (rnd() - 0.5) * 0.9, ry = rnd() * 3.14; g.rotateX(rx); g.rotateZ(rz); g.rotateY(ry);
+        g.translate(h.x + Math.cos(a) * d, h.y + up + hh * 0.3, h.z + Math.sin(a) * d);
+        solid.push(world.rubble.piece(h.x + Math.cos(a) * d, h.y + up + hh * 0.3, h.z + Math.sin(a) * d, new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YZX')), w / 2, hh / 2, l / 2, true)); // tanks drive over it
+        const nn = g.toNonIndexed(); g.dispose(); tmp.setHex(PAL[Math.floor(rnd() * PAL.length)]).multiplyScalar(0.8 + rnd() * 0.35);
+        const cc = new Float32Array(nn.attributes.position.count * 3); for (let k = 0; k < cc.length; k += 3) { cc[k] = tmp.r; cc[k + 1] = tmp.g; cc[k + 2] = tmp.b; }
+        nn.setAttribute('color', new THREE.BufferAttribute(cc, 3)); hg.push(nn); solid[i].vr = track(nn);
+      }
+      world.rubbleHeaps = (world.rubbleHeaps || []).concat([{ s: solid, x: h.x, z: h.z, bars }]);
+      for (let i = 0; i < 2; i++) { // rebar sticking out
+        const g = new THREE.CylinderGeometry(0.02, 0.02, 1.1 + rnd() * 0.6, 4); g.rotateZ(0.6 + rnd() * 0.7); g.rotateY(rnd() * 6.28);
+        g.translate(h.x + (rnd() - 0.5) * 1.2, h.y + 0.45 * h.s, h.z + (rnd() - 0.5) * 1.2); const nn = g.toNonIndexed(); g.dispose();
+        const cc = new Float32Array(nn.attributes.position.count * 3).fill(0.22); nn.setAttribute('color', new THREE.BufferAttribute(cc, 3)); hg.push(nn); bars.push(track(nn));
+      }
+    }
+    const m = new THREE.Mesh(mergeGeometries(hg), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+    m.castShadow = m.receiveShadow = true; m.name = 'streetRubble'; world.streetRubble = m; scene.add(m);
+  }
+}
 function parkingBays(world, scene) {
+  if (LAYOUT) { const H = cityWrecks(world, rnd); rubbleHeaps(world, scene, H); return 0; } // the second map: wrecks and rubble along its streets
   const T = world.T, pads = [], lines = [], lots = world.reserved, heaps = [];
   const C = AREAS.find(a => a.id === 'city');
   // the two main roads (axis aligned) inside the city; bays every ~55 m, 9 stalls each, alternating sides
@@ -134,33 +165,7 @@ function parkingBays(world, scene) {
       }
     }
   }
-  // rubble heaps: broken concrete slabs, bricks and a few bent rebars, merged into one mesh (one draw call)
-  if (heaps.length) {
-    let vn = 0; const track = nn => { const c = nn.attributes.position.count, r = [vn, c]; vn += c; return r; }; // vertex range of each piece in the merged mesh (World.blastRubble)
-    const hg = [], col = [], tmp = new THREE.Color();
-    const PAL = [0x8d8a84, 0x77736c, 0x9c968b, 0xa39e94, 0x6e6a64, 0x8d8a84, 0x6f5b50, 0x7d6255, 0x5a5650];
-    for (const h of heaps) {
-      const n = 24 + Math.floor(rnd() * 10), solid = [], bars = [];
-      for (let i = 0; i < n; i++) {
-        const a = rnd() * 6.283, d = Math.sqrt(rnd()) * 1.9 * h.s, w = 0.2 + rnd() * 1.0, hh = 0.1 + rnd() * 0.35, l = 0.2 + rnd() * 0.9;
-        const up = Math.max(0, (1 - d / (2.0 * h.s)) * 0.75 * h.s); // a heap: higher in the middle
-        const g = new THREE.BoxGeometry(w, hh, l), rx = (rnd() - 0.5) * 0.9, rz = (rnd() - 0.5) * 0.9, ry = rnd() * 3.14; g.rotateX(rx); g.rotateZ(rz); g.rotateY(ry);
-        g.translate(h.x + Math.cos(a) * d, h.y + up + hh * 0.3, h.z + Math.sin(a) * d);
-        solid.push(world.rubble.piece(h.x + Math.cos(a) * d, h.y + up + hh * 0.3, h.z + Math.sin(a) * d, new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YZX')), w / 2, hh / 2, l / 2, true)); // tanks drive over it
-        const nn = g.toNonIndexed(); g.dispose(); tmp.setHex(PAL[Math.floor(rnd() * PAL.length)]).multiplyScalar(0.8 + rnd() * 0.35);
-        const cc = new Float32Array(nn.attributes.position.count * 3); for (let k = 0; k < cc.length; k += 3) { cc[k] = tmp.r; cc[k + 1] = tmp.g; cc[k + 2] = tmp.b; }
-        nn.setAttribute('color', new THREE.BufferAttribute(cc, 3)); hg.push(nn); solid[i].vr = track(nn);
-      }
-      world.rubbleHeaps = (world.rubbleHeaps || []).concat([{ s: solid, x: h.x, z: h.z, bars }]);
-      for (let i = 0; i < 2; i++) { // rebar sticking out
-        const g = new THREE.CylinderGeometry(0.02, 0.02, 1.1 + rnd() * 0.6, 4); g.rotateZ(0.6 + rnd() * 0.7); g.rotateY(rnd() * 6.28);
-        g.translate(h.x + (rnd() - 0.5) * 1.2, h.y + 0.45 * h.s, h.z + (rnd() - 0.5) * 1.2); const nn = g.toNonIndexed(); g.dispose();
-        const cc = new Float32Array(nn.attributes.position.count * 3).fill(0.22); nn.setAttribute('color', new THREE.BufferAttribute(cc, 3)); hg.push(nn); bars.push(track(nn));
-      }
-    }
-    const m = new THREE.Mesh(mergeGeometries(hg), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
-    m.castShadow = m.receiveShadow = true; m.name = 'streetRubble'; world.streetRubble = m; scene.add(m);
-  }
+  rubbleHeaps(world, scene, heaps);
   // meshes: asphalt pads (slightly darker than the road), white stall lines
   const pg = [], lg = [];
   for (const p of pads) { const y = padTop(T, p) - 0.02; pg.push(box(p.hx * 2 + 0.02, 0.04, p.hz * 2 + 0.02, p.cx, y, p.cz)); }

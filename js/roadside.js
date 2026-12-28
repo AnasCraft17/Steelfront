@@ -4,7 +4,8 @@
 // it over (it falls like a felled tree). Lights switch on at dusk: a warm lens and a pool of light on the road.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { ROADS, WATER_Y, HALF, AREAS } from './terrain.js';
+import { ROADS, WATER_Y, HALF, AREAS, LAYOUT } from './terrain.js';
+import { nearBld } from './modelbld.js';
 import { langHooks } from './i18n.js';
 import { sampleRoad, inOtherRoad, onBridge, SHOULDER } from './roads.js';
 
@@ -83,7 +84,7 @@ export class Roadside {
     if (Math.abs(x) > HALF - 110 || Math.abs(z) > HALF - 110 || y < WATER_Y + 0.4 || onBridge(x, z)) return false;
     if (w.queryBlocks(x, z, r + 1).some(b => Math.abs(b.x - x) < b.hx + r && Math.abs(b.z - z) < b.hz + r)) return false;
     for (const o of w.queryProps(x, z, r + 8)) {
-      if (o.kind === 'bld' || o.kind === 'car' || o.kind === 'fuel') { if (Math.abs(o.x - x) < (o.hx || 2) + r && Math.abs(o.z - z) < (o.hz || 2) + r) return false; }
+      if (o.kind === 'bld') { if (nearBld(o, x, z, r)) return false; } else if (o.kind === 'car' || o.kind === 'fuel') { if (Math.abs(o.x - x) < (o.hx || 2) + r && Math.abs(o.z - z) < (o.hz || 2) + r) return false; }
       else if (Math.hypot(o.x - x, o.z - z) < r + 0.5) return false;
     }
     if (inOtherRoad(x, z, null, 1.6)) return false;
@@ -92,7 +93,7 @@ export class Roadside {
   }
   place() {
     const roads = ROADS.filter(r => r.surf >= 0 && !r.runway);
-    const lit = (x, z) => Math.max(Math.abs(x), Math.abs(z)) < 690 || AREAS.some(a => Math.hypot(x - a.x, z - a.z) < a.r * 1.1); // no street lights out in the country
+    const lit = LAYOUT ? (x, z) => Math.abs(x) < 330 && z > -860 && z < 420 : (x, z) => Math.max(Math.abs(x), Math.abs(z)) < 690 || AREAS.some(a => Math.hypot(x - a.x, z - a.z) < a.r * 1.1); // no street lights out in the country
     for (const r of roads) {
       const S = sampleRoad(r), off = r.w + SHOULDER + 0.75, end = S[S.length - 1].s;
       const dirAt = i => { const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)], L = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [(b.x - a.x) / L, (b.z - a.z) / L]; };

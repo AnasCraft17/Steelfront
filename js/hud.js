@@ -6,7 +6,7 @@ import { pick } from './i18n.js';
 import { TankIcon, drawSprite } from './tankicon.js';
 import * as THREE from 'three';
 import { ARTY_SIG, rocketSig, GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
-import { SURF, N, HALF, CELL, WORLD, AREAS } from './terrain.js';
+import { SURF, N, HALF, CELL, WORLD, AREAS, DECKS } from './terrain.js';
 import { S as CFG_S } from './config.js';
 const DIRS = { id: { 0: 'U', 45: 'TL', 90: 'T', 135: 'TG', 180: 'S', 225: 'BD', 270: 'B', 315: 'BL' }, en: { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' }, ru: { 0: 'С', 45: 'СВ', 90: 'В', 135: 'ЮВ', 180: 'Ю', 225: 'ЮЗ', 270: 'З', 315: 'СЗ' } };
 const CFG_REAL = () => CFG_S.realistic === 1;
@@ -83,7 +83,9 @@ export class HUD {
     g.putImageData(im, 0, 0);
     g.fillStyle = 'rgba(30,30,30,.9)';
     for (const b of this.g.world.blocks) if (b.gj === 0 || b.deck) g.fillRect((b.x + HALF) / CELL - 0.5, (b.z + HALF) / CELL - 0.5, 1, 1);
-    if (this.g.world.mb) for (const o of this.g.world.mb.list) g.fillRect((o.x - o.hx + HALF) / CELL, (o.z - o.hz + HALF) / CELL, o.hx * 2 / CELL, o.hz * 2 / CELL);
+    if (this.g.world.mb) for (const o of this.g.world.mb.list) { if (!o.turned) { g.fillRect((o.x - o.hx + HALF) / CELL, (o.z - o.hz + HALF) / CELL, o.hx * 2 / CELL, o.hz * 2 / CELL); continue; }
+      g.save(); g.translate((o.x + HALF) / CELL, (o.z + HALF) / CELL); g.rotate(-o.a); g.fillRect(-o.lx / CELL, -o.lz / CELL, o.lx * 2 / CELL, o.lz * 2 / CELL); g.restore(); }
+    g.fillStyle = '#8f8d86'; for (const q of DECKS) { const u = q.len / 2, w = q.w / 2, hx = q.ux ? u : w, hz = q.ux ? w : u; g.fillRect((q.x - hx + HALF) / CELL, (q.z - hz + HALF) / CELL, hx * 2 / CELL, hz * 2 / CELL); }
     this.mapImg = c;
   }
   msg(text, t = 2.5) { this.msgEl.textContent = text; this.msgT = t; }

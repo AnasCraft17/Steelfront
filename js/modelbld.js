@@ -7,6 +7,8 @@
 // is the same on every co-op peer and the roadside props and parked cars already keep clear of the footprints.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { roadDist, dirtDist, riverDist, LAYOUT } from './terrain.js';
+import { MADE } from './citybits.js';
 
 // footprint (x, z) and height in metres, as built (footprint centred on the origin, base at y = 0)
 export const BLD_TYPES = {
@@ -20,7 +22,23 @@ export const BLD_TYPES = {
   'fam-4': { sx: 10.6, sz: 11.5, h: 8.0 }, 'fam-5': { sx: 9.6, sz: 10.9, h: 7.5 }, 'fam-6': { sx: 9.1, sz: 10.1, h: 7.1 },
   'town-house': { sx: 10.4, sz: 8.4, h: 9.7 }, shed: { sx: 4.1, sz: 5.9, h: 2.7 }, 'stucco-house': { sx: 8.8, sz: 5.3, h: 6.2 },
   'garage-row': { sx: 3.3, sz: 5.9, h: 2.7 }, clinic: { sx: 39.6, sz: 19.1, h: 12.8 },
+  // made in code (citybits.js): a riveted oil tank and a gantry crane
+  'oil-tank': { sx: 16.6, sz: 16.6, h: 9.6 }, gantry: { sx: 27, sz: 9, h: 13.6 },
 };
+// Is (x, z) inside a building's footprint, or within m metres of it? (turned buildings: measured along their own walls)
+export function nearBld(o, x, z, m = 0) {
+  const dx = x - o.x, dz = z - o.z; if (!o.turned) return Math.abs(dx) < o.hx + m && Math.abs(dz) < o.hz + m;
+  return Math.abs(dx * o.c0 - dz * o.s0) < o.lx + m && Math.abs(dx * o.s0 + dz * o.c0) < o.lz + m;
+}
+// do two footprints come closer than gap? (separating axes of two turned rectangles)
+function apart(a, b, gap) {
+  const dx = b.x - a.x, dz = b.z - a.z;
+  for (const [ux, uz] of [[a.c0, -a.s0], [a.s0, a.c0], [b.c0, -b.s0], [b.s0, b.c0]]) {
+    const e = o => o.lx * Math.abs(o.c0 * ux - o.s0 * uz) + o.lz * Math.abs(o.s0 * ux + o.c0 * uz);
+    if (Math.abs(dx * ux + dz * uz) > e(a) + e(b) + gap) return true;
+  }
+  return false;
+}
 
 // Closed boxes inside the walls of each model [x0, z0, x1, z1, height], in its own frame: nothing can be seen through them,
 // so what is behind is not drawn (cull.js). Worked out once from the models (0.3 m grid, flooded from outside, one cell in from
@@ -51,7 +69,26 @@ export class ModelBuildings {
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0], [0, 1], [0, -1], [1, 0], [-1, 0]]) { const h = W.T.heightAt(x + a * hx, z + b * hz); y = Math.min(y, h); y1 = Math.max(y1, h); }
     if (y1 - y > Math.max(2.5, D.h * 0.25)) return null;
     const o = { kind: 'bld', key, x, z, y: y - 0.15, hx, hz, h: D.h, q, g: null, alive: true };
-    this.list.push(o);
+    return this.reserve(o);
+  }
+  // the second map: at any angle (a, turn about y), sunk: metres of it below the ground (a lower block from a tall one).
+  // gap: how close to its neighbours; the spot is moved up to R metres when a road, the river or another building is in the way
+  place(key, x, z, a, { sunk = 0, gap = 1.5, R = 12, road = 0.8 } = {}) {
+    const D = BLD_TYPES[key], W = this.w, c0 = Math.cos(a), s0 = Math.sin(a), lx = D.sx / 2, lz = D.sz / 2;
+    const hx = lx * Math.abs(c0) + lz * Math.abs(s0), hz = lx * Math.abs(s0) + lz * Math.abs(c0);
+    const at = (u, v) => [u * c0 + v * s0, -u * s0 + v * c0], P = [], nu = Math.ceil(lx / 2), nv = Math.ceil(lz / 2);
+    for (let i = -nu; i <= nu; i++) for (let k = -nv; k <= nv; k++) if (Math.abs(i) === nu || Math.abs(k) === nv || !((i + k) % 3)) P.push(at(i / nu * lx, k / nv * lz));
+    for (let n = 0; n < 1 + R * 8; n++) {
+      const r = n ? R * Math.sqrt(n / (R * 8)) : 0, t = n * 2.4, o = { kind: 'bld', key, x: x + Math.cos(t) * r, z: z + Math.sin(t) * r, hx, hz, h: D.h, q: 0, turned: true, a, c0, s0, lx, lz, sunk, g: null, alive: true };
+      if (this.list.some(b => Math.abs(b.x - o.x) < hx + b.hx + gap && Math.abs(b.z - o.z) < hz + b.hz + gap && !apart(b, o, gap))) continue;
+      if (P.some(([u, v]) => roadDist(o.x + u, o.z + v, true).d < road || dirtDist(o.x + u, o.z + v) < 0.3 || riverDist(o.x + u, o.z + v) < 27)) continue;
+      let y = 1e9; for (const [u, v] of P) y = Math.min(y, W.T.heightAt(o.x + u, o.z + v));
+      o.y = y - 0.15 - sunk; return this.reserve(o);
+    }
+    return null;
+  }
+  reserve(o) {
+    this.list.push(o); const { x, z, hx, hz, key } = o, W = this.w;
     // into every hash cell the footprint covers (big halls span many)
     const HC = 8, seen = new Set();
     for (let i = Math.floor((x - hx) / HC); i <= Math.floor((x + hx) / HC); i++) for (let k = Math.floor((z - hz) / HC); k <= Math.floor((z + hz) / HC); k++) {
@@ -84,6 +121,7 @@ export class ModelBuildings {
       if (Math.abs(s.x - D.sx) > 0.6 || Math.abs(s.z - D.sz) > 0.6) console.warn('building size differs from table', n.name, s.toArray());
       this.T[n.name] = { parts, solid: solidBoxes(parts.map(p => p.g)) };
     }
+    for (const k in MADE) if (this.list.some(o => o.key === k)) { const parts = MADE[k](); this.T[k] = { parts, solid: solidBoxes(parts.map(p => p.g)) }; }
     for (const o of this.list) if (!o.g) this.build(o);
     return this.list.length;
   }
@@ -92,16 +130,23 @@ export class ModelBuildings {
   // (never in the scene); cull() packs the buildings that are in view into the instance lists each frame.
   build(o) {
     const T = this.T[o.key]; if (!T) return;
-    const g = new THREE.Object3D(); g.position.set(o.x, o.y, o.z); g.rotation.y = o.q * Math.PI / 2;
+    const g = new THREE.Object3D(); g.position.set(o.x, o.y, o.z); g.rotation.y = o.turned ? o.a : o.q * Math.PI / 2;
     g.userData.cullR = Math.hypot(o.hx, o.hz, o.h) + 2; // culling tests a sphere at the pivot (the base): radius covers the full height
     g.updateMatrixWorld(true); o.g = g; o.c = new THREE.Vector3(o.x, o.y + o.h / 2, o.z);
     // the real ground plan (world-space boxes) for tank contact and shells, instead of the whole bounding box
     const c = Math.round(Math.cos(o.q * Math.PI / 2)), sn = Math.round(Math.sin(o.q * Math.PI / 2));
-    if (T.solid && T.solid.length) o.boxes = T.solid.map(([x0, z0, x1, z1]) => { const xs = [], zs = [];
+    if (o.turned) { // boxes stay in the building's own frame; as a screen: squares inside its closed part
+      if (T.solid && T.solid.length) o.boxes = T.solid.map(([x0, z0, x1, z1]) => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2 }));
+      for (const [x0, z0, x1, z1, h] of CLOSED[o.key] || []) {
+        const sq = Math.abs(o.c0 * o.s0) < 0.04, w = x1 - x0, d = z1 - z0, n = sq ? 1 : Math.max(1, Math.round(w / d)), kk = Math.abs(o.c0) + Math.abs(o.s0);
+        for (let i = 0; i < n; i++) { const u = x0 + (i + 0.5) * w / n, v = (z0 + z1) / 2, cx = o.x + u * o.c0 + v * o.s0, cz = o.z - u * o.s0 + v * o.c0; let ex, ez;
+          if (sq) { const al = Math.abs(o.c0) > 0.7; ex = (al ? w : d) / 2; ez = (al ? d : w) / 2; } else ex = ez = Math.min(w / n, d) / 2 / kk;
+          this.screens.push([cx - ex, cz - ez, cx + ex, cz + ez, o.y, o.y + h]); } }
+    } else if (T.solid && T.solid.length) o.boxes = T.solid.map(([x0, z0, x1, z1]) => { const xs = [], zs = [];
       for (const [x, z] of [[x0, z0], [x1, z1]]) { xs.push(o.x + x * c + z * sn); zs.push(o.z - x * sn + z * c); }
       const ax = Math.min(...xs), bx = Math.max(...xs), az = Math.min(...zs), bz = Math.max(...zs);
       return { x: (ax + bx) / 2, z: (az + bz) / 2, hx: (bx - ax) / 2, hz: (bz - az) / 2 }; });
-    for (const [x0, z0, x1, z1, h] of CLOSED[o.key] || []) { const c = Math.round(Math.cos(o.q * Math.PI / 2)), s = Math.round(Math.sin(o.q * Math.PI / 2)), a = [o.x + x0 * c + z0 * s, o.x + x1 * c + z1 * s], b = [o.z - x0 * s + z0 * c, o.z - x1 * s + z1 * c];
+    if (!o.turned) for (const [x0, z0, x1, z1, h] of CLOSED[o.key] || []) { const c = Math.round(Math.cos(o.q * Math.PI / 2)), s = Math.round(Math.sin(o.q * Math.PI / 2)), a = [o.x + x0 * c + z0 * s, o.x + x1 * c + z1 * s], b = [o.z - x0 * s + z0 * c, o.z - x1 * s + z1 * c];
       this.screens.push([Math.min(...a), Math.min(...b), Math.max(...a), Math.max(...b), o.y, o.y + h]); }
     if (!T.list) T.list = []; T.list.push(o); T.im = null; // (re)built on the next cull
   }
@@ -114,6 +159,12 @@ export class ModelBuildings {
   }
   // a shell or a ray against one building: its box (they are solid and never break)
   ray(o, p0, d, max, rayAABB) {
+    if (o.turned) { // the same in the building's own frame
+      const X = p0.x - o.x, Z = p0.z - o.z, lp = { x: X * o.c0 - Z * o.s0, y: p0.y, z: X * o.s0 + Z * o.c0 }, ld = { x: d.x * o.c0 - d.z * o.s0, y: d.y, z: d.x * o.s0 + d.z * o.c0 };
+      let best = null; const all = rayAABB(lp, ld, -o.lx, o.y, -o.lz, o.lx, o.y + o.h, o.lz, max); if (!all) return null;
+      if (!o.boxes) best = all; else for (const b of o.boxes) { const q = rayAABB(lp, ld, b.x - b.hx, o.y, b.z - b.hz, b.x + b.hx, o.y + o.h, b.z + b.hz, best ? best.t : max); if (q && (!best || q.t < best.t)) best = q; }
+      if (!best) return null; const n = best.n, nx = n.x * o.c0 + n.z * o.s0, nz = -n.x * o.s0 + n.z * o.c0; n.x = nx; n.z = nz; return { t: best.t, n, chunk: null };
+    }
     const r = rayAABB(p0, d, o.x - o.hx, o.y, o.z - o.hz, o.x + o.hx, o.y + o.h, o.z + o.hz, max); if (!r) return null;
     if (!o.boxes) return { t: r.t, n: r.n, chunk: null };
     let best = null; // inside the bounding box: the first of the real ground-plan blocks (full height)
@@ -180,8 +231,8 @@ function toFloat(a) {
 // matte facades; windows a darker, glossier glass (the house models' window textures are a vivid blue)
 function tune(m) {
   const n = m.clone(); n.metalness = 0; n.roughness = 0.92; n.envMapIntensity = 0.35; // as the terrain: sky reflections only faintly
-  n.color = new THREE.Color(0.97, 0.95, 0.92); // a touch of weathering
-  if (/window/i.test(m.name || '')) { n.color = new THREE.Color(0.32, 0.36, 0.4); n.roughness = 0.25; n.envMapIntensity = 1; }
+  n.color = LAYOUT ? new THREE.Color(0.6, 0.565, 0.5) : new THREE.Color(0.97, 0.95, 0.92); // a touch of weathering (the abandoned town: years of dirt)
+  if (/window/i.test(m.name || '')) { n.color = LAYOUT ? new THREE.Color(0.2, 0.22, 0.23) : new THREE.Color(0.32, 0.36, 0.4); n.roughness = 0.25; n.envMapIntensity = 1; }
   if (n.map && !/window/i.test(m.name || '')) { n.bumpMap = n.map; n.bumpScale = 1.6; } // brick joints, tiles and boards stand out in low light
   return n;
 }

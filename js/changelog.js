@@ -3,6 +3,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 171, title: "Peta baru: Kota mati", items: [
+    "Peta baru Kota mati: kota panel yang ditinggalkan, dengan lebih dari 200 bangunan di sepanjang sungai berkelok, halaman dalam, pabrik dengan tangki minyak berkarat, dan halaman derek.",
+    "Sungainya bisa diseberangi di empat tempat: jembatan rangka besar, dua jembatan beton kecil, dan air dangkal di samping jembatan pejalan kaki yang runtuh.",
+    "Pilih peta di layar Pilih mode. Untuk permainan online, host memilih peta di pengaturan room; pemain lain memuat peta itu sendiri lalu bergabung lagi.",
+    "Mengganti peta memuat ulang game sebentar. Latihan dan Kampanye selalu memakai peta Lembah sungai.",
+    "Di kota, AI kini mencari jalan lewat jalanan dan jembatan, melambat di tikungan, dan meluruskan badan sebelum naik jembatan kecil.",
+  ] },
   { id: 170, title: "Granat asap dan detail tank", items: [
     "Pelontar granat asap kini bisa dipakai: tombol ASAP (keyboard: J) melempar enam granat ke arah depan turret dan menutup tank selama sekitar 24 detik. Ada dua salvo, jeda 8 detik, dan terisi lagi saat berhenti di markas.",
     "Tersedia di M1 Abrams, T-72B3, Leopard 2A4, dan tank lain yang punya pelontar. Di Bengkel, pelontar bisa dipasang di tank mana pun yang punya turret.",

@@ -1,6 +1,11 @@
 // Procedural battlefield: heightfield, surface types, roads, river, biomes.
 import * as THREE from 'three';
 import { terrainMaterial, waterMaterial } from './gfx.js';
+import { MAP_ID } from './maps.js';
+import * as KOTA from './map_kota.js';
+
+const K = MAP_ID === 'kota' ? KOTA : null; // the second map's layout (null: the first map, laid out below)
+export const LAYOUT = K;
 
 export const WORLD = 3200;          // metres, square map
 export const HALF = WORLD / 2;
@@ -35,7 +40,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 // ---- layout ----
 const FORDS_X = z => riverX(z);
 export const riverX = z => -250 + 30 * Math.sin(z / 120) + 12 * Math.sin(z / 47);
-export const AREAS = [
+export const AREAS = K ? K.AREAS : [
   { id: 'city', name: 'Kota', x: 0, z: 0, r: 200, h: 2, surf: 5 },
   { id: 'village', name: 'Desa', x: -440, z: -170, r: 120, h: 3, surf: 0, village: true },
   { id: 'industry', name: 'Industri', x: 390, z: -320, r: 130, h: 4, surf: 5 },
@@ -49,7 +54,7 @@ export const AREAS = [
 ];
 // mountains: a ring along the map's edge, and separate massifs inside it (radius, height)
 const EDGE0 = HALF - 260, EDGE1 = HALF - 30;
-const MASSIFS = [[-640, -560, 190, 75], [-590, 690, 165, 62], [370, -700, 170, 68], [640, 560, 150, 46],
+const MASSIFS = K ? K.MASSIFS : [[-640, -560, 190, 75], [-590, 690, 165, 62], [370, -700, 170, 68], [640, 560, 150, 46],
   [-1240, -560, 190, 85], [1230, -620, 200, 90], [1240, 440, 160, 60], [-1230, 850, 180, 80], [560, 1240, 150, 60], [-560, -1240, 170, 70]];
 const massif = (x, z) => { let m = 0, h = 0; for (const [cx, cz, r, H] of MASSIFS) { const dx = x - cx, dz = z - cz, q = dx * dx + dz * dz; if (q > r * r * 1.7) continue; const t = sstep(r, r * 0.3, Math.sqrt(q) + (fbm(x / 95 + cx, z / 95, 3) - 0.45) * r * 1.1); m = Math.max(m, t); h += t * H; } return [m, h]; };
 // Catmull-Rom through the waypoints, cut into ~8 m straight pieces: minor roads wind through the country like real
@@ -67,7 +72,7 @@ function winding(wp, step = 8) {
   }
   return out;
 }
-export const ROADS = [
+export const ROADS = K ? K.ROADS.map(r => ({ pts: r.p.length > 2 ? winding(r.p.map(K.P)) : r.p.map(K.P), w: r.w, surf: 1, bare: !r.main })) : [
   { pts: [[-1560, 0], [1560, 0]], w: 7, surf: 1 },
   { pts: [[0, -1560], [0, 1560]], w: 7, surf: 1 },
   { pts: winding([[-300, 0], [-316, -48], [-368, -88], [-408, -116], [-440, -170]]), w: 5, surf: 1 },                       // to the village
@@ -88,7 +93,7 @@ export const ROADS = [
 ];
 // Unpaved village streets and farm tracks (packed earth, two wheel ruts, grass in the middle): drawn as their own
 // ribbon by roads.js, surface 7 'Jalan tanah'. Not in ROADS: no asphalt, lamps, signs or parking along them.
-export const DIRT_ROADS = [
+export const DIRT_ROADS = K ? K.PATHS.map(([w, ...p]) => ({ pts: winding(p.map(K.P)), w })) : [
   { pts: winding([[-585, -148], [-530, -160], [-478, -172], [-440, -170], [-398, -186], [-346, -200], [-298, -206]]), w: 3.2 }, // village main street (W-E)
   { pts: winding([[-458, -305], [-449, -238], [-440, -170], [-458, -112], [-488, -62], [-512, -22], [-522, -6]]), w: 2.8 },    // N-S street, on to the main road
   { pts: winding([[-530, -160], [-548, -222], [-592, -272], [-660, -300]]), w: 2.3 },                                          // farm track to the fields (SW)
@@ -114,9 +119,25 @@ for (const r of [...ROADS, ...DIRT_ROADS]) { // bounding boxes: distance queries
   const xs = r.pts.map(p => p[0]), zs = r.pts.map(p => p[1]);
   r.bb = [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)];
 }
-export const BRIDGE = { x: riverX(0), z: 0, len: 126, w: 19.5 }; // total width: 14 m carriageway (= main road) + 2 × 2.3 m footway + parapets
-export const FORD = { x: riverX(272), z: 272 };
-export const FORDS = [FORD, ...[-1000, 1000].map(z => ({ x: riverX(z), z }))];
+// ---- the river ----
+// the first map's river is a function of z; the second map's winds, so it is a line of points. riverDist: metres from its
+// middle line (1e9 = far off); riverSide: +1 / -1, the bank a point lies on; riverPoints: places on it near a point
+const RIV = K && winding(K.RIVER, 12), rivBox = RIV && new Map();
+if (K) for (let i = 0; i < RIV.length - 1; i++) { const [ax, az] = RIV[i], [bx, bz] = RIV[i + 1], g = v => Math.floor(v / 80);
+  for (let a = g(Math.min(ax, bx) - 80); a <= g(Math.max(ax, bx) + 80); a++) for (let b = g(Math.min(az, bz) - 80); b <= g(Math.max(az, bz) + 80); b++) { const k = a * 4096 + b; let l = rivBox.get(k); if (!l) rivBox.set(k, l = []); l.push(ax, az, bx, bz); } }
+export const riverDist = K ? (x, z) => { const l = rivBox.get(Math.floor(x / 80) * 4096 + Math.floor(z / 80)); return l ? segDist(x, z, l) : 1e9; } : (x, z) => Math.abs(x - riverX(z));
+const rivPoly = RIV && [...RIV, [9e3, RIV[RIV.length - 1][1]], [9e3, -9e3], [-9e3, -9e3], [-9e3, RIV[0][1]]];
+export const riverSide = K ? (x, z) => { let c = false; for (let i = 0, j = rivPoly.length - 1; i < rivPoly.length; j = i++) { const [xi, zi] = rivPoly[i], [xj, zj] = rivPoly[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c ? 1 : -1; } : (x, z) => Math.sign(x - riverX(z));
+export const riverPoints = (x, z, R) => { const o = []; if (K) { for (let i = 0; i < RIV.length; i += 2) if (Math.hypot(RIV[i][0] - x, RIV[i][1] - z) < R) o.push(RIV[i]); } else for (let d = -360; d <= 360; d += 30) { const X = riverX(z + d); if (Math.hypot(X - x, d) < R) o.push([X, z + d]); } return o; };
+if (K) for (const r of DIRT_ROADS) for (const p of r.pts) for (let n = 0; n < 6; n++) { const d = riverDist(...p); if (d > 27) break; const gx = riverDist(p[0] + 1, p[1]) - d, gz = riverDist(p[0], p[1] + 1) - d, l = Math.hypot(gx, gz) || 1; p[0] += gx / l * (27.5 - d); p[1] += gz / l * (27.5 - d); } // the quay paths keep to the top of the bank
+export const RIVER_CLEAR = K ? 32 : 70; // metres from the middle of the river in which no tank is put down
+export const DECKS = K ? K.DECKS : []; // small concrete bridges (citybits.js)
+export const BRIDGE = K ? { x: K.P([440, 693])[0], z: 0, len: 66, w: 19.5 } : { x: riverX(0), z: 0, len: 126, w: 19.5 }; // total width: 14 m carriageway (= main road) + 2 × 2.3 m footway + parapets
+export const FORD = K ? K.FORD : { x: riverX(272), z: 272 };
+export const FORDS = K ? [FORD] : [FORD, ...[-1000, 1000].map(z => ({ x: riverX(z), z }))];
+// every place where a tank gets over the river: middle, direction (ux, uz) across it, half length, half width of the lane
+export const CROSSINGS = [{ x: BRIDGE.x, z: BRIDGE.z, ux: 1, uz: 0, hl: BRIDGE.len / 2 + 6, lane: 3.5 }, ...DECKS.map(d => ({ x: d.x, z: d.z, ux: d.ux, uz: d.uz, hl: d.len / 2 + 2, lane: 2 })), ...FORDS.map(F => ({ x: F.x, z: F.z, ux: F.ux ?? 1, uz: F.uz ?? 0, hl: 24, lane: 4 }))];
+for (const c of CROSSINGS) c.side = riverSide(c.x + c.ux * c.hl, c.z + c.uz * c.hl); // the bank at its far end
 
 function distSeg(px, pz, ax, az, bx, bz) {
   const dx = bx - ax, dz = bz - az; const l2 = dx * dx + dz * dz;
@@ -135,7 +156,7 @@ export function near(x, z) {
     } }
   const j = Math.floor((x + HALF) / GC), k = Math.floor((z + HALF) / GC); return (j < 0 || k < 0 || j >= GN || k >= GN ? null : GRID[k * GN + j]) || NONE;
 }
-const NONE = []; export const segDist = (x, z, s) => { let d = 1e9; for (let i = 0; i < s.length; i += 4) d = Math.min(d, distSeg(x, z, s[i], s[i + 1], s[i + 2], s[i + 3])); return d; };
+const NONE = []; export function segDist(x, z, s) { let d = 1e9; for (let i = 0; i < s.length; i += 4) d = Math.min(d, distSeg(x, z, s[i], s[i + 1], s[i + 2], s[i + 3])); return d; }
 // distance to the edge of the nearest road (exact up to about 100 m; further off just "far", 1e9)
 export function roadDist(x, z, filterPaved = false) {
   let best = 1e9, road = null;
@@ -145,9 +166,14 @@ export function roadDist(x, z, filterPaved = false) {
 
 // the desert: the south-east quarter; beyond the core its border wanders instead of running straight
 export function desertAt(x, z) {
+  if (K) return 0;
   if (x < 60 || z < -420) return 0; const k = sstep(560, 800, Math.max(Math.abs(x), Math.abs(z)));
   const w = k > 0 ? k * (fbm(x / 170 + 9, z / 170 + 2, 3) - 0.45) * 420 : 0; return sstep(280, 400, x + w) * sstep(-220, -120, z + w);
 }
+// second map: 1 in the built-up part (nearly flat), falling to 0 over 150 m around it; and its concrete yards
+const cityT = (x, z) => { const C = K.CITY, d = Math.hypot(Math.max(C.x0 - x, 0, x - C.x1), Math.max(C.z0 - z, 0, z - C.z1)); return sstep(150, 0, d); };
+const LOTS = K ? K.LOTS.map(l => [...K.P([l[0], l[1]]), ...K.P([l[2], l[3]])]) : [];
+const inLot = (x, z) => LOTS.some(l => x > l[0] && x < l[2] && z > l[1] && z < l[3]);
 function rawHeight(x, z) {
   const macro = (fbm(x / 220 + 3.1, z / 220 - 7.3, 4) - 0.5) * 34;
   const detail = (fbm(x / 35, z / 35, 3) - 0.5) * 3.5;
@@ -166,7 +192,9 @@ function rawHeight(x, z) {
     const rk = fbm(x / 110, z / 110, 5);
     h += (m * (40 + rk * 150) + mh * (0.45 + rk * 1.1)) * (1 - 0.88 * rv);
   }
+  if (K) { const t = cityT(x, z); if (t > 0) h = lerp(h, 3 + macro * 0.09 + detail * 0.28, t); }
   for (const a of AREAS) {
+    if (a.soft) break;
     const d = Math.hypot(x - a.x, z - a.z);
     const t = sstep(a.r, a.r * 0.7, d);
     if (t > 0) { h = lerp(h, a.h + detail * 0.1, t); dune *= 1 - t; }
@@ -181,6 +209,13 @@ function rawHeight(x, z) {
   }
   if (tp > 0) h -= (detail * 0.92 + dune * 0.85) * tp;
   if (tc > 0) h = lerp(h, 2 + detail * 0.2, tc);
+  if (K) { // the winding river: steeper banks; a dry sandbank under the big bridge; level ground at the small bridges' ends
+    const d = riverDist(x, z); if (d > 60) return h;
+    for (const q of DECKS) { const a = Math.abs((x - q.x) * q.ux + (z - q.z) * q.uz), b = Math.abs((x - q.x) * q.uz - (z - q.z) * q.ux); const t = sstep(q.len / 2 + 16, q.len / 2 + 2, a) * sstep(q.w / 2 + 12, q.w / 2 + 2, b); if (t > 0) h = lerp(h, K.DECK_Y - 0.12, t); }
+    const t = sstep(26, 6, d); if (t <= 0) return h;
+    const F = K.FORD, f = sstep(24, 10, Math.abs((x - F.x) * F.uz - (z - F.z) * F.ux)), sb = Math.hypot((x - BRIDGE.x), 0) < 60 ? sstep(46, 30, Math.abs(z)) : 0;
+    return lerp(h, lerp(lerp(-4.2, -1.75, f), -0.55, sb) + d * 0.02, t);
+  }
   const dx = Math.abs(x - riverX(z));
   const tr = sstep(58, 13, dx);
   if (tr > 0) {
@@ -193,7 +228,7 @@ function rawHeight(x, z) {
 
 // open ground beyond the core with no road, settlement or river bank near it
 const plain = (x, z) => {
-  if (Math.max(Math.abs(x), Math.abs(z)) < 808 || Math.abs(x - riverX(z)) < 70) return false;
+  if (Math.max(Math.abs(x), Math.abs(z)) < (K ? 1010 : 808) || riverDist(x, z) < 70) return false;
   for (const a of AREAS) if (Math.hypot(x - a.x, z - a.z) < a.r + 8) return false;
   for (const { r, s } of near(x, z)) if (segDist(x, z, s) < r.w * 2.3 + 8) return false;
   return true;
@@ -217,13 +252,14 @@ export class Terrain {
       const sl = this.slopeIdx(i, j);
       let s = 0;
       const rd = roadDist(x, z, true).d;
-      const dx = Math.abs(x - riverX(z));
+      const dx = riverDist(x, z);
       const desert = desertAt(x, z);
       const mount = Math.max(sstep(EDGE0, EDGE1, Math.max(Math.abs(x), Math.abs(z))), massif(x, z)[0]);
       if (h < WATER_Y + 0.15) s = 6;
       else if (rd < 0) s = PAVED_TO_DIRT.some(p => Math.hypot(x - p[0], z - p[1]) < 9) ? 7 : 1;
       else if (dirtDist(x, z) < 0.4) s = 7;
       else if (AREAS.some(a => a.surf === 5 && Math.hypot(x - a.x, z - a.z) < a.r * 0.78)) s = 5;
+      else if (K) s = inLot(x, z) ? 5 : dx < 27 && h < 1.9 ? 2 : mount > 0.45 || sl > 0.6 ? 4 : fbm(x / 34 + 40, z / 34, 3) > 0.62 ? 3 : 0;
       else if (dx < 75 && h < 2.2) s = 3;
       else if (sl > 0.55 || mount > 0.45) s = 4;
       else if (desert > 0.5) s = 2;
@@ -281,6 +317,7 @@ export class Terrain {
       const nz = 0.88 + fbm(x / 9, z / 9, 2) * 0.24;
       const forest = (z < -250 && x < 250) ? 0.82 : 1;
       col[k * 3] = r / cnt * nz * forest; col[k * 3 + 1] = g / cnt * nz * (forest < 1 ? 0.92 : 1); col[k * 3 + 2] = b / cnt * nz * forest;
+      if (K) { const q = w.map(v => v / cnt), dry = fbm(x / 70 + 21, z / 70, 3); col[k * 3] *= q[0] * (0.74 + dry * 0.24) + q[1] * 0.68 + q[2] * 0.58 + q[3] * 0.8; col[k * 3 + 1] *= q[0] * (0.56 + dry * 0.12) + q[1] * 0.66 + q[2] * 0.56 + q[3] * 0.8; col[k * 3 + 2] *= q[0] * 0.56 + q[1] * 0.66 + q[2] * 0.52 + q[3] * 0.8; } // a neglected, dry town
       for (let c = 0; c < 4; c++) splat[k * 4 + c] = w[c] / cnt;
       paved[k] = pc ? pv / pc : 0;
       uv[k * 2] = x / 6; uv[k * 2 + 1] = z / 6;

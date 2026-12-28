@@ -5,7 +5,7 @@
 // bridge (it has its own deck) and over water. Heights follow the terrain mesh as drawn at the current quality
 // (coarser triangles at terrainStep 2), lifted a few cm, with polygon offset against z-fighting.
 import * as THREE from 'three';
-import { ROADS, DIRT_ROADS, PAVED_TO_DIRT, BRIDGE, WATER_Y, HALF, CELL, N, near, segDist } from './terrain.js';
+import { DECKS, ROADS, DIRT_ROADS, PAVED_TO_DIRT, BRIDGE, WATER_Y, HALF, CELL, N, near, segDist } from './terrain.js';
 
 const STEP = 2;          // metres between cross-sections along a road
 export const SHOULDER = 1.3;    // gravel shoulder width (m)
@@ -23,7 +23,8 @@ function meshHeight(T, x, z, st) {
 // a draped point: highest of the drawn mesh and the exact field, so the ribbon never dips under the ground
 function groundY(T, x, z, st) { return Math.max(meshHeight(T, x, z, st), T.heightAt(x, z)); }
 
-export function onBridge(x, z) { return Math.abs(x - BRIDGE.x) < BRIDGE.len / 2 + 2 && Math.abs(z - BRIDGE.z) < BRIDGE.w + 4; }
+export const onDeck = (x, z, m = 0) => DECKS.some(q => Math.abs((x - q.x) * q.ux + (z - q.z) * q.uz) < q.len / 2 + m && Math.abs((x - q.x) * q.uz - (z - q.z) * q.ux) < q.w / 2 + m);
+export function onBridge(x, z) { return onDeck(x, z, 2) || Math.abs(x - BRIDGE.x) < BRIDGE.len / 2 + 2 && Math.abs(z - BRIDGE.z) < BRIDGE.w + 4; }
 
 // asphalt texture: u across the carriageway (0..1), v along it (one tile = 16 m). Wheel paths polished darker,
 // aggregate speckle, a few cracks and patch repairs. Markings are separate meshes.
@@ -233,7 +234,7 @@ export function buildRoads(T, scene, step = 1) {
     // stop on the bridge deck itself (overlapping its first cells so the road surface runs on seamlessly), not before it
     const deck = p => Math.abs(p.x - BRIDGE.x) < BRIDGE.len / 2 + 9 && Math.abs(p.z - BRIDGE.z) < BRIDGE.w / 2; // the bridge's own approach slabs take over 10 m out
     const S1 = S[S.length - 1].s, e0 = openEnd(r, r.pts[0]), e1 = openEnd(r, r.pts[r.pts.length - 1]), left = p => Math.min(e0 ? p.s : 1e9, e1 ? S1 - p.s : 1e9); // metres to the road's open end
-    const wet = p => deck(p) || (!onBridge(p.x, p.z) && T.heightAt(p.x, p.z) < WATER_Y + 0.1);
+    const wet = p => deck(p) || onDeck(p.x, p.z, -1.2) || (!onBridge(p.x, p.z) && T.heightAt(p.x, p.z) < WATER_Y + 0.1);
     const far = p => wet(p) || left(p) < endLen - 1e-3;
     asph.push(strip(T, step, S, -w, w, far, 0, 1, 16, LIFT));
     for (const [on, end] of [[e0, r.pts[0]], [e1, r.pts[r.pts.length - 1]]]) if (on) { // the open end: narrower, crumbling, gone
@@ -248,6 +249,7 @@ export function buildRoads(T, scene, step = 1) {
     const sk = side => p => far(p) || inOtherRoad(p.x + p.nx * side * (w + 0.6), p.z + p.nz * side * (w + 0.6), r, 0);
     shoulder.push(strip(T, step, S, w, w + SHOULDER, sk(1), 0, 0.5, 4, LIFT - 0.02), strip(T, step, S, -w - SHOULDER, -w, sk(-1), 0, 0.5, 4, LIFT - 0.02));
     // markings: edge lines 0.4 m in from each edge, dashed centre (3 m line / 6 m gap); 14 m roads: double solid centre
+    if (r.bare) continue; // worn lanes without markings
     const nm = p => far(p) || inOtherRoad(p.x, p.z, r, 3);
     const lw = 0.15;
     marks.push(strip(T, step, S, w - 0.55, w - 0.55 + lw, nm, 0, 1, 1, LIFT + 0.015), strip(T, step, S, -w + 0.55 - lw, -w + 0.55, nm, 0, 1, 1, LIFT + 0.015));

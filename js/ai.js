@@ -2,7 +2,9 @@
 // via bridge or ford, obstacle avoidance, hull angling, lead + ballistic superelevation.
 import * as THREE from 'three';
 import { wrap, AMMO } from './tank.js';
-import { riverX, BRIDGE, FORDS, WATER_Y, HALF } from './terrain.js';
+import { riverSide, CROSSINGS, WATER_Y, HALF, LAYOUT } from './terrain.js';
+import { nearBld } from './modelbld.js';
+import { nextOnWay } from './nav.js';
 import { concealment } from './bush.js';
 import { camoMatch } from './camomatch.js';
 
@@ -26,7 +28,7 @@ export class AI {
   }
   update(dt) {
     const t = this.t, g = this.g; if (!t.alive) { t.input.throttle = 0; t.input.steer = 0; return; }
-    const inp = t.input;
+    const inp = t.input; this.clk = (this.clk || 0) + dt;
     this.thinkT -= dt;
     if (this.thinkT <= 0) {
       this.thinkT = 0.4 + Math.random() * 0.2;
@@ -61,7 +63,7 @@ export class AI {
     // own smoke launchers: thrown when the tank has just been hit, then it backs away
     if (t.hurt) { t.hurt = false; if (tgt && !this.passive && g.smokes && !this.smoked && Math.random() < 0.6 && g.smokes.use(t) === 'ok' && !this.static) this.reverseT = 2.5; }
     // ---------------- movement ----------------
-    let throttle = 0, steer = 0;
+    let throttle = 0, steer = 0, slow = false;
     if (!this.static && tgt) {
       const dist = tgt.pos.distanceTo(t.pos);
       // without a sighting the crew only knows where it last saw the target; a camouflaged target it has never
@@ -80,12 +82,12 @@ export class AI {
       if (goal) this.lastGoal = goal;
       // already on the bridge / in the ford: always finish the crossing first, even when engaged
       if (!goal && this.onCrossing(t.pos)) goal = this.lastGoal || tgt.pos;
-      if (goal) goal = this.routeRiver(t.pos, goal); else this.crossing = false;
+      if (goal) goal = this.routeRiver(t.pos, goal); else this.crossing = this.near = false;
       if (goal && this.wet(goal.x, goal.z)) goal = null; // never aim for a spot in the river
       let desiredYaw, speed;
       if (goal) {
         desiredYaw = Math.atan2(goal.x - t.pos.x, goal.z - t.pos.z); speed = 0.85;
-        if (goal.distanceTo(t.pos) < 12) speed = 0;
+        if (this.near) speed = 0.4; else if (goal.distanceTo(t.pos) < 12) speed = 0;
       } else {
         // engaged: angle the hull ~25 degrees to the threat and creep sideways occasionally
         const toT = Math.atan2(tgt.pos.x - t.pos.x, tgt.pos.z - t.pos.z);
@@ -116,6 +118,9 @@ export class AI {
       steer = THREE.MathUtils.clamp(-err * 2.2, -1, 1);
       throttle = speed * Math.max(0.15, Math.cos(err));
       if (Math.abs(err) > 1.2 && speed > 0) throttle = 0.1;
+      // among the blocks: slowly up to a crossing and onto it, and never faster than the next corner allows
+      slow = LAYOUT && !!goal && t.v > (this.align || this.near ? 3 : this.crossing ? 7 : this.way && this.way.cross ? 5 : Math.abs(err) > 0.3 ? 5 : 11);
+      if (slow) throttle = 0;
       // stuck detection
       if (speed > 0.3 && Math.abs(t.v) < 0.4) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
       if (this.stuckT > 2.5) { this.reverseT = 2.2; this.stuckT = 0; this.strafe = -this.strafe; }
@@ -140,7 +145,7 @@ export class AI {
     let halt = false; if (this.route) [throttle, steer, halt] = this.route(t); // convoy on the shooting range
     if (t.repairing > 0) throttle = steer = 0; // (the crew works outside)
     if (t.v < -0.05 && t.M.drive && t.M.drive !== 'track') steer = -steer; // wheels: reversing, the nose goes the other way
-    inp.throttle = throttle; inp.steer = steer; inp.brake = halt || (throttle === 0 && !steer);
+    inp.throttle = throttle; inp.steer = steer; inp.brake = halt || slow || (throttle === 0 && !steer);
     // ---------------- gunnery ----------------
     if (!tgt || this.passive) { t.aimYaw = t.yaw + t.turretYaw; return; }
     // a camouflaged target that is not in sight: the gun points at where it was last seen, or stays put
@@ -214,30 +219,38 @@ export class AI {
     if (h1 - h0 > 6) return true;
     for (const b of g.world.queryBlocks(x, z, 3)) if (!b.deck && b.y + b.hy > h1 + 0.8 && Math.abs(b.x - x) < b.hx + 2.2 && Math.abs(b.z - z) < b.hz + 2.2 && b.mat !== 'sandbag') return true;
     for (const o of g.world.queryProps(x, z, 8)) if (o.kind === 'fuel' && Math.hypot(o.x - x, o.z - z) < 10) return true;
-    for (const o of g.world.queryProps(x, z, 4)) if (o.kind === 'bld' && Math.abs(o.x - x) < o.hx + 2.5 && Math.abs(o.z - z) < o.hz + 2.5) return true;
+    for (const o of g.world.queryProps(x, z, 4)) if (o.kind === 'bld' && nearBld(o, x, z, 2.5)) return true;
     return false;
   }
-  // river crossings, along x (the river runs north-south): bridge deck / ford, half length and the lane half width
-  crossings() { return [{ x: BRIDGE.x, z: BRIDGE.z, hl: BRIDGE.len / 2 + 6, lane: 3.5 }, ...FORDS.map(F => ({ x: F.x, z: F.z, hl: 24, lane: 4 }))]; }
   // the crossing this tank is on (deck / ford), if any
-  onCrossing(p) { for (const c of this.crossings()) if (Math.abs(p.x - c.x) < c.hl && Math.abs(p.z - c.z) < 9) return c; return null; }
+  onCrossing(p) { for (const c of CROSSINGS) { const X = p.x - c.x, Z = p.z - c.z; if (Math.abs(X * c.ux + Z * c.uz) < c.hl && Math.abs(X * c.uz - Z * c.ux) < (c.lane <= 2 ? 3 : 9)) return c; } return null; }
   routeRiver(from, to) {
     this.crossing = false; this.align = false;
+    const al = (p, c) => (p.x - c.x) * c.ux + (p.z - c.z) * c.uz, off = (p, c) => Math.abs((p.x - c.x) * c.uz - (p.z - c.z) * c.ux), at = (c, a) => new THREE.Vector3(c.x + c.ux * a, 0, c.z + c.uz * a);
     // on the deck / in the ford: carry straight on along its axis to the bank we want (never cut a corner off the side)
-    const on = this.onCrossing(from);
-    if (on) { const dir = Math.sign(to.x - on.x) || 1; this.crossing = true; this.align = Math.abs(from.z - on.z) > 2; return new THREE.Vector3(from.x + dir * (this.align ? 10 : 20), 0, on.z); }
-    const sa = Math.sign(from.x - riverX(from.z)), sb = Math.sign(to.x - riverX(to.z));
-    if (sa === sb) return to;
-    let best = null, bd = 1e9;
-    for (const c of this.crossings()) { const d = Math.hypot(c.x - from.x, c.z - from.z) + Math.hypot(c.x - to.x, c.z - to.z); if (d < bd) { bd = d; best = c; } }
-    const ax = (from.x - best.x) * sa; // distance out from the crossing's centre on our bank
+    const on = this.onCrossing(from), sa = riverSide(from.x, from.z), sb = riverSide(to.x, to.z);
+    if (on) { const dir = (LAYOUT ? (sb === on.side ? 1 : -1) : Math.sign(al(to, on))) || 1; this.crossing = true; this.align = off(from, on) > Math.min(2, on.lane - 0.5); return at(on, al(from, on) + dir * (this.align ? 14 : 20)); }
+    let best = null;
+    if (LAYOUT) { // among the blocks: along the way worked out on the plan of the town (nav.js)
+      const w = nextOnWay(this, from, to); best = w.cross; if (!best) return w.p;
+    } else {
+      if (sa === sb) return to;
+      let bd = 1e9; for (const c of CROSSINGS) { const d = Math.hypot(c.x - from.x, c.z - from.z) + Math.hypot(c.x - to.x, c.z - to.z); if (d < bd) { bd = d; best = c; } }
+    }
+    this.near = false; const e = sa === best.side ? 1 : -1, ax = al(from, best) * e; // distance out from the crossing's centre on our bank
+    // a narrow deck with kerbs: onto its middle line before its end is reached; too close for that: back out first
+    if (LAYOUT && best.lane <= 2 && ax < best.hl + 34 && off(from, best) > 1.6) {
+      if (ax < best.hl + 5) this.backOut = true; else if (ax > best.hl + 11 || Math.hypot(ax - best.hl - 16, off(from, best)) < 6) this.backOut = false;
+      this.near = this.crossing = this.align = true; return at(best, e * (best.hl + (this.backOut ? 16 : 3)));
+    }
+    this.backOut = false;
     // lined up in front of it: pure pursuit onto the centre line, 18 m ahead, then over
-    if (ax > 0 && ax < best.hl + 34 && Math.abs(from.z - best.z) < 14) {
-      const dz = Math.abs(from.z - best.z); this.crossing = true; this.align = dz > 2.5; // off the line: turn onto it on the spot first
-      return new THREE.Vector3(from.x - sa * (dz > 3 ? 10 : 18), 0, best.z);
+    if (ax > 0 && ax < best.hl + 34 && off(from, best) < 14) {
+      const dz = off(from, best); this.crossing = true; this.align = dz > 2.5; // off the line: turn onto it on the spot first
+      return at(best, e * (ax - (dz > 3 ? 14 : 18)));
     }
     // otherwise first to the waiting point in front of it, on the centre line
-    return new THREE.Vector3(best.x + sa * (best.hl + 20), 0, best.z);
+    return at(best, e * (best.hl + (LAYOUT ? 12 : 20)));
   }
 
 }

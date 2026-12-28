@@ -5,6 +5,7 @@
 // Authority ("favour the victim"): every player simulates and damages their own tank locally. The host owns the
 // AI tanks, waves and all world destruction. A client's shells are cosmetic on the client and real on the host;
 // hits from the host's shells on a client's tank are forwarded to that client and resolved there.
+import { MAP_ID, hasMap, go as goMap } from './maps.js';
 import * as THREE from 'three';
 import { AMMO, BOOMS, warhead } from './tank.js';
 import { isLorry } from './builder.js';
@@ -62,7 +63,7 @@ export class Coop {
   }
   startClient(transport, ...args) {
     this.stop(); this.lastErr = null; this.role = 'client'; this.t = transport; transport.on = (k, p, d) => this.onNet(k, p, d);
-    transport.join(...args); this.status('Menghubungkan…');
+    this.joinArgs = args; transport.join(...args); this.status('Menghubungkan…');
   }
   stop() {
     if (this.t) { try { this.t.send(-1, JSON.stringify({ t: 'bye' })); } catch (e) { /* ignore */ } this.t.close(); }
@@ -82,7 +83,7 @@ export class Coop {
       else if (kind === 'leave') this.dropPeer(peer);
       else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.hostMsg(peer, m); }
     } else if (this.client) {
-      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, bp: (CFG.useBp && CFG.bp) || undefined, ver: VER, paint: CFG.paint, bush: { a: CFG.bushes || [], b: CFG.bushesB || [], c: CFG.bushesC || [] } }); } // bp: the workshop design 
+      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, bp: (CFG.useBp && CFG.bp) || undefined, ver: VER, map: MAP_ID, paint: CFG.paint, bush: { a: CFG.bushes || [], b: CFG.bushesB || [], c: CFG.bushesC || [] } }); } // bp: the workshop design 
       else if (kind === 'leave') { this.status(this.lastErr ? 'Galat: ' + this.lastErr : 'Terputus dari host'); const was = g.running && g.mode === 'coopc'; this.stop(); if (was) { g.msg('Host keluar — sesi co-op berakhir', 4); setTimeout(() => g.endGame(), 2500); } }
       else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.clientMsg(m); }
     }
@@ -96,6 +97,7 @@ export class Coop {
         P.name = String(m.name || 'Pemain').slice(0, 20); P.hello = m;
         if (m.ver !== VER) g.msg(`⚠ ${P.name} memakai versi game ${m.ver ? 'berbeda' : 'lama'} — perbarui kedua HP ke versi terbaru agar kamuflase & bush saling terlihat`, 7);
         if (!g.running || (g.mode !== 'coop' && g.mode !== 'pvp' && g.mode !== 'sbox')) { this.send(peer, { t: 'deny', why: 'Host belum memulai sesi' }); return; }
+        if ((m.map || 'lembah') !== MAP_ID) { this.send(peer, { t: 'map', map: MAP_ID }); return; } // it loads our map first and then comes back
         const inGame = [...this.peers.values()].filter(q => q.tank).length + 1;
         if (inGame >= this.max) { this.send(peer, { t: 'deny', why: `Room penuh (${this.max} pemain)` }); return; }
         let sp, yaw;
@@ -206,6 +208,9 @@ export class Coop {
   clientMsg(m) {
     const g = this.g;
     switch (m.t) {
+      case 'map': { const lan = this.t instanceof AndroidLan, args = this.joinArgs || []; this.status('Memuat peta host…');
+        if (!hasMap(m.map) || m.map === MAP_ID) { this.status('Peta host tidak dikenal — perbarui game'); this.stop(); break; }
+        this.stop(); setTimeout(() => goMap(m.map, { do: 'join', lan, args }), 300); break; }
       case 'deny': this.status(m.why); g.msg && g.msg(m.why, 3); this.stop(); break;
       case 'welcome': {
         this.myId = m.you; this.kind = m.kind || 'coop'; this.myTeam = m.team || 0; this.status('Bergabung');
