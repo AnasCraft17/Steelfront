@@ -1,6 +1,6 @@
 # Steel Front: Privacy Policy / Kebijakan Privasi
 
-Developer: K17 Project Studio. App: Steel Front (`com.steelfront.tank`). Last updated: 26 December 2026.
+Developer: K17 Project Studio. App: Steel Front (`com.k17projectstudio.steelfront17` on Google Play, `com.steelfront.tank` for the version downloaded from GitHub). Last updated: 28 December 2026.
 
 [Bahasa Indonesia di bawah](#bahasa-indonesia)
 
