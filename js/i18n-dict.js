@@ -1535,4 +1535,7 @@ export const DICT = [
   ["Perbukitan", "Hills", "Холмы"],
   ["Bukit", "Hills", "Холмы"],
   ["Angka 17 di samping", "Number 17 on the sides", "Номер 17 на бортах"],
+  ["Interior kabin (truk & Malka)", "Cab interior (trucks & Malka)", "Интерьер кабины (грузовики и «Малка»)"],
+  ["Sembunyikan (ringan)", "Hide (lighter)", "Скрыть (легче)"],
+  ["Tampilkan", "Show", "Показать"],
 ];

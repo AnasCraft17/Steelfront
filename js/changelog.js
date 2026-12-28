@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 174, title: "Interior kabin dan angka 17 di pintu", items: [
+    "Kabin truk artileri, tiga truk roket, dan Malka kini berkaca bening dengan interior: kursi, setir, dasbor, radio, dan awak yang duduk di dalamnya.",
+    "Interior kabin bisa disembunyikan di Pengaturan, bagian grafis, agar ringan di HP lemah. Pada preset Very Low dan Low sudah tersembunyi.",
+    "Angka 17 di truk dan half-track kini tepat di tengah pintu.",
+  ] },
   { id: 173, title: "Laras tidak tembus bangunan dan tombol berlogo", items: [
     "Laras meriam tidak lagi menembus bangunan: turret berhenti di dinding, atau berputar lewat sisi lain bila jalannya kosong. Berlaku untuk pemain dan AI.",
     "Bila tank maju dengan laras menghadap dinding, tank berhenti saat ujung laras menyentuhnya. Bila larasnya menyerempet sudut bangunan, turret terdorong ke samping.",

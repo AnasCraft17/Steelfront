@@ -2,6 +2,7 @@
 // machine gun, and the mounts, rear spades and front cab of the big self-propelled guns. All in metres, z forward, x left, y up.
 // Each function is given the builder's own shape makers (q) and returns lists of coloured geometries.
 import * as THREE from 'three';
+import { buildCab } from './cabin.js';
 
 export const HALF_CABS = { m3: 'M3', m3a1: 'M3A1', m2: 'M2', sdkfz8: 'Sd.Kfz. 8 lapis baja' };
 const V = (x, y, z) => new THREE.Vector3(x, y, z), D2R = Math.PI / 180;
@@ -51,7 +52,7 @@ export function halfBody(q, c) {
   for (const s of [1, -1]) {
     const n = V(s * (zw - zc), 0, xc - xw).normalize(), at = (z, y, d = 0) => V(s * sx(z), y, z).addScaledVector(n, d);
     o.push(plate([at(zw, yB), at(zc, yB), at(zc, yT), at(zt, yT), at(zw, yW)]));
-    const d0 = zc + 0.1, d1 = zw - 0.1; for (const z of [d0, d1]) o.push(tube(at(z, yB + 0.04, 0.008), at(z, z > zt ? yW + (yT - yW) * (zw - z) / (zw - zt) - 0.02 : yT - 0.02, 0.008), 0.007, DARK, 5));
+    const d0 = zc + 0.1, d1 = zw - 0.1; if (s > 0) { const p = at((d0 + d1) / 2, (yB + yW) / 2); q.door = { x: p.x, y: p.y, z: p.z, n: n.clone(), h: 0.32 }; } for (const z of [d0, d1]) o.push(tube(at(z, yB + 0.04, 0.008), at(z, z > zt ? yW + (yT - yW) * (zw - z) / (zw - zt) - 0.02 : yT - 0.02, 0.008), 0.007, DARK, 5));
     o.push(tube(at(d0, yB + 0.04, 0.008), at(d1, yB + 0.04, 0.008), 0.007, DARK, 5), tube(at(zc + 0.02, yW, 0.01), at(zw - 0.02, yW, 0.01), 0.012, METAL, 6)); // the upper half folds down along this hinge
     const zv = (zc + zt) / 2 + 0.02; o.push(orientedBox(0.4, 0.22, 0.02, at(zv, yW + 0.19, 0.012), n, PAINT), orientedBox(0.24, 0.035, 0.012, at(zv, yW + 0.2, 0.026), n, DARK), orientedBox(0.34, 0.02, 0.03, at(zv, yW + 0.3, 0.02), n, METAL));
     o.push(orientedBox(0.14, 0.025, 0.035, at(d0 + 0.14, yW - 0.12, 0.03), n, METAL)); for (const y of [yB + 0.14, yW - 0.1]) o.push(orientedBox(0.1, 0.05, 0.025, at(d1 - 0.02, y, 0.014), n, METAL));
@@ -181,15 +182,16 @@ export function spgSpade(q, k, { W, yb, zT, yt }) {
 // the 2S7's wide low cab across the nose: sloped front with four windows, hatches on the roof. -> geometry and its plates' faces
 export function wideCab(q, { yt, zF, hw, W, nose }) {
   const { boxM, cylY, cylZ, orientedBox, frustum, solidGeo, PAINT, DARK, METAL, GLASS, LAMP } = q, o = [], z1 = zF + 0.02, z0 = z1 - 2.15, y0 = yt - 0.04, H = 0.62, w = hw - 0.05, sf = 40, ss = 12;
-  const f = frustum([[w - 0.3, z1], [-w + 0.3, z1], [-w, z1 - 0.45], [-w, z0], [w, z0], [w, z1 - 0.45]], y0, y0 + H, [sf, 30, ss, 16, ss, 30]).faces.map(q0 => ({ ...q0, lab: typeof q0.lab === 'number' ? ['f', 'fc', 's', 'r', 's', 'fc'][q0.lab] : q0.lab })); o.push(solidGeo(f, PAINT));
+  const f = frustum([[w - 0.3, z1], [-w + 0.3, z1], [-w, z1 - 0.45], [-w, z0], [w, z0], [w, z1 - 0.45]], y0, y0 + H, [sf, 30, ss, 16, ss, 30]).faces.map(q0 => ({ ...q0, lab: typeof q0.lab === 'number' ? ['f', 'fc', 's', 'r', 's', 'fc'][q0.lab] : q0.lab })), wins = [];
   const nf = V(0, Math.sin(sf * D2R), Math.cos(sf * D2R)), at = (x, v) => V(x, y0 + H * v, z1 - H * v * Math.tan(sf * D2R));
-  for (const x of [-0.9, -0.31, 0.31, 0.9]) { if (Math.abs(x) + 0.26 > w - 0.35) continue; o.push(orientedBox(0.52, 0.34, 0.03, at(x, 0.58), nf, DARK), orientedBox(0.44, 0.26, 0.05, at(x, 0.58), nf, GLASS), orientedBox(0.54, 0.03, 0.09, at(x, 0.86).addScaledVector(nf, 0.03), nf, PAINT)); }
-  for (const s of [1, -1]) { const n = V(s * Math.cos(ss * D2R), Math.sin(ss * D2R), 0), x = s * (w - H * 0.55 * Math.tan(ss * D2R)); o.push(orientedBox(0.46, 0.26, 0.03, V(x, y0 + H * 0.58, z1 - 0.95), n, DARK), orientedBox(0.38, 0.19, 0.045, V(x, y0 + H * 0.58, z1 - 0.95), n, GLASS)); for (const z of [z1 - 0.66, z1 - 1.32]) o.push(orientedBox(0.012, H * 0.95, 0.012, V(x, y0 + H * 0.5, z), n, DARK));
+  for (const x of [-0.9, -0.31, 0.31, 0.9]) { if (Math.abs(x) + 0.26 > w - 0.35) continue; wins.push({ p: at(x, 0.58), n: nf, w: 0.44, h: 0.26, f: 0.04 }); o.push(orientedBox(0.54, 0.03, 0.09, at(x, 0.86).addScaledVector(nf, 0.03), nf, PAINT)); }
+  for (const s of [1, -1]) { const n = V(s * Math.cos(ss * D2R), Math.sin(ss * D2R), 0), x = s * (w - H * 0.55 * Math.tan(ss * D2R)); wins.push({ p: V(x, y0 + H * 0.58, z1 - 1.25), n, w: 0.38, h: 0.19, f: 0.035 }); for (const z of [z1 - 0.96, z1 - 1.62]) o.push(orientedBox(0.012, H * 0.95, 0.012, V(x, y0 + H * 0.5, z), n, DARK));
     o.push(cylY(0.3, 0.05, s * 0.62, y0 + H + 0.02, z0 + 0.72, METAL, 22), cylY(0.27, 0.05, s * 0.62, y0 + H + 0.05, z0 + 0.72, PAINT, 22), boxM(0.18, 0.04, 0.07, s * 0.62, y0 + H + 0.06, z0 + 0.43, METAL), boxM(0.24, 0.12, 0.12, s * 0.62, y0 + H + 0.06, z0 + 1.14, PAINT), boxM(0.18, 0.06, 0.02, s * 0.62, y0 + H + 0.08, z0 + 1.205, GLASS));
     o.push(cylZ(0.1, 0.1, s * (W / 2 + 0.05), yt - 0.12, z1 + 0.05, PAINT, 18), cylZ(0.085, 0.02, s * (W / 2 + 0.05), yt - 0.12, z1 + 0.105, LAMP, 18)); }
   if (nose) noseKit(q, o, nose, yt, zF);
   cabKit(q, o, { at, nf, w, H, y0, z0, z1, ss });
-  return { o, faces: f, z0, top: y0 + H };
+  const y = y0 + H - 0.98, cab = buildCab(q, { bodies: [f], wins, men: { driver: [0.48, y, z0 + 0.96], commander: [-0.48, y, z0 + 0.96] }, floor: y0 + 0.03, front: [z1 - 0.2, y0 + 0.2], back: z0, half: w - 0.3, wheel: false }); o.push(...cab.out);
+  return { o, faces: f, z0, top: y0 + H, cab };
 }
 
 // fittings on the bow under a wide cab: splash board, spare links, hatches, bolted seams, tow shackles with a cable, steps, lamp guards
@@ -230,8 +232,8 @@ function cabKit(q, o, { at, nf, w, H, y0, z0, z1, ss }) {
   for (const x of [-0.31, 0.31]) { o.push(tube(at(x + 0.12, 0.24).addScaledVector(nf, 0.04), at(x - 0.1, 0.66).addScaledVector(nf, 0.04), 0.007, DARK, 5)); o.push(orientedBox(0.05, 0.05, 0.05, at(x + 0.12, 0.24), nf, METAL)); for (const k of [-0.18, 0.18]) o.push(orientedBox(0.05, 0.05, 0.05, at(x + k, 0.9).addScaledVector(nf, 0.02), nf, METAL)); }
   for (let i = 0; i < 9; i++) { const x = (i - 4) * (w - 0.4) / 4.4; o.push(orientedBox(0.02, 0.02, 0.012, at(x, 0.07).addScaledVector(nf, 0.006), nf, METAL)); }
   for (const s of [1, -1]) { const n = V(s * Math.cos(ss * D2R), Math.sin(ss * D2R), 0), X = v => s * (w - H * v * Math.tan(ss * D2R)), p = (v, z, d) => V(X(v), y0 + H * v, z).addScaledVector(n, d);
-    o.push(orientedBox(0.13, 0.025, 0.04, p(0.24, z1 - 1.18, 0.025), n, METAL)); for (const v of [0.25, 0.8]) o.push(orientedBox(0.1, 0.05, 0.03, p(v, z1 - 0.68, 0.014), n, METAL));
-    const a = p(0.86, z1 - 1.42, 0.06), b = p(0.86, z1 - 1.95, 0.06); o.push(tube(a, b, 0.011, METAL, 7), tube(a, p(0.86, z1 - 1.42, 0), 0.011, METAL, 6), tube(b, p(0.86, z1 - 1.95, 0), 0.011, METAL, 6));
+    o.push(orientedBox(0.13, 0.025, 0.04, p(0.24, z1 - 1.48, 0.025), n, METAL)); for (const v of [0.25, 0.8]) o.push(orientedBox(0.1, 0.05, 0.03, p(v, z1 - 0.98, 0.014), n, METAL));
+    const a = p(0.86, z1 - 1.7, 0.06), b = p(0.86, z1 - 2.07, 0.06); o.push(tube(a, b, 0.011, METAL, 7), tube(a, p(0.86, z1 - 1.7, 0), 0.011, METAL, 6), tube(b, p(0.86, z1 - 2.07, 0), 0.011, METAL, 6));
     const m = p(0.7, z1 - 0.5, 0.2); o.push(tube(p(0.55, z1 - 0.52, 0), m, 0.011, METAL, 6), boxM(0.15, 0.24, 0.03, m.x, m.y, m.z, PAINT), boxM(0.13, 0.21, 0.008, m.x, m.y, m.z - 0.018, GLASS));
     for (let i = 0; i < 4; i++) o.push(orientedBox(0.02, 0.02, 0.012, p(0.15 + i * 0.22, z0 + 0.1, 0.006), n, METAL)); }
   const yr = y0 + H; o.push(cylY(0.014, 0.1, 0, yr + 0.05, z0 + 0.35, METAL, 8), cylY(0.09, 0.09, 0, yr + 0.045, z0 + 0.95, PAINT, 18), cylY(0.1, 0.02, 0, yr + 0.095, z0 + 0.95, METAL, 18), cylZ(0.035, 0.2, 0.26, yr + 0.05, z1 - 0.62 - H * 0.6, METAL, 12), cylZ(0.055, 0.04, 0.26, yr + 0.05, z1 - 0.5 - H * 0.6, METAL, 14));

@@ -14,6 +14,7 @@ import { CrewView, crewBoxes } from './crew.js';
 import { setupHatch, cutLid } from './hatch.js';
 import { setupRams, stepRams } from './rams.js';
 import { putNumber } from './number.js';
+import { setupCab } from './cabin.js';
 
 export const WATER_LIMIT = 20;         // seconds a tank can stay in deep water (> 1.2 m) before it floods and sinks (crew lost)
 export const S = 0.92;                 // model units -> metres
@@ -942,7 +943,7 @@ export class Tank {
       const I = this.rocketMesh = new THREE.InstancedMesh(q.geo, m, P.pos.length), X = new THREE.Matrix4(); P.pos.forEach((v, i) => I.setMatrixAt(P.pos.length - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; this.barrelRecoil.add(I); }
     this.gunElev = 0; setupRams(this, mk); setupReload(this, model, mk); // ejection port, the howitzer's breech
-    this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil }; setupHatch(this, mk); this.crewV = new CrewView(this); putNumber(this, model);
+    this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil }; setupHatch(this, mk); setupCab(this, mk); this.crewV = new CrewView(this); putNumber(this, model);
     // a rocket launcher added to the tank: on the turret (turns with it) or on the hull (turns by itself), raised about its trunnions
     this.smkN = this.M.smokeL ? 2 : 0; this.smkCd = 0; this.hurt = false; // smoke grenades: salvoes left, wait (smokes.js); hurt: just hit (read by the AI)
     this.ln = null; if (this.M.addRk) { const A = this.M.addRk, on = A.own ? this.body : this.turret, o = A.own ? new THREE.Vector3() : this.M.turretPivot, L = this.ln = { n: A.n, res: A.n, yaw: 0, el: 0, on: false, T: null, t: 0, rT: 0, idle: 99, solT: 0 };
@@ -1558,7 +1559,7 @@ export class Tank {
     const skip = new Set(); this.turret.traverse(o => skip.add(o)); if (this.tl) this.tl.g.traverse(o => skip.add(o)); // (the travel lock gives way)
     const key = (x, z) => Math.round(x / G) + ',' + Math.round(z / G);
     this.body.traverse(o => {
-      if (!o.isMesh || skip.has(o) || !o.visible || o.material.transparent || o.userData.batch) return;
+      if (!o.isMesh || skip.has(o) || !o.visible || o.material.transparent || o.userData.batch || o.userData.spot && o.userData.spot.cab) return;
       const pos = o.geometry.attributes.position, idx = o.geometry.index, M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
       const n = idx ? idx.count : pos.count;
       for (let t = 0; t < n; t += 3) {

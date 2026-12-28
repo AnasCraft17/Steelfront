@@ -15,7 +15,7 @@ function rawColor(P, part) {
   return col;
 }
 const painted = (P, part) => { const c = rawColor(P, part); return !c || c[0] > PAINT[0] * 0.6 && c[0] < PAINT[0] * 1.5; }; // (not on glass, spare tracks or a grille)
-// "17" in faded white on the largest flat, painted place of each side: the turret's wall first, else the hull's or the cab's
+// "17" in faded white on the largest flat, painted place of each side: the middle of a lorry's door, else the turret's wall first, else the hull's or the cab's
 const NUM = [[0.34, 0.008], [0.3, 0.008], [0.26, 0.008], [0.34, 0.02], [0.3, 0.02], [0.26, 0.02], [0.22, 0.02], [0.18, 0.02], [0.14, 0.02], [0.11, 0.025]], WHITE = [0.5, 0.49, 0.44], nums = new WeakMap();
 let N17 = null; const figures = () => N17 ||= [[[0.02, 0.32], [0.02, 0.2], [0.13, 0.27], [0.13, -0.5], [0.27, -0.5], [0.27, 0.5], [0.15, 0.5]], [[-0.02, 0.5], [-0.02, 0.35], [0.38, 0.35], [0.1, -0.5], [0.26, -0.5], [0.54, 0.36], [0.54, 0.5]]].map((p, i) => new THREE.Shape(p.map(q => new THREE.Vector2(q[0] + (i ? 0.02 : -0.46), q[1])))); // (a unit high)
 export function numberPlaces(model) {
@@ -25,9 +25,9 @@ export function numberPlaces(model) {
   for (const side of [L, R]) { const M = {}, seek = () => { for (const free of [true, false]) for (const [h, tol] of NUM) for (const k of order) { if (!free && k === 'turret') continue; const [wall, all] = src[k], W = M[k] ||= [depth(wall, side, 0.2), depth(all, side, 0.2)], y = range(wall, 1), z = range(wall, 2), not = M['not' + k] ||= [];
     for (let n = 0; n < 12; n++) { const P = findPort(all, wall, 0, { x: 0, y: k === 'turret' ? y[0] + (y[1] - y[0]) * 0.5 : y[1] - 0.35, z: (z[0] + z[1]) / 2 }, { sides: [side], r: h * 0.7 - 0.02, tol, maps: [(x, y) => free && k === 'hull' && y * GRID < low || not.some(q => Math.hypot(q[0] - x * GRID, q[1] - y * GRID) < 0.12) ? undefined : W[0](x, y), W[1]] });
       if (!P) break; if (Math.abs(P.n.x) > 0.6 && painted(P, parts[k])) return [k, P, h]; not.push([P.p.z, P.p.y]); } } return null; };
-    const f = seek(); if (!f) continue; const [k, P, h] = f, g0 = mergeGeometries(figures().map(s => new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false })), false), g = g0.index ? g0.toNonIndexed() : g0; g.deleteAttribute('uv');
+    const dr = model.prof && model.prof.door, f = dr && H ? ['hull', { p: new THREE.Vector3(side.s * (dr.x + (side.s < 0 && dr.right || 0)), dr.y, dr.z), n: dr.n ? dr.n.clone().multiply(new THREE.Vector3(side.s, 1, 1)) : new THREE.Vector3(side.s, 0, 0), tol: 0.004 }, dr.h] : seek(); if (!f) continue; const [k, P, h] = f, g0 = mergeGeometries(figures().map(s => new THREE.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false })), false), g = g0.index ? g0.toNonIndexed() : g0; g.deleteAttribute('uv');
     const n = P.n, x = new THREE.Vector3(0, 1, 0).cross(n).normalize(), y = n.clone().cross(x), c = new Float32Array(g.attributes.position.count * 3).map((_, i) => WHITE[i % 3]), D = P.tol + 0.008; g.setAttribute('color', new THREE.BufferAttribute(c, 3));
-    g.scale(h, h, D + 0.004); g.applyMatrix4(new THREE.Matrix4().makeBasis(x, y, n).setPosition(P.p.clone().addScaledVector(n, -D / 2))); res.push({ part: k, geo: g.scale(1 / S, 1 / S, 1 / S), h, side: side.s }); }
+    g.computeBoundingBox(); g.translate(-(g.boundingBox.min.x + g.boundingBox.max.x) / 2, 0, 0); g.scale(h, h, D + 0.004); g.applyMatrix4(new THREE.Matrix4().makeBasis(x, y, n).setPosition(P.p.clone().addScaledVector(n, -D / 2))); res.push({ part: k, geo: g.scale(1 / S, 1 / S, 1 / S), h, side: side.s }); }
   return res;
 }
 // on a tank: one mesh for each part that carries it, of the part's own material: its camouflage, dust and burnt paint are the number's too

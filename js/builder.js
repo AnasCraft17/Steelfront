@@ -26,6 +26,7 @@ import { turretCage, tailCage, brickRows, brickRings, hitTris } from './cage.js'
 import { hasStock, hullMap, hullSecs, hullSkin, turretMap, turretSecs, turretSkin, shieldSkin, wheelSkin, bustleOf, EXHAUST } from './m1.js';
 import { HALF_CABS, halfBody, mgPlace, mgGeo, spgMount, spgRams, spgCradle, spgSpade, wideCab } from './spg.js';
 import { ramSet } from './rams.js';
+import { buildCab, pane } from './cabin.js';
 
 const S = 0.92, K = 1 / S; // model units <-> metres (tank.js)
 const D2R = Math.PI / 180;
@@ -1343,20 +1344,21 @@ export function buildVehicle(bp0, opts = {}) {
     const low = frustum(pl4(cw, zc1, zc0), y0 - 0.42, y1, [0, 0, 0, 0]).faces.map(lab4), up = frustum(pl4(cw, zc1, zc0), y1, y2, [9, 4, 2, 4]).faces.map(lab4), tp = Math.tan(4 * D2R) * (y2 - y1), zt1 = zc1 - Math.tan(9 * D2R) * (y2 - y1);
     const roof = frustum(pl4(cw - tp + 0.03, zt1 + 0.05, zc0), y2, y2 + 0.075, [60, 62, 50, 62]).faces.map(lab4), th = l => ({ f: h.t.uf, s: h.t.side, r: h.t.rear, u: h.t.roof, d: 5 })[l];
     for (const [id, f] of [['cabin', low], ['cabinU', up]]) { plates.push(convexPlate(id, 'hull', f, th, l => 'Kabin truk ' + (TUR_NAMES[l] || '').toLowerCase(), 'Kabin truk', {})); for (const q of f) if (q.lab !== 'd') mass.armour += faceArea(q.pts) * 1.5 * AREAL; }
-    hullG.push(solidGeo(low, PAINT), solidGeo(up, PAINT), solidGeo(roof, PAINT));
+    hullG.push(solidGeo(roof, PAINT)); const wins = [];
     const ym = (y1 + y2) / 2 + 0.01, tilt = 9 * D2R, nf = V(0, Math.sin(tilt), Math.cos(tilt)), zw = zc1 - (ym - y1) * Math.tan(tilt);
     for (const s of [1, -1]) {
-      hullG.push(orientedBox(0.74, 0.4, 0.03, V(s * 0.4, ym, zw), nf, DARK), orientedBox(0.68, 0.34, 0.045, V(s * 0.4, ym, zw), nf, GLASS), orientedBox(0.012, 0.3, 0.02, V(s * 0.36, ym + 0.02, zw + 0.035), V(s * 0.25, nf.y, nf.z).normalize(), DARK));
+      wins.push({ p: V(s * 0.4, ym, zw), n: nf, w: 0.68, h: 0.34, f: 0.03 }); hullG.push(orientedBox(0.012, 0.3, 0.02, V(s * 0.36, ym + 0.02, zw + 0.035), V(s * 0.25, nf.y, nf.z).normalize(), DARK));
       // blast shutters: steel plates hinged over the windscreen, propped open
       const nv = V(0, 0.86, 0.5).normalize(); hullG.push(orientedBox(0.76, 0.34, 0.014, V(s * 0.4, y2 + 0.045, zt1 + 0.2), nv, PAINT), orientedBox(0.3, 0.025, 0.022, V(s * 0.4, y2 + 0.05, zt1 + 0.205), nv, DARK), boxM(0.03, 0.05, 0.05, s * 0.12, y2 + 0.07, zt1 + 0.05, METAL), boxM(0.03, 0.05, 0.05, s * 0.68, y2 + 0.07, zt1 + 0.05, METAL));
       hullG.push(orientedBox(0.012, 0.3, 0.012, V(s * 0.77, y2 - 0.07, zt1 + 0.17), V(0, 0.45, 0.9).normalize(), METAL));
-      const xs = s * (cw - (ym - y1) * Math.tan(4 * D2R)), ns = V(s * Math.cos(4 * D2R), Math.sin(4 * D2R), 0), zd = (zc1 + zc0) / 2 + 0.06, dw = 0.78;
-      hullG.push(orientedBox(dw - 0.1, 0.38, 0.03, V(xs, ym, zd), ns, DARK), orientedBox(dw - 0.17, 0.32, 0.045, V(xs, ym, zd), ns, GLASS));
+      const xs = s * (cw - (ym - y1) * Math.tan(4 * D2R)), ns = V(s * Math.cos(4 * D2R), Math.sin(4 * D2R), 0), zd = (zc1 + zc0) / 2 + 0.06, dw = 0.78; Q.door = { x: cw, y: (y0 + y1) / 2 - 0.19, z: zd, h: 0.32 }; // (the middle of the door under its window: the number goes there)
+      wins.push({ p: V(xs, ym, zd), n: ns, w: dw - 0.17, h: 0.32, f: 0.03 });
       for (const q of [-1, 1]) hullG.push(boxM(0.012, y1 - y0 + 0.36, 0.014, s * (cw + 0.002), (y0 + y1) / 2 - 0.18, zd + q * dw / 2, DARK)); hullG.push(boxM(0.012, 0.014, dw, s * (cw + 0.002), y0 - 0.36, zd, DARK), boxM(0.012, 0.025, dw + 0.16, s * (cw + 0.004), y1 - 0.02, zd, PAINT));
       hullG.push(boxM(0.035, 0.025, 0.13, s * (cw + 0.025), y1 - 0.12, zd - 0.26, METAL)); for (const y of [y1 - 0.12, y0 - 0.22]) hullG.push(boxM(0.03, 0.07, 0.05, s * (cw + 0.012), y, zd + dw / 2 + 0.03, METAL));
       hullG.push(cylY(0.012, 0.36, s * (cw + 0.13), ym, zc1 + 0.04, METAL, 6), boxM(0.14, 0.02, 0.02, s * (cw + 0.06), ym - 0.17, zc1 + 0.04, METAL), boxM(0.15, 0.2, 0.025, s * (cw + 0.14), ym + 0.08, zc1 + 0.04, PAINT), boxM(0.13, 0.18, 0.006, s * (cw + 0.14), ym + 0.08, zc1 + 0.024, GLASS));
     }
-    hullG.push(boxM(0.6, 0.24, 0.03, 0, ym, zc0 - 0.0, DARK), boxM(0.54, 0.18, 0.045, 0, ym, zc0 - 0.0, GLASS)); // rear window
+    wins.push({ p: V(0, ym, zc0), n: V(0, 0, -1), w: 0.54, h: 0.18, f: 0.03 }); // rear window
+    Q.cab = buildCab(Q, { bodies: [low, up], wins, men: { driver: [0.44, D + 0.05, zc0 + 0.24], commander: [-0.44, D + 0.05, zc0 + 0.24] }, floor: D - 0.36, front: [zc1, y1], back: zc0, half: cw }); hullG.push(...Q.cab.out);
     // spare wheel and a jerrycan rack behind the cab
     hullG.push(cylZ(wheelR, 0.24, -0.34, D + wheelR + 0.06, zc0 - 0.2, RUBBER, 30), cylZ(wheelR * 0.63, 0.25, -0.34, D + wheelR + 0.06, zc0 - 0.2, PAINT, 22), cylZ(0.08, 0.28, -0.34, D + wheelR + 0.06, zc0 - 0.2, METAL, 12));
     for (const q of [0, 1]) hullG.push(boxM(0.17, 0.44, 0.33, 0.34 + q * 0.22, D + 0.28, zc0 - 0.23, CAN), boxM(0.12, 0.03, 0.2, 0.34 + q * 0.22, D + 0.52, zc0 - 0.23, METAL));
@@ -1390,14 +1392,15 @@ export function buildVehicle(bp0, opts = {}) {
     const low = frustum([[w, z1], [-w, z1], [-w, z0], [w, z0]], y0, y1, [2, 0, 0, 0]).faces.map(f => ({ ...f, lab: typeof f.lab === 'number' ? ['f', 's', 'r', 's'][f.lab] : f.lab }));
     const zt = z1 - (y1 - y0) * Math.tan(2 * D2R), up = frustum([[w, zt], [-w, zt], [-w, z0], [w, z0]], y1, y2, [15, 5, 1, 5]).faces.map(f => ({ ...f, lab: typeof f.lab === 'number' ? ['f', 's', 'r', 's'][f.lab] : f.lab }));
     const th = l => ({ f: h.t.uf, s: h.t.side, r: h.t.rear, u: h.t.roof, d: 5 })[l];
-    for (const [id, f] of [['cabin', low], ['cabinU', up]]) { hullG.push(solidGeo(f, PAINT)); plates.push(convexPlate(id, 'hull', f, th, l => 'Kabin truk ' + (TUR_NAMES[l] || '').toLowerCase(), 'Kabin truk', {})); for (const q of f) if (q.lab !== 'd') mass.armour += faceArea(q.pts) * th(q.lab) * AREAL; }
+    const wins = []; for (const [id, f] of [['cabin', low], ['cabinU', up]]) { plates.push(convexPlate(id, 'hull', f, th, l => 'Kabin truk ' + (TUR_NAMES[l] || '').toLowerCase(), 'Kabin truk', {})); for (const q of f) if (q.lab !== 'd') mass.armour += faceArea(q.pts) * th(q.lab) * AREAL; }
     const lean = Math.tan(15 * D2R), ym = (y1 + y2) / 2, zw = zt - (ym - y1) * lean, nf = V(0, Math.sin(15 * D2R), Math.cos(15 * D2R));
     for (const s of [1, -1]) {
-      hullG.push(orientedBox(w * 0.86, 0.56, 0.03, V(s * w * 0.46, ym, zw), nf, DARK), orientedBox(w * 0.8, 0.5, 0.05, V(s * w * 0.46, ym, zw), nf, GLASS)); // windscreen halves
+      wins.push({ p: V(s * w * 0.46, ym, zw), n: nf, w: w * 0.8, h: 0.5, f: 0.03 }); // windscreen halves
       hullG.push(orientedBox(0.02, 0.5, 0.03, V(s * w * 0.5, ym - 0.03, zw + 0.03), V(s * 0.3, nf.y, nf.z).normalize(), DARK)); // wipers
       const ns = V(s * Math.cos(5 * D2R), Math.sin(5 * D2R), 0), xs = s * (w - (ym - y1) * Math.tan(5 * D2R));
+      Q.door = { x: w, y: (y0 + y1) / 2, z: z1 - 0.72, h: 0.32 };
       for (const [zc, wd] of [[z1 - 0.72, 0.72], [z0 + 0.52, 0.62]]) { // two doors a side: window, seams, handle, hinges
-        hullG.push(orientedBox(wd, 0.48, 0.03, V(xs, ym, zc), ns, DARK), orientedBox(wd - 0.08, 0.4, 0.05, V(xs, ym, zc), ns, GLASS));
+        wins.push({ p: V(xs, ym, zc), n: ns, w: wd - 0.08, h: 0.4, f: 0.04 });
         for (const q of [-1, 1]) hullG.push(boxM(0.012, y1 - y0 - 0.06, 0.014, s * (w + 0.002), (y0 + y1) / 2, zc + q * (wd / 2 + 0.07), DARK));
         hullG.push(boxM(0.03, 0.03, 0.16, s * (w + 0.02), y1 - 0.12, zc - wd * 0.3, DARK));
         for (const yy of [y0 + 0.12, y1 - 0.12]) hullG.push(boxM(0.03, 0.08, 0.05, s * (w + 0.012), yy, zc + wd / 2 + 0.05, METAL));
@@ -1410,6 +1413,7 @@ export function buildVehicle(bp0, opts = {}) {
     }
     hullG.push(boxM(2 * w, 0.62, 0.34, 0, yb + 0.36, z1 - 0.04, PAINT), boxM(2 * w - 0.7, 0.2, 0.05, 0, yb + 0.33, z1 + 0.14, DARK), boxM(0.52, 0.14, 0.03, 0, yb + 0.12, z1 + 0.14, METAL)); // bumper, air intake
     hullG.push(boxM(1.5, 0.4, 0.03, 0, y0 + 0.36, z1, DARK)); for (let i = 0; i < 6; i++) hullG.push(boxM(1.46, 0.025, 0.05, 0, y0 + 0.19 + i * 0.068, z1 + 0.005, PAINT)); // grille
+    { const y = yt + 0.2, za = z1 - 0.84, zb = z1 - 1.72; Q.cab = buildCab(Q, { bodies: [low, up], wins, men: { driver: [0.55, y, za], commander: [-0.55, y, za], gunner: [0.55, y, zb], loader: [-0.55, y, zb] }, floor: y0 + 0.02, front: [z1, y1], back: z0, half: w }); hullG.push(...Q.cab.out); }
     const zr = (zt - (y2 - y1) * lean + z0) / 2; // roof: hatch, beacon, antenna, rack
     hullG.push(cylY(0.32, 0.06, 0.45, y2 + 0.02, zr - 0.1, METAL, 22), cylY(0.28, 0.05, 0.45, y2 + 0.05, zr - 0.1, PAINT, 22), cylY(0.012, 1.7, -w + 0.3, y2 + 0.85, z0 + 0.2, DARK, 6), cylY(0.05, 0.08, -w + 0.3, y2 + 0.03, z0 + 0.2, METAL, 10), cylY(0.06, 0.1, -0.5, y2 + 0.05, z0 + 0.25, AMBER, 12));
     for (const s of [1, -1]) hullG.push(boxM(0.09, 0.05, 0.03, s * (w - 0.3), y2 + 0.03, zt - (y2 - y1) * lean - 0.05, AMBER));
@@ -1448,7 +1452,7 @@ export function buildVehicle(bp0, opts = {}) {
     if (roadZ.length === 4) { const zc = (roadZ[1] + roadZ[2]) / 2, y = trackT + wheelR, y1 = Math.min(yt - 0.2, y + 0.52); for (const s of [1, -1]) hullG.push(boxM(trackX - W / 2 + tw * 0.2, 0.14, 0.26, s * (W / 2 + (trackX - W / 2 + tw * 0.2) / 2), y1 - 0.16, zc, PAINT), boxM(tw * 0.5, 0.12, Math.abs(roadZ[2] - roadZ[1]) + 0.3, s * trackX, y + 0.2, zc, PAINT)); } // the beam that joins the two pairs of wheels
     outlets.push(pipeGeo([V(-0.5, yb - 0.02, H.zw - 0.4), V(-0.5, yb - 0.03, H.zc + 0.6), V(-0.56, yb - 0.02, H.zc + 0.45), V(-0.78, yb - 0.02, H.zc + 0.4)], 0.036, hullG)); hullG.push(cylZ(0.085, 0.6, -0.5, yb - 0.03, H.zw - 0.3, RUST, 16)); mv.exh = { p: [-0.5, yb, H.zw - 0.3], v: [0, 0], x: null, z: null };
     mv.driver.x = mv.driver.z = null; mass.misc -= 0.3; mass.fuel = 0.2;
-  } else if (wide) { const C = wideCab(Q, { yt, zF: zfT, hw: hw(yt) + tw * 0.75, W, nose: { hw: Math.min(W / 2, hw(yt)), y: yn, z: zN, yb, zb: zfB } }), th = l => ({ f: h.t.uf, fc: h.t.uf, s: h.t.side, r: h.t.rear, u: h.t.roof, d: 5 })[l]; hullG.push(...C.o); wideC = C;
+  } else if (wide) { const C = wideCab(Q, { yt, zF: zfT, hw: hw(yt) + tw * 0.75, W, nose: { hw: Math.min(W / 2, hw(yt)), y: yn, z: zN, yb, zb: zfB } }), th = l => ({ f: h.t.uf, fc: h.t.uf, s: h.t.side, r: h.t.rear, u: h.t.roof, d: 5 })[l]; hullG.push(...C.o); wideC = C; Q.cab = C.cab;
     plates.push(convexPlate('cabin', 'hull', C.faces, th, l => 'Kabin pengemudi ' + (TUR_NAMES[l] || '').toLowerCase(), 'Kabin pengemudi', {})); for (const f of C.faces) if (f.lab !== 'd') mass.armour += faceArea(f.pts) * th(f.lab) * AREAL; mv.driver.x = mv.driver.z = null; }
   else if (bonnet) bonnetLorry();
   else if (truck) {
@@ -1943,6 +1947,7 @@ export function buildVehicle(bp0, opts = {}) {
     const z1 = zfT - 0.35, seat4 = (id, sx, zb) => { const m = modules.find(q => q.id === id); if (!m || !m.crew) return; m.part = 'hull'; m.min = [Math.min(sx * 0.2, sx * 0.85) * K, (yt - 0.1) * K, (zb - 0.75) * K]; m.max = [Math.max(sx * 0.2, sx * 0.85) * K, (yt + 1.1) * K, zb * K]; };
     seat4('driver', 1, z1); if (open) { seat4('commander', -1, z1); seat4('gunner', 1, z1 - 0.9); seat4('loader', -1, z1 - 0.9); } if (bp.crew.radio) { const m = modules.find(q => q.id === 'radio'); if (m && !open) seat4('radio', -1, z1); }
   }
+  if (Q.cab) for (const id in Q.cab.men) { const m = modules.find(q => q.id === id); if (m && m.crew && m.part === 'hull' && !crewAt[id]) crewAt[id] = { pose: id === 'driver' ? 'driver' : 'sit', part: 'hull', p: Q.cab.men[id], s: 0.94, out: false, cab: true }; } // seen through the windows
   if (!open && Math.hypot(...mv.gunner.v) > 0.05) { const G = modules.find(m => m.id === 'gunner'), hit = m => m && m.part !== undefined && [0, 1, 2].every(i => Math.min(G.max[i], m.max[i]) - Math.max(G.min[i], m.min[i]) > 0.1);
     for (const [id, l] of [['breech', 'sungsang meriam'], ['commander', 'komandan'], ['loader', 'pengisi']]) if (!(id === 'loader' && bp.crew.auto) && hit(modules.find(m => m.id === id))) warn.push(`Kursi penembak bertabrakan dengan ${l}: geser salah satunya.`); }
   if (Math.abs(gX) > 0.02) { const B = modules.find(m => m.id === 'breech'); // a gun set to one side narrows that side's seat
@@ -2175,6 +2180,7 @@ export function buildVehicle(bp0, opts = {}) {
   // ---------------- parts (model units)
   const holed = (g, own) => { if (!well || !own) return g; const c = cutHatch(g, cup.x, cup.z, rmI, well.y - well.d - 0.01, well.y + 0.004); return merge([c, wellGeo(cup.x, well.y, cup.z, rmI, well.d)]); }; // (the way down through the commander's hatch)
   parts.hull = { geos: [{ geo: toModel(holed(merge(hullG), casemate)), mat, mi: 0 }] };
+  if (Q.cab) { const one = (g, m, x) => ({ geos: [{ geo: toModel(merge(g)), mat: m, mi: 0, ...x }] }); parts.cabIn = one(Q.cab.in, mat, { plain: true, noShadow: true }); parts.cabGlass = one(Q.cab.glass, pane(), { noShadow: true }); parts.cabShut = one(Q.cab.shut, mat); }
   if ((karl || strv) && drive !== 'wheel') for (const [g0, j, s, f] of (karl ? karlArms : strvArms)(Q, { trackX, tw, road: roadZ, wheelY: trackT + wheelR, top: Math.min(ys, trackT + wheelR + 0.72), W })) { const g = g0.index ? g0.toNonIndexed() : g0, P = g.attributes.position, w = new Float32Array(P.count * 2); for (let k = 0; k < P.count; k++) { w[k * 2] = 2 * j + (s > 0 ? 0 : 1); w[k * 2 + 1] = f(P.getY(k), P.getZ(k)); } g.setAttribute('aArm', new THREE.BufferAttribute(w, 2)); armG.push(g); }
   if (armG.length) parts.arms = { geos: [{ geo: toModel(merge(armG)), mat, mi: 0 }] };
   // the spent cases' way out: a port in the turret's wall as wide as the gun needs, or the howitzer's open breech
@@ -2275,7 +2281,7 @@ export function buildVehicle(bp0, opts = {}) {
   const stats = { ...gs, massT: total, mass, hpT, cgZ, cgY, kick, kW, groundP: gp, trav, reload, mgun, gunName: mgun ? g.short : noGun ? addRk.short + ' × ' + addRk.n : rkt ? g.short + ' × ' + LN.pos.length : g.short + ' L/' + Math.round(bp.gun.L), addRk, noGun, losHull: losRay(hullTris, (yn + yt) / 2 + 0.1), losTur: losRay(turTris, gy + 0.15), warn };
   const sightP = V(camP[0] * K, camP[1] * K, camP[2] * K);
   const prof = {
-    id: 'c', name: bp.name, custom: true, drive, smokeL: !open && !!(ad.smoke || m1T),
+    id: 'c', name: bp.name, custom: true, drive, door: Q.door || null, smokeL: !open && !!(ad.smoke || m1T),
     // in model units like the drawn wheels (they were left in metres: the ground was read up to 20 cm away from the end wheels)
     stations: stations.map(q => { const o = { ...q }; for (const c of ['z', 'y', 'r', 'rr', 'x', 'w']) if (o[c] !== undefined) o[c] *= K; return o; }), trackX: trackX * K, trackX2: quad ? belts[1] * K : 0, trackTop: trackT * K, turretPivot: V(mgun ? gX * K : 0, ty0 * K, tz * K), gunPivot,
     muzzle: V(gX * K, (rkt ? br.y : gy) * K, br.muzzleZ), sight: sightP, coax: mgun ? V(gX * K, gy * K, br.muzzleZ) : V((gX - mw / 2 + 0.08) * K, (gy - 0.05) * K, (mz1 + 0.1) * K), bustle: V(0, roofY * K, (m1T ? tz - TU0.Lr - bustleOf(TU0) / 2 : tz - tu.Lr - bl / 2) * K),

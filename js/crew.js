@@ -5,6 +5,7 @@
 //  * everybody, inside too, in the garage's x-ray, the hit camera and the kill camera: crewInner
 // A man's origin is the seat under his hips, or his soles when he stands; metres, z ahead, x to his left.
 import * as THREE from 'three';
+import { stepCab } from './cabin.js';
 import { sinkAt, lidOpen, grasp, stepHatch, HANDLE } from './hatch.js';
 import { roundAt, trayAt, gunPoint, gripOf, karlRound, crankGrip, PICKS, LAID, PUSHED } from './breech.js';
 
@@ -107,7 +108,7 @@ export function crewSpots(M) {
   const L = [], at = M.crewAt || {}, floor = Math.min(...M.modules.filter(m => m.part === 'hull' && m.id !== 'loader').map(m => m.min[1]), 9);
   for (const m of M.modules) {
     if (!m.crew) continue; const q = at[m.id];
-    if (q) { L.push({ id: m.id, pose: q.pose, part: q.part || m.part, p: q.p.map(v => v * K), yaw: q.yaw || 0, s: q.s || 1, out: q.out !== false, y0: (q.y0 !== undefined ? q.y0 : q.p[1] - (SEATED.has(q.pose) ? 0.1 : 0)) * K, grip: q.grip }); continue; }
+    if (q) { L.push({ id: m.id, pose: q.pose, part: q.part || m.part, p: q.p.map(v => v * K), yaw: q.yaw || 0, s: q.s || 1, out: q.out !== false, cab: !!q.cab, y0: (q.y0 !== undefined ? q.y0 : q.p[1] - (SEATED.has(q.pose) ? 0.1 : 0)) * K, grip: q.grip }); continue; }
     const h = (m.max[1] - m.min[1]) / K, x = (m.min[0] + m.max[0]) / 2, z = (m.min[2] + m.max[2]) / 2;
     let ps = m.id === 'driver' ? 'driver' : m.id === 'gunner' ? 'gunner' : m.id === 'loader' ? 'loader' : 'sit', s, y;
     if (ps === 'loader') { const room = (m.max[1] - (m.part === 'hull' ? m.min[1] : Math.min(floor, m.min[1]))) / K; if (room < 1.25) ps = 'sit'; else { s = clamp(room / 1.76, 0.72, 1); y = m.max[1] - 0.03 - H.load * s * K; } }
@@ -152,7 +153,7 @@ const LOOKS = { commander: 75, mg: 60, gunner: 55, driver: 55, loader: 70, sit: 
 export class CrewView {
   constructor(tank) {
     this.t = tank; this.list = []; this.fire = -99; this.now = 0; this.look = 0; this.foe = null; if (!RIG) return;
-    for (const q of [...crewSpots(tank.M), ...helperSpots(tank.M)]) { if (!q.out || !tank.frames[q.part]) continue; const o = man(q, skin(false)), m = o.m; m.castShadow = m.receiveShadow = true; m.userData.crew = true; o.set(POSES[q.pose]); tank.frames[q.part].add(m);
+    for (const q of [...crewSpots(tank.M), ...helperSpots(tank.M)]) { if (!(q.out || q.cab) || !tank.frames[q.part]) continue; const o = man(q, skin(false)), m = o.m; m.castShadow = !q.cab; m.receiveShadow = true; m.userData.crew = true; o.set(POSES[q.pose]); tank.frames[q.part].add(m);
       const c = { q, o, m, down: 0, yaw: 0, pit: 0, by: 0, bino: 0, turn: 0, ph: 0, seen: 0, n: 0 };
       if (q.pose === 'commander') { const b = c.glass = binoMesh(), e = RIG.J.head; b.position.set(0, 1.664 - e.y, 0.205 - e.z); b.visible = false; b.raycast = () => {}; b.userData.crew = true; o.B.head.add(b); }
       this.list.push(c); }
@@ -166,15 +167,16 @@ export class CrewView {
   }
   update() {
     const T = this.t, g = T.game, L = this.list;
-    const real = g.running ? g.clock || 0 : performance.now() / 1000, dt = clamp(real - (this.real ?? real), 0, 0.1); this.real = real; this.now += dt; stepHatch(T, dt); if (!L.length) return;
+    const real = g.running ? g.clock || 0 : performance.now() / 1000, dt = clamp(real - (this.real ?? real), 0, 0.1); this.real = real; this.now += dt; stepHatch(T, dt); if (!L.length && !T.cab) return;
     const inside = T.isPlayer && g.running && (g.view === 'gunner' || g.view === 'driver' || g.view === 'commander' || g.view === 'loader'), d = g.running && g.camera ? Math.hypot(g.camera.position.x - T.pos.x, g.camera.position.z - T.pos.z) * (g.camera.fov ? g.camera.fov / 60 : 1) : 0, far = d > NEAR;
-    const seen = !inside && d < FAR && !T.catastrophic; for (const c of L) c.m.visible = seen; if (!seen) { if (T.hbr && T.hbr.cs && T.hbr.A.kind !== 'karl') T.hbr.cs.visible = T.hbr.cc.visible = false; return; }
+    const cab = stepCab(T, d) || T.cab && T.mats[0].m.transparent; // (x-ray: the men are seen through the walls)
+    const seen = !inside && d < FAR && !T.catastrophic; for (const c of L) c.m.visible = seen && (!c.q.cab || cab); if (!seen) { if (T.hbr && T.hbr.cs && T.hbr.A.kind !== 'karl') T.hbr.cs.visible = T.hbr.cc.visible = false; return; }
     this.acc = (this.acc || 0) + dt; this.n = (this.n || 0) + 1; if (this.n > 2 && far && this.acc < (d > 80 ? 0.25 : 0.07)) return; const h = this.acc; this.acc = 0; // far away: fewer steps
     if ((this.look -= h) <= 0) { this.look = 0.35; this.foe = this.target(); }
     // how fast the gun and the hull are being turned (from their angles, so other players' tanks show it too)
     const r = (a, k) => { const v = this[k] === undefined || h <= 0 ? 0 : wrap(a - this[k]) / h; this[k] = a; return clamp(v, -2, 2); }, tv = r(T.turretYaw || 0, '_ty'), ev = r(T.gunElev || 0, '_el'), yv = r(T.yaw, '_yw');
     const now = this.now, since = now - this.fire, jolt = since < 0.5 ? Math.exp(-since * 7) * Math.sin(Math.min(1, since * 14) * Math.PI / 2) : 0, id = T.id * 1.7;
-    for (const c of L) this.step(c, h, { T, far, tv, ev, yv, now, since, jolt, id });
+    for (const c of L) if (!c.q.cab || cab) this.step(c, h, { T, far, tv, ev, yv, now, since, jolt, id });
   }
   step(c, h, s) {
     const { q, o, m } = c, { T, now, since, jolt } = s, M = T.modules[q.id], dead = !M || M.hp <= 0 || !T.alive, mv = (a, b, v) => a + clamp(b - a, -v * h, v * h), first = !c.n++;
