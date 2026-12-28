@@ -317,6 +317,10 @@ Teknis: Firebase Authentication + Cloud Firestore lewat REST (`js/cloud.js`, tan
 6. Isi `js/cloudcfg.js` (`apiKey`, `projectId`, `googleClientId`), commit, push → CI membuat APK baru.
 7. Login Google di browser (opsional): tambahkan domain situs Anda di **Authentication → Settings → Authorized domains** dan di Google Cloud Console → *Credentials* → Web client → *Authorized JavaScript origins*.
 
+### Unggah otomatis ke Google Play
+
+Job `play` di `.github/workflows/build-apk.yml` membangun AAB `com.k17projectstudio.steelfront`, menandatanganinya, lalu merilisnya ke Play setiap ada push ke `main`. Job ini diam sampai tiga *repository secret* diisi: `PLAY_SERVICE_ACCOUNT` (isi file JSON akun layanan), `PLAY_KEYSTORE_BASE64`, `PLAY_KEYSTORE_PASSWORD`. Variabel `PLAY_TRACK` memilih jalur: `internal` (bawaan), `alpha` (pengujian tertutup), `beta`, atau `production`. AAB pertama harus diunggah manual. Tes: `tests/t53_play.mjs` (server tiruan).
+
 Login Google Play Games (lama, `MainActivity.signIn`) tetap ada di kode tapi tidak dipakai menu Akun lagi; ia hanya aktif bila `game_services_project_id` di `res/values/games.xml` diisi.
 
 ## Multiplayer (Co-op & PvP)
