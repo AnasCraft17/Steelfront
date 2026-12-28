@@ -39,7 +39,7 @@ export function cityLayout(world, rnd) {
     if (k === 'garages') { for (let i = 0; i < 16; i++) { const [X, Z] = K.P([x, y]); mb.place('garage-row', X, Z + (i - 7.5) * 3.35, Math.PI / 2, { gap: 0, R: 0 }); } continue; }
     const [key, long, sunk = 0] = KIND[k] || [k], [X, Z] = K.P([x, y]), t = deg * Math.PI / 180;
     // every other long slab is a nine-storey one
-    const o = mb.place(key, X, Z, long ? Math.PI / 2 - t : -t, { sunk: k === 'flats' && fl++ % 2 ? 20.5 : sunk, ...(k === 'flats' ? { R: 26 } : 0), gap: k === 'k-wall' || k === 'k-hesco' ? 0 : k === 'box' || k === 'oil' || k === 'gantry' ? 0.6 : 1.2, ...(k === 'k-wall' || k === 'k-hesco' || k === 'k-block' ? { R: 0 } : 0) });
+    const o = mb.place(key, X, Z, long ? Math.PI / 2 - t : -t, { sunk: k === 'flats' && fl++ % 2 ? 20.5 : sunk, ...(k === 'flats' ? { R: 26 } : k.startsWith('h-') ? { R: 70 } : 0), gap: k === 'k-wall' || k === 'k-hesco' ? 0 : k === 'box' || k === 'oil' || k === 'gantry' ? 0.6 : 1.2, ...(k === 'k-wall' || k === 'k-hesco' || k === 'k-block' ? { R: 0 } : 0) });
     if (!o) world.lost.push([k, x, y]);
   }
   // trees and scrub in every green space of the town, then the woods round it

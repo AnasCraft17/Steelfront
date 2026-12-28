@@ -7,9 +7,10 @@
 // is the same on every co-op peer and the roadside props and parked cars already keep clear of the footprints.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { roadDist, dirtDist, riverDist, LAYOUT } from './terrain.js';
+import { roadDist, dirtDist, riverDist, LAYOUT, WATER_Y } from './terrain.js';
 import { MADE } from './citybits.js';
 import { KIT, kitSizes, kitMake } from './ruinkit.js';
+import { RAMP } from './halls.js';
 import { HOUSES } from './houses.js';
 
 // footprint (x, z) and height in metres, as built (footprint centred on the origin, base at y = 0)
@@ -56,8 +57,21 @@ const CLOSED = {
   'town-house': [[-4, -1.8, 4.1, 1.2, 7.8]], 'warehouse-a': [[-8.9, -24.8, 8.8, 25, 6.6]], 'warehouse-b': [[-8.9, -24.8, 8.8, 25, 6.6]], 'warehouse-c': [[-8.9, -24.8, 8.8, 25, 6.6]],
 };
 
+// a building's solid boxes, for contact, guns and shells: in its own frame when it stands at an angle, else in the world's.
+// h: top, y0: foot (a lintel or a roof one drives under), roof: overhead only, no barrel is pushed aside by it
+function solidOf(o, solid) {
+  const c = Math.round(Math.cos(o.q * Math.PI / 2)), sn = Math.round(Math.sin(o.q * Math.PI / 2));
+  return solid.map(([x0, z0, x1, z1, h, y0 = 0, roof]) => { let ax = x0, bx = x1, az = z0, bz = z1;
+    if (!o.turned) { const xs = [], zs = []; for (const [x, z] of [[x0, z0], [x1, z1]]) { xs.push(o.x + x * c + z * sn); zs.push(o.z - x * sn + z * c); } ax = Math.min(...xs); bx = Math.max(...xs); az = Math.min(...zs); bz = Math.max(...zs); }
+    const b = { x: (ax + bx) / 2, z: (az + bz) / 2, hx: (bx - ax) / 2, hz: (bz - az) / 2, h: h || o.h }; if (y0) b.y0 = y0; if (roof) b.roof = true; return b; });
+}
+// a place on the map in the building's own frame [u, v]
+export function inFrame(o, x, z) { const c = o.turned ? o.c0 : Math.round(Math.cos(o.q * Math.PI / 2)), s = o.turned ? o.s0 : Math.round(Math.sin(o.q * Math.PI / 2)), dx = x - o.x, dz = z - o.z; return [dx * c - dz * s, dx * s + dz * c]; }
+// is (x, z) in or within m metres of one of the walls (or things) that stand on the floor of a building one can drive into?
+export function nearWall(o, x, z, m) { if (o.turned) [x, z] = inFrame(o, x, z); return o.boxes.some(b => !b.y0 && Math.abs(x - b.x) < b.hx + m && Math.abs(z - b.z) < b.hz + m); }
+
 export class ModelBuildings {
-  constructor(world) { this.w = world; this.list = []; this.T = {}; this.mounds = []; this.screens = []; }
+  constructor(world) { this.w = world; this.list = []; this.T = {}; this.mounds = []; this.screens = []; this.halls = []; }
   // reserve a footprint: x, z ground position, rot in quarter turns. Returns null when the spot is taken, on a road,
   // wet, too steep, or overlapping another building / block.
   add(key, x, z, rot = 0, margin = 3) {
@@ -71,8 +85,9 @@ export class ModelBuildings {
     // sits on the lowest ground under the footprint (its plinth goes into the slope); a steep site is skipped
     let y = 1e9, y1 = -1e9;
     for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1], [0, 0], [0, 1], [0, -1], [1, 0], [-1, 0]]) { const h = W.T.heightAt(x + a * hx, z + b * hz); y = Math.min(y, h); y1 = Math.max(y1, h); }
+    const E = KIT[key] && KIT[key].enter; if (E) { [y, y1] = this.level(x, z, D, q * Math.PI / 2); if (y1 - y > 0.62 || !this.doorsFree(x, z, KIT[key], q * Math.PI / 2)) return null; } // (its floor is level: only on flat ground)
     if (y1 - y > Math.max(2.5, D.h * 0.25)) return null;
-    const o = { kind: 'bld', key, x, z, y: y - 0.15, hx, hz, h: D.h, q, g: null, alive: true };
+    const o = { kind: 'bld', key, x, z, y: E ? y1 + 0.05 : y - 0.15, hx, hz, h: D.h, q, g: null, alive: true };
     return this.reserve(o);
   }
   // the second map: at any angle (a, turn about y), sunk: metres of it below the ground (a lower block from a tall one).
@@ -87,11 +102,23 @@ export class ModelBuildings {
       if (this.list.some(b => Math.abs(b.x - o.x) < hx + b.hx + gap && Math.abs(b.z - o.z) < hz + b.hz + gap && !apart(b, o, gap))) continue;
       if (P.some(([u, v]) => roadDist(o.x + u, o.z + v, true).d < road || dirtDist(o.x + u, o.z + v) < 0.3 || riverDist(o.x + u, o.z + v) < 27)) continue;
       let y = 1e9; for (const [u, v] of P) y = Math.min(y, W.T.heightAt(o.x + u, o.z + v));
-      o.y = y - 0.15 - sunk; return this.reserve(o);
+      if (KIT[key] && KIT[key].enter) { const [l, u] = this.level(o.x, o.z, D, a); if (u - l > 0.62 || !this.doorsFree(o.x, o.z, KIT[key], a)) continue; o.y = u + 0.05; } else o.y = y - 0.15 - sunk;
+      return this.reserve(o);
     }
     return null;
   }
+  // lowest and highest ground under a building turned by a
+  level(x, z, D, a) { const c = Math.cos(a), s = Math.sin(a); let l = 1e9, u = -1e9; for (let i = -D.sx / 2; i <= D.sx / 2; i += 1.5) for (let k = -D.sz / 2; k <= D.sz / 2; k += 1.5) { const h = this.w.T.heightAt(x + i * c + k * s, z - i * s + k * c); l = Math.min(l, h); u = Math.max(u, h); } return [l, u]; }
+  // its walls and roof, and the slab of its floor (for shells)
+  shell(o) { const K = KIT[o.key], F = solidOf(o, [[...K.floor, 0.01, -0.8]])[0]; F.floor = true; return [...solidOf(o, K.solid), F]; }
+  // is there room to drive up to every door of a building turned by a?
+  doorsFree(x, z, K, a) {
+    const c = Math.cos(a), s = Math.sin(a), T = this.w.T, F = K.floor;
+    return K.ramps.every(r => { const u = (r[0] + r[2]) / 2, v = (r[1] + r[3]) / 2, du = r[0] >= F[2] - 0.01 ? 1 : r[2] <= F[0] + 0.01 ? -1 : 0, dv = du ? 0 : Math.sign(v), h0 = T.heightAt(x + u * c + v * s, z - u * s + v * c);
+      return [5, 9, 13].every(d => { const p = u + du * d, q = v + dv * d, X = x + p * c + q * s, Z = z - p * s + q * c; return Math.abs(T.heightAt(X, Z) - h0) < 0.8 + d * 0.12 && T.heightAt(X, Z) > WATER_Y + 1 && !this.list.some(o => nearBld(o, X, Z, 3)) && !this.w.queryBlocks(X, Z, 3.5).length; }); });
+  }
   reserve(o) {
+    if (KIT[o.key] && KIT[o.key].enter) { o.enter = true; o.boxes = this.shell(o); this.halls.push(o); } // (solid from the start, not only once its model is there)
     this.list.push(o); const { x, z, hx, hz, key } = o, W = this.w;
     // into every hash cell the footprint covers (big halls span many)
     const HC = 8, seen = new Set();
@@ -139,19 +166,15 @@ export class ModelBuildings {
     const g = new THREE.Object3D(); g.position.set(o.x, o.y, o.z); g.rotation.y = o.turned ? o.a : o.q * Math.PI / 2;
     g.userData.cullR = Math.hypot(o.hx, o.hz, o.h) + 2; // culling tests a sphere at the pivot (the base): radius covers the full height
     g.updateMatrixWorld(true); o.g = g; o.c = new THREE.Vector3(o.x, o.y + o.h / 2, o.z);
-    // the real ground plan (world-space boxes) for tank contact and shells, instead of the whole bounding box
-    const c = Math.round(Math.cos(o.q * Math.PI / 2)), sn = Math.round(Math.sin(o.q * Math.PI / 2));
-    if (o.turned) { // boxes stay in the building's own frame; as a screen: squares inside its closed part
-      if (T.solid && T.solid.length) o.boxes = T.solid.map(([x0, z0, x1, z1, h]) => ({ x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, h: h || o.h })); // (h: a yard's wall is lower than its house)
+    // the real ground plan for tank contact and shells, instead of the whole bounding box
+    if (!o.enter && T.solid && T.solid.length) o.boxes = solidOf(o, T.solid);
+    if (o.turned) { // as a screen: squares inside its closed part
       for (const [x0, z0, x1, z1, h] of CLOSED[o.key] || []) {
         const sq = Math.abs(o.c0 * o.s0) < 0.04, w = x1 - x0, d = z1 - z0, n = sq ? 1 : Math.max(1, Math.round(w / d)), kk = Math.abs(o.c0) + Math.abs(o.s0);
         for (let i = 0; i < n; i++) { const u = x0 + (i + 0.5) * w / n, v = (z0 + z1) / 2, cx = o.x + u * o.c0 + v * o.s0, cz = o.z - u * o.s0 + v * o.c0; let ex, ez;
           if (sq) { const al = Math.abs(o.c0) > 0.7; ex = (al ? w : d) / 2; ez = (al ? d : w) / 2; } else ex = ez = Math.min(w / n, d) / 2 / kk;
           this.screens.push([cx - ex, cz - ez, cx + ex, cz + ez, o.y, o.y + h]); } }
-    } else if (T.solid && T.solid.length) o.boxes = T.solid.map(([x0, z0, x1, z1, h]) => { const xs = [], zs = [];
-      for (const [x, z] of [[x0, z0], [x1, z1]]) { xs.push(o.x + x * c + z * sn); zs.push(o.z - x * sn + z * c); }
-      const ax = Math.min(...xs), bx = Math.max(...xs), az = Math.min(...zs), bz = Math.max(...zs);
-      return { x: (ax + bx) / 2, z: (az + bz) / 2, hx: (bx - ax) / 2, hz: (bz - az) / 2, h: h || o.h }; });
+    }
     if (!o.turned) for (const [x0, z0, x1, z1, h] of CLOSED[o.key] || []) { const c = Math.round(Math.cos(o.q * Math.PI / 2)), s = Math.round(Math.sin(o.q * Math.PI / 2)), a = [o.x + x0 * c + z0 * s, o.x + x1 * c + z1 * s], b = [o.z - x0 * s + z0 * c, o.z - x1 * s + z1 * c];
       this.screens.push([Math.min(...a), Math.min(...b), Math.max(...a), Math.max(...b), o.y, o.y + h]); }
     if (!T.list) T.list = []; T.list.push(o); T.im = null; // (re)built on the next cull
@@ -164,18 +187,37 @@ export class ModelBuildings {
     T.sig = ''; return (T.im = T.ims);
   }
   // a shell or a ray against one building: its box (they are solid and never break)
-  ray(o, p0, d, max, rayAABB) {
+  // (r: with every box that much bigger, for the camera)
+  ray(o, p0, d, max, rayAABB, r = 0) {
     if (o.turned) { // the same in the building's own frame
       const X = p0.x - o.x, Z = p0.z - o.z, lp = { x: X * o.c0 - Z * o.s0, y: p0.y, z: X * o.s0 + Z * o.c0 }, ld = { x: d.x * o.c0 - d.z * o.s0, y: d.y, z: d.x * o.s0 + d.z * o.c0 };
-      let best = null; const all = rayAABB(lp, ld, -o.lx, o.y, -o.lz, o.lx, o.y + o.h, o.lz, max); if (!all) return null;
-      if (!o.boxes) best = all; else for (const b of o.boxes) { const q = rayAABB(lp, ld, b.x - b.hx, o.y, b.z - b.hz, b.x + b.hx, o.y + (b.h || o.h), b.z + b.hz, best ? best.t : max); if (q && (!best || q.t < best.t)) best = q; }
+      let best = null; const all = rayAABB(lp, ld, -o.lx, o.y, -o.lz, o.lx, o.y + o.h, o.lz, max); if (!all && !o.enter) return null; // (within its bounds one may stand)
+      if (!o.boxes) best = all; else for (const b of o.boxes) { const q = rayAABB(lp, ld, b.x - b.hx - r, o.y + (b.y0 || 0) - r, b.z - b.hz - r, b.x + b.hx + r, o.y + (b.h || o.h) + r, b.z + b.hz + r, best ? best.t : max); if (q && (!best || q.t < best.t)) best = q; }
       if (!best) return null; const n = best.n, nx = n.x * o.c0 + n.z * o.s0, nz = -n.x * o.s0 + n.z * o.c0; n.x = nx; n.z = nz; return { t: best.t, n, chunk: null };
     }
-    const r = rayAABB(p0, d, o.x - o.hx, o.y, o.z - o.hz, o.x + o.hx, o.y + o.h, o.z + o.hz, max); if (!r) return null;
-    if (!o.boxes) return { t: r.t, n: r.n, chunk: null };
+    const all = rayAABB(p0, d, o.x - o.hx, o.y, o.z - o.hz, o.x + o.hx, o.y + o.h, o.z + o.hz, max); if (!all && !o.enter) return null;
+    if (!o.boxes) return { t: all.t, n: all.n, chunk: null };
     let best = null; // inside the bounding box: the first of the real ground-plan blocks (up to its own height: a porch is lower than its house)
-    for (const b of o.boxes) { const q = rayAABB(p0, d, b.x - b.hx, o.y, b.z - b.hz, b.x + b.hx, o.y + (b.h || o.h), b.z + b.hz, best ? best.t : max); if (q && (!best || q.t < best.t)) best = q; }
+    for (const b of o.boxes) { const q = rayAABB(p0, d, b.x - b.hx - r, o.y + (b.y0 || 0) - r, b.z - b.hz - r, b.x + b.hx + r, o.y + (b.h || o.h) + r, b.z + b.hz + r, best ? best.t : max); if (q && (!best || q.t < best.t)) best = q; }
     return best ? { t: best.t, n: best.n, chunk: null } : null;
+  }
+  // ---- buildings one can drive into
+  // the floor (or the ramp at a door) under (x, z), or -Infinity
+  floorAt(x, z) {
+    for (const o of this.halls) { if (Math.abs(x - o.x) > o.hx || Math.abs(z - o.z) > o.hz) continue; const K = KIT[o.key], F = K.floor, [u, v] = inFrame(o, x, z);
+      if (u >= F[0] && u <= F[2] && v >= F[1] && v <= F[3]) return o.y;
+      for (const r of K.ramps) if (u >= r[0] && u <= r[2] && v >= r[1] && v <= r[3]) return o.y - 0.02 - RAMP * Math.max(F[0] - u, u - F[2], F[1] - v, v - F[3], 0); }
+    return -Infinity;
+  }
+  // the underside of the roof over a point, or Infinity in the open
+  roofAt(x, y, z) {
+    for (const o of this.halls) { if (Math.abs(x - o.x) > o.hx || Math.abs(z - o.z) > o.hz || y < o.y - 1 || y > o.y + o.h) continue; const [u, v] = o.turned ? inFrame(o, x, z) : [x, z];
+      for (const b of o.boxes) if (b.roof && Math.abs(u - b.x) <= b.hx && Math.abs(v - b.z) <= b.hz && y < o.y + b.h) return o.y + b.y0; }
+    return Infinity;
+  }
+  // how far along d (max metres) one can go from p before the walls or the roof of such a building; r: kept clear of them
+  clearWay(p, d, max, r, rayAABB) {
+    let t = max; for (const o of this.halls) if (Math.abs(p.x - o.x) < o.hx + max && Math.abs(p.z - o.z) < o.hz + max) { const h = this.ray(o, p, d, t, rayAABB, r); if (h && h.t < t) t = h.t; } return t;
   }
   hit() {} // indestructible: the shell leaves dust and sparks only (ballistics.js)
   blast() {}

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { wrap, AMMO } from './tank.js';
 import { riverSide, CROSSINGS, WATER_Y, HALF, LAYOUT } from './terrain.js';
-import { nearBld } from './modelbld.js';
+import { nearBld, nearWall } from './modelbld.js';
 import { nextOnWay } from './nav.js';
 import { concealment } from './bush.js';
 import { camoMatch } from './camomatch.js';
@@ -219,7 +219,7 @@ export class AI {
     if (h1 - h0 > 6) return true;
     for (const b of g.world.queryBlocks(x, z, 3)) if (!b.deck && b.y + b.hy > h1 + 0.8 && Math.abs(b.x - x) < b.hx + 2.2 && Math.abs(b.z - z) < b.hz + 2.2 && b.mat !== 'sandbag') return true;
     for (const o of g.world.queryProps(x, z, 8)) if (o.kind === 'fuel' && Math.hypot(o.x - x, o.z - z) < 10) return true;
-    for (const o of g.world.queryProps(x, z, 4)) if (o.kind === 'bld' && nearBld(o, x, z, 2.5)) return true;
+    for (const o of g.world.queryProps(x, z, 4)) if (o.kind === 'bld' && (o.enter && nearBld(o, this.t.pos.x, this.t.pos.z, 1) ? nearWall(o, x, z, 2.2) : nearBld(o, x, z, 2.5))) return true; // (already inside a hall: only its walls are in the way)
     return false;
   }
   // the crossing this tank is on (deck / ford), if any

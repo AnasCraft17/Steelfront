@@ -3,6 +3,7 @@
 // boxes [x0, z0, x1, z1, height], make() the meshes, one per material (wall, corr = corrugated sheet, brick). Colours are per vertex.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { HALLS } from './halls.js';
 
 const rgb = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, PI = Math.PI;
 const PLAST = 0xb9b09c, SAND = 0xb5a27c, CREAM = 0xc2b489, GREY = 0x8e8a80, CONC = 0x9a958a, DCONC = 0x6d6a62, DARK = 0x0d0e0f, WOOD = 0x5d4a37, STEEL = 0x565a5a, RUST = 0x7d4a30, SHEET = 0x8d9090, GREEN = 0x5b6646, BAG = 0x94835f, WHITE = 0xc9c6bc, BRICK = 0x9a5b43, EARTH = 0x9a8660, ROOF = 0x5a564f, ORANGE = 0xc25a1c;
@@ -179,6 +180,7 @@ export const KIT = {
     { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-5, 8.8, 0, -9.7, 5.95, -5.4, -9.7, 5.95, 5.4, -5, 8.8, 0, -9.7, 5.95, 5.4, -5, 5.95, 5.4, -5, 8.8, 0, -5, 5.95, -5.4, -9.7, 5.95, -5.4], 3)); g.computeVertexNormals(); k.add('corr', 0x868a84, g); }
     for (const x of [-3, 4]) { k.box('brick', BRICK, 0.8, 1.7, 0.8, x, 7.9, 0.9); k.box('wall', CONC, 1, 0.15, 1, x, 9.0, 0.9); } k.cube(C, -14.6, -3.6, -9, 4, 0, 3.2, { par: 0.45, roof: 0x9a927f }); k.on('wall', DARK, ['z', 4, 1], -11.6, 0, 2.4, 2.4, 0.04); k.box('corr', 0x7a4a34, 1.2, 2.3, 0.07, -13.3, 0, 4.5, 0, -0.9); k.box('corr', 0x7a4a34, 1.2, 2.3, 0.07, -9.9, 0, 4.5, 0, 0.9);
     for (let i = 0; i < 26; i++) { const a = k.r(), b = k.r(); k.box(i % 3 ? 'brick' : 'wall', i % 3 ? BRICK : CONC, 0.3 + a * 0.5, 0.2 + b * 0.25, 0.3 + b * 0.4, 9 + a * 5.4, 0.05 + k.r() * 0.35, 1 + b * 3.8, 0, a * 3); } } },
+  ...HALLS, // those a tank can drive into (halls.js)
 };
 export const kitSizes = Object.fromEntries(Object.entries(KIT).map(([k, t]) => [k, t.size]));
 export function kitMake(key) { const k = new Kit(1 + Object.keys(KIT).indexOf(key) * 977); KIT[key].make(k); return k.out(); }

@@ -86,7 +86,9 @@ export class HUD {
     g.putImageData(im, 0, 0);
     g.fillStyle = 'rgba(30,30,30,.9)';
     for (const b of this.g.world.blocks) if (b.gj === 0 || b.deck) g.fillRect((b.x + HALF) / CELL - 0.5, (b.z + HALF) / CELL - 0.5, 1, 1);
-    if (this.g.world.mb) for (const o of this.g.world.mb.list) { if (!o.turned) { g.fillRect((o.x - o.hx + HALF) / CELL, (o.z - o.hz + HALF) / CELL, o.hx * 2 / CELL, o.hz * 2 / CELL); continue; }
+    if (this.g.world.mb) for (const o of this.g.world.mb.list) {
+      if (o.enter) { g.save(); if (o.turned) { g.translate((o.x + HALF) / CELL, (o.z + HALF) / CELL); g.rotate(-o.a); } else g.translate(HALF / CELL, HALF / CELL); for (const b of o.boxes) if (!b.y0) g.fillRect((b.x - b.hx) / CELL - 0.2, (b.z - b.hz) / CELL - 0.2, b.hx * 2 / CELL + 0.4, b.hz * 2 / CELL + 0.4); g.restore(); continue; } // only its walls: the way in shows
+      if (!o.turned) { g.fillRect((o.x - o.hx + HALF) / CELL, (o.z - o.hz + HALF) / CELL, o.hx * 2 / CELL, o.hz * 2 / CELL); continue; }
       g.save(); g.translate((o.x + HALF) / CELL, (o.z + HALF) / CELL); g.rotate(-o.a); g.fillRect(-o.lx / CELL, -o.lz / CELL, o.lx * 2 / CELL, o.lz * 2 / CELL); g.restore(); }
     g.fillStyle = '#8f8d86'; for (const q of DECKS) { const u = q.len / 2, w = q.w / 2, hx = q.ux ? u : w, hz = q.ux ? w : u; g.fillRect((q.x - hx + HALF) / CELL, (q.z - hz + HALF) / CELL, hx * 2 / CELL, hz * 2 / CELL); }
     this.mapImg = c;

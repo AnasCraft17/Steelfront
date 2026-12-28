@@ -15,7 +15,7 @@ import { LUX, installLux, setShadow, PlanarReflection, snapSun } from './lux.js'
 import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverDist, riverPoints, RIVER_CLEAR, LAYOUT, AREAS, SURF } from './terrain.js';
 import { MAPS, MAP_ID, ownMap, wanted, choose, go as goMap, take as takeMap } from './maps.js';
 import { nearBld } from './modelbld.js';
-import { World } from './world.js';
+import { World, rayAABB } from './world.js';
 import { FX } from './fx.js';
 import { manned, coveredBy } from './relief.js';
 import { Audio, VROLE } from './audio.js';
@@ -1123,6 +1123,8 @@ class Game {
       const pivot = P.turret.getWorldPosition(new THREE.Vector3()); pivot.y += 2.2;
       const back = dir.clone().multiplyScalar(-this.camDist);
       const pos = pivot.clone().add(back); pos.y += 1.2;
+      // in and beside a building one can drive into, the camera stays on this side of its walls and under its roof
+      const MB = this.world.mb; if (MB && MB.halls.length) { const u = pos.clone().sub(pivot), L = u.length(); u.divideScalar(L); const t = Math.max(2.2, MB.clearWay(pivot, u, L, 0.35, rayAABB)); this.camWay = Math.min(t, (this.camWay ?? t) + dt * 14); if (this.camWay < L) pos.copy(pivot).addScaledVector(u, this.camWay); }
       const gy = this.world.groundAt(pos.x, pos.z, pos.y) + 0.8; if (pos.y < gy) pos.y = gy;
       cam.position.copy(pos);
       // look so that the aim point sits at aimScreenY (slightly above centre)
@@ -1653,6 +1655,7 @@ class Game {
     // shadow camera follows the view
     const focus = this.b10 && this.b10.specT ? this.b10.specT.root.position : this.player && this.view === 'arty' ? this.artyT : this.player ? this.player.root.position : this.menuTank.root.position;
     snapSun(this.sun, focus, this.lightDir);
+    if (this.weather === 'rain') { const c = this.camera.position; this.rain.visible = !this.world.mb || this.world.mb.roofAt(c.x, c.y, c.z) === Infinity; } // (no rain under a roof)
     if (this.rain.visible) this.updateRain(dt);
     this.water.position.x = 0;
     this.fx.setScale(this.renderer.domElement.height, this.camera.fov);

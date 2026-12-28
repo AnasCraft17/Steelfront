@@ -5,7 +5,7 @@ const { setup } = await import('./harness.js'); const { world } = await setup();
 const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; } else console.log('ok', m); };
 let tris = 0; for (const k in KIT) { const q = new Kit(1 + Object.keys(KIT).indexOf(k) * 977), { size: s, solid } = KIT[k], bb = new THREE.Box3(), bad = []; KIT[k].make(q); let n = 0;
   for (const m in q.l) for (const g of q.l[m]) { g.computeBoundingBox(); bb.union(g.boundingBox); n += g.attributes.position.count / 3; for (const a of ['position', 'normal', 'uv', 'color']) if (!g.attributes[a] || g.attributes[a].array.some(v => !Number.isFinite(v))) bad.push(m + ' ' + a); }
-  const e = 0.25; if (bb.max.x > s.sx / 2 + e || bb.min.x < -s.sx / 2 - e || bb.max.z > s.sz / 2 + e || bb.min.z < -s.sz / 2 - e || bb.max.y > s.h + 0.1 || bb.min.y < -0.6) bad.push('size ' + [bb.min.x, bb.max.x, bb.min.z, bb.max.z, bb.min.y, bb.max.y].map(v => v.toFixed(1)));
+  const e = 0.25; if (bb.max.x > s.sx / 2 + e || bb.min.x < -s.sx / 2 - e || bb.max.z > s.sz / 2 + e || bb.min.z < -s.sz / 2 - e || bb.max.y > s.h + 0.1 || bb.min.y < (KIT[k].enter ? -1.5 : -0.6)) bad.push('size ' + [bb.min.x, bb.max.x, bb.min.z, bb.max.z, bb.min.y, bb.max.y].map(v => v.toFixed(1)));
   for (const [x0, z0, x1, z1, h] of solid) if (!(x0 < x1 && z0 < z1 && h > 0 && h <= s.h) || x0 < bb.min.x - 0.1 || x1 > bb.max.x + 0.1 || z0 < bb.min.z - 0.1 || z1 > bb.max.z + 0.1) bad.push('plan ' + [x0, z0, x1, z1, h]);
   const there = world.mb.list.filter(o => o.key === k).length; tris += n * there; ok(!bad.length && n < 12000 && there > 0, `${k}: ${n} triangles, ${there} on the map ${bad}`); }
 console.log('triangles of them all', tris);

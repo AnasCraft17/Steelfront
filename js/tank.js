@@ -1694,6 +1694,8 @@ export class Tank {
     const desiredElev = THREE.MathUtils.clamp(Math.min(low === null ? 9 : low, LO === 1 ? 0 : LK ? this.ln.we : AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong), Math.max(way, THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
     let de = THREE.MathUtils.clamp(desiredElev - this.gunElev, -erate * dt, erate * dt);
     if (wall && Math.abs(de) > 1e-5) { const a = this.gunAt(this.turretYaw, this.gunElev), b = this.gunAt(this.turretYaw, this.gunElev + de); if (b && b.pen > (a ? a.pen : 0) + 0.002) de = 0; }
+    const MB = this.game.world.mb; // under a roof the muzzle stays below it
+    if (MB && MB.halls.length && this.gunElev + de > 0.02) { const G = this.gunLine(this.turretYaw, this.gunElev + de), top = MB.roofAt(G.b.x, G.b.y, G.b.z) - 0.25; if (G.b.y > top) de = de > 0 && G.b.y < top + 0.03 ? 0 : -Math.min(erate * dt, 0.02); }
     this.gunElev += de; this.elevRate = de / dt;
     if (!stab) this.aimPitch = this.gunElev + hullPitchAlong + (this.aimPitch - this.gunElev - hullPitchAlong) * 0.98;
   }

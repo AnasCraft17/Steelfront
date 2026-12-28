@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 176, title: "Bangunan yang bisa dimasuki tank", items: [
+    "Empat bangunan baru di kedua peta: garasi tank, pabrik bata, lumbung, dan toko setengah hancur. Masuk lewat pintunya untuk berlindung atau menyergap.",
+    "Peluru lolos lewat pintu, tetapi tertahan dinding dan atap. Laras tidak menembus atap, kamera tetap di dalam ruangan, dan hujan tidak turun di bawah atap.",
+    "Perbaikan: kabut putih yang kadang muncul di layar pada grafis tinggi karena satu titik yang terlalu terang.",
+  ] },
   { id: 175, title: "Rumah kota yang baru", items: [
     "Rumah kayu lama berjendela biru dibuang. Gantinya empat rumah kota baru dengan dinding plester, jendela berkusen dan bertirai, daun jendela, atap genteng, talang, cerobong, dan balkon.",
     "File bangunan lebih kecil, jadi unduhan game lebih ringan.",

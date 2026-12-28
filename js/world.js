@@ -626,6 +626,13 @@ export class World {
     for (let i = 0; i < 5; i++) near(i % 2 ? 'ind-garage' : 'ind-garage2', F.x - 80 + i * 24, F.z - 40, 0, 12);
     near('warehouse-c', F.x + 70, F.z - 30, 0, 25); near('water-tower', F.x - 115, F.z + 5, 0, 20); near('clinic', F.x - 20, F.z - 95, 0, 25);
     for (let i = 0; i < 5; i++) near('container', F.x + 100 + (i % 2) * 8, F.z + 10 + Math.floor(i / 2) * 16, 1, 12);
+    // buildings a tank can drive into (halls.js), where the ground is level enough and their doors stay free: last, so that all the rest keeps its place
+    const hall = (k, x, z, R = 60) => { for (let i = 0; i < 90; i++) { const a = i * 2.4, d = R * Math.sqrt(i / 90), o = mb.add(k, x + Math.cos(a) * d, z + Math.sin(a) * d, i % 4); if (o) return o; } return null; };
+    hall('h-factory', I.x + 20, I.z + 20, 110); hall('h-factory', I.x - 40, I.z - 60, 130); hall('h-garage', I.x + 90, I.z + 20, 110); hall('h-ruin', I.x - 60, I.z + 120, 110);
+    hall('h-garage', B.x + 5, B.z + 25); hall('h-garage', B.x - 60, B.z + 70, 90); hall('h-garage', F.x - 30, F.z + 5, 90); hall('h-factory', F.x + 60, F.z + 60, 120); hall('h-ruin', F.x - 110, F.z + 90, 100);
+    for (const V of VS) for (const s of [-1, 1]) hall('h-barn', V.x + s * 60, V.z + s * 45, 100);
+    for (const [x, z] of [[-215, -120], [205, -150], [-120, 230], [230, 60]]) hall(x < 0 ? 'h-ruin' : 'h-garage', x, z, 90);
+    for (const A of AREAS.filter(a => a.town)) { hall('h-factory', A.x - 150, A.z - 60, 110); hall('h-ruin', A.x + 150, A.z + 60, 110); }
     return mb.list.length;
   }
   addModelBuildings(gltf) { return this.mb.attach(gltf); }
@@ -725,6 +732,7 @@ export class World {
     const GN = 2 * HALF / HC, B = this._built = new Uint8Array(GN * GN); this._builtP = this.pads; this._builtA = this.approach; this._builtR = this.T.roadAt; this._builtH = this.paths;
     const mark = (x0, x1, z0, z1) => { for (let k = Math.max(0, Math.floor((z0 + HALF) / HC)); k <= Math.min(GN - 1, Math.floor((z1 + HALF) / HC)); k++) for (let i = Math.max(0, Math.floor((x0 + HALF) / HC)); i <= Math.min(GN - 1, Math.floor((x1 + HALF) / HC)); i++) B[k * GN + i] = 1; };
     for (const l of [this.paths, this.pads]) if (l) for (const p of l) mark(p.x - p.hx, p.x + p.hx, p.z - p.hz, p.z + p.hz);
+    for (const o of this.mb ? this.mb.halls : []) mark(o.x - o.hx, o.x + o.hx, o.z - o.hz, o.z + o.hz);
     if (this.approach) for (const a of this.approach) mark(Math.min(a.xe, a.xf), Math.max(a.xe, a.xf), BRIDGE.z - a.half, BRIDGE.z + a.half);
     if (this.T.roadCells) this.T.roadCells((x, z, s) => mark(x, x + s - 0.01, z, z + s - 0.01));
     for (const l of this.hash.values()) for (const b of l) if (b.deck) mark(b.x - b.hx, b.x + b.hx, b.z - b.hz, b.z + b.hz);
@@ -749,6 +757,7 @@ export class World {
         for (const p of this.pads) for (let i = Math.floor((p.x - p.hx) / 8); i <= Math.floor((p.x + p.hx) / 8); i++) for (let k = Math.floor((p.z - p.hz) / 8); k <= Math.floor((p.z + p.hz) / 8); k++) { const key = i * 4096 + k; let l = G.get(key); if (!l) G.set(key, l = []); l.push(p); } }
       const l = this._padG.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8));
       if (l) for (const p of l) if (Math.abs(x - p.x) <= p.hx && Math.abs(z - p.z) <= p.hz && p.top > h && !(p.deck && p.top > refY + 1.2)) h = p.top; }
+    if (this.mb && this.mb.halls.length) { const f = this.mb.floorAt(x, z); if (f > h) h = f; } // the floor of a building one drives into, and its ramps
     if (this.testCourse) { const t = this.testCourse.heightAt(x, z); if (t > h) h = t; } // test mode: suspension course obstacles
     if (!bare && this.rub) h += this.rub.at(x, z); // rubble heaps and the remains of buildings (rubble.js)
     const a = this.hash.get(hkey(Math.floor(x / HC), Math.floor(z / HC)));
@@ -996,6 +1005,7 @@ export class World {
     out.length = 0;
     const r = Math.hypot(hl, hw) + 1;
     const rx = -f.z, rz = f.x; // right vector
+    const over = (o, b) => b.floor || b.y0 && o.y + b.y0 > y1; // the floor it stands on; lintels and roofs it drives under
     for (const b of this.queryBlocks(c.x, c.z, r)) {
       if (b.y - b.hy > y1 || b.y + b.hy < y0 + 0.65) continue;
       if (b.deck) continue;
@@ -1009,9 +1019,9 @@ export class World {
       else if (o.kind === 'bld' && o.boxes) { // model building: its real ground plan, block by block
         if (o.turned) { // turned on the plan: the tank is taken into the building's own frame, and the push back out
           const X = c.x - o.x, Z = c.z - o.z, C0 = o.c0, S0 = o.s0, gx = f.x * C0 - f.z * S0, gz = f.x * S0 + f.z * C0;
-          for (const b of o.boxes) { const q = obbVsAabb(X * C0 - Z * S0, X * S0 + Z * C0, gx, gz, -gz, gx, hl, hw, b.x, b.z, b.hx, b.hz); if (q && (!res || q.pen > res.pen)) res = q; }
+          for (const b of o.boxes) { if (over(o, b)) continue; const q = obbVsAabb(X * C0 - Z * S0, X * S0 + Z * C0, gx, gz, -gz, gx, hl, hw, b.x, b.z, b.hx, b.hz); if (q && (!res || q.pen > res.pen)) res = q; }
           if (res) { const nx = res.nx * C0 + res.nz * S0, nz = -res.nx * S0 + res.nz * C0; res.nx = nx; res.nz = nz; }
-        } else for (const b of o.boxes) { const q = obbVsAabb(c.x, c.z, f.x, f.z, rx, rz, hl, hw, b.x, b.z, b.hx, b.hz); if (q && (!res || q.pen > res.pen)) res = q; } }
+        } else for (const b of o.boxes) { if (over(o, b)) continue; const q = obbVsAabb(c.x, c.z, f.x, f.z, rx, rz, hl, hw, b.x, b.z, b.hx, b.hz); if (q && (!res || q.pen > res.pen)) res = q; } }
       else res = obbVsAabb(c.x, c.z, f.x, f.z, rx, rz, hl, hw, o.x, o.z, o.hx, o.hz);
       if (res) { res.obj = o; res.kind = o.kind; out.push(res); }
     }
@@ -1027,7 +1037,8 @@ export class World {
       if (!o.alive) continue; const bld = o.kind === 'bld', T = bld && o.turned, C = T ? o.c0 : 1, S0 = T ? o.s0 : 0, X = T ? p0.x - o.x : p0.x, Z = T ? p0.z - o.z : p0.z;
       const ax = X * C - Z * S0, az = X * S0 + Z * C, ux = (dx * C - dz * S0) / L, uz = (dx * S0 + dz * C) / L;
       for (const b of bld && o.boxes || (T ? [{ x: 0, z: 0, hx: o.lx, hz: o.lz }] : [o])) {
-        const y0 = bld ? o.y : o.y - o.hy, y1 = bld ? o.y + (b.h && b !== o ? b.h : o.h) : o.y + o.hy; let a = 0, e = 1; // the part of it between the wall's foot and its top
+        if (b.roof || b.floor) continue; // (a roof does not push the barrel aside: Tank.turretUpdate keeps it down)
+        const y0 = bld ? o.y + (b !== o && b.y0 || 0) : o.y - o.hy, y1 = bld ? o.y + (b.h && b !== o ? b.h : o.h) : o.y + o.hy; let a = 0, e = 1; // the part of it between the wall's foot and its top
         if (Math.abs(dy) < 1e-4) { if (p0.y < y0 - k || p0.y > y1 + k) continue; } else { const t0 = (y0 - k - p0.y) / dy, t1 = (y1 + k - p0.y) / dy; a = Math.max(0, Math.min(t0, t1)); e = Math.min(1, Math.max(t0, t1)); if (a >= e) continue; }
         const m = (a + e) / 2 * L, q = obbVsAabb(ax + ux * m, az + uz * m, ux, uz, -uz, ux, (e - a) / 2 * L, k, b.x, b.z, b.hx, b.hz); if (!q || best && q.pen <= best.pen) continue;
         const s = Math.max(a * L, Math.min(e * L, (b.x - ax) * ux + (b.z - az) * uz)); best = { nx: q.nx * C + q.nz * S0, nz: -q.nx * S0 + q.nz * C, pen: q.pen, s, obj: o };

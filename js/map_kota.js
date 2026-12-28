@@ -125,6 +125,8 @@ export const BLD = [
   ['k-block', 758, 740, 0], ['k-block', 722, 735, 90], ['k-block', 708, 735, 90], ['k-block', 725, 754, 0], ['k-block', 768, 758, 0], ['k-block', 700, 752, 0],
   // single ones in the gaps of the city
   ['k-office', 100, 300, 0], ['k-ruin1', 250, 330, 0], ['k-ruin2', 140, 710, 90], ['k-ruin1', 300, 740, 0], ['k-office', 330, 660, 0], ['k-works', 130, 890, 90], ['k-ruin2', 420, 330, 0], ['k-ruin1', 30, 690, 0], ['k-office', 340, 640, 0], ['k-depot', 225, 945, 0],
+  // those a tank can drive into (halls.js)
+  ['h-factory', 534, 164, 0], ['h-factory', 186, 188, 90], ['h-factory', 354, 338, 90], ['h-factory', 378, 764, 0], ['h-garage', 186, 44, 90], ['h-garage', 438, 92, 0], ['h-garage', 363, 262, 0], ['h-garage', 800, 700, 0], ['h-ruin', 462, 284, 0], ['h-ruin', 447, 226, 0], ['h-ruin', 30, 700, 0], ['h-barn', -330, 640, 0], ['h-barn', -60, 740, 90],
 ];
 // places on the map (names only)
 const A = (id, name, x, y, r) => { const p = P([x, y]); return { id, name, x: p[0], z: p[1], r, h: 2, surf: 0, village: true, soft: true }; };
