@@ -124,20 +124,23 @@ export class PlanarReflection {
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3(), _p = new THREE.Plane(), _v = new THREE.Vector4(), _q = new THREE.Vector4();
 
 // ---------------------------------------------------------------- half-resolution light pass
+// Grass is marked by alpha 0 in the picture (gfx.js) and left out of the occlusion, both as receiver and as occluder: blades are
+// thinner than a pixel, and what the resolved depth buffer holds of them changes from frame to frame on phones, so the whole
+// meadow blinked. It gets a steady GRASS_AO instead.
 // red: ambient occlusion from the depth buffer; green: sunlight scattered by the haze along the view ray, marched through
 // the shadow map so buildings, trees and tanks cut shafts into it; blue: distance, for the edge-aware blur and upsampling
 const VS = 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const MARCH = `#include <packing>
-varying vec2 vUv; uniform sampler2D tDepth, tShadow, tNoise; uniform mat4 uPI, uCW, uSM; uniform vec3 uSun; uniform vec2 uPx; uniform float uP11, uDen, uTime, uHasS, uFar;
+varying vec2 vUv; uniform sampler2D tC, tDepth, tShadow, tNoise; uniform mat4 uPI, uCW, uSM; uniform vec3 uSun; uniform vec2 uPx; uniform float uP11, uDen, uTime, uHasS, uFar;
 vec3 vp(vec2 uv) { vec4 p = uPI * vec4(vec3(uv, texture2D(tDepth, uv).x) * 2.0 - 1.0, 1.0); return p.xyz / p.w; }
 void main() {
   vec3 P = vp(vUv); float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), ao = 1.0, dist = length(P);
-  if (-P.z < 110.0) {
+  if (-P.z < 110.0 && texture2D(tC, vUv).a > 0.5) {
     vec3 r = vp(vUv + vec2(uPx.x, 0.0)) - P, l = P - vp(vUv - vec2(uPx.x, 0.0)), t = vp(vUv + vec2(0.0, uPx.y)) - P, b = P - vp(vUv - vec2(0.0, uPx.y));
     vec3 N = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b));
     float R = 1.1 + 0.012 * -P.z, rad = min(R * uP11 / (2.0 * -P.z), 0.16), s = 0.0;
     for (int i = 0; i < AO_N; i++) { float k = (float(i) + ign) / float(AO_N), a = float(i) * 2.3999632 + ign * 6.2831853;
-      vec3 v = vp(vUv + vec2(cos(a) * uPx.x / uPx.y, sin(a)) * rad * k) - P; float d2 = dot(v, v), f = max(1.0 - d2 / (R * R), 0.0); s += f * max((dot(v, N) - 0.02 - 0.0025 * -P.z) / (sqrt(d2) + 0.05), 0.0); }
+      vec2 q = vUv + vec2(cos(a) * uPx.x / uPx.y, sin(a)) * rad * k; vec3 v = vp(q) - P; float d2 = dot(v, v), f = max(1.0 - d2 / (R * R), 0.0); s += texture2D(tC, q).a * f * max((dot(v, N) - 0.02 - 0.0025 * -P.z) / (sqrt(d2) + 0.05), 0.0); }
     ao = mix(clamp(1.0 - s * 2.3 / float(AO_N), 0.0, 1.0), 1.0, smoothstep(60.0, 110.0, -P.z)); }
   float sc = 0.0;
   if (uDen > 0.0) {
@@ -151,10 +154,11 @@ const BLUR = `varying vec2 vUv; uniform sampler2D tL; uniform vec2 uPx;
 void main() { vec3 c = texture2D(tL, vUv).rgb; vec2 s = vec2(0.0); float w = 0.0;
   for (int y = -2; y < 2; y++) for (int x = -2; x < 2; x++) { vec3 q = texture2D(tL, vUv + (vec2(float(x), float(y)) + 0.5) * uPx).rgb; float k = max(0.0, 1.0 - abs(q.z - c.z) / (0.25 + c.z * 0.03)); s += q.xy * k; w += k; }
   gl_FragColor = vec4(w > 0.0 ? s / w : c.xy, c.z, 1.0); }`;
+const GRASS_AO = '0.9';
 const COMP = `varying vec2 vUv; uniform sampler2D tC, tL, tDepth; uniform mat4 uPI; uniform vec2 uPx; uniform vec3 uCol; uniform float uShow;
 void main() { vec4 c = texture2D(tC, vUv); vec4 p = uPI * vec4(vec3(vUv, texture2D(tDepth, vUv).x) * 2.0 - 1.0, 1.0); float z = min(length(p.xyz / p.w), 1000.0), w = 1e-4; vec2 s = texture2D(tL, vUv).xy * 1e-4;
   for (int i = 0; i < 4; i++) { vec3 q = texture2D(tL, vUv + (vec2(float(i & 1), float(i >> 1)) - 0.5) * uPx).rgb; float k = 1.0 / (0.02 + abs(q.z - z) / (0.1 + z * 0.02)); s += q.xy * k; w += k; } s /= w;
-  float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), ao = mix(s.x, 1.0, smoothstep(1.2, 3.5, l) * 0.8);
+  float l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)), ao = mix(s.x, 1.0, smoothstep(1.2, 3.5, l) * 0.8); ao = mix(${GRASS_AO}, ao, clamp(c.a, 0.0, 1.0));
   gl_FragColor = vec4(uShow > 0.5 ? (uShow > 1.5 ? vec3(s.y) * uCol * 2.0 : vec3(ao)) : c.rgb * ao + uCol * s.y, c.a); }`;
 
 export class LightPass {
@@ -162,7 +166,7 @@ export class LightPass {
     Object.assign(this, { camera, sun, enabled: true, needsSwap: true, clear: false, renderToScreen: false, density: 0, time: 0 });
     const m = (fs, u, defines) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: fs, uniforms: Object.fromEntries(Object.entries(u).map(([k, v]) => [k, { value: v }])), defines, depthTest: false, depthWrite: false, toneMapped: false });
     const M4 = () => new THREE.Matrix4(), px = () => new THREE.Vector2();
-    this.march = m(MARCH, { tDepth: null, tShadow: null, tNoise: noise, uPI: M4(), uCW: M4(), uSM: M4(), uSun: new THREE.Vector3(), uPx: px(), uP11: 1, uDen: 0, uTime: 0, uHasS: 0, uFar: 1 }, { AO_N: level >= 3 ? 14 : 8, VOL_N: level >= 3 ? 20 : 11 });
+    this.march = m(MARCH, { tC: null, tDepth: null, tShadow: null, tNoise: noise, uPI: M4(), uCW: M4(), uSM: M4(), uSun: new THREE.Vector3(), uPx: px(), uP11: 1, uDen: 0, uTime: 0, uHasS: 0, uFar: 1 }, { AO_N: level >= 3 ? 14 : 8, VOL_N: level >= 3 ? 20 : 11 });
     this.blur = m(BLUR, { tL: null, uPx: px() }); this.comp = m(COMP, { tC: null, tL: null, tDepth: null, uPI: M4(), uPx: px(), uCol: new THREE.Color(), uShow: 0 });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     this.quad = new THREE.Mesh(g, this.march); this.quad.frustumCulled = false; this.oc = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -172,7 +176,7 @@ export class LightPass {
   draw(r, m, rt) { this.quad.material = m; r.setRenderTarget(rt); r.render(this.quad, this.oc); }
   render(r, write, read, dt) {
     const u = this.march.uniforms, c = this.camera, S = this.sun.shadow, d = read.depthTexture, su = r.shadowMap.autoUpdate; r.shadowMap.autoUpdate = false; this.time += dt || 0;
-    u.tDepth.value = d; u.uPI.value.copy(c.projectionMatrixInverse); u.uCW.value.copy(c.matrixWorld); u.uP11.value = c.projectionMatrix.elements[5]; u.uTime.value = this.time;
+    u.tC.value = read.texture; u.tDepth.value = d; u.uPI.value.copy(c.projectionMatrixInverse); u.uCW.value.copy(c.matrixWorld); u.uP11.value = c.projectionMatrix.elements[5]; u.uTime.value = this.time;
     u.uSun.value.copy(this.sun.position).sub(this.sun.target.position).normalize(); u.uDen.value = this.density; const has = this.sun.castShadow && S.map; u.uHasS.value = has ? 1 : 0; if (has) { u.tShadow.value = S.map.texture; u.uSM.value.copy(S.matrix); }
     this.draw(r, this.march, this.a); this.blur.uniforms.tL.value = this.a.texture; this.draw(r, this.blur, this.b);
     const v = this.comp.uniforms; v.tC.value = read.texture; v.tL.value = this.b.texture; v.tDepth.value = d; v.uPI.value.copy(c.projectionMatrixInverse); v.uCol.value.copy(this.sun.color).multiplyScalar(this.sun.intensity);

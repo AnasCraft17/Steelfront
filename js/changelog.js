@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 180, title: "Rumput tidak berkedip lagi", items: [
+    "Perbaikan: di HP, seluruh rumput bisa berganti terang dan gelap di setiap bingkai pada grafis Tinggi dan Ultra. Bayangan kontak di rumput sekarang tetap.",
+    "Perbaikan: layar bisa hitam pada setelan khusus dengan efek rendah dan cahaya tinggi.",
+  ] },
   { id: 179, title: "Tangan kru menggenggam seperti asli", items: [
     "Jari kru kini punya sendi: menggenggam setir, tuas, engkol, dan pegangan senapan mesin, serta melengkung mengikuti peluru yang dibawa.",
     "Perbaikan: jari kru sebelumnya tertekuk ke arah punggung tangan dan telapaknya terbalik.",

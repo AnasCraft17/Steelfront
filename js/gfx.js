@@ -280,6 +280,7 @@ vH = h; vTint = fract(ofs.z * 7.31);`)
 { float sd = 1.0 - saturate(directLight.color.g / max(directionalLights[0].color.g, 1e-4)); reflectedLight.indirectDiffuse += sd * directionalLights[0].color * material.diffuseColor * vec3(0.95, 1.0, 1.0) * 0.105; }
 #endif`)
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);') // blades lit the same from both sides
+        .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.0;') // marks grass for the light pass (lux.js)
         .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4(mix(vec3(0.10,0.13,0.04), mix(vec3(0.14,0.21,0.06), vec3(0.2,0.24,0.08), vTint), sqrt(max(vH, 0.0))), 1.0);');
     };
     mat.customProgramCacheKey = () => 'grassTufts';
@@ -434,7 +435,7 @@ export class PostFX {
     const size = r.getDrawingBufferSize(new THREE.Vector2());
     const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: L >= 2 && r.capabilities.isWebGL2 ? 4 : 0 });
     const lit = this.lux >= 2 && !!this.sun; if (lit) rt.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
-    const c = new M.EffectComposer(r, rt); c.setPixelRatio(1); c.setSize(size.x, size.y);
+    const c = new M.EffectComposer(r, rt); if (lit) c.renderTarget2.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType); /* (a clone shares the first one's image: read and written at once) */ c.setPixelRatio(1); c.setSize(size.x, size.y);
     c.addPass(new M.RenderPass(this.scene, this.camera));
     if (lit) { this.light = new LightPass(this.camera, this.sun, surfaceTextures(1).macro, this.lux, size.x, size.y); c.addPass(this.light); }
     else if (L >= 3) { const ao = new M.GTAOPass(this.scene, this.camera, size.x, size.y); ao.output = M.GTAOPass.OUTPUT.Default; ao.blendIntensity = 0.8; ao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1, thickness: 1, scale: 1 }); c.addPass(ao); this.ao = ao; }
