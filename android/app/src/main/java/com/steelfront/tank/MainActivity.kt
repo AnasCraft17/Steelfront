@@ -32,7 +32,6 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import androidx.webkit.WebViewAssetLoader
 import com.google.android.gms.games.PlayGames
-import com.google.android.gms.games.PlayGamesSdk
 
 /**
  * Hosts the game (assets/www) in a full-screen WebView. Files are served from
@@ -47,9 +46,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Play Games is only started once a real project id is set in res/values/games.xml
-        gamesReady = getString(R.string.game_services_project_id) != "000000000000"
-        if (gamesReady) PlayGamesSdk.initialize(this)
+        gamesReady = (application as SteelApp).games
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -87,19 +84,28 @@ class MainActivity : AppCompatActivity() {
     private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
 
     inner class Bridge {
-        /** Starts Play Games sign-in; result is sent back to JS as window.onGoogleSignIn({ok, id, name}). */
+        /** true when this build has Play Games sign-in (Google Play edition with a project id). */
+        @JavascriptInterface fun playGames(): Boolean = gamesReady
+
+        /**
+         * Play Games sign-in for the cloud account: a one-time server code for the given web client id goes to JS as
+         * window.onPlayGames({ok, code, name}) or ({ok:false, err}); Firebase exchanges it for a session (js/cloud.js).
+         */
         @JavascriptInterface
-        fun signIn() {
-            if (!gamesReady) { runOnUiThread { web.evaluateJavascript("window.onGoogleSignIn && window.onGoogleSignIn({ok:false})", null) }; return }
-            runOnUiThread {
-                val client = PlayGames.getGamesSignInClient(this@MainActivity)
-                client.signIn().addOnCompleteListener { t ->
-                    if (t.isSuccessful && t.result.isAuthenticated) {
-                        PlayGames.getPlayersClient(this@MainActivity).currentPlayer.addOnSuccessListener { p ->
-                            val js = "window.onGoogleSignIn && window.onGoogleSignIn({ok:true,id:${q(p.playerId)},name:${q(p.displayName)}})"
-                            web.evaluateJavascript(js, null)
-                        }
-                    } else web.evaluateJavascript("window.onGoogleSignIn && window.onGoogleSignIn({ok:false})", null)
+        fun playGamesCode(clientId: String) = runOnUiThread {
+            fun fail(e: String) = js("window.onPlayGames && window.onPlayGames({ok:false,err:${q(e)}})")
+            if (!gamesReady) { fail(""); return@runOnUiThread }
+            val c = PlayGames.getGamesSignInClient(this@MainActivity)
+            fun code(name: String) = c.requestServerSideAccess(clientId, false)
+                .addOnSuccessListener { js("window.onPlayGames && window.onPlayGames({ok:true,code:${q(it)},name:${q(name)}})") }
+                .addOnFailureListener { fail(it.message ?: "") }
+            fun named() = PlayGames.getPlayersClient(this@MainActivity).currentPlayer.addOnCompleteListener { p ->
+                code(if (p.isSuccessful) p.result?.displayName ?: "" else "")
+            }
+            c.isAuthenticated.addOnCompleteListener { a ->
+                if (a.isSuccessful && a.result.isAuthenticated) named()
+                else c.signIn().addOnCompleteListener { t ->
+                    if (t.isSuccessful && t.result.isAuthenticated) named() else fail(t.exception?.message ?: "")
                 }
             }
         }

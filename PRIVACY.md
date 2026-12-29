@@ -1,6 +1,6 @@
 # Steel Front: Privacy Policy / Kebijakan Privasi
 
-Developer: K17 Project Studio. App: Steel Front (`com.k17projectstudio.steelfront` on Google Play, `com.steelfront.tank` for the version downloaded from GitHub). Last updated: 28 December 2026.
+Developer: K17 Project Studio. App: Steel Front (`com.k17projectstudio.steelfront` on Google Play, `com.steelfront.tank` for the version downloaded from GitHub). Last updated: 29 December 2026.
 
 [Bahasa Indonesia di bawah](#bahasa-indonesia)
 
@@ -10,7 +10,7 @@ Developer: K17 Project Studio. App: Steel Front (`com.k17projectstudio.steelfron
 
 ### Data we handle
 - **Guest play:** progress and settings are stored only on your device.
-- **Cloud account (optional):** if you sign in with email or Google, we store your email address, your account ID, the name on your Google account (Google sign-in only), your player name, and your game progress (XP, credits, upgrades, vehicles, statistics, control settings). Passwords are handled by Firebase Authentication; we cannot see them.
+- **Cloud account (optional):** if you sign in with email, Google or Google Play Games, we store your email address (email and Google sign-in), your account ID, the name on your Google account or your Play Games name, your player name, and your game progress (XP, credits, upgrades, vehicles, statistics, control settings). Passwords are handled by Firebase Authentication; we cannot see them.
 - **Multiplayer:** your player name, vehicle and battle actions are sent to the other players in the room, over your local network or the relay you connect to. They are not stored by us.
 - **Network requests:** the game loads fonts from Google Fonts. The version downloaded outside Google Play also asks GitHub whether an update exists. These services receive your IP address as part of any internet connection.
 
@@ -36,7 +36,7 @@ https://github.com/AnasCraft17/Steelfront/issues, or the developer email shown o
 
 ### Data yang kami proses
 - **Bermain sebagai tamu:** progres dan pengaturan hanya tersimpan di perangkat Anda.
-- **Akun cloud (opsional):** jika Anda masuk dengan email atau Google, kami menyimpan alamat email, ID akun, nama di akun Google (hanya login Google), nama pemain, dan progres game (XP, kredit, upgrade, kendaraan, statistik, pengaturan kontrol). Kata sandi ditangani Firebase Authentication; kami tidak bisa melihatnya.
+- **Akun cloud (opsional):** jika Anda masuk dengan email, Google, atau Google Play Games, kami menyimpan alamat email (login email dan Google), ID akun, nama di akun Google atau nama Play Games Anda, nama pemain, dan progres game (XP, kredit, upgrade, kendaraan, statistik, pengaturan kontrol). Kata sandi ditangani Firebase Authentication; kami tidak bisa melihatnya.
 - **Multiplayer:** nama pemain, kendaraan, dan aksi Anda dikirim ke pemain lain di room yang sama, lewat jaringan lokal atau relay yang Anda pakai. Kami tidak menyimpannya.
 - **Permintaan jaringan:** game memuat huruf dari Google Fonts. Versi yang diunduh di luar Google Play juga mengecek update ke GitHub. Layanan itu menerima alamat IP Anda, seperti pada setiap koneksi internet.
 

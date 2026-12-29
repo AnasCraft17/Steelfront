@@ -1,4 +1,4 @@
-// Cloud account: Firebase Authentication (email/password and Google) and a Firestore document per player
+// Cloud account: Firebase Authentication (email/password, Google and Play Games) and a Firestore document per player
 // holding the saved progress. Plain REST calls, no SDK: identitytoolkit (sign-in), securetoken (refresh),
 // firestore (users/{uid}). Signed-in state (refresh token) lives in localStorage under 'steelfront.auth'.
 import { CLOUD } from './cloudcfg.js';
@@ -53,6 +53,11 @@ export class Cloud {
   google(idToken) {
     return this.idt('signInWithIdp', { postBody: `id_token=${encodeURIComponent(idToken)}&providerId=google.com`, requestUri: 'http://localhost', returnSecureToken: true, returnIdpCredential: true })
       .then(j => this.signed(j, 'google'));
+  }
+  // code: one-time server code from Play Games (MainActivity.playGamesCode); same request as Firebase's own SDK sends
+  playGames(code, name) {
+    return this.idt('signInWithIdp', { postBody: `providerId=playgames.google.com&code=${encodeURIComponent(code)}`, requestUri: 'http://localhost', returnSecureToken: true, returnIdpCredential: true })
+      .then(j => this.signed({ ...j, displayName: j.displayName || name }, 'playgames'));
   }
   logout() { this.auth = null; this.keep(); }
   // deletes the saved progress first, then the account itself; if either fails it throws and the player stays signed in

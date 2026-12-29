@@ -437,7 +437,7 @@ class Game {
       $('cloudOff').classList.toggle('hidden', C.configured);
       $('cloudOut').classList.toggle('hidden', !C.configured || C.signedIn);
       $('cloudIn').classList.toggle('hidden', !C.configured || !C.signedIn);
-      if (C.signedIn) $('cloudWho').textContent = (C.auth.email || C.auth.name || 'akun Google') + (C.auth.provider === 'google' ? ' (Google)' : '');
+      if (C.signedIn) $('cloudWho').textContent = (C.auth.email || C.auth.name || 'akun Google') + ({ google: ' (Google)', playgames: ' (Play Games)' }[C.auth.provider] || '');
       $('acctMode').textContent = C.signedIn ? 'Progres tersimpan di perangkat ini dan di akun cloud Anda.' : 'Akun tamu: progres (XP, upgrade, kamuflase, statistik) tersimpan di perangkat ini.';
       if ($('acctLabel')) $('acctLabel').textContent = CFG.profile.name + (C.signedIn ? ' ☁' : '');
     };
@@ -471,6 +471,15 @@ class Game {
       };
       $('btnGoogleCloud').onclick = () => { st('Membuka akun Google…'); window.Android.googleIdToken(CLOUD.googleClientId); };
     } else if (C.configured) browserGoogleButton($('gBtnWrap'), tok => { st('Masuk…'); signed(C.google(tok)); });
+    // Play Games: only the Google Play edition with a Play Games project
+    if (C.googleReady && window.Android && window.Android.playGames && window.Android.playGames()) {
+      $('btnPlayGames').classList.remove('hidden');
+      window.onPlayGames = r => {
+        if (r && r.ok) return signed(C.playGames(r.code, r.name));
+        st(r && r.err ? 'Login Play Games gagal: ' + r.err.slice(0, 140) : 'Login Play Games dibatalkan atau belum tersedia untuk akun ini.');
+      };
+      $('btnPlayGames').onclick = () => { st('Membuka Play Games…'); window.Android.playGamesCode(CLOUD.googleClientId); };
+    }
     $('btnPrivacy').onclick = () => { const u = 'https://github.com/AnasCraft17/Steelfront/blob/main/PRIVACY.md'; if (window.Android && window.Android.openUrl) window.Android.openUrl(u); else window.open(u, '_blank', 'noopener'); };
     draw();
     if (C.configured && C.signedIn) reconcile(false).catch(e => st(e.message));

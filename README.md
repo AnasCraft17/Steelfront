@@ -291,7 +291,7 @@ Prasyarat: Android Studio (Ladybug atau lebih baru) atau JDK 17 + Android SDK 35
 
 Konfigurasi: package `com.steelfront.tank`, minSdk 26 (Android 8.0), orientasi landscape, layar selalu menyala, imersif. Ukuran perkiraan: ±12 MB.
 
-Catatan: ganti `game_services_project_id` di `res/values/games.xml` sebelum build, atau hapus dependency Play Games jika belum memakai login.
+Catatan: `game_services_project_id` di `res/values/games.xml` dibiarkan nol (Play Games mati); `tools/play_id.sh` mengisinya untuk versi Play Store.
 
 ## Akun cloud (Google & email)
 
@@ -321,7 +321,9 @@ Teknis: Firebase Authentication + Cloud Firestore lewat REST (`js/cloud.js`, tan
 
 Job `play` di `.github/workflows/build-apk.yml` membangun AAB `com.k17projectstudio.steelfront`, menandatanganinya, lalu merilisnya ke Play setiap ada push ke `main`. Job ini diam sampai tiga *repository secret* diisi: `PLAY_SERVICE_ACCOUNT` (isi file JSON akun layanan), `PLAY_KEYSTORE_BASE64`, `PLAY_KEYSTORE_PASSWORD`. Variabel `PLAY_TRACK` memilih jalur: `internal` (bawaan), `alpha` (pengujian tertutup), `beta`, atau `production`. AAB pertama harus diunggah manual. Tes: `tests/t53_play.mjs` (server tiruan).
 
-Login Google Play Games (lama, `MainActivity.signIn`) tetap ada di kode tapi tidak dipakai menu Akun lagi; ia hanya aktif bila `game_services_project_id` di `res/values/games.xml` diisi.
+### Login Google Play Games (versi Play Store)
+
+Tombol **Masuk dengan Google Play Games** di menu Akun memakai akun cloud Firebase yang sama jenisnya (`MainActivity.playGamesCode` → `Cloud.playGames`). Tombol tersembunyi sampai `GAMES_ID` di `tools/play_id.sh` diisi Project ID dari Play Console → Play Games Services → Konfigurasi. Syarat lain: proyek Cloud `steelfront17`, kredensial **Android** (paket Play + SHA-1 penandatanganan aplikasi) dan **Server game** (web client yang sama dengan `googleClientId`), serta penyedia **Play Games** aktif di Firebase Authentication. Akun Play Games terpisah dari akun email/Google. Belum diuji dengan server Google asli.
 
 ## Multiplayer (Co-op & PvP)
 

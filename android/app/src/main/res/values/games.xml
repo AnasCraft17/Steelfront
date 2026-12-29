@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Replace with the numeric project ID from Google Play Console > Play Games Services > Configuration -->
+    <!-- Zeros = off. tools/play_id.sh puts the real id in for the Google Play edition -->
     <string name="game_services_project_id" translatable="false">000000000000</string>
 </resources>

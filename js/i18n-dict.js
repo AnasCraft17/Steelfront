@@ -1547,4 +1547,8 @@ export const DICT = [
   ["Kaki penahan masih terangkat", "The rear support is still up", "Сошник ещё поднят"],
   ["Naikkan kaki penahan dulu untuk jalan", "Raise the rear support first to drive", "Сначала поднимите сошник, чтобы ехать"],
   ["Meriam tetap di bidikan terakhir · BEBAS untuk melepas", "The gun keeps its last aim · FREE to release", "Орудие сохраняет последнюю наводку · ОБЗОР — отпустить"],
+  ["Masuk dengan Google Play Games", "Sign in with Google Play Games", "Войти через Google Play Games"],
+  ["Membuka Play Games…", "Opening Play Games…", "Открываем Play Games…"],
+  ["Login Play Games gagal: {}", "Play Games sign-in failed: {}", "Ошибка входа через Play Games: {}"],
+  ["Login Play Games dibatalkan atau belum tersedia untuk akun ini.", "Play Games sign-in was cancelled or is not available for this account yet.", "Вход через Play Games отменён или пока недоступен для этого аккаунта."],
 ];
