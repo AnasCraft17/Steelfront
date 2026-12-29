@@ -106,6 +106,7 @@ Game 3D tank berbasis web (Three.js r160, JavaScript modular tanpa build step) y
 | Kontrol | Berfungsi | Joystick sentuh, pad bidik, 13 tombol yang bisa dipindah, sensitivitas, keyboard+mouse, gamepad dengan remap. |
 | Multiplayer LAN | Berfungsi (diuji di browser) | Co-op 2–10 pemain melawan gelombang musuh, atau PvP tim Biru vs Merah 2–20 pemain; jumlah maksimum dipilih host. Di Android: Wi-Fi/hotspot yang sama, room ditemukan otomatis (UDP broadcast) atau lewat IP. Di browser: lewat relay `tools/coop-relay.mjs`. Lihat bagian Co-op. Online lewat internet (server/matchmaking) belum ada. |
 | Akun cloud (Google & email) | **Kode siap, butuh konfigurasi Firebase Anda** | Daftar/masuk dengan email atau Google, progres disimpan otomatis ke cloud dan dimuat di perangkat lain. Diuji di browser dengan server Firebase tiruan; belum diuji dengan proyek Firebase sungguhan dan di HP. Lihat "Akun cloud". |
+| Multiplayer online (server internet) | **Kode siap, server belum dipasang** | Menu Multiplayer › **Online**: Main cepat, room publik/privat, daftar room. Diuji dengan server yang sama secara lokal (dua browser); lihat "Server internet". |
 | Login Google Play Games (versi Play Store) | **Aktif, belum diuji di HP** | Menu Akun › **Masuk dengan Google Play Games**. Konfigurasi Firebase diterima server Google; alur di game diuji dengan server tiruan. |
 | Catatan update | Berfungsi | Setelah update terpasang, game otomatis menampilkan **"Yang baru di update ini"** berisi perubahan yang belum pernah dilihat pemain; semua riwayat ada di tombol **Catatan update** di menu utama. Pemberitahuan update di menu juga menampilkan isi update sebelum diunduh (CI menaruh entri terbaru ke catatan rilis). Isinya di `js/changelog.js`: setiap update menambah satu entri baru di paling atas. |
 | Suara kru panik + efek kabin, arahan komandan | Berfungsi (diuji di browser: 135 file termuat, logika arahan diuji; belum didengar di HP) | 135 ogg dari Chatterbox (emosi panik, ~2 dB lebih keras dari sebelumnya) + efek kabin baja (pantulan sangat pendek, resonansi lambung, pita headset, dengung mesin). Komandan kini: mengarahkan gunner (Left/Right/Higher/Lower/On target) saat laras dalam 35° dari musuh; memperingatkan musuh di belakang (> 110° dari laras); melaporkan posisi musuh (arah jam + jarak); menyuruh driver mundur saat musuh membidik kita > 3 dtk sementara tank diam. Bisa dimatikan: Pengaturan → Arahan komandan ke target. |
@@ -339,7 +340,15 @@ Menu utama → **Multiplayer**. Host memilih di **Pengaturan room**:
 
 Cara kerja: tiap pemain mengendalikan dan menghitung kerusakan tank-nya sendiri secara lokal, jadi kontrol terasa tanpa jeda. Host menjalankan AI musuh, gelombang, dan semua kehancuran dunia (dikirim sebagai id blok; generator dunia deterministik). Tembakan klien diteruskan ke host dan dihitung di sana; tembakan yang mengenai tank klien diteruskan ke klien itu dan dihitung terhadap armornya sendiri. Di co-op, pemain yang hancur muncul lagi setelah 10 detik. Pemain bisa bergabung di tengah permainan (dunia yang sudah hancur ikut disinkronkan). Jika host keluar, sesi berakhir.
 
-Belum ada: multiplayer lewat internet (butuh server + matchmaking) dan pemulihan koneksi otomatis. Dengan banyak pemain, host mengirim pembaruan 10 kali/detik (bukan 20) bila ada lebih dari 8 klien; HP host yang lemah bisa menjadi batas.
+### Server internet
+
+`server/` adalah server kecil untuk **Cloudflare Workers** (paket gratis, tanpa kartu): daftar room publik, room privat dengan kode 5 huruf, dan penerus pesan antarpemain. Pertempuran tetap dihitung di HP host; jika host keluar, sesi berakhir. Pemain tidak saling melihat alamat IP.
+
+Memasang: Cloudflare › **Workers & Pages** › **Create application** › **GitHub** › repo ini, nama Worker `steelfront`, **Root directory** `/server`, deploy command bawaan (`npx wrangler deploy`). Lalu isi alamatnya (`steelfront.<akun>.workers.dev`) di `js/netcfg.js`; selama kosong, kartu **Online** di menu Multiplayer tersembunyi. Uji: `node server/check.mjs wss://<alamat>`. Untuk uji lokal di browser: `localStorage['steelfront.server'] = 'localhost:8790'` dan `npx wrangler dev --port 8790`.
+
+Batas paket gratis: 100.000 permintaan per hari (20 pesan masuk = 1 permintaan), kembali penuh jam 07.00 WIB. Dengan 10 pesan/detik per pemain itu cukup untuk sekitar 55 "jam pemain" per hari, mis. 13 jam untuk satu room berisi 4 orang; setelah habis, mode online menolak sambungan sampai esok hari.
+
+Belum ada: pemulihan koneksi otomatis dan perlindungan dari pemain curang (tiap HP menghitung kerusakan tank-nya sendiri). Dengan banyak pemain, host mengirim pembaruan 10 kali/detik (bukan 20) bila ada lebih dari 8 klien; HP host yang lemah bisa menjadi batas.
 
 ## Kontrol
 

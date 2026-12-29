@@ -31,7 +31,7 @@ const SHOP = [
 import { matchTable } from './camomatch.js';
 import { Ballistics } from './ballistics.js';
 import { HudEditor } from './hudedit.js';
-import { Coop, AndroidLan, WsRelay } from './net.js';
+import { Coop, AndroidLan, WsRelay, Online, VER } from './net.js';
 import { LooseParts } from './parts.js';
 import { Casings } from './breech.js';
 // how hard each surface (SURF order) sounds under the tracks: grass, asphalt, sand, mud, rock, concrete, water
@@ -611,7 +611,7 @@ class Game {
     for (const k in g.opts || {}) $(k).value = g.opts[k]; if (g.opts) $('chkCycle').checked = !!g.cycle;
     if (g.do === 'mode') { this.briefed = !!g.briefed; this.launch(g.mode, g.idx || 0); }
     else if (g.do === 'host') { this.showScreen('scrMP'); const k = $('mpKind'); k.value = g.kind; k.onchange(); $('mpMax').value = g.max; $('mpTarget').value = g.target; $('mpRoom').value = g.room; $(g.btn).onclick(); }
-    else if (g.do === 'join') { this.showScreen('scrMP'); $('mpRoom').value = g.lan ? $('mpRoom').value : g.args[1] || ''; this.joinCoop(g.lan ? new AndroidLan() : new WsRelay(), ...g.args); }
+    else if (g.do === 'join') { this.showScreen('scrMP'); if (!g.lan && !g.online) $('mpRoom').value = g.args[1] || ''; this.joinCoop(g.lan ? new AndroidLan() : g.online ? new Online() : new WsRelay(), ...g.args); }
   }
   drawMaps() { for (const id of ['selMap', 'mpMap']) { const el = $(id); if (!el.options.length) el.innerHTML = MAPS.map(m => `<option value="${m.id}">${m.name}</option>`).join(''); el.value = wanted(); el.onchange = () => { choose(el.value); this.drawMaps(); }; } $('mapNote').textContent = MAPS.find(m => m.id === wanted()).desc; }
   // builds a type with all that is worked out on first use (how far its gun can dip); each: is given the vehicle before it goes again
@@ -751,6 +751,29 @@ class Game {
       T.discover(4000);
     };
     $('mpLanJoin').onclick = () => { const ip = $('mpLanIp').value.trim(); if (ip) this.joinCoop(new AndroidLan(), ip); };
+    // internet: rooms on our own server
+    const KIND = { coop: 'Co-op', pvp: 'PvP', pvp10: '10 vs 10', sandbox: 'Sandbox' }, mapName = id => (MAPS.find(m => m.id === id) || { name: '?' }).name;
+    $('mpNet').classList.toggle('hidden', !Online.server);
+    $('mpNetPriv').checked = !!saved.priv; $('mpNetPriv').onchange = () => { saved.priv = $('mpNetPriv').checked; localStorage.setItem('steelfront.room', JSON.stringify(saved)); };
+    const down = 'Server tidak bisa dihubungi. Periksa internet lalu coba lagi.';
+    const netRooms = async () => {
+      const box = $('mpNetList'); box.innerHTML = ''; st('Mencari room…'); let l; try { l = await Online.rooms(); } catch (e) { return st(down); }
+      for (const r of l) {
+        const b = document.createElement('button'), full = r.p >= r.x, old = r.v !== VER; b.className = 'mbtn'; b.disabled = full || old;
+        for (const [t, no] of [[r.n, 1], [KIND[r.k] || r.k], [mapName(r.m)], [`${r.p}/${r.x}`], [full ? 'Penuh' : old ? 'Versi game berbeda' : '']]) if (t) { const s = document.createElement('span'); s.textContent = t; if (no) s.className = 'rn'; b.appendChild(s); }
+        b.onclick = () => this.joinCoop(new Online(), r.c); box.appendChild(b);
+      }
+      st(l.length ? 'Pilih room' : 'Belum ada room terbuka. Buat room, lalu ajak teman.');
+    };
+    $('mpNetHost').onclick = async () => { if (elsewhere('mpNetHost')) return; await this.prepare(kindSel.value); const R = hostGame(), pub = !saved.priv;
+      this.coop.onHostOpen = c => this.msg(`Room online dibuka · kode ${c}`, 8); this.coop.startHost(new Online(), { ...R, pub }); };
+    $('mpNetFind').onclick = netRooms;
+    $('mpNetQuick').onclick = async () => { // the fullest open room of the chosen mode, or a new one
+      if (this.quickT) return; this.quickT = true; st('Mencari room…'); let l; try { l = await Online.rooms(); } catch (e) { return st(down); } finally { this.quickT = false; }
+      const r = l.find(r => r.k === kindSel.value && r.v === VER && r.p < r.x); if (r) return this.joinCoop(new Online(), r.c);
+      saved.priv = $('mpNetPriv').checked = false; localStorage.setItem('steelfront.room', JSON.stringify(saved)); $('mpNetHost').onclick();
+    };
+    $('mpNetJoin').onclick = () => { const c = $('mpNetCode').value.trim().toUpperCase(); if (!/^[A-Z2-9]{5}$/.test(c)) return st('Kode room terdiri dari 5 huruf atau angka'); this.joinCoop(new Online(), c); };
     const relay = () => { const a = $('mpRelay').value.trim(); localStorage.setItem('steelfront.relay', a); return a; };
     $('mpRelayHost').onclick = async () => { const a = relay(); if (!a) return st('Isi alamat relay'); if (elsewhere('mpRelayHost')) return; await this.prepare(kindSel.value); const R = hostGame(); this.coop.onHostOpen = () => this.msg(`Room ${R.kind === 'pvp10' ? '10 vs 10' : R.kind === 'pvp' ? 'PvP' : R.kind === 'sandbox' ? 'mabar sandbox' : 'co-op'} (maks ${R.max}) dibuka di relay ` + a, 5); this.coop.startHost(new WsRelay(), a, $('mpRoom').value.trim(), R.max); };
     $('mpRelayJoin').onclick = () => { const a = relay(); if (!a) return st('Isi alamat relay'); this.joinCoop(new WsRelay(), a, $('mpRoom').value.trim()); };
@@ -911,6 +934,7 @@ class Game {
     else { this.audio.setBackground(false); if (!this.running || !this.paused) this.audio.resume(); }
   }
   setPaused(p) {
+    $('pCode').classList.toggle('hidden', !this.coop.code); if (this.coop.code) $('pCode').textContent = `Kode room: ${this.coop.code}`; // to read out to friends
     if (!this.running) return; if (p && this.swOpen) { this.closeSwitch(); return; }
     this.paused = p; $('pause').classList.toggle('hidden', !p);
     if (p) { document.exitPointerLock && document.exitPointerLock(); this.audio.ctx && this.audio.ctx.suspend(); } else this.audio.resume();

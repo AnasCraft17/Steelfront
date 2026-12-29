@@ -11,9 +11,10 @@ import { AMMO, BOOMS, warhead } from './tank.js';
 import { isLorry } from './builder.js';
 import { S as CFG } from './config.js';
 import { CHANGES } from './changelog.js';
-const VER = CHANGES[0].id; // game version for co-op: players on different builds see each other's tanks wrongly (e.g. no paint / bushes)
+import { SERVER } from './netcfg.js';
+export const VER = CHANGES[0].id; // game version for co-op: players on different builds see each other's tanks wrongly (e.g. no paint / bushes)
 
-const SNAP_HZ = 15;
+const SNAP_HZ = 15, NET_HZ = 10; // over the internet: less data, and the free server lasts longer
 const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 
 // ---------------------------------------------------------------- transports
@@ -29,17 +30,42 @@ export class AndroidLan {
 }
 export class WsRelay {
   constructor() { this.on = () => {}; this.ws = null; }
-  _open(url) {
+  _open(url, name = 'relay ' + url) {
     const ws = this.ws = new WebSocket(url);
     ws.onmessage = e => { let m; try { m = JSON.parse(e.data); } catch (_) { return; } this.on(m.k, m.p, m.d); };
     ws.onclose = () => { if (this.ws === ws) this.on('leave', 0, 'relay'); };
-    ws.onerror = () => this.on('error', 0, 'Tidak bisa terhubung ke relay ' + url);
+    ws.onerror = () => this.on('error', 0, 'Tidak bisa terhubung ke ' + name);
   }
   url(addr, room, role, max) { const a = addr.includes('://') ? addr : 'ws://' + addr + (addr.includes(':') ? '' : ':47800'); return `${a}/?room=${encodeURIComponent(room || 'steelfront')}&role=${role}${max ? '&max=' + max : ''}`; }
   host(addr, room, max = 4) { this.role = 'host'; this._open(this.url(addr, room, 'host', max)); }
   join(addr, room) { this.role = 'client'; this._open(this.url(addr, room, 'client')); }
   send(peer, text) { if (!this.ws || this.ws.readyState !== 1) return; this.ws.send(this.role === 'host' ? JSON.stringify({ to: peer, d: text }) : text); }
   close() { const ws = this.ws; this.ws = null; try { ws && ws.close(); } catch (e) { /* ignore */ } }
+}
+
+// The internet server (server/src/worker.js): the same relay with a list of open rooms; it picks the room's code.
+// The game asks it to be 'ping'-ed: a connection that stays silent is closed instead of freezing the battle.
+export class Online extends WsRelay {
+  static get server() { let s = SERVER; try { s = localStorage.getItem('steelfront.server') || s; } catch (e) { /* ignore */ } return s; }
+  static base(ws) { const s = Online.server, local = /^(localhost|127\.|192\.168\.)/.test(s); return (ws ? 'ws' : 'http') + (local ? '' : 's') + '://' + s; }
+  static async rooms() {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 8000);
+    try { const r = await fetch(Online.base() + '/rooms', { signal: c.signal, cache: 'no-store' }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(t); }
+  }
+  constructor() { super(); this.online = true; }
+  host(o) { this.role = 'host'; this._live(new URLSearchParams({ role: 'host', max: o.max, kind: o.kind, map: MAP_ID, name: CFG.profile.name, ver: VER, pub: o.pub ? 1 : 0 })); }
+  join(code) { this.role = 'client'; this._live(new URLSearchParams({ role: 'client', room: code })); }
+  _live(q) {
+    this._open(Online.base(true) + '/ws?' + q, 'server online');
+    const ws = this.ws, got = ws.onmessage; let last = performance.now(), tick = last;
+    ws.onmessage = e => { last = performance.now(); if (e.data !== 'pong') got(e); };
+    const iv = setInterval(() => {
+      if (this.ws !== ws) return clearInterval(iv);
+      const now = performance.now(); if (now - tick > 25000) last = now; tick = now; // (the phone slept: give the line a chance)
+      if (now - last > 35000) { clearInterval(iv); this.close(); this.on('leave', 0, 'relay'); return; }
+      if (ws.readyState === 1) ws.send('ping');
+    }, 12000);
+  }
 }
 
 // ---------------------------------------------------------------- co-op session
@@ -58,7 +84,7 @@ export class Coop {
 
   // ------------- session control
   startHost(transport, ...args) {
-    this.stop(); this.role = 'host'; this.t = transport; transport.on = (k, p, d) => this.onNet(k, p, d);
+    this.stop(); this.lastErr = null; this.role = 'host'; this.t = transport; transport.on = (k, p, d) => this.onNet(k, p, d);
     this.hookWorld(); transport.host(...args);
   }
   startClient(transport, ...args) {
@@ -68,7 +94,7 @@ export class Coop {
   stop() {
     if (this.t) { try { this.t.send(-1, JSON.stringify({ t: 'bye' })); } catch (e) { /* ignore */ } this.t.close(); }
     this.unhookWorld();
-    this.t = null; this.role = null; this.peers.clear(); this.byId.clear(); this.events = []; this.log = []; this.myId = null; this.myTeam = 0; this.score = null; this.sig = null;
+    this.t = null; this.role = null; this.peers.clear(); this.byId.clear(); this.events = []; this.log = []; this.myId = null; this.myTeam = 0; this.score = null; this.sig = null; this.code = null;
   }
   send(peer, obj) { if (this.t) this.t.send(peer, JSON.stringify(obj)); }
 
@@ -78,10 +104,10 @@ export class Coop {
     if (kind === 'found') { this.onFound && this.onFound(text); return; }
     if (kind === 'discoverDone') { this.onDiscoverDone && this.onDiscoverDone(); return; }
     if (this.host) {
-      if (kind === 'open') { this.status('Room dibuka' + (text ? ' · ' + text : '') + ' — menunggu pemain'); this.onHostOpen && this.onHostOpen(text); }
+      if (kind === 'open') { if (this.t.online) this.code = text; this.status('Room dibuka' + (text ? ' · ' + text : '') + ' — menunggu pemain'); this.onHostOpen && this.onHostOpen(text); }
       else if (kind === 'join') { this.peers.set(peer, { tank: null, name: 'Pemain ' + peer }); }
-      else if (kind === 'leave') this.dropPeer(peer);
-      else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.hostMsg(peer, m); }
+      else if (kind === 'leave') { if (peer === 0 && text === 'relay') { for (const p of [...this.peers.keys()]) this.dropPeer(p); this.code = null; if (!this.lastErr) g.msg('Terputus dari server. Pemain lain tidak bisa bergabung lagi.', 6); } else this.dropPeer(peer); }
+      else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } try { this.hostMsg(peer, m); } catch (e) { console.warn('net', e); } } // (a stranger's broken message must not stop the battle)
     } else if (this.client) {
       if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, bp: (CFG.useBp && CFG.bp) || undefined, ver: VER, map: MAP_ID, paint: CFG.paint, bush: { a: CFG.bushes || [], b: CFG.bushesB || [], c: CFG.bushesC || [] } }); } // bp: the workshop design 
       else if (kind === 'leave') { this.status(this.lastErr ? 'Galat: ' + this.lastErr : 'Terputus dari host'); const was = g.running && g.mode === 'coopc'; this.stop(); if (was) { g.msg('Host keluar — sesi co-op berakhir', 4); setTimeout(() => g.endGame(), 2500); } }
@@ -117,10 +143,10 @@ export class Coop {
         this.sendRoster(); g.msg(P.name + ' bergabung', 3);
         break;
       }
-      case 'st': { const t = P.tank; if (!t) break; this.applyPose(t, m.k, true);
+      case 'st': { const t = P.tank; if (!t || !Array.isArray(m.k) || !m.k.slice(0, 12).every(Number.isFinite)) break; this.applyPose(t, m.k, true);
         if (!(m.k[11] & 1) && t.alive) { if (m.kb) t.lastHitBy = g.tanks.find(o => o.id === m.kb) || t.lastHitBy; this.puppetDie(t, m.k[11] & 4, true, m.why); }
         break; }
-      case 'fire': { const t = P.tank; if (!t) return; const pos = new THREE.Vector3(m.p[0], m.p[1], m.p[2]), vel = new THREE.Vector3(m.v[0], m.v[1], m.v[2]);
+      case 'fire': { const t = P.tank; if (!t || ![...m.p, ...m.v].every(Number.isFinite)) return; const pos = new THREE.Vector3(m.p[0], m.p[1], m.p[2]), vel = new THREE.Vector3(m.v[0], m.v[1], m.v[2]);
         if (m.type === 'SMK') { if (t.alive) g.smokes.salvo(t, pos, vel); break; }
         g.ballistics.spawn(t, m.type, pos, vel, m.tr !== 0);
         if (m.type === 'RKT') t.lnAway(pos, vel.clone().normalize()); else if (t.M.rocket && m.type !== 'MG') t.rocketAway(pos, vel.clone().normalize()); else if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false, !!t.M.howitzer); if (t.recoilImpulse) t.recoilImpulse(); } else if (m.tr) g.audio.mg(pos, false);
@@ -208,9 +234,9 @@ export class Coop {
   clientMsg(m) {
     const g = this.g;
     switch (m.t) {
-      case 'map': { const lan = this.t instanceof AndroidLan, args = this.joinArgs || []; this.status('Memuat peta host…');
+      case 'map': { const lan = this.t instanceof AndroidLan, online = !!this.t.online, args = this.joinArgs || []; this.status('Memuat peta host…');
         if (!hasMap(m.map) || m.map === MAP_ID) { this.status('Peta host tidak dikenal — perbarui game'); this.stop(); break; }
-        this.stop(); setTimeout(() => goMap(m.map, { do: 'join', lan, args }), 300); break; }
+        this.stop(); setTimeout(() => goMap(m.map, { do: 'join', lan, online, args }), 300); break; }
       case 'deny': this.status(m.why); g.msg && g.msg(m.why, 3); this.stop(); break;
       case 'welcome': {
         this.myId = m.you; this.kind = m.kind || 'coop'; this.myTeam = m.team || 0; this.status('Bergabung');
@@ -372,7 +398,7 @@ export class Coop {
       if (this.host && t.damageUpdate && !t.alive) t.damageUpdate(dt); // flying turret physics
       if (!t.alive && t.flyingTurret && t.damageUpdate) t.damageUpdate(dt);
     }
-    this.sendT -= dt; if (this.sendT > 0) return; this.sendT = 1 / (this.peers.size > 8 ? 10 : SNAP_HZ); // less often with many players
+    this.sendT -= dt; if (this.sendT > 0) return; this.sendT = 1 / (this.t.online ? NET_HZ : this.peers.size > 8 ? 10 : SNAP_HZ); // less often with many players
     if (this.host) {
       if (!this.peers.size) { this.events.length = 0; return; }
       const sig = g.tanks.map(t => t.id).join(','); if (sig !== this.sig) { this.sig = sig; this.sendRoster(); } // new waves, respawns
