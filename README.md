@@ -319,7 +319,7 @@ Teknis: Firebase Authentication + Cloud Firestore lewat REST (`js/cloud.js`, tan
 
 ### Unggah otomatis ke Google Play
 
-Job `play` di `.github/workflows/build-apk.yml` membangun AAB `com.k17projectstudio.steelfront`, menandatanganinya, lalu merilisnya ke Play setiap ada push ke `main`. Job ini diam sampai tiga *repository secret* diisi: `PLAY_SERVICE_ACCOUNT` (isi file JSON akun layanan), `PLAY_KEYSTORE_BASE64`, `PLAY_KEYSTORE_PASSWORD`. Variabel `PLAY_TRACK` memilih jalur: `internal` (bawaan), `alpha` (pengujian tertutup), `beta`, atau `production`. AAB pertama harus diunggah manual. Tes: `tests/t53_play.mjs` (server tiruan).
+Job `play` di `.github/workflows/build-apk.yml` membangun AAB `com.k17projectstudio.steelfront`, menandatanganinya, lalu merilisnya ke Play setiap ada push ke `main`. Job ini diam sampai tiga *repository secret* diisi: `PLAY_SERVICE_ACCOUNT` (isi file JSON akun layanan), `PLAY_KEYSTORE_BASE64`, `PLAY_KEYSTORE_PASSWORD`. Variabel `PLAY_TRACK` memilih jalur: `alpha` (pengujian tertutup, bawaan), `internal` (pengujian internal), `beta`, atau `production`. AAB pertama harus diunggah manual. Tes: `tests/t53_play.mjs` (server tiruan).
 
 ### Login Google Play Games (versi Play Store)
 

@@ -42,7 +42,7 @@ jobs:
             --title "SteelFront APK (latest build)" --notes-file notes.md
 
   # Google Play edition: signed with the upload key and released on the track in the repository variable PLAY_TRACK
-  # (internal when unset). Does nothing until the three secrets are set (README, "Unggah otomatis ke Google Play").
+  # (alpha = closed testing when unset). Does nothing until the three secrets are set (README, "Unggah otomatis ke Google Play").
   play:
     needs: apk
     if: github.ref == 'refs/heads/main'
@@ -83,7 +83,7 @@ jobs:
           rm -f "$RUNNER_TEMP/k.jks"
       - name: Upload to Google Play
         if: steps.on.outputs.go
-        env: { PLAY_SERVICE_ACCOUNT: "${{ secrets.PLAY_SERVICE_ACCOUNT }}", TRACK: "${{ vars.PLAY_TRACK || 'internal' }}" }
+        env: { PLAY_SERVICE_ACCOUNT: "${{ secrets.PLAY_SERVICE_ACCOUNT }}", TRACK: "${{ vars.PLAY_TRACK || 'alpha' }}" }
         run: |
           pip install -q google-auth requests
           node tools/play_notes.mjs > notes.json
