@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 181, title: "Login Google Play Games", items: [
+    "Versi Play Store: menu Akun punya tombol \"Masuk dengan Google Play Games\". Progres tersimpan di cloud seperti akun email dan Google.",
+    "Akun Play Games terpisah dari akun email dan Google, jadi progres cloud-nya tidak bergabung.",
+  ] },
   { id: 180, title: "Rumput tidak berkedip lagi", items: [
     "Perbaikan: di HP, seluruh rumput bisa berganti terang dan gelap di setiap bingkai pada grafis Tinggi dan Ultra. Bayangan kontak di rumput sekarang tetap.",
     "Perbaikan: layar bisa hitam pada setelan khusus dengan efek rendah dan cahaya tinggi.",
