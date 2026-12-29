@@ -41,7 +41,8 @@ def main(pkg, aab, track, notes):
                 t = json.loads(t)['error']['message']
             except (ValueError, KeyError, TypeError):
                 pass
-            raise Refused(f'{e.code}: {t[:600]}') from None
+            step = 'membuka aplikasi' if path == base else 'mengunggah bundle' if '/bundles' in path else 'mengatur jalur ' + track if '/tracks/' in path else 'mengirim rilis' if ':commit' in path else 'membaca listing'
+            raise Refused(f'saat {step}, {e.code}: {t[:600]}') from None
 
     eid = call('POST', base, {})['id']
     E = f'{base}/{eid}'
