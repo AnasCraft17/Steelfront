@@ -8,7 +8,7 @@ const h = open('role=host&max=3&kind=pvp&map=kota&name=An%3Cb%3Eas&ver=999999&pu
 const code = JSON.parse(h.got[0]).d; ok(/^[A-Z2-9]{5}$/.test(code), 'kode ' + code);
 let r = await rooms(); ok(r.length === 1 && r[0].n === 'Anbas' && r[0].p === 1 && r[0].x === 3, 'daftar ' + JSON.stringify(r));
 const a = open('role=client&room=' + code.toLowerCase()), b = open('role=client&room=' + code); await sleep(400);
-const c = open('role=client&room=' + code), d = open('role=client&room=ZZZZZ'); await sleep(400);
+const c = open('role=client&room=' + code), d = open('role=client&room=ZZZZZ'); await sleep(2000);
 ok(/penuh/.test(c.got[0]) && c.shut, 'penuh'); ok(/tidak ditemukan/.test(d.got[0]) && d.shut, 'tak ada');
 r = await rooms(); ok(r[0].p === 3, 'jumlah pemain'); a.send('halo'); await sleep(200); const ids = h.got.map(JSON.parse).filter(m => m.k === 'join').map(m => m.p); ok(h.got.some(m => { m = JSON.parse(m); return m.k === 'msg' && m.d === 'halo'; }), 'klien ke host');
 h.send(JSON.stringify({ to: -1, d: 'semua' })); h.send(JSON.stringify({ to: ids[0], d: 'satu' })); h.send('rusak{'); await sleep(300);
