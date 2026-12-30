@@ -2,6 +2,7 @@
 // barrel's profile and the functions that draw its fittings. Here they are turned into blueprints (presets) and fitted into the builder
 import * as THREE from 'three';
 import { brakeGeo, conv, hullSec, makeKit, topOf, V } from './packkit.js';
+import { fineHull, fineTurret } from './packfine.js';
 import { GERMAN } from './pack-de.js';
 import { ALLIED } from './pack-al.js';
 export { PACK_WHEELS, packDisc, packEnd } from './packkit.js';
@@ -17,7 +18,7 @@ export function surface(sec) {
   const end = (x, y, d) => { const inn = z => wall(y, z) >= Math.abs(x) - 1e-6 && wall(y, z) > 0; for (let i = 0; i <= 900; i++) { const z = d > 0 ? z1 - i * 0.01 : z0 + i * 0.01; if (z > z1 || z < z0) break; if (inn(z)) { let a = z + d * 0.01, b = z; for (let j = 0; j < 9; j++) { const m = (a + b) / 2; if (inn(m)) b = m; else a = m; } return b; } } return null; };
   const face = d => (x, y) => { const z = end(x, y, d); if (z === null) return { c: V(x, y, d > 0 ? z1 : z0), n: V(0, 0, d) }; const e = 0.03, g = (a, b) => { a = end(...a, d); b = end(...b, d); return a === null && b === null ? 0 : a === null ? (b - z) / e : b === null ? (z - a) / e : (b - a) / (2 * e); }, n = V(-g([x - e, y], [x + e, y]), -g([x, y - e], [x, y + e]), 1).multiplyScalar(d); return { c: V(x, y, z), n: n.normalize() }; };
   const side = (z, y, s = 1) => { const e = 0.03, x = wall(y, z), dy = (wall(y + e, z) || x) - (wall(y - e, z) || x), dz = (wall(y, z + e) || x) - (wall(y, z - e) || x); return { c: V(s * x, y, z), n: V(s, -dy / (2 * e), -dz / (2 * e)).normalize() }; };
-  return { at, wall, roof, on, front: face(1), rear: face(-1), side, z0, z1, top: z => { const P = at(Math.min(z1, Math.max(z0, z))); return P[P.length - 1][1]; } };
+  return { S: sec, at, wall, roof, on, front: face(1), rear: face(-1), side, z0, z1, top: z => { const P = at(Math.min(z1, Math.max(z0, z))); return P[P.length - 1][1]; } };
 }
 // the running gear read off the drawing: F, R = front and rear end wheel [px z, px y, radius m], w = [first, last road wheel]
 function gearOf(p, G) {
@@ -49,13 +50,13 @@ const mapGeo = (G, f) => { for (const g of G) { const P = g.attributes.position;
 const kitOf = (Q, p, S) => { const k = makeKit(Q, { px: p.px, top: S.top, wall: S.wall, on: S.on }); k.S = S; k.front = S.front; k.rear = S.rear; k.side = S.side; k.p = p; k.roof = S.roof; return k; };
 // the hull's fittings and exhausts; skirts are given back as boxes for their plates
 export function packHull(Q, id, h, E, skirt) {
-  const p = PACK[id], m = hullMap(p, h, E), k = kitOf(Q, p, p.surf), f = (x, y, z) => [x * m.kx, m.dy + (y - m.y0) * m.ky, z * m.kz]; p.hull(k, { skirt }); const n = k.o.length, boxes = [];
+  const p = PACK[id], m = hullMap(p, h, E), k = kitOf(Q, p, p.surf), f = (x, y, z) => [x * m.kx, m.dy + (y - m.y0) * m.ky, z * m.kz]; p.hull(k, { skirt }); fineHull(k, p, { skirt }); const n = k.o.length, boxes = [];
   if (skirt && p.sk) { const { Z, Y } = k, x = p.sk.x, t = 0.012; for (const [a, b, y0, y1, c0 = 0, c1 = 0, xx = x] of p.sk.panels) { const za = Z(a), zb = Z(b), l = Y(y1), u = Y(y0), fr = za > zb; // panel from a to b, y0 upper; c0, c1: its upper edge drops at the front / rear end
         const pts = [[za, l + (p.sk.cut && p.sk.cut[boxes.length] ? p.sk.cut[boxes.length][0] : 0)], [za, u - c0], [zb, u - c1], [zb, l + (p.sk.cut && p.sk.cut[boxes.length] ? p.sk.cut[boxes.length][1] : 0)]]; for (const s of [1, -1]) k.slab(pts, s * xx, s * (xx + t), k.PAINT); boxes.push([l, u, Math.min(za, zb), Math.max(za, zb), xx]); } }
   mapGeo(k.o, f); return { geo: k.o, outlets: k.outlets.map(o => ({ ...o, p: V(...f(o.p.x, o.p.y, o.p.z)) })), boxes: boxes.map(([a, b, c, d, x]) => ({ y0: f(0, a, 0)[1], y1: f(0, b, 0)[1], z0: c * m.kz, z1: d * m.kz, x: x * m.kx })), n };
 }
 export function packTurret(Q, tu, { ty0, tz }) {
-  const p = PACK[tu.type], O = PACK_T[tu.type], k = kitOf(Q, p, p.tsurf), kx = tu.W / O.W, ky = tu.H / O.H, kf = tu.Lf / O.Lf, kr = tu.Lr / O.Lr; p.turret(k);
+  const p = PACK[tu.type], O = PACK_T[tu.type], k = kitOf(Q, p, p.tsurf), kx = tu.W / O.W, ky = tu.H / O.H, kf = tu.Lf / O.Lf, kr = tu.Lr / O.Lr; p.turret(k); fineTurret(k, p);
   return mapGeo(k.o, (x, y, z) => [x * kx, ty0 + (y - p.ty) * ky, tz + (z - p.tz) * (z > p.tz ? kf : kr)]);
 }
 // the gun's own part: mantlet and what tips with it. (gx, gy, z) = the present place of the bore in the front plate

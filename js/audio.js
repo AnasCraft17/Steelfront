@@ -61,7 +61,7 @@ export class Audio {
     // output limiter: effects and music sum here, so many sounds at once (or loud music + a cannon) never clip,
     // which on phones is heard as crackle / distortion
     this.out = c.createDynamicsCompressor(); this.out.threshold.value = -4; this.out.knee.value = 2; this.out.ratio.value = 20; this.out.attack.value = 0.002; this.out.release.value = 0.2; this.out.connect(c.destination);
-    this.master = c.createGain(); this.master.gain.value = S.vol; this.master.connect(this.out);
+    this.master = c.createGain(); this.master.gain.value = S.mute ? 0 : S.vol; this.master.connect(this.out);
     this.musicGain = c.createGain(); this.musicGain.gain.value = S.music; this.musicDuck = c.createGain(); this.musicGain.connect(this.musicDuck); this.musicDuck.connect(this.out);
     // external world bus goes through a low-pass that closes when the camera is inside the tank
     this.world = c.createGain(); this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 20000;
@@ -164,7 +164,7 @@ export class Audio {
     T.i = T.order.shift(); T.el.src = list[T.i].url;
     if (this.ctx) T.g.gain.setTargetAtTime(this.bgmWant === k && S.bgm && !this.userMusic ? list[T.i].level : 0, this.ctx.currentTime, 0.3);
   }
-  setVolumes() { if (!this.ctx) return; this.master.gain.value = S.vol; this.musicGain.gain.value = S.music; }
+  setVolumes() { if (!this.ctx) return; this.master.gain.value = S.mute ? 0 : S.vol; this.musicGain.gain.value = S.mute ? 0 : S.music; }
   setInterior(on) {
     if (!this.ctx || this.interior === on) return; this.interior = on;
     const t = this.ctx.currentTime;

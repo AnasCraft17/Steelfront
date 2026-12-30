@@ -5,6 +5,7 @@
 // Authority ("favour the victim"): every player simulates and damages their own tank locally. The host owns the
 // AI tanks, waves and all world destruction. A client's shells are cosmetic on the client and real on the host;
 // hits from the host's shells on a client's tank are forwarded to that client and resolved there.
+import { COOL } from './support.js';
 import { MAP_ID, hasMap, go as goMap } from './maps.js';
 import * as THREE from 'three';
 import { AMMO, BOOMS, warhead } from './tank.js';
@@ -152,6 +153,7 @@ export class Coop {
         if (m.type === 'RKT') t.lnAway(pos, vel.clone().normalize()); else if (t.M.rocket && m.type !== 'MG') t.rocketAway(pos, vel.clone().normalize()); else if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false, !!t.M.howitzer); if (t.recoilImpulse) t.recoilImpulse(); } else if (m.tr) g.audio.mg(pos, false);
         break; }
       case 'w': this.hostWorldReq(m); break;
+      case 'sup': this.hostSup(peer, P, m); break;
       case 'ram': { // a player drove into a tank: ours or an AI's here, or passed on to the player who has it
         const tk = g.tanks.find(o => o.id === m.id); if (P.tank && tk && tk.alive && tk !== P.tank) g.ramTake(tk, P.tank, new THREE.Vector3(...m.p), Math.min(170, +m.d || 0)); break; }
       case 'respawn': { if (g.b10) { const s = g.b10.peerSlot(peer); if (!s || s.lives <= 0) break; } if (P.tank) this.removeTank(P.tank); if (P.hello) { if (m.model) { P.hello.model = m.model; P.hello.bp = m.bp || undefined; } else if (m.bp) P.hello.bp = m.bp; } /* a player may come back with an edited design */ this.spawnPuppet(peer, m.x, m.z, m.yaw); /* client picked its spawn (team base in PvP) */ this.send(peer, { t: 'you', id: P.tank.id }); this.sendRoster(); break; }
@@ -223,6 +225,19 @@ export class Coop {
     this.send(owner.remote, { t: 'rep', r });
   }
   sendKill(owner, reason) { this.send(owner.remote, { t: 'kill', reason }); }
+  // strikes, marks and messages (support.js). A strike is fired by the host and shown to everybody; the rest goes to the sender's team
+  sendSup(m) {
+    if (this.client) { this.send(0, { t: 'sup', ...m }); return; } const P = this.g.player; if (!P) return;
+    if (m.k === 'art' || m.k === 'air') this.events.push(['S', P.id, m.k, m.x, m.z, m.a, m.s]); else this.teamSup(P, m, this.g.playerName(), null);
+  }
+  teamSup(from, m, name, but) { for (const [peer, Q] of this.peers) if (Q.tank && peer !== but && Q.tank.team === from.team) this.send(peer, { ...m, t: 'sup', o: from.id, n: name }); }
+  hostSup(peer, P, m) {
+    const g = this.g, t = P.tank; if (!t || !t.alive || !COOL[m.k]) return; if (m.k !== 'chat' && ![m.x, m.z].every(v => Number.isFinite(v) && Math.abs(v) < 6000)) return;
+    const L = P.supAt || (P.supAt = {}), now = performance.now() / 1000; if (now - (L[m.k] ?? -999) < COOL[m.k] * 0.8) return; L[m.k] = now;
+    if (m.k === 'art' || m.k === 'air') { if (!Number.isFinite(m.a) || !Number.isInteger(m.s) || m.s < 1) return; const q = { k: m.k, x: m.x, z: m.z, a: m.a, s: m.s }; g.support.launch(t, q); this.events.push(['S', t.id, q.k, q.x, q.z, q.a, q.s]); return; }
+    if (!['mark', 'help', 'chat'].includes(m.k)) return; const q = { k: m.k, x: m.x, z: m.z, id: m.id, i: m.i, q: m.q };
+    if (g.player && t.team === g.player.team) g.support.take(t, q, P.name); else if (m.k !== 'chat') g.support.order(t, q); this.teamSup(t, q, P.name, peer);
+  }
   // pvp: no friendly fire
   friendly(owner, tk) { return ((this.host && this.pvp) || !!this.g.b10) && owner && owner !== tk && owner.team === tk.team; }
   onSpawnProjectile(owner, type, pos, vel, tracer) {
@@ -247,6 +262,7 @@ export class Coop {
         break;
       }
       case 'you': this.myId = m.id; break;
+      case 'sup': g.support.take(this.byId.get(m.o) || null, m, m.n); break;
       case 'roster': this.myId = m.you; this.syncRoster(m.l); break;
       case 'snap': this.clientSnap(m); break;
       case 'hit': {
@@ -265,7 +281,7 @@ export class Coop {
         const own = this.byId.get(m.o) || null, by = P.lastHitBy; P.lastHitBy = own || by; P.detonateOutside({ type: m.type, hw: m.hw ? BOOMS[m.hw - 1] || BOOMS[0] : null, pen: A.pen || 0, owner: own }, pt, A, rep); if (P.alive && !rep.modules.length) P.lastHitBy = by; if (rep.modules.length) g.playerHit(rep, null); break; }
       case 'ram': { const P = g.player; if (P && P.alive) g.ramTake(P, this.byId.get(m.o) || null, new THREE.Vector3(...m.p), m.d); break; }
       case 'rep': { const r = { ...m.r, target: (m.r.tid != null && this.byId && this.byId.get(m.r.tid)) || true };
-        if (m.r.p && m.r.d) { r.point = new THREE.Vector3().fromArray(m.r.p); r.dir = new THREE.Vector3().fromArray(m.r.d); }
+        if (m.r.p && m.r.d) { r.point = new THREE.Vector3().fromArray(m.r.p); r.dir = new THREE.Vector3().fromArray(m.r.d); } for (const k of ['nrm', 'rdir']) if (r[k]) r[k] = new THREE.Vector3(+r[k].x || 0, +r[k].y || 0, +r[k].z || 0);
         g.hitReport(r); break; }
       case 'lives': if (g.b10) g.b10.lives = m.n; break;
       case 'feed': if (m.q) { g.netFeed(m); break; } g.msg(m.k ? `${m.k} ⟶ ${m.v}` : `${m.v} hancur`, 2.5); break;
@@ -302,6 +318,7 @@ export class Coop {
     const g = this.g, W = g.world, S = W._netSaved; if (!S) return;
     for (const e of list) {
       const k = e[0];
+      if (k === 'S') { if (quiet || e[1] === this.myId) continue; g.support.launch(this.byId.get(e[1]) || null, { k: e[2], x: e[3], z: e[4], a: e[5], s: e[6] }); continue; }
       if (k === 's') { if (quiet || e[1] === this.myId) continue; this.cosmeticShot(e); continue; }
       const dir = new THREE.Vector3(e[2] || 0, 0.3, e[3] || 0); if (dir.lengthSq() < 0.1) dir.set(1, 0.3, 0); dir.normalize();
       if (k === 'b') { const b = W.blocks[e[1]]; if (b && b.alive) { S.removeBlock.call(W, b, dir, !quiet && e[4] === 1); W.dirty && W.dirty.clear(); } }

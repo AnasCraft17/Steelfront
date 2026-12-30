@@ -2,24 +2,42 @@
 import { S, save } from './config.js';
 import { setIcon } from './icons.js';
 
-export const BUTTONS = [ // mobile tank-game placement (fractions of the screen); sizes kept small so the view stays clear
-  { id: 'fire', label: 'TEMBAK', icon: 'fire', big: true, sz: 80, x: 0.885, y: 0.72 },
-  { id: 'mg', label: 'MG', icon: 'mg', hold: true, sz: 48, x: 0.76, y: 0.78 },
-  { id: 'sight', label: 'SIGHT', icon: 'sight', sz: 48, x: 0.955, y: 0.5 },
-  { id: 'zoom', label: 'ZOOM', icon: 'zoom', sz: 42, x: 0.8, y: 0.52 },
-  { id: 'look', label: 'BEBAS', icon: 'look', sz: 42, x: 0.878, y: 0.44 }, // free camera: look round while the gun stays where it was laid
-  { id: 'rkt', label: 'ROKET', icon: 'rocket', sz: 46, x: 0.79, y: 0.65 }, // the launcher added to a tank (only shown with one)
-  { id: 'smk', label: 'ASAP', icon: 'smoke', sz: 44, x: 0.715, y: 0.64 }, // smoke grenades (only shown with launchers)
-  { id: 'gearDown', label: 'GIGI −', icon: 'gearDown', sq: true, sz: 40, x: 0.28, y: 0.6 },
-  { id: 'gearUp', label: 'GIGI +', icon: 'gearUp', sq: true, sz: 40, x: 0.34, y: 0.6 },
-  { id: 'cam', label: 'KAMERA', icon: 'cam', sq: true, sz: 40, x: 0.03, y: 0.24 }, // left column under the pause button (the hit camera has the top right)
-  { id: 'engine', label: 'MESIN', icon: 'engine', sq: true, sz: 40, x: 0.03, y: 0.36 },
-  { id: 'spade', label: 'KAKI PENAHAN', icon: 'spadeDn', sq: true, sz: 40, x: 0.03, y: 0.6 }, // artillery: its rear support down / up (only shown with one)
-  { id: 'cmd', label: 'KOMANDAN', icon: 'cmdIn', sq: true, sz: 40, x: 0.03, y: 0.48 }, // the commander goes down into the turret / comes up (hatch.js)
+// the battle HUD is drawn for a screen of 1280 x 592 and scaled to fit; every button keeps its distance to the corner it belongs to
+export const uiScale = () => Math.max(0.46, Math.min(1.3, innerWidth / 1280, innerHeight / 592));
+let probe = null; // the phone's cut-out and rounded corners: [left, top, right, bottom] in px
+export const insets = () => { if (!probe) { probe = document.createElement('div'); probe.style.cssText = 'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; (document.body || document.documentElement).appendChild(probe); } const c = window.getComputedStyle ? getComputedStyle(probe) : {}, n = v => parseFloat(v) || 0; return [n(c.paddingLeft), n(c.paddingTop), n(c.paddingRight), n(c.paddingBottom)]; };
+// p: the middle in that drawing; r: belongs to the right edge, t: to the top (otherwise left / bottom); hud: only there when hud.js says so
+export const BUTTONS = [
+  { id: 'fire', label: 'TEMBAK', big: true, sz: 138, p: [1189, 505], r: 1 },
+  { id: 'zoom', label: 'ZOOM', icon: 'zoom', text: 'Zoom', sz: 72, p: [1187, 380], r: 1 },
+  { id: 'lock', label: 'KUNCI TARGET', icon: 'lock', text: 'Kunci', sz: 72, p: [1098, 411], r: 1 },
+  { id: 'mg', label: 'MG', icon: 'mg2', text: 'Senapan', hold: true, sz: 72, p: [1064, 501], r: 1 },
+  { id: 'smk', label: 'ASAP', icon: 'cloud', text: 'Asap', sz: 72, p: [974, 526], r: 1 }, // smoke grenades (only shown with launchers)
+  { id: 'art', label: 'ARTILERI', icon: 'strike', text: 'Artileri', sz: 72, p: [982, 438], r: 1 },
+  { id: 'air', label: 'SERANGAN UDARA', icon: 'plane', text: 'Udara', sz: 72, p: [1036, 358], r: 1 },
+  { id: 'drone', label: 'DRONE PENGINTAI', icon: 'quad', text: 'Drone', sz: 72, p: [1136, 298], r: 1 },
+  { id: 'rkt', label: 'ROKET', icon: 'rocket', text: 'Roket', sz: 72, p: [894, 455], r: 1 }, // the launcher added to a tank (only shown with one)
+  { id: 'sight', label: 'SIGHT', icon: 'arty', text: 'Bidik peta', sz: 72, p: [894, 455], r: 1 }, // howitzers and rocket lorries: the view from above
+  { id: 'chat', label: 'PESAN', icon: 'chat', text: 'Pesan', sq: true, sz: 54, h: 50, p: [1121, 221], r: 1, t: 1 },
+  { id: 'mark', label: 'TANDAI', icon: 'pin', text: 'Tandai', sq: true, sz: 54, h: 50, p: [1180, 221], r: 1, t: 1 },
+  { id: 'help', label: 'MINTA BANTUAN', icon: 'flag', text: 'Bantuan', sq: true, sz: 54, h: 50, p: [1239, 221], r: 1, t: 1 },
+  { id: 'look', label: 'KAMERA BEBAS', icon: 'eye', sq: true, sz: 46, p: [195, 35], t: 1 }, // free camera: look round while the gun stays where it was laid
+  { id: 'engine', label: 'MESIN', icon: 'engine', sq: true, sz: 46, p: [247, 35], t: 1 },
+  { id: 'cmd', label: 'KOMANDAN', icon: 'cmdIn', sq: true, sz: 46, p: [299, 35], t: 1 }, // the commander goes down into the turret / comes up (hatch.js)
+  { id: 'cam', label: 'KAMERA', icon: 'cam', sq: true, sz: 46, p: [351, 35], t: 1 }, // howitzers: from above / over the sights
+  { id: 'spade', label: 'KAKI PENAHAN', icon: 'spadeDn', sq: true, sz: 46, p: [403, 35], t: 1 }, // artillery: its rear support down / up (only shown with one)
+  { id: 'nitro', label: 'NITRO', icon: 'nitro', text: 'Nitro', sq: true, sz: 64, h: 58, p: [68, 329] },
+  { id: 'hullLock', label: 'KUNCI BODI', icon: 'padlock', text: 'Kunci bodi', sq: true, sz: 64, h: 58, p: [140, 329] },
+  { id: 'fire2', act: 'fire', label: 'TEMBAK (KIRI)', big: true, sz: 78, p: [275, 333] },
+  { id: 'cruise1', label: 'MAJU TERUS', icon: 'up', text: 'Maju', sq: true, sz: 66, h: 54, p: [275, 419] },
+  { id: 'cruise0', label: 'REM', icon: 'stop', text: 'Rem', sq: true, sz: 66, h: 54, p: [275, 479] },
+  { id: 'cruise2', label: 'MUNDUR TERUS', icon: 'down', text: 'Mundur', sq: true, sz: 66, h: 54, p: [275, 539] },
+  { id: 'gearUp', label: 'GIGI +', icon: 'gearUp', text: 'Gigi +', sq: true, sz: 60, h: 54, p: [342, 419] },
+  { id: 'gearDown', label: 'GIGI −', icon: 'gearDown', text: 'Gigi −', sq: true, sz: 60, h: 54, p: [342, 479] },
 ];
 export const PAD_ACTIONS = [
   ['fire', 'Tembak'], ['zoom', 'Zoom / sight'], ['mg', 'Senapan mesin'], ['ammo', 'Ganti amunisi'], ['cam', 'Kamera / aim'], ['look', 'Kamera bebas'], ['brake', 'Rem'], ['rkt', 'Roket tambahan'], ['smk', 'Granat asap'],
-  ['reload', 'Isi ulang'], ['pause', 'Jeda'], ['ext', 'Pemadam'], ['repair', 'Repair kit'], ['med', 'P3K'], ['gearUp', 'Gigi naik'], ['gearDown', 'Gigi turun'], ['cmd', 'Komandan masuk / keluar'], ['spade', 'Kaki penahan'],
+  ['reload', 'Isi ulang'], ['pause', 'Jeda'], ['ext', 'Pemadam'], ['repair', 'Repair kit'], ['med', 'P3K'], ['gearUp', 'Gigi naik'], ['gearDown', 'Gigi turun'], ['cmd', 'Komandan masuk / keluar'], ['spade', 'Kaki penahan'], ['lock', 'Kunci target'], ['nitro', 'Nitro'], ['art', 'Serangan artileri'], ['air', 'Serangan udara'], ['drone', 'Drone pengintai'],
 ];
 
 export class Input {
@@ -54,15 +72,15 @@ export class Input {
     const root = document.getElementById('touch');
     this.btnEls = {};
     for (const b of BUTTONS) {
-      const el = document.createElement('button'); el.className = 'tb' + (b.big ? ' big' : '') + (b.sq ? ' sq' : ''); el.style.setProperty('--sz', (b.sz || 58) + 'px'); el.dataset.id = b.id; if (b.icon) setIcon(el, b.icon, b.label); else el.textContent = b.label;
+      const el = document.createElement('button'); el.className = 'tb' + (b.big ? ' big' : '') + (b.sq ? ' sq' : ''); el.style.setProperty('--sz', (b.sz || 58) + 'px'); el.dataset.id = b.id; if (b.icon) setIcon(el, b.icon, b.label, b.text || ''); else { el.setAttribute('aria-label', b.label); el.classList.add('fb'); el.innerHTML = '<span class="fbIn"><svg viewBox="0 0 114 114" aria-hidden="true"><circle cx="57" cy="57" r="52"/><circle class="rl" cx="57" cy="57" r="52" pathLength="100" stroke-dasharray="100 200" transform="rotate(-90 57 57)"/></svg><img alt=""><b></b></span>'; }
       root.appendChild(el); this.btnEls[b.id] = el;
       el.addEventListener('pointerdown', e => {
         e.preventDefault(); e.stopPropagation(); this.touchUsed = true;
         if (this.editing) return; // the HUD editor handles touches while editing
         el.setPointerCapture(e.pointerId);
-        if (b.hold) { this.held[b.id] = true; el.classList.add('on'); } else { this.press(b.id); if (b.id === 'fire') this.held.fire = true; } // (held: a machine gun as the main weapon)
+        if (b.hold) { this.held[b.id] = true; el.classList.add('on'); } else { this.press(b.act || b.id); if (b.big) this.held.fire = true; } // (held: a machine gun as the main weapon)
       });
-      const up = e => { if (b.id === 'fire') this.held.fire = false; if (this.editing) return; if (b.hold) { this.held[b.id] = false; el.classList.remove('on'); } };
+      const up = e => { if (b.big) this.held.fire = false; if (this.editing) return; if (b.hold) { this.held[b.id] = false; el.classList.remove('on'); } };
       el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
     }
     this.layoutButtons();
@@ -73,19 +91,20 @@ export class Input {
     const jc = () => (S.hud && S.hud.joy) || {};
     const home = () => { const r = joy.getBoundingClientRect(), c = jc();
       if (c.x !== undefined) return { x: c.x * innerWidth - r.left, y: c.y * innerHeight - r.top };
-      return { x: Math.min(r.width * 0.42, 40 + 66 + 30), y: r.height - 66 - 18 }; };
-    const place = (x, y) => { ox = x; oy = y; const k = jc().s || 1; base.style.left = (x - 66) + 'px'; base.style.top = (y - 66) + 'px'; base.style.scale = k !== 1 ? String(k) : ''; };
+      const u = uiScale(), I = insets(); return { x: I[0] + 132 * u, y: r.height - I[3] - 118 * u }; };
+    const big = () => 98 * uiScale(), reach = () => 56 * uiScale(); // half the stick's plate; how far the knob goes
+    const place = (x, y) => { ox = x; oy = y; const k = jc().s || 1; base.style.left = (x - big()) + 'px'; base.style.top = (y - big()) + 'px'; base.style.scale = k !== 1 ? String(k) : ''; };
     this.resetStick = () => { const h = home(); place(h.x, h.y); knob.style.transform = ''; };
     this.resetStick(); addEventListener('resize', () => jid === null && this.resetStick());
     joy.addEventListener('pointerdown', e => {
       if (jid !== null) return; jid = e.pointerId; joy.setPointerCapture(jid); this.touchUsed = true;
       const r = joy.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-      if (Math.hypot(x - ox, y - oy) > 80) place(x, y);
+      if (Math.hypot(x - ox, y - oy) > big() * 1.25) place(x, y);
       move(e);
     });
     const move = e => {
       if (e.pointerId !== jid) return; const r = joy.getBoundingClientRect();
-      let dx = e.clientX - r.left - ox, dy = e.clientY - r.top - oy; const k = jc().s || 1, L = Math.hypot(dx, dy), M = 56 * k;
+      let dx = e.clientX - r.left - ox, dy = e.clientY - r.top - oy; const k = jc().s || 1, L = Math.hypot(dx, dy), M = reach() * k;
       if (L > M) { dx *= M / L; dy *= M / L; }
       knob.style.transform = `translate(${dx / k}px,${dy / k}px)`;
       this.drive.x = dx / M; this.drive.y = -dy / M;
@@ -105,16 +124,12 @@ export class Input {
     aim.addEventListener('pointerup', aend); aim.addEventListener('pointercancel', aend); aim.addEventListener('lostpointercapture', aend);
   }
   layoutButtons() {
-    const W = innerWidth, H = innerHeight;
-    document.getElementById('touch').style.setProperty('--bs', S.btnScale);
+    const W = innerWidth, H = innerHeight, u = uiScale(), I = insets(), root = document.documentElement; if (root.style.setProperty) root.style.setProperty('--u', u.toFixed(4) + 'px');
     for (const b of BUTTONS) {
-      // a camera / engine key the player had left in the top right (the old default) would sit on the hit camera
-      if ((b.id === 'cam' || b.id === 'engine') && S.layoutWT[b.id] && S.layoutWT[b.id].x > 0.7 && S.layoutWT[b.id].y < 0.32) delete S.layoutWT[b.id];
-      const el = this.btnEls[b.id], p = S.layoutWT[b.id] || b;
-      const k = (S.hud && S.hud[b.id] && S.hud[b.id].s) || 1, size = (b.sz || 58) * S.btnScale * k;
-      el.style.setProperty('--sz', (b.sz || 58) * k + 'px');
-      el.style.left = Math.max(4, Math.min(W - size - 4, p.x * W - size / 2)) + 'px';
-      el.style.top = Math.max(4, Math.min(H - size - 4, p.y * H - size / 2)) + 'px';
+      const el = this.btnEls[b.id], q = S.layoutWT[b.id], k = u * S.btnScale * ((S.hud && S.hud[b.id] && S.hud[b.id].s) || 1), w = b.sz * k, h = (b.h || b.sz) * k;
+      const x = q ? q.x * W : b.r ? W - I[2] - (1280 - b.p[0]) * u : I[0] + b.p[0] * u, y = q ? q.y * H : b.t ? I[1] + b.p[1] * u : H - I[3] - (592 - b.p[1]) * u;
+      el.style.setProperty('--k', k.toFixed(4) + 'px'); el.style.width = w + 'px'; el.style.height = h + 'px';
+      el.style.left = Math.max(2, Math.min(W - w - 2, x - w / 2)) + 'px'; el.style.top = Math.max(2, Math.min(H - h - 2, y - h / 2)) + 'px';
     }
   }
   setTouchVisible(on) { document.getElementById('touch').classList.toggle('hidden', !on); if (on) requestAnimationFrame(() => { this.layoutButtons(); this.resetStick(); }); }
@@ -122,7 +137,7 @@ export class Input {
   // ---------------- keyboard & mouse ----------------
   bindKeys() {
     const map = { Space: 'brake', KeyM: 'mg', Enter: 'fire' };
-    const press = { KeyR: 'reload', KeyC: 'cam', KeyB: 'look', KeyN: 'rkt', KeyJ: 'smk', KeyE: 'swap', KeyF: 'engine', KeyK: 'cmd', KeyL: 'spade', KeyG: 'gearUp', KeyT: 'gearDown', KeyX: 'ext', KeyH: 'repair', KeyV: 'med', KeyZ: 'zoom', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', Digit4: 'ammo4', KeyQ: 'ammo', Escape: 'pause', KeyP: 'pause', ShiftLeft: 'sight', ShiftRight: 'sight', Tab: 'sight' };
+    const press = { KeyR: 'reload', KeyC: 'cam', KeyB: 'look', KeyN: 'rkt', KeyJ: 'smk', KeyE: 'swap', KeyF: 'engine', KeyK: 'cmd', KeyL: 'spade', KeyG: 'gearUp', KeyT: 'gearDown', KeyX: 'ext', KeyH: 'repair', KeyV: 'med', KeyZ: 'zoom', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', Digit4: 'ammo4', KeyQ: 'ammo', KeyU: 'lock', KeyO: 'nitro', KeyY: 'hullLock', Digit5: 'art', Digit6: 'air', Digit7: 'drone', Digit8: 'fuel', Comma: 'mark', Period: 'help', Slash: 'chat', Escape: 'pause', KeyP: 'pause', ShiftLeft: 'sight', ShiftRight: 'sight', Tab: 'sight' };
     addEventListener('keydown', e => {
       if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
       if (e.code === 'Tab') e.preventDefault();

@@ -1,5 +1,6 @@
 // Tank: model splitting (hull / turret / mantlet / barrel / wheels / tracks), vehicle physics,
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
+import { shotOf } from './rounds.js';
 import { crewStep, freshCrew, backAtPost, manned, loadFactor, turretFactor, driveFactor } from './relief.js';
 import { setStock } from './m1.js';
 import { addPort, setupReload, startCycle, updateReload, loadElev, layWheels } from './breech.js';
@@ -1108,6 +1109,7 @@ export class Tank {
     }
     if (this.shiftT > 0) this.shiftT -= dt;
     const NI = this.NI, gTop = this.GEARS[this.gear] || this.GEARS[NI + 1];
+    if (this.nitroT > 0) this.nitroT -= dt; if (this.fuelT > 0) this.fuelT -= dt; // (support.js)
     const P = this.powerFactor();
     const dir = Math.sign(this.GEARS[this.gear] || 1);
     // ---- drivetrain: AGT1500-like turbine -> torque converter -> X1100 gearbox -> final drive -> sprocket
@@ -1123,7 +1125,7 @@ export class Tank {
     const tcs = this.M.tcStall || TC_STALL, tr = 1 + (tcs - 1) * Math.max(0, 1 - sr / TC_COUPLE); // converter torque multiplication (1 = clutch)
     const slow = Math.max(0, 1 - Math.abs(this.v) / 7);
     const climb = inGear ? Math.min(1, Math.max(0, Math.sin(this.pitch) * dir / 0.15)) * slow : 0; // 0 flat or downhill .. 1 on a slope of 15 % and more
-    this.engTorque = this.engineOn ? engineTorque(this.M.eng, nEng) * this.gp * P * (1 + LOW_TORQUE * slow + CLIMB_TORQUE * climb) : 0; // N·m at the gearbox input
+    this.engTorque = this.engineOn ? engineTorque(this.M.eng, nEng) * this.gp * P * (this.nitroT > 0 ? 1.5 : this.fuelT > 0 ? 1.18 : 1) * (1 + LOW_TORQUE * slow + CLIMB_TORQUE * climb) : 0; // N·m at the gearbox input
     let F = 0;
     if (inGear && P > 0) {
       const ratio = (RPM_MAX * Math.PI / 30) * SPROCKET_R / Math.abs(gTop); // overall reduction for this gear
@@ -2051,11 +2053,26 @@ export class Tank {
     const disc = b * b - cc; if (disc < 0) return false;
     const t = -b - Math.sqrt(disc); return t < maxT && -b + Math.sqrt(disc) > 0;
   }
+  // How well a round of this kind would do along this line, for the sight: 2 = goes through, 1 = about even or may glance off,
+  // 0 = no chance, null = nothing of armour there. The same order of plates as shellHit, without its effects
+  penChance(type, pen, p0, dir) {
+    const A = AMMO[type]; let best = null; if (A.kind === 'SM') return null;
+    for (const h of this.raycastPlates(p0, dir, 80).slice(0, 7)) {
+      const pl = h.plate; if (pl.type === 'crew') continue; const cos = Math.max(0.05, -dir.dot(h.nW)), a = Math.acos(Math.min(1, cos)) * 57.3;
+      const th = pl.t[h.face] * (pl.type === 'main' ? 1 + this.upg.armor * 0.04 : 1) * (A.kind === 'CE' && pl.ceMul ? pl.ceMul : 1), eff = pl.era ? th * Math.min(1.5, 1 / cos) : th / cos;
+      const slick = A.kind !== 'HE' && !(A.kind === 'KE' && th < 12); if (slick && a > A.ricT[1] - 1) return 0; const risky = slick && a > A.ricT[0] + 2;
+      if (pl.type === 'main') { const k = pen / Math.max(1, eff); return k > 1.12 ? risky ? 1 : 2 : k > 0.96 ? 1 : 0; }
+      best = 0; if (A.kind === 'HE') return 0; if (pl.type === 'ext') pen = A.kind === 'KE' ? pen - eff - 20 : pen * 0.6; else pen = A.kind === 'CE' && !pl.bolt ? pen * (pl.era ? 1 : 0.55) - eff : pen - eff; if (pen <= 0) return 0;
+    }
+    return best;
+  }
+  // how whole the vehicle is, in per cent: machinery and crew alike
+  condition() { let s = 0, n = 0; for (const k in this.modules) { s += Math.max(0, Math.min(100, this.modules[k].hp)); n++; } return !this.alive ? 0 : Math.round(s / Math.max(1, n)); }
   // Called by ballistics when a projectile reaches this tank. Returns {stop, ricochet, report}
   shellHit(proj, p0, dir, firstHit) {
     if (proj.type !== 'MG' && proj.owner && proj.owner.team !== this.team) this.hurt = true;
     const A = AMMO[proj.type];
-    const report = { target: this, type: proj.type, zone: firstHit.plate.zone, result: '', eff: 0, pen: proj.pen, angle: 0, modules: [] };
+    const report = { target: this, type: proj.type, zone: firstHit.plate.zone, result: '', eff: 0, pen: proj.pen, angle: 0, modules: [], shot: proj.type === 'MG' ? undefined : shotOf(proj) };
     let hits = this.raycastPlates(p0, dir, 80);
     let t0 = 0, manHit = null;
     for (let i = 0; i < hits.length && i < (manHit ? 9 : 6); i++) {
@@ -2073,7 +2090,7 @@ export class Tank {
       const angle = THREE.MathUtils.radToDeg(Math.acos(Math.min(1, cos)));
       let thick = pl.t[h.face] * (pl.type === 'main' ? 1 + this.upg.armor * 0.04 : 1) * (A.kind === 'CE' && pl.ceMul ? pl.ceMul : 1); // composite: stronger against shaped charges
       const eff = pl.era ? thick * Math.min(1.5, 1 / cos) : thick / cos; // ERA: the flyer plates' effect grows only a little with obliquity
-      report.zone = h.name ? h.name : pl.zone + (pl.id === 'hull' || pl.id === 'turret' ? ' ' + ({ f: 'depan', b: 'belakang', s: 'samping', u: 'atas', d: 'bawah' })[h.face] : ''); report.angle = angle; report.eff = eff; report.pen = proj.pen;
+      report.zone = h.name ? h.name : pl.zone + (pl.id === 'hull' || pl.id === 'turret' ? ' ' + ({ f: 'depan', b: 'belakang', s: 'samping', u: 'atas', d: 'bawah' })[h.face] : ''); report.angle = angle; report.eff = eff; report.pen = proj.pen; report.th = thick; report.nrm = h.nW.clone(); report.main = pl.type === 'main'; // (th, nrm: the plate itself, for the hit camera)
       // decal on the struck part
       // mark on the first visible surface along the shot (armour boxes are only the damage model)
       if (proj.type !== 'MG' && i === 0) this.addDecal(point, dir, proj.type === 'HE' ? 1.1 : A.kind === 'CE' ? 0.42 : 0.34, A.kind === 'HE' ? 'he' : 'hit', false, 3);

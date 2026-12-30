@@ -3,6 +3,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 190, title: "Tampilan tempur dan bidikan baru", items: [
+    "Tata letak, tombol, status tank, peta, amunisi, dan skor digambar ulang. Tata letak HUD Kustom lama dikembalikan ke awal, silakan atur lagi.",
+    "Bidikan baru: lingkaran yang melebar saat bergerak, peluang tembus, nama musuh, dan teropong bulat dengan skala jarak.",
+    "Tombol baru yang berfungsi: Artileri, Udara, Drone, Kunci target, Nitro, Bensin, Kunci bodi, Maju, Rem, Mundur, Tandai, Bantuan, dan Pesan.",
+    "Hit camera memperlihatkan peluru menembus pelat armor dalam gerak lambat, dengan bentuk sesuai jenis dan kalibernya.",
+    "Delapan belas kendaraan Perang Dunia II dibuat lebih detail, dan roda yang tembus pandang diperbaiki.",
+    "Komandan tidak lagi berputar 360° di palkanya.",
+  ] },
   { id: 189, title: "Delapan belas kendaraan Perang Dunia II baru", items: [
     "Jerman: Tiger I, Panzer III N, Panzer IV J, Maus, StuG III G, Hetzer, Jagdtiger, Sturmtiger, Brummbär, Sturer Emil, 10,5 cm leFH 18 auf 39H(f), dan Puma.",
     "Sekutu: IS-3, SU-100, M6, M36 Jackson, Churchill Mk VI, dan Cromwell.",

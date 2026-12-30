@@ -13,7 +13,7 @@ for (const id of ids) {
   const V = check(B.newBlueprint(id), id); if (!V) continue; const p = V.prof, s = p.design.stats, a = B.sanitizeBP(B.newBlueprint(id)), r = s.massT / REAL[id];
   ok(r > 0.75 && r < 1.3, `${id} mass ${s.massT.toFixed(1)} t, really ${REAL[id]} t`); ok(classOf(id) === 'old', id + ' class'); ok(p.modules.filter(m => m.crew).length >= 3, id + ' crew'); ok(p.crewAt && p.crewAt.commander, id + ' commander');
   ok(JSON.stringify(a) === JSON.stringify(B.sanitizeBP(a)), id + ' stable'); ok(a.tur.type === id && a.hull.cab === id, id + ' own hull and turret'); ok(p.plates.length > 3 && p.plates.some(q => q.part === (P.PACK[id].tur.cas ? 'hull' : 'turret')), id + ' plates');
-  let tris = 0; for (const k in V.parts) for (const { geo } of V.parts[k].geos) tris += (geo.index ? geo.index.count : geo.attributes.position.count) / 3; ok(tris < 135000, id + ' triangles ' + tris);
+  let tris = 0; for (const k in V.parts) for (const { geo } of V.parts[k].geos) tris += (geo.index ? geo.index.count : geo.attributes.position.count) / 3; ok(tris < 160000, id + ' triangles ' + tris);
   for (const [i, [k, [x, y]]] of Object.entries(B.LIMITS).entries()) if (process.argv[2] || (i + ids.indexOf(id)) % 5 === 0) for (const v of [x, y]) { const bp = B.newBlueprint(id); B.setK(bp, k, v); check(bp, id + ' ' + k + ' ' + v); }
   for (const add of [{ era: 'k1' }, { slat: true }, { app: 60 }, { spare: true, det: true, mg: true, smoke: true }, { noGun: true }]) { const bp = B.newBlueprint(id); bp.add = add; check(bp, id + ' ' + JSON.stringify(add)); }
   for (const g of ['m8', 'kwk40', 'm256']) { const bp = B.newBlueprint(id); if (bp.gun.id === g) continue; bp.gun.id = g; check(bp, id + ' gun ' + g); }

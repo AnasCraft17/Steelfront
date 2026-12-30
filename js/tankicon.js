@@ -37,12 +37,12 @@ function sprite(T, k, { flat = null, line = 'rgba(240,245,230,.85)' } = {}) {
 }
 
 export class TankIcon {
-  constructor(tank, R) {
+  constructor(tank, R, Rg = R) { // R: room for the hull all round, Rg: room for the gun
     this.t = tank; this.tint = {};
     const M = tank.M, ring = M.turretPivot.z, hull = tris(meshes(tank.hullMesh)), run = tris(this.runMeshes('L').concat(this.runMeshes('R'))), gun = tris(meshes(tank.barrelMesh));
     // scale: the hull may turn all the way round inside the ring, and the gun should fit too (a very long one is cut off)
     const b = bounds(hull.concat(run)), far = Math.hypot(Math.max(b.x1, -b.x0), Math.max(b.z1 - ring, ring - b.z0));
-    const kh = (R - 8) / Math.max(1, far), kg = gun.length ? (R - 6) / Math.max(1, bounds(gun).z1 - ring) : kh;
+    const kh = (R - 8) / Math.max(1, far), kg = gun.length ? (Rg - 6) / Math.max(1, bounds(gun).z1 - ring) : kh;
     this.k = Math.min(kh, Math.max(kg, kh * 0.72)); this.turret = sprite(tris(meshes(tank.turretMesh)), this.k);
     this.mantlet = sprite(tris(meshes(tank.mantletMesh)), this.k); this.gunT = gun;
   }

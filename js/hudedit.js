@@ -6,17 +6,17 @@ import { BUTTONS } from './input.js';
 export const PANELS = [
   { id: 'minimap', sel: '#minimap', label: 'Peta mini' },
   { id: 'dmg', sel: '#dmg', label: 'Status tank (turret & kerusakan)' },
-  { id: 'tele', sel: '#tele', label: 'Kecepatan / torsi' },
+  { id: 'tele', sel: '#tele', label: 'Kondisi, modul & kecepatan' },
   { id: 'compass', sel: '#compass', label: 'Kompas arah mata angin' },
   { id: 'topbar', sel: '#topbar', label: 'Mode & misi' },
   { id: 'bottomBar', sel: '#bottomBar', label: 'Amunisi' },
-  { id: 'consBar', sel: '#consBar', label: 'Pemadam / repair / P3K' },
+  { id: 'consBar', sel: '#consBar', label: 'Perbaiki / P3K / pemadam / bensin' },
   { id: 'hitCam', sel: '#hitCam', label: 'Hit camera' },
   { id: 'feed', sel: '#feed', label: 'Daftar kejadian (kill feed)' },
-  { id: 'pauseBtn', sel: '#pauseBtn', label: 'Tombol jeda' },
+  { id: 'pauseBtn', sel: '#sysBar', label: 'Tombol jeda, pengaturan & suara' },
 ];
 const JOY = { id: 'joy', label: 'Joystick' };
-const NAMES = { fire: 'Tembak', mg: 'Senapan mesin', sight: 'Sight', zoom: 'Zoom', gearDown: 'Gigi turun', gearUp: 'Gigi naik', cam: 'Kamera (orang ketiga / aim)', engine: 'Mesin', cmd: 'Komandan masuk / keluar', spade: 'Kaki penahan', look: 'Kamera bebas', rkt: 'Roket tambahan', smk: 'Granat asap' };
+const NAMES = { fire: 'Tembak', mg: 'Senapan mesin', sight: 'Sight', zoom: 'Zoom', gearDown: 'Gigi turun', gearUp: 'Gigi naik', cam: 'Kamera (orang ketiga / aim)', engine: 'Mesin', cmd: 'Komandan masuk / keluar', spade: 'Kaki penahan', look: 'Kamera bebas', rkt: 'Roket tambahan', smk: 'Granat asap', lock: 'Kunci target', art: 'Serangan artileri', air: 'Serangan udara', drone: 'Drone pengintai', chat: 'Pesan cepat', mark: 'Tandai', help: 'Minta bantuan', nitro: 'Nitro', hullLock: 'Kunci bodi', fire2: 'Tembak (kiri)', cruise1: 'Maju terus', cruise0: 'Rem', cruise2: 'Mundur terus' };
 
 const cfg = id => (S.hud[id] = S.hud[id] || {});
 export const hudScale = id => (S.hud && S.hud[id] && S.hud[id].s) || 1;

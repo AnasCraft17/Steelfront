@@ -165,6 +165,7 @@ export const crewWarm = () => RIG ? ['crew', 'dmg', 'dead'].map(k => { const o =
 let BINO = null;
 const binoMesh = () => { if (!BINO) { const c = (r0, r1, l, x, z) => { const g = new THREE.CylinderGeometry(r1, r0, l, 10); g.rotateX(Math.PI / 2); g.translate(x, 0, z); return g; }, L = [c(0.019, 0.026, 0.1, 0.034, 0.05), c(0.019, 0.026, 0.1, -0.034, 0.05), c(0.014, 0.014, 0.05, 0.032, -0.02), c(0.014, 0.014, 0.05, -0.032, -0.02), c(0.01, 0.01, 0.07, 0, 0.03)]; BINO = join(L); } return new THREE.Mesh(BINO, mat('bino', () => new THREE.MeshStandardMaterial({ color: 0x15160f, roughness: 0.6 }))); };
 const join = L => { const n = L.reduce((a, g) => a + g.toNonIndexed().attributes.position.count, 0), P = new Float32Array(n * 3), N = new Float32Array(n * 3); let o = 0; for (const g0 of L) { const g = g0.toNonIndexed(); P.set(g.attributes.position.array, o); N.set(g.attributes.normal.array, o); o += g.attributes.position.array.length; } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); return g; };
+const TWIST = 65 * D2R; // how far the commander turns in his hatch to either side
 const LOOKS = { commander: 75, mg: 60, gunner: 55, driver: 55, loader: 70, sit: 75 }; // how far a head turns (degrees)
 export class CrewView {
   constructor(tank) {
@@ -207,7 +208,8 @@ export class CrewView {
     if (foe) { const dx = foe.pos.x - T.pos.x, dz = foe.pos.z - T.pos.z; dist = Math.hypot(dx, dz); brg = wrap(Math.atan2(dx, dz) - base); pit = clamp(-Math.atan2((foe.y || 0) + 1.2 - ((T.y || 0) + 2.4), dist) / D2R, -30, 25); c.seen += h; } else c.seen = 0;
     let P = POSES[q.pose], by = 0;
     if (q.pose === 'commander') { // turns in his hatch to the enemy; further away he takes the glasses
-      by = foe ? brg : 0.35 * Math.sin(now * 0.17 + s.id); c.by += wrap(clamp(wrap(by - c.by), -1.5 * h, 1.5 * h)); by = c.by;
+      // (he stands in one place: his body turns to either side only as far as a man can, the head does the rest; never right round. An enemy straight behind: he stays on the side he is on)
+      by = foe ? clamp(Math.abs(brg) > 2.6 && c.by ? Math.abs(brg) * Math.sign(c.by) : brg, -TWIST, TWIST) : 0.3 * Math.sin(now * 0.17 + s.id); c.by += clamp(by - c.by, -1.1 * h, 1.1 * h); by = c.by;
       c.bino = mv(c.bino, foe && dist > 70 && since > 1.5 && c.seen > 0.8 && now % 13 < 9 && Math.abs(wrap(brg - c.by)) < 0.5 ? 1 : 0, 2.4); P = mix(P, POSES.bino, ease(c.bino)); c.glass.visible = c.bino > 0.75 && !s.far; if (jolt > 0.02) P = mix(P, POSES.duck, Math.min(1, jolt * 1.1));
       if (cf > 0) { // down into the turret: the left hand holds the rim, the right one the handle inside the lid, which it pulls over him; both stay within the ring
         const w = grasp(cf), a = lidOpen(cf), D = T.M.lid, l = D.r + 0.045 + D.r * HANDLE, hx = D.p.x / K, hy = D.p.y / K, hz = D.p.z / K, y0 = q.p[1] / K - sink; by = c.by * (1 - ease(Math.min(1, cf * 5))); c.glass.visible = false; const B0 = mix(P, POSES.commander, Math.min(1, cf * 6)), yw = q.yaw + by;

@@ -33,7 +33,7 @@ export const GFX_FIELDS = [
 const defaults = () => ({
   preset: guessPreset(),
   gfx: { ...PRESETS[guessPreset()] },
-  sens: 1, btnScale: 1, invert: false, gearMode: 'auto',
+  sens: 1, btnScale: 1, mute: 0, hudV: 0, invert: false, gearMode: 'auto',
   lang: 'id', // id / en / ru (i18n.js)
   vol: 0.8, music: 0.4, bgm: 1, intro: 1, voice: 1, radio: 1, cmdDir: 1, realistic: 0, // realistic: no enemies on the minimap; the commander talks you onto them
   // radio: the crew sounds over a military radio set (band-limited, clipped, hiss, squelch)
@@ -90,6 +90,9 @@ if (oldAmmo) {
   fill(24, k => L[k] - R[k], k => { L[k]++; });                  // ... and the hull
   S.ammoV = 2;
 }
+
+// the new battle HUD (every element has another place): a layout made for the old one is put aside, not lost
+if (S.hudV !== 2) { if (Object.keys(S.layoutWT || {}).length || Object.keys(S.hud || {}).length) S.hudOld = { layoutWT: S.layoutWT, hud: S.hud }; S.layoutWT = {}; S.hud = {}; S.hudV = 2; }
 
 export const saveHooks = []; // e.g. the cloud account uploads the progress shortly after each save
 export function save() {

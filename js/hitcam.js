@@ -8,8 +8,10 @@
 import * as THREE from 'three';
 import { crewInner, crewState, crewFall, crewWarm, crewSink } from './crew.js';
 import { sinkAt } from './hatch.js';
+import { HitFilm } from './hitfilm.js';
+import { roundInfo } from './rounds.js';
 
-const LAYER = 5, LIFE = 4.2, KILL = 6.6, T_IN = 1.3, T_THRU = 1.1; // KILL: the kill camera's length; T_IN the shell's flight, T_THRU its way through (s)
+const LAYER = 5, LIFE = 4.2, KILL = 6.6, T_IN = 1.3, T_THRU = 1.1; // KILL: the kill camera's length; T_IN the shell's flight, T_THRU its way through (s); hitfilm.js adds the time the shell needs for the plate
 const COL = { ok: 0x9aa4a8, dmg: 0xffc23a, dead: 0xff3b2f, crew: 0x6fb6ff };
 
 export class HitCam {
@@ -32,6 +34,7 @@ export class HitCam {
   warm(renderer) {
     if (this.warmed) return; this.warmed = true;
     const grp = new THREE.Group(), box = new THREE.BoxGeometry(1, 1, 1), edges = new THREE.EdgesGeometry(box);
+    grp.add(...HitFilm.warm());
     const mats = [this.ghost, this.ricMat, this.shellMat, this.spallMat, ...Object.values(this.mats)];
     for (const m of mats) grp.add(new THREE.Mesh(box, m));
     for (const m of [...Object.values(this.edge), ...Object.values(this.edgeFaint)]) grp.add(new THREE.LineSegments(edges, m));
@@ -55,7 +58,7 @@ export class HitCam {
   // kill: a man or the tank died of it; by: who shot the player's own tank
   show(r, kill = false, by = null) {
     const T = r.target; if (!T || T === true || !T.root || !r.point || !r.dir || !this.el) return;
-    if (this.kill && this.t > KILL - T_IN - T_THRU - 1 && !kill && this.T && this.T.root.parent) return; // (a kill is shown to its end before an ordinary hit)
+    if (this.kill && this.t > 2.9 && !kill && this.T && this.T.root.parent) return; // (a kill is shown to its end before an ordinary hit)
     this.clear(); this.kill = kill; this.e = 0; this.flips = []; this.fall = [];
     T.root.updateMatrixWorld(true);
     const inv = T.root.matrixWorld.clone().invert();
@@ -82,6 +85,9 @@ export class HitCam {
       m.position.set((M.min[0] + M.max[0]) / 2, (M.min[1] + M.max[1]) / 2, (M.min[2] + M.max[2]) / 2); m.renderOrder = 3;
       (T.frames[M.part] || T.body).add(m); this.boxes.push(m);
     }
+    // the round's way through the plate, in slow motion (not for machine guns, blasts beside the tank and men in the open)
+    this.ff = r.type !== 'MG' && r.type !== 'SMOKE' && r.th > 0 && /^(Tembus|Tidak tembus|Ricochet|Tertahan|Ledakan)/.test(r.result || '') ? new HitFilm(this, r, inv, kill) : null;
+    this.tl = this.ff ? kill ? [1.0, 1.7, 1.0] : [0.45, 1.25, 0.8] : [T_IN, 0, T_THRU];
     // the shell: a bright rod from 4 m out to the impact, on through the armour when it penetrated
     const pen = r.result === 'Tembus', ric = r.result && r.result.startsWith('Ricochet');
     const rod = (a, b, rad, mat) => { const d = b.clone().sub(a), L = d.length(); if (L < 1e-3) return; const c = put(new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, L, 6), mat)); c.position.copy(a).addScaledVector(d, 0.5); c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); c.renderOrder = 4; grp.add(c); return c; };
@@ -101,34 +107,36 @@ export class HitCam {
     // the tank's own meshes, drawn with the ghost material; and every object, for the visibility fix in render()
     this.ghosted = []; this.all = [];
     this.outs = T.crewV ? T.crewV.list.map(c => c.m) : []; T.root.traverse(o => { if (o.userData.crew) return; this.all.push(o); if (o.isMesh && !o.userData.hc && !o.userData.crew && o.material && !o.material.isLineBasicMaterial && o.material !== this.shellMat && o.material !== this.spallMat && o.material !== this.ricMat) this.ghosted.push(o); });
-    if (kill) { // slowly: the shell flies in, then its way through and the fragments grow out of the hole
+    if (kill || this.ff) { // slowly: the shell flies in, then its way through and the fragments grow out of the hole
       const inn = this.inner = new THREE.Group(); inn.position.copy(this.lp); inn.layers.set(LAYER); for (const c of grp.children.slice(1)) { inn.add(c); c.position.sub(this.lp); } inn.scale.setScalar(1e-3); grp.add(inn);
-      const sh = this.shell = put(new THREE.Group()), body = put(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.42, 10), this.ricMat)), tip = put(new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.24, 10), this.shellMat)); tip.position.y = 0.33; sh.add(body, tip); if (r.type === 'MG') sh.scale.setScalar(0.35); sh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), this.ld); grp.add(sh);
-      const w = new THREE.Vector3(), w0 = this.lp.clone().applyMatrix4(T.root.matrixWorld); for (const f of this.flips) { f.o.getWorldPosition(w); if (f.man) w.y += 0.6; f.at = T_IN + 0.12 + Math.min(1, w.distanceTo(w0) / 3.4) * T_THRU * 0.85; }
+      const sh = this.shell = put(new THREE.Group()), body = put(new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.42, 10), this.ricMat)), tip = put(new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.24, 10), this.shellMat)); tip.position.y = 0.33; sh.add(body, tip); if (r.type === 'MG') sh.scale.setScalar(0.35); sh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), this.ld); grp.add(sh); if (this.ff) { sh.visible = false; this.ff.build(grp, put, pen, ric); this.all = this.all.filter(o => o !== this.rodIn); if (this.rodIn) this.rodIn.scale.set(0.4, 1, 0.4); }
+      const w = new THREE.Vector3(), w0 = this.lp.clone().applyMatrix4(T.root.matrixWorld); for (const f of this.flips) { f.o.getWorldPosition(w); if (f.man) w.y += 0.6; f.at = this.tl[0] + this.tl[1] + 0.08 + Math.min(1, w.distanceTo(w0) / 3.4) * this.tl[2] * 0.85; }
       this.flips.sort((a, b) => a.at - b.at);
     }
     // caption
     const col = pen ? '#7dff8a' : ric ? '#ffd24a' : '#ff8a6a';
     const title = pen ? 'TEMBUS' : ric ? 'RICOCHET' : r.result === 'Meleset' ? 'MELESET' : 'TIDAK TEMBUS';
+    const rnd = r.shot ? `<small>${roundInfo(r.shot).name}</small>` : ''; // the round's own kind and calibre
     const mods = (r.modules || []).slice(0, 4).map(m => `<div>${m}</div>`).join('');
-    this.txt.innerHTML = `<b style="color:${col}">${title}</b><small>${r.zone || ''}${r.eff ? ' · ' + Math.round(r.eff) + ' mm' : ''}${r.pen > 0 ? ' / pen ' + Math.round(r.pen) + ' mm' : ''}</small>${mods}`;
+    this.txt.innerHTML = `<b style="color:${col}">${title}</b><small>${r.zone || ''}${r.eff ? ' · ' + Math.round(r.eff) + ' mm' : ''}${r.pen > 0 ? ' / pen ' + Math.round(r.pen) + ' mm' : ''}</small>${rnd}${mods}`;
     this.el.classList.remove('hidden'); this.el.style.opacity = 1;
     this.el.classList.toggle('kill', !!kill); this.el.classList.toggle('own', !!kill && !!T.isPlayer && !T.alive);
     if (kill) { const men = r.men || [], gone = !T.alive, who = by && by !== T && by.name ? by.name : '';
-      this.cap = [`<b style="color:#ff5a48">${gone ? 'TANK HANCUR' : 'KRU TEWAS'}</b><small>${r.zone || ''}${gone && T.knockReason ? ' · ' + T.knockReason : ''}</small>${T.isPlayer && who ? `<div>Ditembak oleh ${String(who).replace(/[<>&]/g, '')}</div>` : ''}`, men]; this.txt.innerHTML = `<b style="color:${pen || r.result === 'Kru tertembak' ? '#7dff8a' : col}">${r.type === 'MG' ? 'SENAPAN MESIN' : pen ? 'TEMBUS' : title}</b>`; }
-    this.t = kill ? KILL : LIFE; this.ang = 0; this.side = ric; // a ricochet is seen from the side, so the bounce shows
+      this.cap = [`<b style="color:#ff5a48">${gone ? 'TANK HANCUR' : 'KRU TEWAS'}</b><small>${r.zone || ''}${gone && T.knockReason ? ' · ' + T.knockReason : ''}</small>${T.isPlayer && who ? `<div>Ditembak oleh ${String(who).replace(/[<>&]/g, '')}</div>` : ''}`, men]; this.txt.innerHTML = `<b style="color:${pen || r.result === 'Kru tertembak' ? '#7dff8a' : col}">${r.type === 'MG' ? 'SENAPAN MESIN' : pen ? 'TEMBUS' : title}</b>${rnd}`; }
+    this.t = kill ? KILL + (this.ff ? 1.4 : 0) : this.ff ? 5 : LIFE; if (this.ff && !kill) { this.cap = [this.txt.innerHTML, []]; this.txt.innerHTML = rnd; } this.ang = 0; this.side = ric; // a ricochet is seen from the side, so the bounce shows
   }
   // the kill camera's film: called with the seconds since its start
   film(e) {
-    const a = Math.min(1, e / T_IN), u = a * a * (3 - 2 * a) * 0.55 + a * 0.45; this.shell.visible = e < T_IN; this.shell.position.copy(this.lp).addScaledVector(this.ld, -11 * (1 - u) - 0.4); if (this.rodIn) this.rodIn.visible = e >= T_IN * 0.98;
-    const q = Math.min(1, Math.max(0, (e - T_IN) / T_THRU)); this.inner.visible = q > 0; this.inner.scale.setScalar(Math.max(1e-3, 1 - (1 - q) ** 2));
+    const [tIn, tArm, tThru] = this.tl, T1 = tIn + tArm; if (this.ff) this.ff.step(e, tIn, tArm, tThru);
+    const a = Math.min(1, e / tIn), u = a * a * (3 - 2 * a) * 0.55 + a * 0.45; this.shell.visible = !this.ff && e < tIn; this.shell.position.copy(this.lp).addScaledVector(this.ld, -11 * (1 - u) - 0.4); if (this.rodIn) this.rodIn.visible = e >= (this.ff ? T1 + 0.25 : tIn * 0.98);
+    const q = Math.min(1, Math.max(0, (e - T1) / tThru)); this.inner.visible = q > 0; this.inner.scale.setScalar(Math.max(1e-3, 1 - (1 - q) ** 2));
     while (this.flips.length && e >= this.flips[0].at) { const f = this.flips.shift(); if (f.man) { crewState(f.o, 'dead'); this.fall.push({ o: f.o, at: e }); if (f.box) f.box.material = this.edgeFaint.dead; } else { f.o.material = this.mats.dead; f.o.traverse(o => { if (o.isLineSegments) o.material = this.edge.dead; }); } }
     for (const f of this.fall) if (f.u !== 1) { f.u = Math.min(1, (e - f.at) / 0.7); crewFall(f.o, f.u); }
-    if (this.cap && e > T_IN + T_THRU) { this.txt.innerHTML = this.cap[0] + this.cap[1].map(m => `<div style="color:#ff9a8a">✕ ${m}</div>`).join(''); this.cap = null; }
+    if (this.cap && e > (this.kill ? T1 + tThru : T1 - 0.3)) { this.txt.innerHTML = this.cap[0] + this.cap[1].map(m => `<div style="color:#ff9a8a">✕ ${m}</div>`).join(''); this.cap = null; }
   }
   clear() {
     if (this.T) this.T.root.traverse(o => o.layers.disable(LAYER));
-    if (this.group) { this.group.parent && this.group.parent.remove(this.group); this.group.traverse(o => o.geometry && o.geometry.dispose()); } this.inner = this.shell = null; this.flips = []; this.fall = []; this.cap = null; this.kill = false;
+    if (this.group) { this.group.parent && this.group.parent.remove(this.group); this.group.traverse(o => o.geometry && o.geometry.dispose()); } this.inner = this.shell = this.ff = null; this.flips = []; this.fall = []; this.cap = null; this.kill = false;
     if (this.boxes) for (const m of this.boxes) { m.parent && m.parent.remove(m); m.traverse(o => o.geometry && !o.userData.shared && o.geometry.dispose()); if (m.userData.man) m.userData.man.dispose(); }
     this.group = null; this.boxes = null; this.T = null; this.ghosted = this.all = null;
   }
@@ -141,13 +149,14 @@ export class HitCam {
     if (rect.width < 10) return;
     const x = rect.left - cv.left, y = cv.bottom - rect.bottom, w = rect.width, h = rect.height;
     // camera: on the side the shell came from, a little above, circling slowly around the impact
-    this.e += dt; if (this.kill && this.shell) this.film(this.e);
+    this.e += dt; if (this.shell) this.film(this.e);
     const T = this.T; T.root.updateMatrixWorld(true);
     this.ang += dt * 0.35;
     const back = this.side ? new THREE.Vector3().crossVectors(this.ld, new THREE.Vector3(0, 1, 0)).add(this.ld.clone().multiplyScalar(-0.35)) : this.ld.clone().negate();
     back.y = Math.max(0.25, back.y + 0.35); back.normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), Math.sin(this.ang) * 0.6);
     const focus = this.lp.clone().lerp(new THREE.Vector3(0, 1.6, 0), 0.5);
     const near = this.kill ? 13.5 - 5.5 * Math.min(1, Math.max(0, (this.e - 0.3) / 2.2)) : this.side ? 14 : 13, eye = focus.clone().addScaledVector(back, near); if (this.kill) eye.addScaledVector(new THREE.Vector3().crossVectors(this.ld, new THREE.Vector3(0, 1, 0)).normalize(), 0.55 * near); // (the kill camera stands to one side of the shot)
+    if (this.ff) this.ff.camera(this.e, this.tl, eye, focus); // (close to the plate while the round works on it)
     this.cam.position.copy(eye.applyMatrix4(T.root.matrixWorld)); this.cam.lookAt(focus.applyMatrix4(T.root.matrixWorld));
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
     // x-ray: the tank's own meshes see-through for this render only (their materials are put back after)

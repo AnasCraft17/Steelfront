@@ -42,6 +42,7 @@ const HARD = [0.3, 1, 0.15, 0, 0.75, 1, 0, 0.4, 0.05, 0.1], hardOf = i => HARD[i
 import { AI } from './ai.js';
 import { TestMode } from './testmode.js';
 import { Input, PAD_ACTIONS } from './input.js';
+import { Support } from './support.js';
 import { HUD } from './hud.js';
 import { HitCam } from './hitcam.js';
 import { crewInner, setCrewModels } from './crew.js';
@@ -182,6 +183,7 @@ class Game {
     this.hudEdit = new HudEditor(this.input);
     this.coop = new Coop(this);
     this.parts = new LooseParts(this); this.casings = new Casings(this);
+    this.support = new Support(this);
     this.hud = new HUD(this); this.hud.buildMinimap(this.terrain);
     this.hitCam = new HitCam(this);
     this.coarse = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
@@ -348,6 +350,8 @@ class Game {
     $('selTime').value = '13'; $('selWeather').value = 'clear'; this.drawMaps();
     // pause
     $('pauseBtn').onclick = () => this.setPaused(true);
+    $('setBtn').onclick = () => { if (this.running) { this.setPaused(true); $('pSettings').click(); } };
+    $('sndBtn').onclick = () => { CFG.mute = CFG.mute ? 0 : 1; save(); this.audio.setVolumes(); this.hud.drawSound(); this.msg(CFG.mute ? 'Suara mati' : 'Suara hidup', 1.2); };
     this.bindCoopUI();
     $('pResume').onclick = () => this.setPaused(false);
     $('pWs').onclick = () => this.openWorkshopInGame(); $('pSwap').onclick = () => this.openSwitch();
@@ -415,6 +419,7 @@ class Game {
     const snap = () => { const o = {}; for (const k of SYNC_KEYS) o[k] = JSON.parse(JSON.stringify(CFG[k])); return o; };
     let quiet = false, timer = 0, choosing = null;
     const apply = d => {
+      if (d.hudV !== 2) d = { ...d, hud: undefined, layoutWT: undefined, hudV: undefined }; // (a layout made for the old HUD)
       for (const k of SYNC_KEYS) if (d[k] !== undefined) { if (typeof CFG[k] === 'object' && CFG[k] && !Array.isArray(CFG[k])) Object.assign(CFG[k], d[k]); else CFG[k] = d[k]; }
       quiet = true; this.techStart(d); quiet = false; LS('steelfront.dirty', null);
       $('inpName').value = CFG.profile.name; this.drawAccount();
@@ -501,6 +506,7 @@ class Game {
   // (another screen: the HUD editor closes with the changes kept, e.g. when the battle ends while the player is still editing)
   hideScreens() { if (this.hudEdit && this.hudEdit.on) { this.layoutReturn = false; this.hudEdit.setEditing(false); } document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden')); }
   msg(t, d) { this.hud.msg(t, d); }
+  playerName() { return CFG.profile.name || 'Anda'; }
   // ---------------------------------------------------------------- menu backdrop
   // the vehicle the player has chosen in the garage, in its paint and with its bushes
   menuScene() {
@@ -689,7 +695,7 @@ class Game {
     this.homes = null; this.supOn = false; // the base of the modes without teams: where the player started
     const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
     P.manual = CFG.gearMode === 'manual'; this.player = P; this.stress = 0; this.audio.mood = 'c'; this.crewVoice('ready', 1200);
-    this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1; this.look = null;
+    this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1; this.look = null; this.support.reset();
     if (mode === 'training') {
       this.targets = [[180, 512], [30, 528], [-170, 515], [-470, 525]].map(([x, z]) => this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }));
       this.objective = () => `Target tersisa: ${this.tanks.filter(t => t.team === 1 && t.alive).length}/4 · amunisi tak terbatas`;
@@ -801,8 +807,8 @@ class Game {
         put('sbA', String(q[0])); put('sbB', String(q[1])); put('sbT', `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`); $('sbT').classList.toggle('last', sec <= 60);
         el.classList.toggle('me0', me === 0); el.classList.toggle('me1', me === 1); el.classList.toggle('ten', ten);
         const max = ten ? SIZE10 * LIVES10 : q[2] || 1, v = ten ? [q[4], q[5]] : [q[0], q[1]]; // 10 vs 10: tanks left; otherwise: the way to the target
-        $('sbFA').style.transform = `scaleX(${Math.min(1, v[0] / max)})`; $('sbFB').style.transform = `scaleX(${Math.min(1, v[1] / max)})`;
-        put('sbNA', ten ? String(q[4]) : ''); put('sbNB', ten ? String(q[5]) : ''); put('sbM', ten ? 'SISA TANK' : `TARGET ${q[2]}`);
+        el.querySelectorAll('.pp').forEach((e, i) => { const n = Math.min(10, Math.ceil(10 * v[i] / max)), l = e.children.length; [...e.children].forEach((p, j) => p.classList.toggle('f', (i ? j : l - 1 - j) < n)); }); // (they empty towards the clock's far side)
+        put('sbM', ten ? `SISA TANK ${q[4]} – ${q[5]}` : `TARGET ${q[2]}`);
         if (ten) [...$('sbL').children].forEach((e, i) => e.classList.toggle('off', i >= L));
       }
     }
@@ -834,7 +840,7 @@ class Game {
     this.coop.send(-1, { t: 'feed', k: k ? k.name : '', v: t.name }); this.msg(k ? `${k.name} ⟶ ${t.name}` : `${t.name} hancur`, 2.5);
     if (S.score[0] >= S.target || S.score[1] >= S.target) this.pvpEnd(S.score[0] >= S.target ? 0 : 1);
   }
-  netFeed(m) { const e = x => String(x).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]), c = i => m.q[i] === this.coop.myTeam ? 'a' : 'k'; this.hud.feed(m.k ? `<span class="${c(0)}">${e(m.k)}</span> ▸ <span class="${c(1)}">${e(m.v)}</span>` : `<span class="${c(1)}">${e(m.v)}</span> hancur`); }
+  netFeed(m) { const e = x => String(x).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]), c = i => m.q[i] === this.coop.myTeam ? 'a' : 'k'; this.hud.feed(m.k ? `<span class="${c(0)}">${e(m.k)}</span> <i>menghancurkan</i> <span class="${c(1)}">${e(m.v)}</span>` : `<span class="${c(1)}">${e(m.v)}</span> hancur`); }
   pvpEnd(w) { this.ended = true; this.coop.send(-1, { t: 'end', w }); this.msg(w < 0 ? 'Seri' : `Tim ${w === 0 ? 'Biru' : 'Merah'} menang`, 3); setTimeout(() => this.finish(w === 0, w < 0), 2500); }
   startCoopClient(m) { this._coopInit = m; this.startMode('coopc'); this._coopInit = null; }
   selectShell(k) {
@@ -862,7 +868,7 @@ class Game {
     { // kill feed
       const nm = o => o ? (o === this.player ? (CFG.profile.name || 'Anda') : o.name || (o.team === 0 ? 'Sekutu' : 'Musuh')) : null, cls = o => o && o.team === (this.player ? this.player.team : 0) ? 'a' : 'k';
       const esc = x => String(x).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]);
-      this.hud.feed(killer && killer !== t ? `<span class="${cls(killer)}">${esc(nm(killer))}</span> ▸ <span class="${cls(t)}">${esc(nm(t))}</span>` : `<span class="${cls(t)}">${esc(nm(t))}</span> hancur · ${esc(reason)}`);
+      this.hud.feed(killer && killer !== t ? `<span class="${cls(killer)}">${esc(nm(killer))}</span> <i>menghancurkan</i> <span class="${cls(t)}">${esc(nm(t))}</span>` : `<span class="${cls(t)}">${esc(nm(t))}</span> hancur · ${esc(reason)}`);
     }
     if (this.mode === 'pvp' && (t.isPlayer || t.remote || this.b10)) this.pvpKill(t);
     if (t === this.player) {
@@ -1017,7 +1023,10 @@ class Game {
         case 'sight': if (P.M.howitzer) { this.setView(this.view === 'arty' || this.view === 'gunner' ? 'third' : 'arty'); break; } this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break;
         case 'cam': case 'view': if (this.view === 'arty') { CFG.artyCam = CFG.artyCam === 'drone' ? 'ir' : 'drone'; save(); this.audio.click(); this.msg(CFG.artyCam === 'drone' ? 'Kamera drone analog' : 'Kamera inframerah', 1.5); break; } if (P.M.howitzer) { this.setView(this.view === 'gunner' ? 'arty' : 'gunner'); break; } this.setView(this.view === 'gunner' || this.view === 'arty' ? 'third' : 'gunner'); break; // only third person + aim (gunner sight)
         case 'look': if (this.look) this.endLook(); else this.startLook(P); this.audio.click(); break;
-        case 'zoom': if (this.view === 'arty') { this.artyH = this.artyH > 200 ? 130 : this.artyH > 100 ? 70 : 240; break; } if (this.view === 'gunner') { const Z = aimSteps(P), n = Z.find(z => z > this.zoom + 0.5) || Z[0]; if (n !== this.zoom) this.msg(`Aim ${n}x`, 1); this.zoom = n; } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.camDist = this.camDist > 10 ? 7 : 13; break;
+        case 'lock': this.support.toggleLock(); break; case 'hullLock': this.support.toggleHull(); break; case 'fire2': break;
+        case 'nitro': case 'fuel': case 'art': case 'air': case 'drone': case 'mark': case 'help': this.support.use(e); break; case 'chat': this.support.chatPanel(); break;
+        case 'cruise1': this.support.setCruise(1); break; case 'cruise0': this.support.setCruise(0); break; case 'cruise2': this.support.setCruise(2); break;
+        case 'zoom': if (this.view === 'arty') { this.artyH = this.artyH > 200 ? 130 : this.artyH > 100 ? 70 : 240; break; } if (this.view === 'gunner') { const n = aimSteps(P).find(z => z > this.zoom + 0.5); if (n) this.zoom = n; else this.setView('third'); } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.setView('gunner'); break; // third person, then every step of the sight, then back
         case 'zoomIn': if (this.view === 'arty') { this.artyH = Math.max(60, this.artyH * 0.88); break; } if (this.view === 'gunner') this.zoom = Math.min(aimSteps(P).at(-1), this.zoom + 1); else this.camDist = Math.max(6, this.camDist - 1.2); break;
         case 'zoomOut': if (this.view === 'arty') { this.artyH = Math.min(260, this.artyH / 0.88); break; } if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(26, this.camDist + 1.2); break;
         case 'ammo': if (P.M.noGun) break; { const i = AMMO_ORDER.indexOf(P.selAmmo); for (let k = 1; k <= 4; k++) { const n = AMMO_ORDER[(i + k) % 4]; if (P.ammo[n] > 0) { P.selAmmo = n; break; } } this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); this.audio.click(); break; }
@@ -1043,8 +1052,8 @@ class Game {
     else { P.input.throttle = d.y; P.input.steer = d.x;
       if (own && (!this.look || this.look.sight)) face(); }
     if (P.spadeMan && Math.hypot(d.x, d.y) > 0.3 && !((this.spadeT = (this.spadeT || 0) - dt) > 0)) { this.spadeT = 3; this.msg('Naikkan kaki penahan dulu untuk jalan', 2); }
+    P.input.brake = I.isHeld('brake'); this.support.drive(P, d);
     P.faceAim = this.view === 'arty' || !!(this.look && this.look.hold) && Math.hypot(d.x, d.y) < 0.15; // (artillery laid from above: the vehicle turns itself when the mount is at its stop)
-    P.input.brake = I.isHeld('brake');
     P.input.mg = (I.isHeld('mg') || P.M.mgun && this.view !== 'loader' && I.isHeld('fire')) && this.view !== 'free' && !P.M.howitzer; // (an artillery lorry has no machine gun)
     // aim
     const a = I.takeAim();
@@ -1060,6 +1069,7 @@ class Game {
     this.camPitch -= (a.dy * k + I.aimRate.y * dt * 1.0 * CFG.sens * zf) * inv;
     const minP = this.view === 'third' ? -1.45 : -0.45; // third person: down until the camera looks almost straight down; sight: past the gun's lowest depression
     this.camPitch = THREE.MathUtils.clamp(this.camPitch, minP, this.view === 'third' ? 0.7 : 0.5);
+    if (this.support.lock) this.support.follow(dt, Math.hypot(a.dx, a.dy) + Math.hypot(I.aimRate.x, I.aimRate.y) * dt * 120);
   }
   // free camera (third person): the camera turns round the vehicle while the gun keeps the direction it was laid in;
   // a second press brings the camera back behind the gun
@@ -1723,7 +1733,7 @@ class Game {
       // physics sub-steps
       const steps = Math.max(1, Math.ceil(simDt / (1 / 60))); const h = simDt / steps;
       for (let s = 0; s < steps; s++) { this.midStep = s < steps - 1; for (const t of this.tanks) if (!t.puppet) t.update(h); this.tankCollisions(); }
-      this.ballistics.update(simDt); this.smokes.update(simDt);
+      this.ballistics.update(simDt); this.smokes.update(simDt); if (this.running) this.support.update(simDt);
       this.world.update(simDt);
       if (this.trackMarks) this.trackMarks.update(this.tanks, simDt);
       this.coop.update(simDt);
@@ -1863,7 +1873,7 @@ class Game {
     for (const t of this.tanks) {
       if (t.team === P.team) continue;
       const d = t.pos.distanceTo(P.pos);
-      const usual = d < NEAR0 || (this.view === 'arty' && Math.hypot(t.pos.x - this.artyT.x, t.pos.z - this.artyT.z) < this.artyH * 0.6) || (d < FAR0 && AI.prototype.hasLOS.call(los, eye, t.root.position.clone().setY(t.y + 1.6)));
+      const usual = d < NEAR0 || this.support.sees(t) || (this.view === 'arty' && Math.hypot(t.pos.x - this.artyT.x, t.pos.z - this.artyT.z) < this.artyH * 0.6) || (d < FAR0 && AI.prototype.hasLOS.call(los, eye, t.root.position.clone().setY(t.y + 1.6)));
       const more = !usual && out && d < CMD_FAR && AI.prototype.hasLOS.call(los, high, t.root.position.clone().setY(t.y + 2.2));
       if (usual) t._cmdOnly = false; else if (more && !this.spotted.has(t)) t._cmdOnly = true;
       if (usual || more) {

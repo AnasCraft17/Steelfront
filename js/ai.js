@@ -35,6 +35,7 @@ export class AI {
       // nearest enemy
       let best = null, bd = 1e9;
       for (const o of g.tanks) { if (o.team === t.team || !o.alive) continue; const d = o.pos.distanceTo(t.pos); if (d < bd) { bd = d; best = o; } }
+      const mk = g.support && g.support.foe(t); if (mk) { best = mk; bd = mk.pos.distanceTo(t.pos); } // (an enemy marked by a player of the team)
       this.target = best;
       if (best) {
         const eye = t.sightWorld(tmpA.clone()); const tp = best.root.position.clone(); tp.y += 1.6;
@@ -72,6 +73,7 @@ export class AI {
       if (g.b10) this.keepGoing(dt);
       let goal = this.los ? null : this.detourT > 0 ? this.detour : (this.lastSeen || (this.hiddenBy ? tgt.pos.clone().add(this.searchPt) : tgt.pos));
       if (this.los && dist > 1100) goal = tgt.pos;
+      if (this.help && ((this.help.left -= dt) <= 0 || !this.help.t.alive)) this.help = null; if (this.help && !this.los && this.help.t.pos.distanceTo(t.pos) > 45) goal = this.help.t.pos; // called by a team mate
       if (this.smoked && this.lastSeen && this.veilAge < 9) goal = null; // waits for the smoke to thin before it goes and looks
       const backOff = this.los && dist < 180;
       if (backOff) goal = t.pos.clone().addScaledVector(tmpA.subVectors(t.pos, tgt.pos).normalize(), 60); // back off

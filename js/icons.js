@@ -36,6 +36,23 @@ const P = {
   grip: '<path d="M9 6v.1M15 6v.1M9 12v.1M15 12v.1M9 18v.1M15 18v.1" stroke-width="3"/>',
   up: '<path d="m6 15 6-6 6 6"/>',
   down: '<path d="m6 9 6 6 6-6"/>',
+  // the battle HUD's own set
+  nitro: '<path d="M6 5l6 7-6 7M13 5l6 7-6 7"/>',
+  padlock: '<path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
+  lock: '<path d="M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14M12 2v6M12 16v6M2 12h6M16 12h6"/>',
+  mg2: '<path d="M6 20V9l2-4 2 4v11zM14 20V9l2-4 2 4v11zM6 16h4M14 16h4"/>',
+  cloud: '<path d="M7 18h10a4 4 0 0 0 .5-8A6 6 0 0 0 6 10.5 3.8 3.8 0 0 0 7 18"/>',
+  strike: '<path d="M12 3v10M8 9l4 4 4-4M4 20h16M7 17l-2-2M17 17l2-2"/>',
+  plane: '<path d="M12 2l2 7 8 5v2l-8-2-.5 5 2.5 2v1l-4-1-4 1v-1l2.5-2L10 14l-8 2v-2l8-5z"/>',
+  quad: '<path d="M9 10h6v4H9zM9 10L5 6M15 10l4-4M9 14l-4 4M15 14l4 4M2.5 6h5M16.5 6h5M2.5 18h5M16.5 18h5"/>',
+  chat: '<path d="M4 5h16v11H10l-5 4v-4H4z"/>',
+  pin: '<path d="M12 21s-6-6-6-11a6 6 0 0 1 12 0c0 5-6 11-6 11M12 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4"/>',
+  flag: '<path d="M6 21V4h11l-2 4 2 4H6"/>',
+  eye: '<path d="M2 12s4-6.5 10-6.5S22 12 22 12s-4 6.5-10 6.5S2 12 2 12M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6"/>',
+  sound: '<path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>',
+  muted: '<path d="M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  sliders: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M8 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5"/>',
 };
 // puts icon k into a button; name is what it does, for screen readers (translated by i18n.js)
 export function setIcon(el, k, name, n = '') { // n: a count under it

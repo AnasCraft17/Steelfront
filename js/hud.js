@@ -3,12 +3,14 @@
 import { setIcon } from './icons.js';
 import { reliefIn, loadFactor } from './relief.js';
 import { cmdOut, CMD_NEAR } from './hatch.js';
-import { pick } from './i18n.js';
+import { pick, t as tr } from './i18n.js';
 import { TankIcon, drawSprite } from './tankicon.js';
 import * as THREE from 'three';
 import { ARTY_SIG, rocketSig, GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
 import { SURF, N, HALF, CELL, WORLD, AREAS, DECKS } from './terrain.js';
 import { S as CFG_S } from './config.js';
+import { uiScale } from './input.js';
+import { COOL } from './support.js';
 const DIRS = { id: { 0: 'U', 45: 'TL', 90: 'T', 135: 'TG', 180: 'S', 225: 'BD', 270: 'B', 315: 'BL' }, en: { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' }, ru: { 0: 'С', 45: 'СВ', 90: 'В', 135: 'ЮВ', 180: 'Ю', 225: 'ЮЗ', 270: 'З', 315: 'СЗ' } };
 const CFG_REAL = () => CFG_S.realistic === 1;
 
@@ -24,14 +26,14 @@ export class HUD {
     this.cmp = document.getElementById('compass').getContext('2d');
     this.tele = document.getElementById('tele'); this.msgEl = document.getElementById('msg'); this.log = document.getElementById('hitlog');
     this.crack = document.getElementById('crack');
+    if (document.fonts && document.fonts.load) for (const w of [600, 700]) document.fonts.load(`${w} 20px "Saira Condensed"`).catch(() => {}); // (canvases do not wait for a font)
     this.msgT = 0; this.resize(); addEventListener('resize', () => this.resize());
     this.statT = 0;
-    // shell selector (War Thunder style): tap = choose next shell, tap the chosen one again = reload with it
-    const col = { APFSDS: '#e9e3cf', HEAT: '#7c9a52', HE: '#c9b23a', SMOKE: '#b9bcc0' };
+    // shell selector: tap = choose next shell, tap the chosen one again = reload with it
     const box = document.getElementById('shells'); this.shellEls = {};
     for (const k of AMMO_ORDER) {
       const b = document.createElement('button'); b.className = 'shell';
-      b.innerHTML = `<svg viewBox="0 0 14 34"><path d="M7 1 C10 6 11 9 11 12 V33 H3 V12 C3 9 4 6 7 1Z" fill="${col[k]}" stroke="#111" stroke-width="1"/><rect x="2" y="27" width="10" height="6" fill="#b08a3c"/></svg><b></b><small></small><i></i>`;
+      b.innerHTML = '<img alt=""><span><b></b><small></small></span><i></i>'; if (k === 'SMOKE') b.classList.add('smk');
       b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.selectShell(k); });
       box.appendChild(b); this.shellEls[k] = b;
       b.querySelector('b').textContent = { APFSDS: 'AP', HEAT: 'HEAT', HE: 'HE', SMOKE: 'ASAP' }[k];
@@ -40,38 +42,55 @@ export class HUD {
     ext.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.input.press('ext'); });
     document.getElementById('btnRep').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.input.press('repair'); });
     document.getElementById('btnMed').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.input.press('med'); });
+    document.getElementById('btnFuel').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.input.press('fuel'); });
+    this.drawSound();
   }
+  drawSound() { const b = document.getElementById('sndBtn'); if (!b) return; setIcon(b, CFG_S.mute ? 'muted' : 'sound', 'Suara'); b.classList.toggle('on', !!CFG_S.mute); }
+  // the picture of a round: long and slim for the modern sub-calibre ones
+  shellPic(k) { const P = this.g.player; return 'assets/ui/hud/' + (k === 'APFSDS' ? 1650 * P.vMul(k) > 1300 ? 'apcr' : 'ap' : k === 'HEAT' ? 'heat' : 'he') + '.webp'; }
   drawShells() {
-    const P = this.g.player;
-    const hw = !!P.M.howitzer, mb = this.g.input.btnEls && this.g.input.btnEls.mg; if (mb) mb.style.visibility = hw || P.M.mgun ? 'hidden' : '';
-    const fb = this.g.input.btnEls && this.g.input.btnEls.fire; if (fb) { setIcon(fb, 'fire', 'TEMBAK', P.M.mgun ? P.mgAmmo : ''); fb.classList.toggle('hot', !!P.M.mgun && P.mgHeat > 0.7); }
-    const V = this.g.view, sb = this.g.input.btnEls && this.g.input.btnEls.sight; if (sb) { if (!hw) setIcon(sb, 'sight', 'SIGHT'); else if (V === 'arty' || V === 'gunner') setIcon(sb, 'back', 'KEMBALI'); else setIcon(sb, 'arty', 'ARTILERI'); }
-    const lb = this.g.input.btnEls && this.g.input.btnEls.look; if (lb) { lb.style.visibility = this.g.view === 'arty' ? 'hidden' : ''; lb.classList.toggle('on', !!this.g.look); }
-    const cb = this.g.input.btnEls && this.g.input.btnEls.cam; if (cb) { // (shows the picture it changes to)
-      if (V === 'arty') { if (CFG_S.artyCam === 'drone') setIcon(cb, 'ir', 'KAMERA\nINFRARED'); else setIcon(cb, 'drone', 'KAMERA\nDRONE'); } else if (!hw) setIcon(cb, 'cam', 'KAMERA'); else if (V === 'gunner') setIcon(cb, 'arty', 'ARTILERI'); else setIcon(cb, 'sight', 'BIDIK DEKAT'); }
-    const eb = this.g.input.btnEls && this.g.input.btnEls.engine; if (eb) eb.classList.toggle('off', !P.engineOn);
-    const pb = this.g.input.btnEls && this.g.input.btnEls.spade; if (pb) { pb.style.visibility = P.spade && P.alive ? '' : 'hidden'; if (P.spade) { if (P.down) setIcon(pb, 'spadeUp', 'NAIKKAN KAKI PENAHAN'); else setIcon(pb, 'spadeDn', 'TURUNKAN KAKI PENAHAN'); pb.classList.toggle('on', !!P.down); } } // (shows what a press does)
-    const kb = this.g.input.btnEls && this.g.input.btnEls.cmd; if (kb) { kb.style.visibility = P.lid && P.alive ? '' : 'hidden'; if (P.cmdIn) setIcon(kb, 'cmdOut', 'KOMANDAN KELUAR'); else setIcon(kb, 'cmdIn', 'KOMANDAN MASUK'); kb.classList.toggle('on', !P.cmdIn); }
-    const freeB = this.g.input.btnEls && this.g.input.btnEls.look; if (freeB) freeB.style.visibility = P.M.noGun ? 'hidden' : ''; // (a vehicle that only has rockets: they always go with the camera)
-    const rb = this.g.input.btnEls && this.g.input.btnEls.rkt, L = P.ln; if (rb) { rb.style.visibility = L && this.g.view !== 'arty' ? '' : 'hidden'; if (L) { if (L.on) setIcon(rb, 'stop', 'STOP', L.n); else setIcon(rb, 'rocket', 'ROKET', L.n + '+' + L.res); rb.classList.toggle('on', L.on); } }
-    const gb = this.g.input.btnEls && this.g.input.btnEls.smk; if (gb) { gb.style.visibility = P.M.smokeL && this.g.view !== 'arty' ? '' : 'hidden'; const w = P.smkN > 0 && P.smkCd > 0; setIcon(gb, 'smoke', 'ASAP', w ? Math.ceil(P.smkCd) + ' s' : P.smkN); const o = w || !P.smkN ? 0.5 : ''; if (gb._o !== o) gb.style.opacity = gb._o = o; }
+    const g = this.g, P = g.player, B = g.input.btnEls || {}, V = g.view, sup = g.support, hw = !!P.M.howitzer, arty = V === 'arty';
+    const show = (k, on) => { const e = B[k], v = on ? '' : 'hidden'; if (e && e._v !== v) e.style.visibility = e._v = v; }, on = (k, f, c = 'on') => { if (B[k]) B[k].classList.toggle(c, !!f); };
+    const n = (k, v) => { const e = B[k], q = String(v); if (e && e._n !== q) e.dataset.n = e._n = q; }, bar = (e, f) => { const q = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%'; if (e && e._cd !== q) e.style.setProperty('--cd', e._cd = q); };
+    const cool = (e, k, icon, name, text, left = sup.cd[k] || 0, all = COOL[k]) => { if (!e) return; if (icon) setIcon(e, icon, name, left > 0 ? Math.ceil(left) + ' dtk' : text); bar(e, left / all); };
+    // round buttons
+    show('mg', !hw && !P.M.mgun); n('mg', P.mgAmmo); on('mg', P.mgHeat > 0.7, 'hot');
+    show('smk', P.M.smokeL && !arty); if (P.M.smokeL) { cool(B.smk, 'smk', 'cloud', 'ASAP', 'Asap', P.smkN > 0 ? P.smkCd : 0, 20); n('smk', P.smkN); }
+    show('rkt', P.ln && !arty); if (P.ln) { setIcon(B.rkt, P.ln.on ? 'stop' : 'rocket', P.ln.on ? 'STOP' : 'ROKET', P.ln.on ? 'Stop' : 'Roket'); n('rkt', P.ln.n + '+' + P.ln.res); on('rkt', P.ln.on); }
+    show('sight', hw); if (hw) setIcon(B.sight, arty ? 'back' : 'arty', arty ? 'KEMBALI' : 'BIDIK DARI ATAS', arty ? 'Kembali' : 'Bidik peta');
+    setIcon(B.zoom, 'zoom', 'ZOOM', V === 'gunner' ? `Zoom ${g.zoom.toFixed(0)}×` : 'Zoom'); on('zoom', V === 'gunner'); show('lock', !arty && !P.M.noGun); on('lock', sup.lock);
+    cool(B.art, 'art', 'strike', 'ARTILERI', 'Artileri'); cool(B.air, 'air', 'plane', 'SERANGAN UDARA', 'Udara'); cool(B.drone, 'drone', 'quad', 'DRONE PENGINTAI', 'Drone'); on('drone', sup.scoutT > 0);
+    const team = !(g.terrain && g.terrain.zone); for (const k of ['chat', 'mark', 'help', 'art', 'air', 'drone']) show(k, team); cool(B.help, 'help', 'flag', 'MINTA BANTUAN', 'Bantuan');
+    // driving and the row at the top
+    cool(B.nitro, 'nitro', 'nitro', 'NITRO', 'Nitro'); on('nitro', P.nitroT > 0); on('hullLock', sup.hullLock); on('cruise1', sup.cruise === 1); on('cruise2', sup.cruise === 2);
+    show('look', !arty && !P.M.noGun); on('look', g.look); on('engine', !P.engineOn, 'off'); // (a vehicle that only has rockets: they always go with the camera)
+    show('cam', hw); if (hw) { if (arty) { if (CFG_S.artyCam === 'drone') setIcon(B.cam, 'ir', 'KAMERA INFRARED'); else setIcon(B.cam, 'drone', 'KAMERA DRONE'); } else if (V === 'gunner') setIcon(B.cam, 'arty', 'ARTILERI'); else setIcon(B.cam, 'sight', 'BIDIK DEKAT'); } // (shows the picture it changes to)
+    show('spade', P.spade && P.alive); if (P.spade) { if (P.down) setIcon(B.spade, 'spadeUp', 'NAIKKAN KAKI PENAHAN'); else setIcon(B.spade, 'spadeDn', 'TURUNKAN KAKI PENAHAN'); on('spade', P.down); }
+    show('cmd', P.lid && P.alive); if (P.cmdIn) setIcon(B.cmd, 'cmdOut', 'KOMANDAN KELUAR'); else setIcon(B.cmd, 'cmdIn', 'KOMANDAN MASUK'); on('cmd', !P.cmdIn);
+    // the two triggers: the round in the breech, the time until the next one
+    const mgun = !!P.M.mgun, ready = mgun ? P.mgAmmo > 0 && P.alive : !!P.loaded && P.canFire(), left = mgun || P.loaded ? 0 : Math.max(0, P.reloadT || 0), pic = this.shellPic(P.loaded || P.loading || P.selAmmo), f = mgun ? 1 - Math.min(1, P.mgHeat) : P.loaded ? 1 : left > 0 ? 1 - left / P.reloadDuration() : 0;
+    for (const k of ['fire', 'fire2']) { const e = B[k]; if (!e) continue; const q = e._q || (e._q = { img: e.querySelector('img'), b: e.querySelector('b'), rl: e.querySelector('.rl') });
+      e.classList.toggle('rdy', ready); e.classList.toggle('hot', mgun && P.mgHeat > 0.7); if (q.src !== pic) q.img.src = q.src = pic; const t = mgun ? String(P.mgAmmo) : left > 0 ? left.toFixed(1) : ''; if (q.t !== t) q.b.textContent = q.t = t; const d = Math.round(f * 100) + ' 200'; if (q.d !== d) q.rl.setAttribute('stroke-dasharray', q.d = d); }
+    // the rounds
     for (const k of AMMO_ORDER) {
       const b = this.shellEls[k]; if (P.M.noGun) { b.style.display = 'none'; continue; } b.style.display = hw && k !== 'HE' && (k !== 'SMOKE' || P.M.rocket) ? 'none' : '';
+      const q = b._q || (b._q = { img: b.querySelector('img'), b: b.querySelector('b'), s: b.querySelector('small'), i: b.querySelector('i') }), src = this.shellPic(k); if (q.src !== src) q.img.src = q.src = src;
       b.classList.toggle('sel', P.selAmmo === k);
       b.classList.toggle('loaded', P.loaded === k);
       const hk = P.hullAmmo ? P.hullAmmo[k] || 0 : 0;
       b.classList.toggle('empty', P.ammo[k] <= 0 && hk <= 0 && P.loaded !== k && P.loading !== k && !P.rails);
-      b.querySelector('small').textContent = P.M.rocket ? P.rails + '+' + P.ammo[k] : P.ammo[k] + (P.loaded === k || P.loading === k ? '+1' : '');
-      const nm = { APFSDS: 'AP', HEAT: 'HEAT', HE: P.M.rocket ? 'ROKET' : 'HE', SMOKE: 'ASAP' }[k] + (hk ? ' ·' + hk : ''), be = b.querySelector('b'); if (be._t !== nm) be.textContent = be._t = nm; // ·n = rounds in the hull rack
-      b.querySelector('i').style.width = P.loading === k && P.reloadT > 0 ? Math.round((1 - P.reloadT / P.reloadDuration()) * 100) + '%' : '0';
+      const c = P.M.rocket ? P.rails + '+' + P.ammo[k] : P.ammo[k] + (P.loaded === k || P.loading === k ? '+1' : ''); if (q.c !== c) { q.s.textContent = q.c = c; q.s.classList.toggle('lg', c.length > 3); }
+      const nm = { APFSDS: 'AP', HEAT: 'HEAT', HE: P.M.rocket ? 'Roket' : 'HE', SMOKE: 'Asap' }[k] + (hk ? ' ·' + hk : ''); if (q.n !== nm) q.b.textContent = q.n = nm; // ·n = rounds in the hull rack
+      const w = P.loading === k && P.reloadT > 0 ? Math.round((1 - P.reloadT / P.reloadDuration()) * 100) + '%' : '0'; if (q.w !== w) q.i.style.width = q.w = w;
     }
-    document.getElementById('extN').textContent = P.extinguishers;
-    document.getElementById('btnExt').classList.toggle('alert', !!P.fire);
-    document.getElementById('repN').textContent = P.repairKits;
-    { const mb = document.getElementById('btnMed'); mb.classList.toggle('hidden', !(P.medkits > 0 || P.healing > 0)); document.getElementById('medN').textContent = P.medkits; document.getElementById('medBar').style.width = P.healing > 0 ? Math.round((1 - P.healing / MED_TIME) * 100) + '%' : '0'; mb.classList.toggle('alert', P.medkits > 0 && P.alive && !(P.healing > 0) && P.needsMed()); }
-    document.getElementById('repBar').style.width = P.repairing > 0 ? Math.round((1 - P.repairing / REPAIR_TIME) * 100) + '%' : '0';
-    document.getElementById('btnRep').classList.toggle('alert', P.repairKits > 0 && !(P.repairing > 0) && P.alive && (P.modules.trackL.hp <= 0 || P.modules.trackR.hp <= 0 || P.modules.engine.hp <= 0 || P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0));
-    const mg = this.g.input.btnEls && this.g.input.btnEls.mg; if (mg) { setIcon(mg, 'mg', 'MG', P.mgAmmo); mg.classList.toggle('hot', P.mgHeat > 0.7); }
+    // tools: the dark curtain is what is still to be done
+    const D = this._d || (this._d = Object.fromEntries(['extN', 'btnExt', 'repN', 'btnRep', 'medN', 'btnMed', 'btnFuel'].map(k => [k, document.getElementById(k)]))), M = P.modules;
+    const put = (k, v) => { if (D[k]._t !== v) D[k].textContent = D[k]._t = v; }; put('extN', P.extinguishers); put('repN', P.repairKits); put('medN', P.medkits);
+    D.btnExt.classList.toggle('alert', !!P.fire); D.btnExt.classList.toggle('none', !P.extinguishers);
+    D.btnRep.classList.toggle('none', !P.repairKits && !(P.repairing > 0)); bar(D.btnRep, P.repairing > 0 ? P.repairing / REPAIR_TIME : 0);
+    D.btnRep.classList.toggle('alert', P.repairKits > 0 && !(P.repairing > 0) && P.alive && (M.trackL.hp <= 0 || M.trackR.hp <= 0 || M.engine.hp <= 0 || M.barrel.hp <= 0 || M.breech.hp <= 0));
+    D.btnMed.classList.toggle('none', !P.medkits && !(P.healing > 0)); bar(D.btnMed, P.healing > 0 ? P.healing / MED_TIME : 0); D.btnMed.classList.toggle('alert', P.medkits > 0 && P.alive && !(P.healing > 0) && P.needsMed());
+    const fc = sup.cd.fuel || 0, fs = D.btnFuel._s || (D.btnFuel._s = D.btnFuel.querySelector('span')), ft = fc > 0 ? Math.ceil(fc) + ' dtk' : 'Bensin'; bar(D.btnFuel, fc / COOL.fuel); if (fs._t !== ft) fs.textContent = fs._t = ft; D.btnFuel.classList.toggle('on', P.fuelT > 0);
   }
   resize() {
     const r = Math.min(2, devicePixelRatio || 1);
@@ -124,28 +143,26 @@ export class HUD {
     this.crack.style.opacity = g.view === 'gunner' && P.modules.optics.hp <= 0 ? 1 : 0;
   }
   drawStatus() {
-    const P = this.g.player;
-    const sp = Math.abs(P.speedKmh());
-    const rpm = P.engineOn ? Math.round(P.rpm * 3000) : 0;
-    const eng = P.engineOn ? `${rpm}<small>rpm</small>` : P.startT > 0 ? 'menyalakan…' : '<span class="warn">MESIN MATI</span>';
-    const trq = P.engineOn ? `${Math.round(P.engTorque).toLocaleString(pick('id-ID', 'en-GB', 'ru-RU'))}<small>N·m</small>` : '—';
-    // speed block beside the stick (War Thunder mobile layout): speed, gear · rpm, torque, then damaged modules
-    const rel = reliefIn(P), M = P.modules, tag = (id, lbl) => { const m = M[id]; if (!m || m.hp >= 99) return ''; return `<i class="${m.hp <= 0 ? 'x' : 'd'}">${lbl}</i>`; };
-    const mods = tag('engine', 'MESIN') + tag('trans', 'TRANSMISI') + tag('trackL', 'TRACK K') + tag('trackR', 'TRACK N') + tag('turretDrive', 'TURRET') + tag('breech', 'MERIAM') + tag('barrel', 'LARAS') + tag('optics', 'OPTIK') +
-      (P.fire ? '<i class="x">API</i>' : '') + (rel ? `<i class="d">KRU ${rel} dtk</i>` : '') + (P.drowned ? '<i class="x">AIR</i>' : '');
-    const html = `<div class="row"><span><b>${sp.toFixed(0)}</b><small>km/j</small></span>` +
-      (this.g.lasedRange ? `<span class="acc">${this.g.lasedRange}<small>m</small></span>` : '') +
-      (P.waterT !== undefined && P.waterT < 20 && P.inWater > 1.2 && !P.drowned ? `<span class="warn" title="Tank tenggelam: keluar dari air sebelum habis">TENGGELAM ${Math.ceil(P.waterT)}<small>s</small></span>` : '') + `</div>` +
-      `<div class="row"><span>${(P.gearNames || GEAR_NAMES)[P.gear]}${P.manual ? '<small>M</small>' : ''}</span><span>${eng}</span></div><div class="row"><span title="Torsi mesin">${trq}</span></div>` +
-      (mods ? `<div class="mods">${mods}</div>` : '');
+    const P = this.g.player, M = P.modules, hud = this.hudEl || (this.hudEl = document.getElementById('hud')); if (hud.dataset.v !== this.g.view) hud.dataset.v = this.g.view;
+    const sp = Math.abs(P.speedKmh()), num = v => v.toLocaleString(pick('id-ID', 'en-GB', 'ru-RU')), cond = P.condition();
+    const eng = P.engineOn ? `${Math.round(P.rpm * 3000)} rpm` : P.startT > 0 ? 'menyalakan…' : '<span class="bad">MESIN MATI</span>';
+    // condition, the four groups of parts, speed, gear and engine speed, torque; what else is wrong comes last
+    const low = (...k) => Math.min(100, ...k.filter(q => M[q]).map(q => M[q].hp)), mod = (l, h) => `<i class="${h <= 0 ? 'x' : h < 70 ? 'd' : ''}">${l}</i>`, crew = P.crewIds ? P.crewIds() : [];
+    const rel = reliefIn(P), warn = [], add = (id, lbl) => { const m = M[id]; if (m && m.hp < 50) warn.push(`<span class="${m.hp <= 0 ? 'bad' : 'warn'}">${lbl}</span>`); };
+    if (P.fire) warn.push('<span class="bad">API</span>'); if (P.drowned) warn.push('<span class="bad">AIR</span>'); if (P.waterT !== undefined && P.waterT < 20 && P.inWater > 1.2 && !P.drowned) warn.push(`<span class="bad">TENGGELAM ${Math.ceil(P.waterT)} s</span>`);
+    if (rel) warn.push(`<span class="warn">KRU ${rel} dtk</span>`); add('trans', 'TRANSMISI'); add('turretDrive', 'TURRET'); add('optics', 'OPTIK');
+    const html = `<div class="ln"><b>${cond}</b><small>% kondisi</small></div><div class="cb${cond < 40 ? ' x' : cond < 75 ? ' d' : ''}"><i style="width:${cond}%"></i></div>` +
+      `<div class="mods">${mod('Meriam', low('barrel', 'breech'))}${mod('Mesin', low('engine'))}${mod('Rantai', low('trackL', 'trackR'))}${mod('Awak', low(...crew))}</div>` +
+      `<div class="ln sp"><b>${sp.toFixed(0)}</b><small>km/jam</small></div><div class="dim"><span>Gigi ${(P.gearNames || GEAR_NAMES)[P.gear]}${P.manual ? ' M' : ''}</span> · <span>${eng}</span></div>` +
+      `<div class="ln">${warn.slice(0, 2).join(' ') || `<span class="dim" title="Torsi mesin">${P.engineOn ? num(Math.round(P.engTorque)) + ' N·m' : '—'}</span>`}</div>`;
     if (html !== this._tele) { this._tele = html; this.tele.innerHTML = html; }
     this.drawShells();
   }
-  // kill feed (left, middle): '<killer> ▸ <victim>' lines that fade after a few seconds
+  // kill feed (beside the map): '<killer> menghancurkan <victim>' lines and messages that fade after a few seconds
   feed(html) {
     const el = this.feedEl || (this.feedEl = document.getElementById('feed')); if (!el) return;
     const d = document.createElement('div'); d.innerHTML = html; el.appendChild(d);
-    while (el.children.length > 5) el.removeChild(el.firstChild);
+    while (el.children.length > 4) el.removeChild(el.firstChild);
     setTimeout(() => d.parentNode && d.remove(), 9000);
   }
   // War Thunder style status ring: top-down tank (hull up), the turret turned as it really is, the camera's
@@ -157,19 +174,16 @@ export class HUD {
     const cam = this.g.camYaw - P.yaw - P.turretYaw; let sg = P.root.id + (P.alive ? 'a' : '') + (P.fire ? 'f' : '') + (P.engineOn ? 'e' : '') + Math.round(cam * 500) + ',' + Math.round(P.turretYaw * 500);
     for (const k in P.modules) { const h = P.modules[k].hp; sg += h <= 0 ? 'x' : h < 50 ? 'd' : 'o'; } sg += P.modules.turretDrive.hp > 30 ? 's' : '';
     if (this.icon && this.icon.t === P && sg === this._dmgS && (this._dmgN = (this._dmgN || 0) + 1) < 30) return; this._dmgS = sg; this._dmgN = 0; // (every half second in any case)
-    const W = 240, R = 116; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, W);
-    c.save(); c.translate(W / 2, W / 2);
-    c.fillStyle = 'rgba(16,26,44,.5)'; c.beginPath(); c.arc(0, 0, R, 0, 7); c.fill();
-    c.strokeStyle = 'rgba(255,255,255,.28)'; c.lineWidth = 2; c.beginPath(); c.arc(0, 0, R - 1, 0, 7); c.stroke();
-    c.strokeStyle = 'rgba(255,255,255,.14)'; c.beginPath(); c.arc(0, 0, R * 0.72, 0, 7); c.stroke();
+    const W = 232, H = 336, R = 114, cy = H - R - 2; c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); // (a tall picture: the gun points up)
+    c.save(); c.translate(W / 2, cy);
     // turret-up view: the turret always points up, the hull turns under it (camera cone relative to the turret)
-    c.save(); c.rotate(-cam); const gr = c.createRadialGradient(0, 0, 10, 0, 0, R); gr.addColorStop(0, 'rgba(255,255,255,.32)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    c.save(); c.rotate(-cam); const gr = c.createRadialGradient(0, 0, 10, 0, 0, R); gr.addColorStop(0, 'rgba(255,255,255,.26)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = gr; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, R - 3, -Math.PI / 2 - 0.42, -Math.PI / 2 + 0.42); c.closePath(); c.fill(); c.restore();
-    if (!this.icon || this.icon.t !== P) this.icon = new TankIcon(P, R); const I = this.icon; // the tank's own shape, from its 3D model
+    if (!this.icon || this.icon.t !== P) this.icon = new TankIcon(P, R, cy); const I = this.icon; // the tank's own shape, from its 3D model
     const k = I.k, X = x => -x * k, Z = z => -z * k; // model x (left side +) -> canvas left, z forward -> up
-    const col = (m, a = 1) => m.hp <= 0 ? `rgba(224,64,42,${a})` : m.hp < 50 ? `rgba(232,180,58,${a})` : `rgba(95,207,125,${a})`;
+    const col = (m, a = 1) => m.hp <= 0 ? `rgba(224,64,42,${a})` : m.hp < 50 ? `rgba(240,160,48,${a})` : `rgba(196,203,184,${a})`;
     const tzp = Z(P.M.turretPivot.z);
-    c.save(); c.beginPath(); c.arc(0, 0, R - 2, 0, 7); c.clip(); c.rotate(P.turretYaw); c.translate(0, -tzp); // hull rotated about the turret ring
+    c.save(); c.rotate(P.turretYaw); c.translate(0, -tzp); // hull rotated about the turret ring
     // hull body and tracks
     drawSprite(c, I.hull(), 0.9); for (const side of ['L', 'R']) drawSprite(c, I.running(side, col(P.modules['track' + side])), 0.75);
     const box = (M, mod, a) => { const ins = 0.12 * k, x0 = X(M.max[0]) + ins, z0 = Z(M.max[2]) + ins, w = (M.max[0] - M.min[0]) * k - 2 * ins, h = (M.max[2] - M.min[2]) * k - 2 * ins; c.fillStyle = col(mod, a); c.fillRect(x0, z0, w, h); c.strokeStyle = col(mod, 0.9); c.lineWidth = 1; c.strokeRect(x0, z0, w, h); };
@@ -186,27 +200,33 @@ export class HUD {
     for (const M of P.M.modules) if (M.part === 'turret' && M.crew) crew((M.min[0] + M.max[0]) / 2, (M.min[2] + M.max[2]) / 2, P.modules[M.id], P.modules[M.id].hp <= 0);
     c.restore();
     c.restore(); // hull rotation
-    // labels
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 20px "Barlow Condensed"';
-    const stab = P.modules.turretDrive.hp > 30 && P.engineOn;
-    c.fillStyle = stab ? 'rgba(255,255,255,.85)' : '#e0402a'; c.fillText('STAB', 0, -R + 16);
-    if (P.fire) { c.fillStyle = '#ff6a1d'; c.fillText('API!', -R + 26, -R + 30); }
-    if (!P.alive) { c.fillStyle = '#e0402a'; c.font = '700 34px "Barlow Condensed"'; c.fillText('HANCUR', 0, 0); }
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 22px "Saira Condensed","Barlow Condensed",sans-serif';
+    if (!(P.modules.turretDrive.hp > 30 && P.engineOn)) { c.fillStyle = '#ff6a4a'; c.fillText('STAB', W / 2 - 30, -cy + 16); } if (P.fire) { c.fillStyle = '#ff6a1d'; c.fillText('API!', -W / 2 + 26, -cy + 16); }
+    if (!P.alive) { c.fillStyle = '#e0402a'; c.font = '700 34px "Saira Condensed","Barlow Condensed",sans-serif'; c.fillText('HANCUR', 0, 0); }
     c.restore();
   }
-  wideMap(on) { this.mmWide = on; const c = this.mm.canvas, px = 'min(62vh, 300px)'; c.width = c.height = on ? 472 : 236; c.style.width = c.style.height = on ? px : ''; c.style.zIndex = on ? 30 : ''; }
+  wideMap(on) { this.mmWide = on; const c = this.mm.canvas, px = 'min(62vh, 300px)'; c.width = c.height = on ? 472 : 344; c.style.width = c.style.height = on ? px : ''; c.style.zIndex = on ? 30 : ''; }
   // the whole map, north up: place names, tanks (as on the minimap) and the artillery's aim point
   drawWideMap(c, P) {
     const S = 472, k = S / WORLD, at = (x, z) => [(x + HALF) * k, (z + HALF) * k]; if (this.mmYaw !== undefined) this.mmYaw = this.g.camYaw; else this.mmYaw = 0;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, S, S); c.globalAlpha = 0.95; c.imageSmoothingEnabled = true; c.drawImage(this.mapImg, 0, 0, S, S); c.globalAlpha = 1;
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '600 19px "Barlow Condensed"'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.7)'; c.fillStyle = '#fff';
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '600 19px "Saira Condensed","Barlow Condensed",sans-serif'; c.lineWidth = 4; c.strokeStyle = 'rgba(0,0,0,.7)'; c.fillStyle = '#fff';
+    { const u = S / 8; c.save(); c.strokeStyle = 'rgba(233,236,226,.2)'; c.lineWidth = 1; c.beginPath(); for (let i = 1; i < 8; i++) { c.moveTo(i * u, 0); c.lineTo(i * u, S); c.moveTo(0, i * u); c.lineTo(S, i * u); } c.stroke(); c.fillStyle = 'rgba(233,236,226,.85)'; c.font = '600 15px "Saira Condensed","Barlow Condensed",sans-serif'; c.textAlign = 'left'; for (let i = 0; i < 8; i++) { c.fillText(i ? String(i + 1) : 'A1', i * u + 4, 11); if (i) c.fillText('ABCDEFGH'[i], 4, i * u + 11); } c.restore(); }
     for (const a of AREAS) { const [x, y] = at(a.x, a.z), w = c.measureText(a.name).width / 2 + 5, X = Math.max(w, Math.min(S - w, x)), Y = y - a.r * k - 6; c.strokeText(a.name, X, Y); c.fillText(a.name, X, Y); }
-    for (const t of this.g.tanks) { if (t === P || (t.team !== P.team && (!this.g.spotted.has(t) || CFG_REAL()))) continue; const [x, y] = at(t.root.position.x, t.root.position.z); c.fillStyle = !t.alive ? '#555' : t.team === P.team ? '#5fb7ff' : '#ff4a3a'; c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); }
+    for (const t of this.g.tanks) { if (t === P || (t.team !== P.team && this.unseen(t))) continue; const [x, y] = at(t.root.position.x, t.root.position.z); this.mapTank(c, t, P, x, y, 0, 1); }
+    for (const m of this.mapMarks()) { const [x, y] = at(m.x, m.z); this.mapMark(c, m, x, y, k, 0); }
     if (this.g.base) { const [x, y] = at(this.g.base.x, this.g.base.z); c.save(); c.translate(x, y); this.baseMark(c, 12); c.restore(); }
     const [px, py] = at(P.root.position.x, P.root.position.z);
     if (this.g.view === 'arty' && this.g.artyT) { const [x, y] = at(this.g.artyT.x, this.g.artyT.z); c.strokeStyle = '#ffb040'; c.lineWidth = 2.5; c.setLineDash([6, 5]); c.beginPath(); c.moveTo(px, py); c.lineTo(x, y); c.stroke(); c.setLineDash([]); c.beginPath(); c.arc(x, y, 8, 0, 7); c.moveTo(x - 13, y); c.lineTo(x + 13, y); c.moveTo(x, y - 13); c.lineTo(x, y + 13); c.stroke(); }
     c.save(); c.translate(px, py); c.rotate(Math.PI - P.yaw); c.fillStyle = '#d9f26a'; c.strokeStyle = '#000'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, -13); c.lineTo(9, 10); c.lineTo(0, 5); c.lineTo(-9, 10); c.closePath(); c.fill(); c.stroke(); c.restore();
   }
+  unseen(t) { return !this.g.support.sees(t) && (!this.g.spotted.has(t) || CFG_REAL()); } // realistic: enemies never on the map, only the commander's calls (and what the drone sees)
+  mapTank(c, t, P, x, y, rot, k) { // allies: blue bars, enemies: red diamonds
+    const own = t.team === P.team; c.save(); c.translate(x, y); c.rotate(rot); c.fillStyle = !t.alive ? '#55584f' : own ? '#7fb4db' : '#e0583a'; c.strokeStyle = '#0b0d0a'; c.lineWidth = 2; c.beginPath();
+    if (own) c.rect(-7 * k, -5 * k, 14 * k, 10 * k); else { c.moveTo(0, -8 * k); c.lineTo(8 * k, 0); c.lineTo(0, 8 * k); c.lineTo(-8 * k, 0); c.closePath(); } c.fill(); c.stroke(); c.restore();
+  }
+  mapMarks() { const q = this.g.support; return [...q.marks.filter(m => m.k !== 'help' || m.by !== this.g.player), ...q.jobs.filter(j => j.zone)]; }
+  mapMark(c, m, x, y, k, rot) { c.save(); c.translate(x, y); c.rotate(rot); c.lineWidth = 3; c.strokeStyle = m.zone ? '#ff7a3a' : m.k === 'help' ? '#7fb4db' : '#f2b84b'; c.beginPath(); c.arc(0, 0, m.zone ? Math.max(7, m.r * k) : 11, 0, 7); c.stroke(); if (!m.zone) { c.fillStyle = c.strokeStyle; c.font = '700 20px "Saira Condensed","Barlow Condensed",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(m.k === 'help' ? '!' : '•', 0, 1); } c.restore(); }
   baseMark(c, s) { // a green tag with an ammunition box on it
     c.fillStyle = '#1f7a45'; c.strokeStyle = '#d8ffe6'; c.lineWidth = 1.5; c.beginPath(); c.arc(0, 0, s, 0, 7); c.fill(); c.stroke();
     c.fillStyle = '#fff'; for (const q of [-1, 0, 1]) { const x = q * s * 0.42, w = s * 0.13; c.beginPath(); c.moveTo(x - w, s * 0.45); c.lineTo(x - w, -s * 0.15); c.lineTo(x, -s * 0.55); c.lineTo(x + w, -s * 0.15); c.lineTo(x + w, s * 0.45); c.fill(); }
@@ -216,7 +236,7 @@ export class HUD {
     const onTest = !!(this.g.terrain && this.g.terrain.zone); if (this._mmTest !== onTest) { this._mmTest = onTest; c.canvas.style.visibility = onTest ? 'hidden' : ''; }
     if (onTest) return; // the test maps are not on the main map
     if (this.mmWide) { this.drawWideMap(c, P); return; }
-    const S = 236, H = S / 2, scale = S / 700; // 700 m across
+    const S = 344, H = S / 2, scale = S / 700; // 700 m across
     // smooth heading: follow the camera yaw with a short critically-damped lag so rotation never jumps
     const yawT = this.g.camYaw; if (this.mmYaw === undefined) this.mmYaw = yawT;
     let dy = yawT - this.mmYaw; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
@@ -226,6 +246,7 @@ export class HUD {
     c.translate(H, H); c.rotate(yaw + Math.PI);
     const px = (P.root.position.x + HALF) / CELL, pz = (P.root.position.z + HALF) / CELL, k = scale * CELL; // render position (sub-metre, interpolated)
     c.globalAlpha = 0.85; c.imageSmoothingEnabled = true; c.drawImage(this.mapImg, -px * k, -pz * k, N * k, N * k); c.globalAlpha = 1;
+    { const L = 100 * scale, ox = -(((P.root.position.x + HALF) % 100) + 100) % 100 * scale, oz = -(((P.root.position.z + HALF) % 100) + 100) % 100 * scale; c.strokeStyle = 'rgba(233,236,226,.2)'; c.lineWidth = 1.5; c.beginPath(); for (let i = -5; i <= 6; i++) { c.moveTo(ox + i * L, -S); c.lineTo(ox + i * L, S); c.moveTo(-S, oz + i * L); c.lineTo(S, oz + i * L); } c.stroke(); } // squares of 100 m
     if (this.g.base) { // the base (ammunition): its circle, or a mark on the edge when it is off the map
       let x = (this.g.base.x - P.root.position.x) * scale, z = (this.g.base.z - P.root.position.z) * scale; const d = Math.hypot(x, z), m = H - 18;
       if (d > m) { x *= m / d; z *= m / d; } else { c.strokeStyle = 'rgba(95,220,140,.9)'; c.lineWidth = 2; c.setLineDash([5, 4]); c.beginPath(); c.arc(x, z, 50 * scale, 0, 7); c.stroke(); c.setLineDash([]); }
@@ -233,59 +254,84 @@ export class HUD {
     }
     if (cmdOut(P) && !CFG_REAL()) { c.strokeStyle = 'rgba(217,242,106,.75)'; c.lineWidth = 2; c.setLineDash([7, 6]); c.beginPath(); c.arc(0, 0, Math.min(H - 3, CMD_NEAR * scale), 0, 7); c.stroke(); c.setLineDash([]); } // what the commander takes in all round
     for (const t of this.g.tanks) {
-      if (t === P) continue; if (t.team !== P.team && (!this.g.spotted.has(t) || CFG_REAL())) continue; // realistic: enemies never on the map, only the commander's calls
+      if (t === P) continue; if (t.team !== P.team && this.unseen(t)) continue; // realistic: enemies never on the map, only the commander's calls
       const x = (t.root.position.x - P.root.position.x) * scale, z = (t.root.position.z - P.root.position.z) * scale;
-      c.fillStyle = !t.alive ? '#555' : t.team === P.team ? '#5fb7ff' : '#ff4a3a'; c.beginPath(); c.arc(x, z, 6, 0, 7); c.fill();
-      if (t.team === P.team && t.alive) { c.strokeStyle = '#fff'; c.lineWidth = 2; c.stroke(); }
+      this.mapTank(c, t, P, x, z, -yaw - Math.PI, 1.35);
     }
+    for (const m of this.mapMarks()) this.mapMark(c, m, (m.x - P.root.position.x) * scale, (m.z - P.root.position.z) * scale, scale, -yaw - Math.PI);
     c.restore();
     // view cone, hull arrow, gun line
     c.save(); c.translate(H, H);
     c.fillStyle = 'rgba(255,255,255,.1)'; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, H, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5); c.fill();
-    c.rotate(yaw - P.yaw); c.fillStyle = '#d9f26a'; c.beginPath(); c.moveTo(0, -12); c.lineTo(8, 10); c.lineTo(-8, 10); c.closePath(); c.fill(); c.restore();
-    c.save(); c.translate(H, H); c.rotate(yaw - P.yaw - P.turretYaw); c.strokeStyle = '#fff'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, -30); c.stroke(); c.restore();
-    c.fillStyle = '#fff'; c.font = '700 20px Barlow Condensed'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.rotate(yaw - P.yaw); c.fillStyle = '#fff'; c.strokeStyle = '#0b0d0a'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, -17); c.lineTo(11, 13); c.lineTo(0, 7); c.lineTo(-11, 13); c.closePath(); c.fill(); c.stroke(); c.restore();
+    c.save(); c.translate(H, H); c.rotate(yaw - P.yaw - P.turretYaw); c.strokeStyle = '#f2b84b'; c.lineWidth = 3; c.beginPath(); c.moveTo(0, -20); c.lineTo(0, -46); c.stroke(); c.restore();
+    c.fillStyle = '#e9ece2'; c.font = '700 26px "Saira Condensed","Barlow Condensed",sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
     const n = yaw + Math.PI; c.fillText(pick('U', 'N', 'С'), H + Math.sin(n) * (H - 14), H - Math.cos(n) * (H - 14));
   }
   // FPS-style compass tape at the top: the camera heading in the middle, cardinal / intercardinal points
   // (U, TL, T, TG, S, BD, B, BL) and degree marks scroll as the camera turns; a small mark shows where the gun points
   drawCompass() {
-    const c = this.cmp, W = 600, H = 64, P = this.g.player; if (this.mmYaw === undefined) return;
-    const toDeg = y => ((180 - y * 180 / Math.PI) % 360 + 360) % 360;
-    const deg = toDeg(this.mmYaw), px = 5.2; // pixels per degree on the canvas (±57° visible)
+    const c = this.cmp, W = 640, H = 72, P = this.g.player; if (this.mmYaw === undefined || this.g.view === 'gunner') return;
+    const toDeg = y => ((180 - y * 180 / Math.PI) % 360 + 360) % 360, deg = toDeg(this.mmYaw), px = 5.2; // canvas pixels per degree
     const sg = Math.round(deg * 40) + (P ? ',' + Math.round(toDeg(P.yaw + P.turretYaw) * 20) : ''); if (sg === this._cmpS && (this._cmpN = (this._cmpN || 0) + 1) < 30) return; this._cmpS = sg; this._cmpN = 0;
-    c.clearRect(0, 0, W, H);
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = 'rgba(0,0,0,.7)'; c.shadowBlur = 4;
-    const NAMES = pick(DIRS.id, DIRS.en, DIRS.ru);
-    for (let a = Math.floor((deg - 60) / 5) * 5; a <= deg + 60; a += 5) {
-      const x = W / 2 + (a - deg) * px, v = ((a % 360) + 360) % 360, edge = Math.abs(x - W / 2) / (W / 2);
-      c.globalAlpha = Math.max(0, 1 - edge * edge) * 0.95;
-      c.fillStyle = '#fff';
-      if (NAMES[v] !== undefined) { c.font = v % 90 === 0 ? '700 30px "Barlow Condensed"' : '600 24px "Barlow Condensed"'; c.fillStyle = v === 0 ? '#ffd24a' : '#fff'; c.fillText(NAMES[v], x, 22); }
-      else if (v % 15 === 0) { c.font = '600 18px "Barlow Condensed"'; c.fillStyle = 'rgba(255,255,255,.8)'; c.fillText(String(v), x, 22); }
-      else c.fillRect(x - 1, 16, 2, 12);
+    c.clearRect(0, 0, W, H); c.textAlign = 'center'; c.textBaseline = 'middle'; const NAMES = pick(DIRS.id, DIRS.en, DIRS.ru);
+    for (let a = Math.floor((deg - 62) / 15) * 15; a <= deg + 62; a += 15) { const x = W / 2 + (a - deg) * px, v = ((a % 360) + 360) % 360, big = v % 45 === 0; c.fillStyle = '#e9ece2'; c.fillRect(x - 1.5, 0, 3, big ? 18 : 10); c.font = v % 90 ? '600 26px "Saira Condensed","Barlow Condensed",sans-serif' : '600 32px "Saira Condensed","Barlow Condensed",sans-serif'; if (big) c.fillText(NAMES[v], x, 40); else { c.globalAlpha = 0.6; c.font = '600 20px "Saira Condensed","Barlow Condensed",sans-serif'; c.fillText(String(v), x, 34); c.globalAlpha = 1; } }
+    if (P) { let dd = toDeg(P.yaw + P.turretYaw) - deg; while (dd > 180) dd -= 360; while (dd < -180) dd += 360; if (Math.abs(dd) < 60) { c.fillStyle = '#7fb4db'; c.fillRect(W / 2 + dd * px - 5, H - 9, 10, 6); } } // where the gun points
+    c.fillStyle = '#f2b84b'; c.beginPath(); c.moveTo(W / 2 - 12, 0); c.lineTo(W / 2 + 12, 0); c.lineTo(W / 2, 16); c.fill();
+  }
+  // writing over the picture: a dark edge, no box
+  say(c, t, x, y, px, col = '#e9ece2', al = 'left', w = 600) { c.font = `${w} ${px}px "Saira Condensed","Barlow Condensed",sans-serif`; c.textAlign = al; c.textBaseline = 'middle'; c.lineJoin = 'round'; c.lineWidth = px * 0.2; c.strokeStyle = 'rgba(0,0,0,.6)'; c.strokeText(t, x, y); c.fillStyle = col; c.fillText(t, x, y); }
+  // what the sight is on: a tank (its name and state) and what the round in the gun would do there; looked up a few times a second
+  aimInfo() {
+    const g = this.g, P = g.player, now = performance.now(); if (this.ai && now - this.ai.at < 160) return this.ai; const I = this.ai = { at: now, tk: null, pen: null }; if (!P.alive || CFG_REAL() || !g.aimPoint) return I;
+    const p0 = P.sightWorld(), d = g.aimPoint.clone().sub(p0), L = d.length(); if (L < 2 || L > 3000) return I; d.multiplyScalar(1 / L);
+    let bt = L + 4; for (const t of g.tanks) { if (t === P || t.netHidden || !t.boundsHit(p0, d, L + 6)) continue; const h = t.raycastPlates(p0, d, L + 6); if (h.length && h[0].t < bt && h[0].t > L - 4) { bt = h[0].t; I.tk = t; } }
+    if (!I.tk) return I; const k = P.loaded || P.loading || P.selAmmo, A = AMMO[k]; if (P.M.noGun || P.M.mgun || !A || !I.tk.alive || I.tk.team === P.team) return I;
+    const D = P.M.design && P.M.design.stats, pen = A.pen(bt) * (D && D.penMul && D.penMul[k] || 1); I.pen = I.tk.penChance(k, pen, p0.addScaledVector(d, Math.max(0, bt - 1.5)), d); return I;
+  }
+  penWord(n) { return n === 2 ? ['tinggi', '#a8d46a'] : n === 1 ? ['sedang', '#f5b045'] : ['rendah', '#ff8460']; }
+  ammoWord() { const P = this.g.player; return P.M.mgun || P.M.rocket && P.M.design ? P.M.design.stats.g.short : P.M.noGun ? P.M.addRk.short : { APFSDS: 'AP', HEAT: 'HEAT', HE: 'HE', SMOKE: 'Asap' }[P.loaded || P.loading || P.selAmmo]; }
+  // state of the gun and the chance of going through, two lines
+  gunState(c, x, y, r, ready) {
+    const P = this.g.player, u = uiScale() * r, I = this.aimInfo(), left = Math.max(0, P.reloadT || 0), dead = P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0; if (!P.alive) return;
+    const t = dead ? 'Meriam rusak' : ready ? 'Siap' : P.loaded || !P.loading ? P.loaded ? 'Tunggu' : 'Amunisi habis' : left.toFixed(1) + ' dtk'; if (!P.M.mgun && !P.M.noGun) this.say(c, t, x, y, Math.max(12 * r, 17 * u), dead ? '#ff6a4a' : ready ? '#c9e08a' : '#f2b84b', 'left', 700);
+    if (I.pen !== null) { const [w, col] = this.penWord(I.pen), z = Math.max(10.5 * r, 14 * u), y2 = y + Math.max(14 * r, 19 * u); this.say(c, 'Tembus: ', x, y2, z); this.say(c, w, x + c.measureText(tr('Tembus: ')).width, y2, z, col); }
+  }
+  // name and state over the tank in the sight, or the one the gun is locked on
+  enemyTag(c, r) {
+    const g = this.g, P = g.player, L = g.support.lock, t = L ? L.t : this.aimInfo().tk; if (!t || !t.alive || CFG_REAL() && !L) return; const q = t.root.position.clone(); q.y += 3.4; q.project(g.camera); if (q.z > 1) return;
+    const W = this.cv.width, H = this.cv.height, u = uiScale() * r, x = (q.x + 1) / 2 * W, own = t.team === P.team; let y = (1 - q.y) / 2 * H - 20 * u; if (g.view === 'gunner') y = Math.max(H / 2 - H * 0.33, y); else if (g.gunPointScreen && Math.abs(g.gunPointScreen.x * r - x) < 90 * u) y = Math.min(y, g.gunPointScreen.y * r - ((this.sp || 30) + 20) * u); // (clear of the aiming mark)
+    const px = Math.max(10 * r, 13 * u), s = `${tr(own ? 'Sekutu' : 'Musuh')} · ${t.M.name || 'M1 Abrams'}`; c.font = `600 ${px}px "Saira Condensed","Barlow Condensed",sans-serif`; const w = c.measureText(s).width / 2 + 7 * u; c.fillStyle = 'rgba(10,12,10,.62)'; c.fillRect(x - w, y - px * 0.72, w * 2, px * 1.44); c.fillStyle = own ? '#9ccbec' : '#ffb49a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x, y);
+    if (!t.puppet) { const b = 42 * u, by = y + px * 0.72 + 3 * u; c.fillStyle = 'rgba(10,12,10,.8)'; c.fillRect(x - b - r, by - r, 2 * b + 2 * r, 4 * u + 2 * r); c.fillStyle = own ? '#7fb4db' : '#e0583a'; c.fillRect(x - b, by, 2 * b * t.condition() / 100, 4 * u); }
+    if (L) { const o = g.support.centre(t).project(g.camera), k = 26 * u, y0 = (1 - o.y) / 2 * H; c.strokeStyle = '#f2b84b'; c.lineWidth = 2 * r; c.beginPath(); for (const s of [1, -1]) for (const v of [1, -1]) { c.moveTo(x + s * k, y0 + v * (k * 0.8 - 9 * u)); c.lineTo(x + s * k, y0 + v * k * 0.8); c.lineTo(x + s * (k - 9 * u), y0 + v * k * 0.8); } c.stroke(); }
+  }
+  // marks and calls of the team, and where a strike comes down
+  worldMarks(c, r) {
+    const g = this.g, P = g.player, u = uiScale() * r, W = this.cv.width, H = this.cv.height, v = new THREE.Vector3();
+    for (const m of this.mapMarks()) {
+      v.set(m.x, m.y + (m.zone ? 1 : m.t ? 4 : 2.5), m.z).project(g.camera); if (v.z > 1) continue; const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H, col = m.zone ? '#ff8a4a' : m.k === 'help' ? '#9ccbec' : '#f2b84b', s = 8 * u; if (x < 0 || x > W) continue; if (g.view === 'gunner' && Math.hypot(x - W / 2, y - H / 2) > H * 0.36) continue;
+      c.beginPath(); c.moveTo(x, y); c.lineTo(x - s, y - s * 1.5); c.lineTo(x + s, y - s * 1.5); c.closePath(); c.fillStyle = col; c.fill(); c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 1.2 * r; c.stroke();
+      if (m.zone && Math.hypot(x - W / 2, y - H * (g.view === 'third' ? g.aimScreenY : 0.5)) < 90 * u) continue;
+      this.say(c, (m.zone ? tr('Serangan') : m.k === 'help' ? tr('Bantuan') : m.t ? tr('Musuh') : tr('Tanda')) + ' ' + Math.round(Math.hypot(m.x - P.pos.x, m.z - P.pos.z)) + ' m', x, y - s * 2.4, Math.max(10 * r, 13 * u), col, 'center');
     }
-    // gun direction mark (only when it is on the tape)
-    if (P) { const gun = toDeg(P.yaw + P.turretYaw); let dd = gun - deg; while (dd > 180) dd -= 360; while (dd < -180) dd += 360;
-      if (Math.abs(dd) < 58) { c.globalAlpha = 0.9; c.fillStyle = '#d9f26a'; const x = W / 2 + dd * px; c.fillRect(x - 3, 44, 6, 6); } }
-    // centre pointer + heading readout
-    c.globalAlpha = 1; c.fillStyle = '#fff'; c.beginPath(); c.moveTo(W / 2, 40); c.lineTo(W / 2 - 7, 52); c.lineTo(W / 2 + 7, 52); c.closePath(); c.fill();
-    c.font = '700 16px "Barlow Condensed"'; c.fillText(Math.round(deg) % 360 + '°', W / 2 + 26, 49);
-    c.shadowBlur = 0;
   }
-  gunCircle(c, gp, r, ready, relF, label) {
-    const g = this.g;
-    const x = gp.x * r, y = gp.y * r, R = 11 * r;
-    c.lineCap = 'round';
-    // gun circle: thin ring + reload sweep; four short ticks
-    c.strokeStyle = 'rgba(0,0,0,.45)'; c.lineWidth = 3 * r; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
-    c.strokeStyle = ready ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.35)'; c.lineWidth = 1.3 * r; c.beginPath(); c.arc(x, y, R, 0, 7); c.stroke();
-    if (!ready) { c.strokeStyle = '#ffb347'; c.lineWidth = 2 * r; c.beginPath(); c.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + relF * Math.PI * 2); c.stroke(); }
-    c.strokeStyle = ready ? '#fff' : 'rgba(255,255,255,.6)'; c.lineWidth = 1.3 * r; c.beginPath();
-    for (const [ax, ay] of [[1, 0], [-1, 0], [0, 1]]) { c.moveTo(x + ax * (R + 3 * r), y + ay * (R + 3 * r)); c.lineTo(x + ax * (R + 9 * r), y + ay * (R + 9 * r)); }
-    c.stroke(); c.lineCap = 'butt';
-    if (label && g.lasedRange) { c.font = `600 ${12 * r}px "Barlow Condensed"`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = '#fff'; c.shadowColor = '#000'; c.shadowBlur = 3 * r; c.fillText(g.lasedRange + ' m', x + R + 12 * r, y); c.shadowBlur = 0; }
+  // third person: four arcs that open with speed, turret and recoil round the point the gun is laid on, reload sweep under it
+  aimMark(c, gp, r, ready, relF) {
+    const g = this.g, P = g.player, u = uiScale() * r, x = gp.x * r, y = gp.y * r, now = performance.now(), dt = Math.min(0.1, (now - (this.spAt || now)) / 1000); this.spAt = now;
+    const ty = P.yaw + P.turretYaw, tw = this.spY === undefined ? 0 : Math.abs(Math.atan2(Math.sin(ty - this.spY), Math.cos(ty - this.spY))) / Math.max(0.008, dt); this.spY = ty;
+    const want = 30 + Math.min(22, Math.abs(P.speedKmh()) * 0.45) + Math.min(16, tw * 30) + Math.min(26, (P.recoil || 0) * 70); this.sp = this.sp === undefined ? want : this.sp + (want - this.sp) * Math.min(1, dt * (want > this.sp ? 14 : 3.2));
+    const R = this.sp * u, I = this.aimInfo(), dot = I.pen === null ? '#f3f5ec' : this.penWord(I.pen)[1];
+    for (const [col, w] of [['rgba(11,13,10,.55)', 3.6 * u], ['#f3f5ec', Math.max(1.1 * r, 1.5 * u)]]) {
+      c.strokeStyle = col; c.lineWidth = w; c.beginPath(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(x + a * 14 * u, y + b * 14 * u); c.lineTo(x + a * 23 * u, y + b * 23 * u); }
+      for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; c.moveTo(x + Math.cos(a - 0.349) * R, y + Math.sin(a - 0.349) * R); c.arc(x, y, R, a - 0.349, a + 0.349); } c.stroke();
+    }
+    c.fillStyle = dot; c.strokeStyle = '#0b0d0a'; c.lineWidth = r; c.beginPath(); c.arc(x, y, Math.max(2 * r, 2.6 * u), 0, 7); c.fill(); c.stroke();
+    const yc = y + 1 * u, a0 = Math.PI * 0.806, a1 = Math.PI * 0.194; // the sweep, left to right
+    for (const [col, w, f] of [['rgba(11,13,10,.5)', 5, 1], [ready ? '#c9e08a' : '#f2b84b', 2.5, relF]]) { if (f <= 0) continue; c.strokeStyle = col; c.lineWidth = w * u; c.beginPath(); c.arc(x, yc, 73 * u, a0, a0 + (a1 - a0) * f, true); c.stroke(); }
+    this.gunState(c, x + 88 * u, y + 20 * u, r, ready); if (g.lasedRange) this.say(c, g.lasedRange + ' m', x - 88 * u, y + 20 * u, Math.max(12 * r, 17 * u), '#e9ece2', 'right', 700); this.say(c, this.ammoWord(), x - 88 * u, y + 20 * u + Math.max(14 * r, 19 * u), Math.max(10.5 * r, 14 * u), '#e9ece2', 'right');
   }
+  // the aim view: where the barrel really is while the turret still follows
+  barrelMark(c, gp, r) { const x = gp.x * r, y = gp.y * r, u = uiScale() * r; if (Math.hypot(x - this.cv.width / 2, y - this.cv.height / 2) < 7 * u) return; for (const [col, w] of [['rgba(0,0,0,.6)', 3], ['#ffb347', 1.4]]) { c.strokeStyle = col; c.lineWidth = w * r; c.beginPath(); c.arc(x, y, 9 * u, 0, 7); c.stroke(); } }
   // coax machine gun aim point: small ring with a centre dot, amber; red while the MG is overheated
   // coax machine gun aim point: small amber cross in a ring (red while overheated); labelled only when it sits apart
   // from the main gun circle (at long range it falls inside it, at short range / with elevation it drifts out)
@@ -297,7 +343,7 @@ export class HUD {
       c.moveTo(x, y + R - 1.5 * r); c.lineTo(x, y + R + 4 * r); c.stroke();
     }
     if (!gp || Math.hypot(mp.x - gp.x, mp.y - gp.y) > 22) {
-      c.fillStyle = col; c.font = `600 ${10 * r}px "Barlow Condensed"`; c.textAlign = 'right'; c.textBaseline = 'middle'; c.shadowColor = '#000'; c.shadowBlur = 3 * r;
+      c.fillStyle = col; c.font = `600 ${10 * r}px "Saira Condensed","Barlow Condensed",sans-serif`; c.textAlign = 'right'; c.textBaseline = 'middle'; c.shadowColor = '#000'; c.shadowBlur = 3 * r;
       c.fillText('MG', x - R - 6 * r, y); c.shadowBlur = 0;
     }
   }
@@ -313,14 +359,14 @@ export class HUD {
     if (view === 'third' || view === 'free' || view === 'commander') {
       const cx = W / 2, cy = H * g.aimScreenY;
       // camera aim point: tiny dot
-      if (!g.look) { c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(cx, cy, 1.6 * r, 0, 7); c.fill(); }
-      if (gp) this.gunCircle(c, gp, r, ready, relF, true);
+      if (!g.look && (!gp || Math.hypot(gp.x * r - cx, gp.y * r - cy) > 5 * r)) { c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.arc(cx, cy, 1.6 * r, 0, 7); c.fill(); }
+      if (gp && P.alive) this.aimMark(c, gp, r, ready, relF);
     }
-    if ((view === 'third' || view === 'commander' || view === 'gunner') && g.mgPointScreen && P.alive) this.mgMark(c, g.mgPointScreen, r, gp);
+    if ((view === 'third' || view === 'commander' || view === 'gunner') && g.mgPointScreen && P.alive && (!gp || P.M.mgun || Math.hypot(g.mgPointScreen.x - gp.x, g.mgPointScreen.y - gp.y) > 26)) this.mgMark(c, g.mgPointScreen, r, gp);
     if (view === 'arty') this.artySight(c, W, H, r, relF);
     if (view === 'gunner') this.gunnerSight(c, W, H, r, ready, relF);
-    // aim mode too: where the barrel really points (the turret lags the sight while traversing) + reload sweep
-    if (view === 'gunner' && gp) this.gunCircle(c, gp, r, ready, relF, false);
+    // aim mode too: where the barrel really points (the turret lags the sight while traversing)
+    if (view === 'gunner' && gp) this.barrelMark(c, gp, r); if (view !== 'arty') { this.worldMarks(c, r); this.enemyTag(c, r); }
     if (view === 'driver') this.driverPanel(c, W, H, r);
     if (view === 'commander') this.commanderFrame(c, W, H, r);
     if (view === 'loader') this.loaderPanel(c, W, H, r, relF);
@@ -347,12 +393,12 @@ export class HUD {
     if (CFG_S.artyCam === 'drone') this.droneOSD(c, W, H, r); else { // frame of the infrared camera
       const m = 0.36 * H, w = 0.62 * H, q = 26 * r; c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 1.5 * r;
       for (const sx of [-1, 1]) for (const sy of [-1, 1]) { c.beginPath(); c.moveTo(cx + sx * (w - q), cy + sy * m); c.lineTo(cx + sx * w, cy + sy * m); c.lineTo(cx + sx * w, cy + sy * (m - q)); c.stroke(); }
-      c.font = `600 ${11 * r}px "Barlow Condensed"`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText('IR · WHT HOT', cx - w + 6 * r, cy - m + 10 * r);
+      c.font = `600 ${11 * r}px "Saira Condensed","Barlow Condensed",sans-serif`; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = 'rgba(255,255,255,.75)'; c.fillText('IR · WHT HOT', cx - w + 6 * r, cy - m + 10 * r);
     }
     both(1.5, () => { c.beginPath(); for (const [x, y] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { c.moveTo(cx + x * 9 * r, cy + y * 9 * r); c.lineTo(cx + x * 26 * r, cy + y * 26 * r); } });
     c.fillStyle = col; c.beginPath(); c.arc(cx, cy, 1.8 * r, 0, 7); c.fill();
     if (relF < 1) both(2, () => { c.beginPath(); c.arc(cx, cy, 32 * r, -Math.PI / 2, -Math.PI / 2 + relF * 2 * Math.PI); }, '#ffffff');
-    const txt = (s, x, y, z = 13, cl = '#fff', al = 'left') => { c.font = `600 ${z * r}px "Barlow Condensed"`; c.textAlign = al; c.textBaseline = 'middle'; c.shadowColor = '#000'; c.shadowBlur = 4 * r; c.fillStyle = cl; c.fillText(s, x, y); c.shadowBlur = 0; };
+    const txt = (s, x, y, z = 13, cl = '#fff', al = 'left') => { c.font = `600 ${z * r}px "Saira Condensed","Barlow Condensed",sans-serif`; c.textAlign = al; c.textBaseline = 'middle'; c.shadowColor = '#000'; c.shadowBlur = 4 * r; c.fillStyle = cl; c.fillText(s, x, y); c.shadowBlur = 0; };
     const x0 = cx + 46 * r; let y = cy - 34 * r;
     txt(`${Math.round(g.artyR)} m`, x0, y, 18, col);
     if (ok) { txt(`Terbang ${S.tof.toFixed(0)} s`, x0, y += 18 * r); txt((P.M.rocket ? `Roket ${P.rails}/${P.M.rocket}` : `Muatan ${S.charge}`) + ` · elevasi ${(S.elev * 180 / Math.PI).toFixed(0)}°`, x0, y += 15 * r, 12, 'rgba(255,255,255,.8)'); }
@@ -372,77 +418,34 @@ export class HUD {
     put(`${bat.toFixed(1)}V`, H2, H / 2 - m + 16 * r, 'left'); put(`RSSI ${Math.round(92 - 12 * weak)}`, H2, H / 2 - m, 'left'); if (s % 2 === 0) { c.fillStyle = '#ff3b30'; c.beginPath(); c.arc(H3 - 74 * r, H / 2 - m, 4 * r, 0, 7); c.fill(); } put(`REC ${mm}:${ss}`, H3, H / 2 - m, 'right');
     put(`ALT ${Math.round(g.artyHs || g.artyH)}m`, H3, H / 2 + m, 'right');
   }
-  gunnerSight(c, W, H, r, ready, relF) {
-    const g = this.g, P = g.player, cx = W / 2, cy = H / 2;
-    // gunner's primary sight in the style of an M1 GPS: a round eyepiece in a black housing (hard edge with a
-    // narrow soft rim), an illuminated red reticle and the 4-digit laser range under it
-    const R = Math.min(W * 0.5, H * 0.5) * 0.97;
-    c.save();
-    c.fillStyle = '#000'; c.beginPath(); c.rect(0, 0, W, H); c.arc(cx, cy, R, 0, Math.PI * 2, true); c.fill();
-    const rim = c.createRadialGradient(cx, cy, R * 0.8, cx, cy, R);
-    rim.addColorStop(0, 'rgba(0,0,0,0)'); rim.addColorStop(0.6, 'rgba(0,0,0,0.25)'); rim.addColorStop(1, 'rgba(0,0,0,0.95)');
-    c.fillStyle = rim; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fill();
-    c.restore();
-    const th = g.thermal, red = th ? '#ff5a3c' : '#ff2a1a', halo = 'rgba(0,0,0,.55)';
-    const mil = g.pxPerMil * r, gap = Math.max(5 * r, mil * 1.5), inner = R * 0.42, outer = R * 0.9;
-    const strokeAll = (draw) => { for (const [col, w] of [[halo, 1.6 * r], [red, 0]]) { c.strokeStyle = col; c.fillStyle = col; draw(w); } };
-    const step = mil * 2 >= 6 * r ? 2 : 5;
-    c.lineCap = 'butt';
-    strokeAll(w => {
-      // heavy posts left / right / bottom
-      c.lineWidth = 3.5 * r + w; c.beginPath();
-      c.moveTo(cx - outer, cy); c.lineTo(cx - inner, cy); c.moveTo(cx + inner, cy); c.lineTo(cx + outer, cy);
-      c.moveTo(cx, cy + inner); c.lineTo(cx, cy + R * 0.56); c.stroke();
-      // fine cross, broken around the aiming point, and a short stadia above
-      c.lineWidth = 1.2 * r + w; c.beginPath();
-      c.moveTo(cx - inner, cy); c.lineTo(cx - gap, cy); c.moveTo(cx + gap, cy); c.lineTo(cx + inner, cy);
-      c.moveTo(cx, cy + gap); c.lineTo(cx, cy + inner); c.moveTo(cx, cy - gap); c.lineTo(cx, cy - gap - Math.max(10 * r, mil * 4));
-      // lead ticks on the horizontal line (2 mil, long every 10)
-      for (let m = step; m * mil < inner - 2 * r; m += step) for (const sg of [1, -1]) {
-        const x = cx + sg * m * mil, h = (m % 10 ? 3 : 7) * r; if (Math.abs(x - cx) < gap) continue;
-        c.moveTo(x, cy - h); c.lineTo(x, cy);
-      }
-      c.stroke();
-      c.beginPath(); c.arc(cx, cy, 1.5 * r + w * 0.5, 0, 7); c.fill();
-    });
-    // bullet drop: range stadia under the aiming point for the round in the breech, measured from the range the
-    // fire-control computer is set to. Aim mark "15" on a target 1500 m away when the gun is set for less
-    const typ = P.loaded || P.loading || P.selAmmo, set = g.lasedRange || (typ === 'APFSDS' ? 1200 : 800);
-    const B = g.ballistics, vmS = P && P.vMul ? P.vMul(typ) : 1, s0 = B.superelevation(typ, Math.min(3000, set), vmS);
-    c.font = `600 ${10 * r}px "Barlow Condensed",monospace`; c.textBaseline = 'middle'; c.textAlign = 'left';
-    let lastY = cy + gap + 4 * r;
-    for (let k = 1; k <= (P.indirect ? 0 : 8); k++) { // (a lobbed round: the solver has the drop)
-      const rr = Math.floor(set / 500) * 500 + k * 500; if (rr > 4000) break;
-      const y = cy + (B.superelevation(typ, rr, vmS) - s0) * 1000 * mil; if (y < lastY + 11 * r) continue; if (y > cy + R * 0.54) break; lastY = y;
-      const hw = (rr % 1000 ? 4 : 7) * r;
-      strokeAll(w => { c.lineWidth = 1.4 * r + w; c.beginPath(); c.moveTo(cx - hw - 6 * r, y); c.lineTo(cx - 6 * r, y); c.stroke(); });
-      c.fillStyle = halo; c.fillText(String(rr / 100), cx - hw - 6 * r - c.measureText(String(rr / 100)).width - 3 * r + 1, y + 1);
-      c.fillStyle = red; c.fillText(String(rr / 100), cx - hw - 6 * r - c.measureText(String(rr / 100)).width - 3 * r, y);
-    }
-    // range readout: four digits under the reticle; no return = battlesight (dashes), set range shown small
-    const yR = cy + R * 0.7;
-    c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.font = `700 ${22 * r}px "Share Tech Mono","Barlow Condensed",monospace`;
-    const rv = g.lasedRange, txt = rv ? String(rv).padStart(4, '0') : '----';
-    c.fillStyle = halo; c.fillText(txt, cx + 1, yR + 1); c.fillStyle = red; c.fillText(txt, cx, yR);
-    c.font = `600 ${11 * r}px "Barlow Condensed",monospace`;
-    if (!rv) c.fillText('BS ' + set, cx, yR + 16 * r);
-    // round + ready / reload on the left, magnification + channel on the right (inside the eyepiece)
-    const lbl = P.M.mgun ? P.M.design.stats.g.short : P.M.noGun ? P.M.addRk.short : P.M.rocket && P.M.design ? P.M.design.stats.g.short : P.loaded ? AMMO[P.loaded].name : P.loading ? AMMO[P.loading].name : '---';
-    const yD = cy + R * 0.3, xl = cx - R * 0.58, xr = cx + R * 0.58;
-    c.font = `600 ${13 * r}px "Barlow Condensed",monospace`; c.textAlign = 'center';
-    c.fillText(lbl, xl, yD);
-    if (ready) { c.fillText('SIAP', xl, yD + 15 * r); }
-    else {
-      const left = Math.max(0, P.reloadT || 0), bw = 56 * r;
-      c.fillText(P.loaded || P.loading ? left.toFixed(1) + ' s' : '', xl, yD + 15 * r);
-      c.globalAlpha = 0.3; c.fillRect(xl - bw / 2, yD + 25 * r, bw, 2 * r); c.globalAlpha = 1; c.fillRect(xl - bw / 2, yD + 25 * r, bw * relF, 2 * r);
-    }
-    c.fillText(`${g.zoom.toFixed(0)}x ${th ? 'TIS' : 'DAY'}`, xr, yD);
-    c.fillText(P.modules.turretDrive.hp > 30 && P.engineOn ? 'STAB' : 'STAB OFF', xr, yD + 15 * r);
-    if (P.indirect && P.alive) { const w = P.artyWait(); if (w || P.ripple) { c.font = `700 ${15 * r}px "Barlow Condensed"`; c.fillText(P.ripple ? `SALVO · sisa ${P.rails}` : w, cx, cy - R * 0.45); } }
-    c.textBaseline = 'alphabetic'; c.textAlign = 'left';
-    if (P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0) { c.textAlign = 'center'; c.font = `700 ${20 * r}px "Barlow Condensed"`; c.fillText('MERIAM TIDAK BERFUNGSI', cx, cy - R * 0.4); }
+  gunnerSight(c, W, H, r, ready) {
+    const g = this.g, P = g.player, cx = W / 2, cy = H / 2, u = uiScale() * r, R = Math.min(W * 0.4, H * 0.405), Q = 249 / R; // Q: units of the drawing in a pixel of the eyepiece
+    // round eyepiece in a black housing with a metal rim
+    c.fillStyle = '#050605'; c.beginPath(); c.rect(0, 0, W, H); c.arc(cx, cy, R, 0, Math.PI * 2, true); c.fill();
+    const m = c.createRadialGradient(cx, cy, R * 0.68, cx, cy, R * 1.055), at = v => Math.min(1, (v / 249 - 0.68) / 0.375); m.addColorStop(0, 'rgba(0,0,0,.02)'); m.addColorStop(at(226), 'rgba(0,0,0,.4)'); m.addColorStop(at(246), 'rgba(3,4,3,.94)'); m.addColorStop(at(249), '#4a4e47'); m.addColorStop(at(254), '#1b1d1a'); m.addColorStop(1, '#050605');
+    c.fillStyle = m; c.beginPath(); c.arc(cx, cy, R * 1.055, 0, 7); c.fill();
+    const s = 1 / Q, mil = g.pxPerMil * r, ink = g.thermal ? '#ff6a3c' : '#0b0d0a', halo = g.thermal ? 'rgba(0,0,0,.6)' : 'rgba(235,238,225,.3)', lw = Math.max(1.1 * r, 1.6 * s), fs = Math.max(9 * r, 13 * s);
+    const both = f => { for (const [col, w] of [[halo, lw + 1.6 * r], [ink, lw]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); f(); c.stroke(); } }, num = (t, x, y, al = 'left') => { c.font = `700 ${fs}px "Saira Condensed","Barlow Condensed",sans-serif`; c.textAlign = al; c.textBaseline = 'middle'; c.lineWidth = 2.4 * r; c.strokeStyle = halo; c.strokeText(t, x, y); c.fillStyle = ink; c.fillText(t, x, y); };
+    // side line with lead marks: triangles on the full steps, ticks between them (thousandths)
+    const st = [1, 2, 4, 5, 10, 20, 50].find(v => v * mil > 32 * s) || 50, half = 238 * s, in0 = 62 * s * 0.4; both(() => { c.moveTo(cx - half, cy); c.lineTo(cx - in0, cy); c.moveTo(cx + in0, cy); c.lineTo(cx + half, cy); });
+    both(() => { for (let k = 0.5; k * st * mil < half - 6 * s; k++) for (const q of [1, -1]) { const x = cx + q * k * st * mil; if (Math.abs(x - cx) > in0) { c.moveTo(x, cy); c.lineTo(x, cy - 6 * s); } } });
+    c.fillStyle = ink; for (let k = 1; k * st * mil < half - 14 * s; k++) for (const q of [1, -1]) { const x = cx + q * k * st * mil; c.beginPath(); c.moveTo(x, cy); c.lineTo(x - 5 * s, cy + 9 * s); c.lineTo(x + 5 * s, cy + 9 * s); c.fill(); if (!(k % 4)) num(String(k * st), x, cy + 18 * s, 'center'); }
+    // the aiming point: the tip of the triangle
+    for (const [col, w] of [['rgba(0,0,0,.45)', 3.6 * s], [g.thermal ? '#ffd9a0' : '#ff5b32', Math.max(1.3 * r, 2 * s)]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx - 9 * s, cy + 16 * s); c.lineTo(cx + 9 * s, cy + 16 * s); c.closePath(); c.stroke(); }
+    // drop of the round in the gun: aim with the mark "15" at a target 1500 m away while the gun is set for less
+    const typ = P.loaded || P.loading || P.selAmmo, set = g.lasedRange || (typ === 'APFSDS' ? 1200 : 800), B = g.ballistics, vm = P.vMul ? P.vMul(typ) : 1, s0 = B.superelevation(typ, Math.min(3000, set), vm), end = cy + 192 * s; let last = cy + 26 * s; const L = [];
+    const drop = rr => (B.superelevation(typ, rr, vm) - s0) * 1000 * mil, f0 = Math.ceil((set + 100) / 1000) * 1000, sp = [100, 200, 500, 1000].find(v => drop(f0 + v) - drop(f0) > 11 * s);
+    if (sp && !P.indirect && !P.M.noGun && !P.M.mgun) for (let rr = Math.floor(set / sp) * sp + sp; rr <= 5000; rr += sp) { const y = cy + drop(rr); if (y > end) break; if (y - last < 9 * s) continue; last = y; L.push([rr, y, rr % (sp * 2) === 0]); } // (a lobbed round: the solver has the drop)
+    const wd = (rr, big) => (big ? 11 + Math.min(9, rr / 500) : 8) * s; both(() => { c.moveTo(cx, cy + 42 * s); c.lineTo(cx, end); for (const [rr, y, big] of L) { const w = wd(rr, big); c.moveTo(cx - w, y); c.lineTo(cx + w, y); } }); for (const [rr, y, big] of L) if (big) num(String(rr / 100), cx + wd(rr, big) + 6 * s, y);
+    // range by eye: a tank 2,7 m high that just fits between the line and the curve is that many hundred metres away
+    { const h = d => 2.7 / d * 1000 * mil, x0 = cx - 170 * s, x1 = cx - 58 * s, yb = cy + 130 * s, D = [800, 600, 400, 200].filter(d => h(d) < 92 * s), dn = D.at(-1); if (D.length > 1) { const X = d => x0 + (x1 - x0) * (1000 - d) / (1000 - dn);
+      both(() => { c.moveTo(x0, yb - 5 * s); c.lineTo(x0, yb); c.lineTo(x1, yb); c.lineTo(x1, yb - 5 * s); for (let i = 0; i <= 12; i++) { const y = yb - h(1000 + (dn - 1000) * i / 12); i ? c.lineTo(x0 + (x1 - x0) * i / 12, y) : c.moveTo(x0, y); } for (const d of D) { c.moveTo(X(d), yb - h(d)); c.lineTo(X(d), yb - h(d) - 5 * s); } });
+      D.forEach(d => num(String(d / 100), X(d), yb - h(d) - 12 * s, 'center')); num(pick('2,7 m', '2.7 m', '2,7 м'), (x0 + x1) / 2, yb + 12 * s, 'center'); } }
+    // magnification, range, round
+    const px = Math.max(12 * r, 18 * s), yR = cy + 217 * s, rv = g.lasedRange; c.font = `700 ${px}px "Saira Condensed","Barlow Condensed",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.shadowColor = 'rgba(255,90,20,.7)'; c.shadowBlur = 6 * r; c.fillStyle = '#ff8a4a';
+    c.fillText(`${g.zoom.toFixed(0)}×${g.thermal ? ' IR' : ''}    ${rv ? String(rv).padStart(4, '0') + ' m' : '---- (' + set + ')'}    ${tr(this.ammoWord())}`, cx, yR); c.shadowBlur = 0;
+    if (P.alive) this.gunState(c, cx + 66 * s, cy + 137 * s, r, ready);
+    const no = P.modules.turretDrive.hp > 30 && P.engineOn ? '' : 'STAB OFF', w = P.indirect && P.alive ? P.ripple ? `SALVO · sisa ${P.rails}` : P.artyWait() : '', top = P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0 ? 'MERIAM TIDAK BERFUNGSI' : w || no; if (top) this.say(c, top, cx, cy - R * 0.62, Math.max(12 * r, 17 * s), '#ff8460', 'center', 700);
   }
   driverPanel(c, W, H, r) {
     const P = this.g.player;
@@ -471,7 +474,7 @@ export class HUD {
     gauge(W * 0.86, H * 0.88, gr * 0.6, P.engTorque, 8200, 'N·m', Math.round(P.engTorque / 100) / 10 + 'k');
     // gear indicator
     c.fillStyle = '#0b0d0a'; c.fillRect(W * 0.47, H * 0.74, W * 0.06, H * 0.08);
-    c.fillStyle = '#7dff8a'; c.font = `700 ${26 * r}px "Barlow Condensed"`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillStyle = '#7dff8a'; c.font = `700 ${26 * r}px "Saira Condensed","Barlow Condensed",sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText((P.gearNames || GEAR_NAMES)[P.gear], W / 2, H * 0.78);
     c.textBaseline = 'alphabetic';
     // warning lamps
@@ -487,7 +490,7 @@ export class HUD {
   }
   commanderFrame(c, W, H, r) {
     const P = this.g.player;
-    c.strokeStyle = 'rgba(200,230,74,.8)'; c.lineWidth = 1.5 * r; c.font = `600 ${14 * r}px "Barlow Condensed"`; c.fillStyle = 'rgba(200,230,74,.9)'; c.textAlign = 'center';
+    c.strokeStyle = 'rgba(200,230,74,.8)'; c.lineWidth = 1.5 * r; c.font = `600 ${14 * r}px "Saira Condensed","Barlow Condensed",sans-serif`; c.fillStyle = 'rgba(200,230,74,.9)'; c.textAlign = 'center';
     // compass tape
     const y = 40 * r, deg = ((180 - this.g.camYaw * 180 / Math.PI) % 360 + 360) % 360;
     for (let d = -60; d <= 60; d += 5) {
