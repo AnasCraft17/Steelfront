@@ -9,6 +9,7 @@ import { stepCab } from './cabin.js';
 import { stepControls, driverLimbs } from './controls.js';
 import { stepFeet } from './feet.js';
 import { GRIP, IN } from './grip.js';
+import { kitGeo, kitOf, setKitModel } from './crewkit.js';
 import { sinkAt, lidOpen, grasp, stepHatch, HANDLE } from './hatch.js';
 import { roundAt, trayAt, gunPoint, gripOf, karlRound, crankGrip, PICKS, LAID, PUSHED } from './breech.js';
 
@@ -16,25 +17,27 @@ const K = 1 / 0.92, H = { sit: 0.97, stand: 1.82, load: 1.72 }; // height of the
 const SEATED = new Set(['driver', 'gunner', 'sit']);
 
 const NEAR = 28, FAR = 260; // (m) the finer model up to here; nobody drawn beyond
-let RIG = null; // { near, pack, far: geometries, bones, J: joints, par, inv }
+let RIG = null; // { bones, J: joints, fin, inv }
 const mats = {}, mat = (k, f) => mats[k] || (mats[k] = f()), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), D2R = Math.PI / 180, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
-const skin = burnt => mat(burnt ? 'burnt' : 'field', () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, color: 0x5a5148 }); if (!burnt) m.color.setRGB(1.3, 1.24, 1.16); return m; });
+const TEX = {}; // the texture sheet: colour, relief, gloss (assets/models/crew_c, _n, _r.webp)
+export function setCrewTex(c, n, r) { Object.assign(TEX, { c, n, r }); for (const k of ['field', 'burnt']) if (mats[k]) wear(mats[k]); }
+const wear = m => { if (!TEX.c) return m; m.map = TEX.c; m.normalMap = TEX.n; m.normalScale.set(1, 1); m.roughnessMap = TEX.r; m.roughness = 1; m.needsUpdate = true; return m; };
+const skin = (burnt, far) => mat((burnt ? 'burnt' : 'field') + (far ? 'F' : ''), () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, color: 0x4a423b }); if (!burnt) m.color.setRGB(1.12, 1.1, 1.06); return far ? m : wear(m); });
 export const crewSkin = skin;
 const PAR = { spA: 'root', spB: 'spA', neck: 'spB', head: 'neck', ...Object.fromEntries(['.L', '.R'].flatMap(s => [['ua' + s, 'spB'], ['fa' + s, 'ua' + s], ['ha' + s, 'fa' + s], ['th' + s, 'root'], ['sh' + s, 'th' + s], ['ft' + s, 'sh' + s], ...[1, 2, 3, 4, 5].flatMap(f => [['f' + f + 'a' + s, 'ha' + s], ['f' + f + 'b' + s, 'f' + f + 'a' + s]])])) };
 
 export function setCrewModels(gltf) {
-  const x = gltf.scene.userData, G = {}; gltf.scene.traverse(o => { if (!o.isMesh) return; const g = new THREE.BufferGeometry(), A = o.geometry.attributes;
-    g.setAttribute('position', A.position); g.setAttribute('normal', A.normal); const f = new Float32Array(A.color.count * 3); for (let i = 0; i < A.color.count; i++) { f[i * 3] = A.color.getX(i); f[i * 3 + 1] = A.color.getY(i); f[i * 3 + 2] = A.color.getZ(i); } g.setAttribute('color', new THREE.BufferAttribute(f, 3)); g.setAttribute('skinIndex', A.skinIndex); g.setAttribute('skinWeight', A.skinWeight); g.setIndex(o.geometry.index); G[o.name] = g; });
+  const x = gltf.scene.userData, G = {}; gltf.scene.traverse(o => { if (o.isMesh) { const g = new THREE.BufferGeometry(), A = o.geometry.attributes; for (const k of ['position', 'normal', 'color', 'uv', 'skinIndex', 'skinWeight']) if (A[k]) g.setAttribute(k, A[k]); g.setIndex(o.geometry.index); G[o.name] = g; } });
   setRig(x, G);
 }
 export function setRig(x, G) {
   if (!x || !x.joints || !G.near) return; const J = Object.fromEntries(Object.entries(x.joints).map(([k, v]) => [k, V(...v)]));
-  const body = G.near.clone(); body.setDrawRange(0, x.body); // (without the pack on his back)
+  setKitModel(x, G);
   // each finger's bending axes, at rest: towards the palm, the thumb also across it
   const fin = []; for (const s of ['.L', '.R']) { const m = s === '.L' ? 1 : -1, D = J['fin' + s].clone().sub(J['ha' + s]).normalize(), S = J['side' + s].clone().sub(J['ha' + s]); S.addScaledVector(D, -S.dot(D)).normalize(); const palm = D.clone().cross(S).multiplyScalar(m), ax = (n, a, b, to) => { const d = J[b].clone().sub(J[a]).normalize(); fin.push([n, d.cross(to).normalize()]); };
     for (let f = 2; f < 6; f++) { ax('f' + f + 'a' + s, 'f' + f + 'a' + s, 'f' + f + 'b' + s, palm); ax('f' + f + 'b' + s, 'f' + f + 'b' + s, 'f' + f + 't' + s, palm); }
     ax('f1a' + s, 'f1a' + s, 'f1b' + s, palm); ax('f1b' + s, 'f1b' + s, 'f1t' + s, S.clone().negate().addScaledVector(palm, 0.12)); }
-  RIG = { fin, near: body, pack: G.near, far: G.far, bones: x.bones, J, inv: x.bones.map(b => new THREE.Matrix4().makeTranslation(-J[b].x, -J[b].y, -J[b].z)) };
+  RIG = { fin, bones: x.bones, J, inv: x.bones.map(b => new THREE.Matrix4().makeTranslation(-J[b].x, -J[b].y, -J[b].z)) };
 }
 export const crewReady = () => !!RIG;
 
@@ -65,10 +68,10 @@ const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), q0 = Q(), q1 = Q(), v0 = V
 const ramp = (f, a, b) => ease((f - a) / (b - a));
 const spin = (q, ax, deg) => q.premultiply(q0.setFromAxisAngle(ax, deg * D2R));
 export class Man {
-  // seat: his origin is the seat (else the soles); pack: with the roll and bags on his back
-  constructor(seat, material, pack = false) {
+  // seat: his origin is the seat (else the soles); kit: what he wears (crewkit.js)
+  constructor(seat, material, kit = 'de') {
     const R = RIG; this.seat = seat; this.B = {}; this.W = {}; this.P = {}; const bones = R.bones.map(n => { const b = new THREE.Bone(); b.name = n; this.B[n] = b; this.W[n] = Q(); this.P[n] = V(); return b; });
-    this.geo = pack ? R.pack : R.near; const m = this.m = new THREE.SkinnedMesh(this.geo, material); for (const n of R.bones) { const p = PAR[n]; if (p) { this.B[p].add(this.B[n]); this.B[n].position.copy(R.J[n]).sub(R.J[p]); } else { m.add(this.B[n]); this.B[n].position.copy(R.J[n]); } }
+    this.kit = kit; this.geo = kitGeo(kit, false, !seat); const m = this.m = new THREE.SkinnedMesh(this.geo, material); for (const n of R.bones) { const p = PAR[n]; if (p) { this.B[p].add(this.B[n]); this.B[n].position.copy(R.J[n]).sub(R.J[p]); } else { m.add(this.B[n]); this.B[n].position.copy(R.J[n]); } }
     this.sk = new THREE.Skeleton(bones, R.inv); m.bind(this.sk, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(V(0, seat ? 0.35 : 0.9, 0.1), 1.25); m.raycast = () => {}; m.userData.man = this; this.hands = [V(), V()];
   }
   // where a joint stands, from its parent's place and turn
@@ -141,13 +144,13 @@ const deadPose = q => q.pose === 'commander' || q.pose === 'mg' ? POSES.deadstan
 const fallPose = (A, q, u) => q.pose !== 'commander' ? mix(A, deadPose(q), u) : u < 0.45 ? mix(A, POSES.slump, u / 0.45) : mix(POSES.slump, POSES.deadstand, (u - 0.45) / 0.55);
 // a loader who falls sits on the floor
 function settle(o, q, k) { o.position.set(...q.p); if (q.pose === 'loader') o.position.y -= 0.72 * q.s * K * k; o.position.y -= (o.userData.sink || 0) * K; o.scale.setScalar(K * q.s); }
-const man = (q, material) => { const o = new Man(SEATED.has(q.pose), material, q.pose === 'commander'); settle(o.m, q, 0); o.m.rotation.y = q.yaw; o.m.userData.spot = q; return o; };
+const man = (q, material, kit) => { const o = new Man(SEATED.has(q.pose), material, kit); settle(o.m, q, 0); o.m.rotation.y = q.yaw; o.m.userData.spot = q; return o; };
 
 // ---------------------------------------------------------------- the x-ray pictures
 let LIT = null;
 function litGeo() { // the light painted in, for the unlit pictures
-  if (LIT) return LIT; const g = LIT = RIG.near.clone(), N = g.attributes.normal, C = g.attributes.color; g.setDrawRange(0, RIG.near.drawRange.count);
-  for (let i = 0; i < N.count; i++) { const l = 0.62 + 0.75 * Math.max(0, N.getX(i) * 0.35 + N.getY(i) * 0.75 + N.getZ(i) * 0.55) + 0.2 * Math.max(0, -N.getZ(i)); C.setXYZ(i, C.getX(i) * l, C.getY(i) * l, C.getZ(i) * l); }
+  if (LIT) return LIT; const s = kitGeo('de', false, false), g = LIT = new THREE.BufferGeometry(); for (const k of ['position', 'normal', 'skinIndex', 'skinWeight']) g.setAttribute(k, s.attributes[k]); g.setIndex(s.index); const N = g.attributes.normal, A = s.attributes.color, C = new THREE.BufferAttribute(new Float32Array(A.count * 3), 3); g.setAttribute('color', C);
+  for (let i = 0; i < N.count; i++) { const l = 0.62 + 0.75 * Math.max(0, N.getX(i) * 0.35 + N.getY(i) * 0.75 + N.getZ(i) * 0.55) + 0.2 * Math.max(0, -N.getZ(i)); C.setXYZ(i, 0.115 * l, 0.12 * l, 0.105 * l); }
   return g;
 }
 const XCOL = { crew: [2.1, 2.1, 2.1], dmg: [3.2, 2.1, 0.7], dead: [4.2, 0.5, 0.35] };
@@ -155,7 +158,7 @@ const crewXray = k => mat('x' + k, () => { const m = new THREE.MeshBasicMaterial
 // one man in his part's frame. k: crew | dmg | dead; solid: lit material (the garage)
 export function crewInner(M, id, k, solid = false) {
   if (!RIG) return null; const q = crewSpots(M).find(v => v.id === id); if (!q) return null;
-  const o = man(q, solid ? skin(false) : crewXray(k)); if (!solid) o.m.geometry = litGeo(); o.m.renderOrder = 3; o.m.userData.shared = true; o.set(POSES[q.pose]); if (k === 'dead') crewFall(o.m, 1); return o.m;
+  const o = man(q, solid ? skin(false) : crewXray(k), solid ? kitOf(M, id) : 'de'); if (!solid) o.m.geometry = litGeo(); o.m.renderOrder = 3; o.m.userData.shared = true; o.set(POSES[q.pose]); if (k === 'dead') crewFall(o.m, 1); return o.m;
 }
 export function crewSink(m, d) { m.userData.sink = d; settle(m, m.userData.spot, 0); } // the commander down in his turret
 export function crewState(m, k) { m.material = crewXray(k); }
@@ -171,7 +174,7 @@ const LOOKS = { commander: 75, mg: 60, gunner: 55, driver: 55, loader: 70, sit: 
 export class CrewView {
   constructor(tank) {
     this.t = tank; this.list = []; this.fire = -99; this.now = 0; this.look = 0; this.foe = null; if (!RIG) return;
-    for (const q of [...crewSpots(tank.M), ...helperSpots(tank.M)]) { if (!(q.out || q.cab) || !tank.frames[q.part]) continue; const o = man(q, skin(false)), m = o.m; m.castShadow = !q.cab; m.receiveShadow = true; m.userData.crew = true; o.set(POSES[q.pose]); tank.frames[q.part].add(m);
+    for (const q of [...crewSpots(tank.M), ...helperSpots(tank.M)]) { if (!(q.out || q.cab) || !tank.frames[q.part]) continue; const o = man(q, skin(false), kitOf(tank.M, q.id)), m = o.m; m.castShadow = !q.cab; m.receiveShadow = true; m.userData.crew = true; o.set(POSES[q.pose]); tank.frames[q.part].add(m);
       const c = { q, o, m, down: 0, yaw: 0, pit: 0, by: 0, bino: 0, turn: 0, ph: 0, seen: 0, n: 0 };
       if (q.pose === 'commander') { const b = c.glass = binoMesh(), e = RIG.J.head; b.position.set(0, 1.664 - e.y, 0.205 - e.z); b.visible = false; b.raycast = () => {}; b.userData.crew = true; o.B.head.add(b); }
       this.list.push(c); }
@@ -199,7 +202,7 @@ export class CrewView {
   }
   step(c, h, s) {
     const { q, o, m } = c, { T, now, since, jolt } = s, M = T.modules[q.id], dead = !M || M.hp <= 0 || !T.alive, mv = (a, b, v) => a + clamp(b - a, -v * h, v * h), first = !c.n++;
-    m.geometry = s.far ? RIG.far : o.geo; const mt = skin(!T.alive); if (m.material !== mt) m.material = mt;
+    m.geometry = s.far ? kitGeo(o.kit, true, !o.seat) : o.geo; const mt = skin(!T.alive, s.far); if (m.material !== mt) m.material = mt;
     const cf = q.pose === 'commander' && T.lid ? T.cmdF : 0, sink = sinkAt(cf); m.userData.sink = sink; if (cf >= 0.99) { m.visible = false; if (c.glass) c.glass.visible = false; return; } // (down in the turret, the hatch shut)
     if (dead) { if (c.down >= 1) return; c.down = first ? 1 : Math.min(1, c.down + h / 0.55); if (c.glass) c.glass.visible = false; const u = ease(c.down); o.set(fallPose(c.P || POSES[q.pose], q, u)); settle(m, q, u); if (c.at) { m.position.x = c.at.x * K; m.position.z = c.at.z * K; if (T.hbr.A.kind !== 'karl') T.hbr.cs.visible = T.hbr.cc.visible = false; } return; }
     if (c.down) { c.down = 0; settle(m, q, 0); }

@@ -1880,7 +1880,7 @@ export function buildVehicle(bp0, opts = {}) {
     for (const z of [0.55, 1.15, 1.75]) mant.push(boxM(0.54, 0.66, 0.07, 0, gy - 0.02, pivZ + z, PAINT));
   }
   const tubeL = gs.lengthM, muzzleAhead = (karl ? 0.615 : flak ? 0.716 : open ? 0.86 : strv || oT ? 0.8 : 0.68) * tubeL, visL = Math.max(0.6, pivZ + muzzleAhead - mz1);
-  const gunPivot = V(gX * K, gy * K, pivZ * K), Pm = { gunPivot };
+  const gunPivot = V(gX * K, gy * K, (oT && oT.ballZ ? fz - oT.ballZ : pivZ) * K), Pm = { gunPivot };
   const br0 = rkt ? LN : mgun ? { geo: toModel(merge(MG.barrel)), rOut: 0.035 * K, muzzleZ: (pivZ + MG.muzzle) * K } : noGun ? { geo: toModel(merge([boxM(0.05, 0.05, 0.05, gX, gy, pivZ, DARK)])), rOut: 0.05 * K, muzzleZ: (mz1 + 0.3) * K } : buildBarrel(d, Pm, mz1 * K - 0.02, visL);
   let br = br0; if (karl) br = { ...br0, rOut: 0.62 * K, geo: toModel(merge(karlTube(Q, gX, gy, pivZ + 0.2, br0.muzzleZ / K, cal))) };
   if (oT && oT.pack && !noGun) { const B = packBarrel(Q, TU0.type, bp.gun.id, { gx: gX, gy, z: fz + gZ, from: mz1 - 0.06, cal: gs.cal, len: bp.gun.L }); if (B) br = { ...br0, rOut: B.rOut * K, muzzleZ: B.muzzleZ * K, geo: toModel(merge(B.geo)) }; }
@@ -2306,7 +2306,7 @@ export function buildVehicle(bp0, opts = {}) {
   const prof = {
     id: 'c', name: bp.name, custom: true, drive, door: Q.door || null, smokeL: !open && !!(ad.smoke || m1T),
     // in model units like the drawn wheels (they were left in metres: the ground was read up to 20 cm away from the end wheels)
-    stations: stations.map(q => { const o = { ...q }; for (const c of ['z', 'y', 'r', 'rr', 'x', 'w']) if (o[c] !== undefined) o[c] *= K; return o; }), trackX: trackX * K, trackX2: quad ? belts[1] * K : 0, trackTop: trackT * K, turretPivot: V(mgun ? gX * K : 0, ty0 * K, tz * K), gunPivot,
+    stations: stations.map(q => { const o = { ...q }; for (const c of ['z', 'y', 'r', 'rr', 'x', 'w']) if (o[c] !== undefined) o[c] *= K; return o; }), trackX: trackX * K, trackX2: quad ? belts[1] * K : 0, trackTop: trackT * K, turretPivot: oT && oT.ballZ ? V(gX * K, ty0 * K, gunPivot.z) : V(mgun ? gX * K : 0, ty0 * K, tz * K), gunPivot,
     muzzle: V(gX * K, (rkt ? br.y : gy) * K, br.muzzleZ), sight: sightP, coax: mgun ? V(gX * K, gy * K, br.muzzleZ) : V((gX - mw / 2 + 0.08) * K, (gy - 0.05) * K, (mz1 + 0.1) * K), bustle: V(0, roofY * K, (m1T ? tz - TU0.Lr - bustleOf(TU0) / 2 : tz - tu.Lr - bl / 2) * K),
     plates, modules, crewAt, ctl: ctl ? ctl.ctl : null, lid, stload: ST ? ST.A : null, links: null, fenders: false, grime: true,
     gears, gearN: nR, gearNames, eng: { kW, type: E.type }, tcStall: TR.tc, eff: TR.eff, pivot: TR.pivot,

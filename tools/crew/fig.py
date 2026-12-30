@@ -1,0 +1,3 @@
+exec(open('p1.py').read()); C.update(pad=lin('2b2925'), modern=lin('5c5b49'), cap=lin('4e5349'), vest=lin('55523f'))
+exec(open('figure.py').read()); exec(open('bala.py').read()); exec(open('p2.py').read()); exec(open('heads.py').read())
+GR = dict(base=[tunic, sk, trous, boots, *soles, hd, bala, hem, hands, *eyes, *[q for i, q in enumerate(pock) if i % 4 > 1] , *small[:0], *coll, *kit, *buckle], sc=sc, chest=[q for i, q in enumerate(pock) if i % 4 < 2] + small, board=board, inf=ys + pouch, back=back, steel=trim + strapH, padded=padded, modern=modern + gl_, cap=cap + phones, holster=holster, vest=vest_)

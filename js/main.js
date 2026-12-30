@@ -45,7 +45,7 @@ import { Input, PAD_ACTIONS } from './input.js';
 import { Support } from './support.js';
 import { HUD } from './hud.js';
 import { HitCam } from './hitcam.js';
-import { crewInner, setCrewModels } from './crew.js';
+import { crewInner, setCrewModels, setCrewTex } from './crew.js';
 import { DroneLook, Grass, PostFX, terrainDataTexture, clearGrass } from './gfx.js';
 import { ViewCull } from './cull.js';
 import { Warm } from './warm.js';
@@ -167,7 +167,8 @@ class Game {
     progress(0.74, 'Memuat bangunan…'); await nextFrame();
     try { const r = await fetch('assets/models/buildings.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.world.addModelBuildings(gl); }
     catch (e) { console.warn('model buildings', e); }
-    try { const r = await fetch('assets/models/crew.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); setCrewModels(gl); } catch (e) { console.warn('crew model', e); }
+    try { const r = await fetch('assets/models/crew.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); setCrewModels(gl);
+      const T = await Promise.all(['c', 'n', 'r'].map(k => new THREE.TextureLoader().loadAsync(`assets/models/crew_${k}.webp`))), big = CFG.preset !== 'Low'; T.forEach((t, i) => { t.flipY = false; t.colorSpace = i ? THREE.NoColorSpace : THREE.SRGBColorSpace; if (!big && t.image.width > 1024) { const c = document.createElement('canvas'); c.width = c.height = 1024; c.getContext('2d').drawImage(t.image, 0, 0, 1024, 1024); t.image = c; } t.anisotropy = 4; t.needsUpdate = true; }); setCrewTex(...T); } catch (e) { console.warn('crew model', e); }
     try { const r = await fetch('assets/models/cars.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.world.setCarModels(gl); }
     catch (e) { console.warn('car models', e); }
     try { const r = await fetch('assets/models/uaz.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.vehicles.setJeepModel(gl); }

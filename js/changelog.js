@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 192, title: "Model tentara baru yang lebih realistis", items: [
+    "Semua kru dibuat ulang: seragam dengan lipatan kain, saku, sepatu bot, dan balaclava hitam yang hanya memperlihatkan mata.",
+    "Seragam mengikuti pasukan dan zaman: awak tank Jerman bertopi dan berheadphone, kru meriam terbuka berhelm baja, Soviet berhelm tank berbantalan, kru modern berhelm tank dan rompi.",
+    "Meriam Sturmtiger dibentuk ulang: kubah, bola meriam, pelindung, dan moncong. Saat naik, turun, atau bergeser, meriam tetap di dalam kubahnya.",
+  ] },
   { id: 191, title: "Isi ulang Sturmtiger dengan derek", items: [
     "Isi ulang Sturmtiger kini diperagakan penuh: kru membuka pintu atap, kru lain keluar lewat pintu belakang dan memutar derek.",
     "Roket 380 mm diangkat dari tanah, diturunkan lewat pintu atap, ditangkap kru di dalam, lalu didorong ke laras. Setelah itu derek dilipat dan pintu ditutup.",

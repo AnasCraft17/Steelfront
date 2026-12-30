@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Man, POSES, crewReady, crewSkin } from './crew.js';
+import { kitOf } from './crewkit.js';
 import { stepFeet } from './feet.js';
 import { GRIP, IN } from './grip.js';
 import { buildRound, SCALE } from './rounds.js';
@@ -50,7 +51,7 @@ const key = (L, f) => { let i = 0; while (i < L.length - 2 && f > L[i + 1][0]) i
 const CRAWL = { ...POSES.stand, lean: 84, neck: [-34, 0, 0], head: [-16, 0, 0], kL: [0.2, -0.42, 0.9], kR: [0.2, -0.3, 0.95], aL: [0, -0.45, -0.9], aR: [0, -0.5, -0.86], rel: 1, hL: [0.05, -0.42, 0.2], hR: [0.05, -0.42, 0.24], pL: [0.6, 0.1, -1], pR: [0.6, 0.1, -1], dL: [0, -0.35, 1], dR: [0, -0.35, 1], nL: [0, -1, -0.3], nR: [0, -1, -0.3], gL: GRIP.flat, gR: GRIP.flat };
 const blend = (A, B, u) => { if (u <= 0) return A; if (u >= 1) return B; const P = { ...A }; for (const k in A) { const a = A[k], b = B[k]; if (typeof a === 'number' && typeof b === 'number' && k !== 'rel') P[k] = mix(a, b, u); else if (Array.isArray(a) && Array.isArray(b)) P[k] = a.map((v, i) => mix(v, b[i], u)); } if (!!A.rel !== !!B.rel) { P.rel = 0; P.mixRel = [A, B, u]; } return P; };
 function men(s, t) {
-  if (s.men || !crewReady()) return s.men; const one = () => { const o = new Man(false, crewSkin(false)), m = o.m; m.castShadow = m.receiveShadow = true; m.userData.crew = m.userData.extra = true; m.visible = false; m.scale.setScalar(K); t.body.add(m); return { o, m, q: { s: 1 } }; }; return s.men = { a: one(), b: one() };
+  if (s.men || !crewReady()) return s.men; const one = () => { const o = new Man(false, crewSkin(false), kitOf(t.M, 'loader')), m = o.m; m.castShadow = m.receiveShadow = true; m.userData.crew = m.userData.extra = true; m.visible = false; m.scale.setScalar(K); t.body.add(m); return { o, m, q: { s: 1 } }; }; return s.men = { a: one(), b: one() };
 }
 // a man at `at` (his soles) facing yaw in the pose P; hands: [{ w, d, n, g }] places of the hull his hands take hold of, hw: how far they are there
 function put(c, h, at, yaw, P, { hands = null, hw = [0, 0], feet = true, look = null, st = { w: 0.04, f: 0 }, high = 0 } = {}) {
