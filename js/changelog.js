@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 186, title: "Peta baru: Danau pinus", items: [
+    "Peta ketiga, Danau pinus: danau besar, sungai dan kolam, hutan pinus lebat, ladang gandum dan ladang bajak, jalan tanah, serta pegunungan bersalju di cakrawala. Pilih di menu peta.",
+    "Isinya desa, peternakan tua, penggergajian, kincir di atas bukit, reruntuhan, tiga jembatan, dan dua tempat menyeberang yang dangkal.",
+    "Mode bidik sekarang terbuka tepat ke arah kamera terakhir, juga setelah kamera bebas. Sebelumnya kembali ke sasaran lama.",
+    "Bidikan dan pengukur jarak tidak lagi tersangkut tiang lampu, pagar, atau batang pohon.",
+  ] },
   { id: 185, title: "Roket ikut kamera dan sentuhan bersamaan", items: [
     "Peluncur roket tambahan selalu mengarah ke titik yang dilihat kamera, tanpa menekan tombol roket dulu. Yang menyatu dengan meriam ikut arah meriam.",
     "Semua kontrol bisa disentuh bersamaan: analog, kamera, tembak, peta, dan jeda.",

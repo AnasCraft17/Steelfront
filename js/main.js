@@ -13,6 +13,7 @@ import { Cloud, SYNC_KEYS, browserGoogleButton } from './cloud.js';
 import { CLOUD } from './cloudcfg.js';
 import { LUX, installLux, setShadow, PlanarReflection, snapSun } from './lux.js';
 import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverDist, riverPoints, RIVER_CLEAR, LAYOUT, AREAS, SURF } from './terrain.js';
+import { Range } from './wild.js';
 import { MAPS, MAP_ID, ownMap, wanted, choose, go as goMap, take as takeMap } from './maps.js';
 import { nearBld } from './modelbld.js';
 import { World, rayAABB } from './world.js';
@@ -37,7 +38,7 @@ import { Casings } from './breech.js';
 // how hard each surface (SURF order) sounds under the tracks: grass, asphalt, sand, mud, rock, concrete, water
 // track noise hardness per terrain SURF entry (grass, asphalt, sand, mud, rock, concrete, water, dirt path); a
 // surface missing here reads as grass (a missing entry once froze the game: NaN into the audio graph each frame)
-const HARD = [0.3, 1, 0.15, 0, 0.75, 1, 0, 0.4, 0.05], hardOf = i => HARD[i] ?? 0.3;
+const HARD = [0.3, 1, 0.15, 0, 0.75, 1, 0, 0.4, 0.05, 0.1], hardOf = i => HARD[i] ?? 0.3;
 import { AI } from './ai.js';
 import { TestMode } from './testmode.js';
 import { Input, PAD_ACTIONS } from './input.js';
@@ -128,7 +129,7 @@ class Game {
     this.applyGfx();
     addEventListener('resize', () => this.onResize());
     // sky & light
-    this.sky = new Sky(); this.sky.scale.setScalar(10000); this.sky.renderOrder = 5; /* after everything solid: only where the sky really shows */ this.scene.add(this.sky);
+    this.sky = new Sky(); this.sky.scale.setScalar(10000); this.sky.renderOrder = 5; /* after everything solid: only where the sky really shows */ this.scene.add(this.sky); if (LAYOUT && LAYOUT.WILD) this.scene.add(this.range = new Range());
     this.skyfx = new SkyFX(this); // drifting clouds + sun flare
     this.sun = new THREE.DirectionalLight(0xfff1dc, 3); this.scene.add(this.sun); this.scene.add(this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xd9dccf, 0x4a4030, 0.9); this.scene.add(this.hemi);
@@ -136,7 +137,7 @@ class Game {
     this.scene.fog = new THREE.FogExp2(0xb8c4cc, 0.0012);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     await nextFrame();
-    progress(0.12, LAYOUT ? 'Membangun medan Kota mati…' : 'Membangun medan 3,2 km…'); await nextFrame();
+    progress(0.12, LAYOUT ? (LAYOUT.WILD ? 'Membangun medan Danau pinus…' : 'Membangun medan Kota mati…') : 'Membangun medan 3,2 km…'); await nextFrame();
     this.terrain = new Terrain();
     this.terrainMesh = this.terrain.buildMesh(CFG.gfx.terrainStep, CFG.gfx.texture); this.scene.add(this.terrainMesh);
     this.roads = buildRoads(this.terrain, this.scene, CFG.gfx.terrainStep);
@@ -265,6 +266,7 @@ class Game {
     this.scene.fog.color.copy(fc); this.scene.background = night ? fc : null;
     if (this.roadside) this.roadside.setNight(elev < 3, THREE.MathUtils.clamp((3 - elev) / 7, 0.3, 1)); // street lights on from dusk
     k17Night(elev < 3, THREE.MathUtils.clamp((3 - elev) / 7, 0.3, 1)); // (as the street lights)
+    if (this.range) this.range.env(fc, lightDir, elev, night, this.weather);
     if (this.skyfx) this.skyfx.setEnv(this.sunDir, elev, this.weather, night);
     this.updateFog();
     this.envDirty = true;
@@ -1078,9 +1080,18 @@ class Game {
     P.aimYaw = L.aimYaw; P.aimPitch = L.aimPitch; if (P.M.howitzer) this.closeLay(dt, P, T, P.aimPitch);
   }
   endLook() { const L = this.look; if (!L) return; this.look = null; if (L.sight && L.P === this.player) { this.aimCam(L.P, L.T); this.aimPoint = L.T; return; } if (L.hold) { L.P.deployWant = L.P.indirect = false; L.P.artyAim = null; this.artySolT = 0; } this.camYaw = L.yaw; this.camPitch = L.pitch; this.aimPoint = L.T; }
+  // the point under the third-person reticle as the camera stands now
+  camPoint(P) {
+    const c = this.camera, d = new THREE.Vector3(0, 1 - 2 * this.aimScreenY, 0.5).unproject(c).sub(c.position).normalize(), h = this.raycastAll(c.position, d, 3000, P, false);
+    return { d, T: h ? h.point : c.position.clone().addScaledVector(d, 2500) };
+  }
   setView(v) {
     const P = this.player; if (!P) return;
-    this.endLook();
+    // into the sight with the gun resting: the sight opens where the camera looks now, not where the gun was laid before
+    // (camera untouched since the sight was left: back to exactly the same point)
+    let turned = null; const K = this.look;
+    if (K && v === 'gunner' && this.view === 'third' && P.alive) { const q = this.camPoint(P), e = K.T.clone().sub(this.camera.position).normalize(); if (Math.abs(this.camYaw - K.yaw) + Math.abs(this.camPitch - K.pitch) > 0.002 || q.d.dot(e) < 0.9994) turned = q.T; }
+    this.endLook(); if (turned) this.aimPoint = turned;
     if (v === 'arty' && P.M.howitzer && P.alive) { this.enterArty(P); return; }
     P.deployWant = false; P.indirect = false; P.artyAim = null; this.artySolT = 0;
     const lay = this.view === 'gunner' && v !== 'gunner' && P.alive && this.aimPoint ? { P, aimYaw: P.aimYaw, aimPitch: P.aimPitch, T: this.aimPoint.clone(), hit: !!this.sightPt, sight: true } : null;
@@ -1147,12 +1158,13 @@ class Game {
     const r = point ? point.distanceTo(from) : 0;
     this.lasedRange = r > 5 && r < 4000 ? Math.round(r / 5) * 5 : 0;
   }
-  raycastAll(from, dir, max, ignore) {
+  // slim = false: past lamp posts, signs, fences and tree trunks (the reticle would jump to them and back)
+  raycastAll(from, dir, max, ignore, slim = true) {
     let best = null; const T = this.terrain;
     const ox = from.x, oy = from.y, oz = from.z, dx = dir.x, dy = dir.y, dz = dir.z, top = T.zone || dy < 0 ? Infinity : T.peak || (T.peak = T.h.reduce((a, b) => Math.max(a, b), -Infinity) + 1); // (looking up above the highest hill: sky)
     for (let t = 2; t < max; t += t < 200 ? 2 : 6) { const y = oy + dy * t; if (y > top) break; if (y < T.heightAt(ox + dx * t, oz + dz * t)) { best = { t, point: from.clone().addScaledVector(dir, t) }; break; } }
     const lim = best ? best.t : max;
-    const w = this.world.raycast(from, from.clone().addScaledVector(dir, Math.min(lim, 1500)), false);
+    const w = this.world.raycast(from, from.clone().addScaledVector(dir, Math.min(lim, 1500)), !slim, !slim);
     if (w && w.t < (best ? best.t : 1e9)) best = { t: w.t, point: w.point };
     for (const tk of this.tanks) { if (tk === ignore) continue; const L = best ? best.t : max; if (!tk.boundsHit(from, dir, L)) continue; const h = tk.raycastPlates(from, dir, L); if (h.length) best = { t: h[0].t, point: from.clone().addScaledVector(dir, h[0].t) }; }
     return best;
@@ -1196,7 +1208,7 @@ class Game {
       // aim: ray from camera through the reticle
       const ndcY = 1 - 2 * this.aimScreenY;
       const rayDir = new THREE.Vector3(0, ndcY, 0.5).unproject(cam).sub(cam.position).normalize();
-      const hit = this.raycastAll(cam.position, rayDir, 3000, P);
+      const hit = this.raycastAll(cam.position, rayDir, 3000, P, false);
       const target = hit ? hit.point : cam.position.clone().addScaledVector(rayDir, 2500); this.aimPoint = target;
       const mz = P.muzzleWorld(); this.autoRange(dt, P, hit && hit.point, mz); const d = target.clone().sub(mz); const hd = Math.hypot(d.x, d.z);
       // traverse is measured from the turret pivot, which does not move as the turret turns: measured from the
@@ -1254,7 +1266,7 @@ class Game {
       cam.position.copy(this.freePos); cam.lookAt(cam.position.clone().add(dir));
     }
     // a rocket launcher is always laid where the camera looks, before FIRE too; one with its own turntable also while the gun rests in free camera
-    if (P.ln) { let T = this.aimPoint; if (this.look && P.M.addRk.own && v === 'third') { const d = new THREE.Vector3(0, 1 - 2 * this.aimScreenY, 0.5).unproject(cam).sub(cam.position).normalize(), h = this.raycastAll(cam.position, d, 3000, P); T = h ? h.point : cam.position.clone().addScaledVector(d, 2500); } if (T) P.ln.aim = T; }
+    if (P.ln) { let T = this.aimPoint; if (this.look && P.M.addRk.own && v === 'third') { const d = new THREE.Vector3(0, 1 - 2 * this.aimScreenY, 0.5).unproject(cam).sub(cam.position).normalize(), h = this.raycastAll(cam.position, d, 3000, P, false); T = h ? h.point : cam.position.clone().addScaledVector(d, 2500); } if (T) P.ln.aim = T; }
     if (shake > 0) { cam.position.x += (Math.random() - .5) * shake * 0.25; cam.position.y += (Math.random() - .5) * shake * 0.25; cam.rotation.z += (Math.random() - .5) * shake * 0.02; }
     if (v === 'driver' || v === 'gunner' || v === 'commander') { cam.position.y += (Math.random() - .5) * Math.min(1, Math.abs(P.v) / 10) * 0.012; }
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }

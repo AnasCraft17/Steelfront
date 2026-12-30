@@ -1,0 +1,21 @@
+// The third map (Danau pinus): dry roads and homes, lake and river, crossings, starts, and AI crews finding their way.
+// Run: node tests/t52_wild.mjs [number of one drive]
+globalThis.__sfMap = 'danau';
+const { setup } = await import('./harness.js'); const { game, world, terrain } = await setup();
+const { Tank } = await import('../js/tank.js'), B = await import('../js/builder.js'), { AI } = await import('../js/ai.js'), M = await import('../js/terrain.js'), K = await import('../js/map_danau.js'), nav = await import('../js/nav.js'), { nearBld } = await import('../js/modelbld.js');
+const ok = (c, m) => { if (!c) { process.exitCode = 1; console.log('FAIL', m); } else console.log('ok', m); };
+const L = world.mb.list; ok(L.length > 150 && world.homes > 24 && world.lost.length < 4, `${L.length} buildings and things, ${world.homes} homes, ${world.lost.length} found no place ${JSON.stringify(world.lost)}`);
+let bad = 0; for (const o of L) for (let u = -1; u <= 1; u += 0.5) for (const v of [-1, 0, 1]) { const x = o.x + u * o.lx * o.c0 + v * o.lz * o.s0, z = o.z - u * o.lx * o.s0 + v * o.lz * o.c0; if (M.roadDist(x, z, true).d < 0.2 || M.dirtDist(x, z) < 0 || M.riverDist(x, z) < 26) bad++; } ok(!bad, 'nothing stands on a road or in the water');
+ok(world.trees.length > 8000 && !world.trees.some(t => M.fieldAt(t.x, t.z) || M.riverDist(t.x, t.z) < 24), `${world.trees.length} trees, none in a field or in the water`);
+// roads are dry and not too steep, but for the fords
+let wet = 0, steep = 0; for (const r of [...M.ROADS, ...M.DIRT_ROADS]) for (let i = 1; i < r.pts.length; i++) { const [a, b] = r.pts[i - 1], [x, z] = r.pts[i]; if (Math.max(Math.abs(x), Math.abs(z)) > 1300) continue; const h = terrain.heightAt(x, z), near = M.CROSSINGS.some(c => Math.hypot(c.x - x, c.z - z) < 50); if (h < M.WATER_Y + 0.6 && !near) { wet++; if (wet < 5) console.log('  wet', Math.round(x), Math.round(z), h.toFixed(1)); } const g = Math.abs(h - terrain.heightAt(a, b)) / Math.hypot(x - a, z - b); if (g > 0.34 && !near) { steep++; if (steep < 5) console.log('  steep', Math.round(x), Math.round(z), g.toFixed(2)); } } ok(!wet && !steep, `roads: ${wet} wet, ${steep} steep pieces`);
+for (const c of M.CROSSINGS) { let lo = 9, hi = -9; for (let a = -c.hl - 6; a <= c.hl + 6; a += 1) { const h = world.groundAt(c.x + c.ux * a, c.z + c.uz * a, 4); lo = Math.min(lo, h); hi = Math.max(hi, h); } ok(lo > M.WATER_Y - 0.8 && M.riverSide(c.x + c.hl, c.z) !== M.riverSide(c.x - c.hl, c.z), `crossing at ${Math.round(c.x)},${Math.round(c.z)}: ground ${lo.toFixed(1)}..${hi.toFixed(1)} m`); }
+const S = K.START, all = [['free', S.free], ['survival', S.survival], ['menu', S.menu], ...S.teams.map(p => ['team', p]), ...S.combat.flat().map(p => ['combat', p])]; for (const [n, p] of all) { const h = terrain.heightAt(...p); if (h < 0.6 || M.riverDist(...p) < 34) ok(false, `${n} start ${p} is at ${h.toFixed(1)} m`); }
+for (const [a, b] of [S.teams, ...S.combat]) { const w = nav.findWay(world, ...a, ...b); ok(w && w.every(([x, z]) => !L.some(o => nearBld(o, x, z, 1.5))), `way ${a} -> ${b}`); }
+game.smokes = null; const put = (team, x, z, yaw) => { const t = new Tank(game, B.builderModel(B.sanitizeBP(B.newBlueprint('t72'))), { team, x, z, yaw, load: { APFSDS: 30 } }); t.y = world.groundAt(x, z, 200); t.sync(); t.engineOn = true; game.tanks.push(t); return t; };
+const runs = [['big bridge', [-60, 0], [130, 0]], ['small bridge', [130, -622], [-60, -618]], ['ford', [-20, -300], [140, -298]], ['west bridge', [-480, 762], [-655, 758]], ['round the village', [120, 330], [470, 330]], ['up to the mill', [470, 330], [652, 236]], ['out of the woods', [-480, -780], [-420, -330]]].slice(...(process.argv[2] ? [+process.argv[2], +process.argv[2] + 1] : []));
+for (const [name, a, b] of runs) {
+  game.tanks.length = 0; const e = put(1, ...a, 1), p = put(0, ...b, 0), ai = new AI(game, e, { skill: 1 }); ai.hasLOS = () => false; ai.lastSeen = p.pos.clone(); ai.passive = false; let t = 0, deep = 0;
+  for (; t < 260 && e.pos.distanceTo(p.pos) > 16; t += 1 / 30) { ai.update(1 / 30); e.input.fire = false; e.update(1 / 30); deep = Math.max(deep, e.inWater || 0); }
+  ok(e.pos.distanceTo(p.pos) <= 16 && e.alive && deep < 1.2, `${name}: there after ${Math.round(t)} s, ${deep.toFixed(1)} m of water, now at ${Math.round(e.pos.x)},${Math.round(e.pos.z)}`);
+}

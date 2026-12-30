@@ -4,7 +4,8 @@
   make_tree_atlas.py far <folder with v0_0.png .. v3_1.png from tools/bake_trees.mjs> assets/tex/tree_far.webp
 tree.webp, 2x2 cells of 512: 0 and 1 leafy branch, 2 conifer bough (base at the left edge, tip at the right), 3: bark of the
 conifer (top left quarter), bark of the broadleaf tree (top right), small conifer bough (lower half).
-tree_far.webp: 4 trees (columns: conifer 0, 1, broadleaf 0, 1) seen from 2 sides (rows), 256 x 512 each."""
+tree_far.webp: 4 trees (columns: conifer 0, 1, broadleaf 0, 1) seen from 2 sides (rows), 256 x 512 each;
+tree_far6.webp (map 'danau'): two tall pines more."""
 import sys, glob, math, random
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -44,9 +45,9 @@ def near(leaf, tw, bc, bl, out):
     save(rgb, a, out, 84)
 
 def far(d, out):
-    at = Image.new('RGBA', (1024, 1024), (0, 0, 0, 0))
-    for v in range(4):
+    n = len(glob.glob(d + '/v*_0.png')); at = Image.new('RGBA', (n * 256, 1024), (0, 0, 0, 0))
+    for v in range(n):
         for s in range(2): at.paste(small(Image.open('%s/v%d_%d.png' % (d, v, s)).convert('RGBA'), (256, 512)), (v * 256, s * 512))
-    rgb, a = clean(at, 60); save(rgb, a * 1.25, out, 86)
+    rgb, a = clean(at, 205); save(rgb, a * 1.25, out, 86) # the soft rim takes the colour of the solid part (it was a pale outline)
 
 near(*sys.argv[2:]) if sys.argv[1] == 'near' else far(*sys.argv[2:])

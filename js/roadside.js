@@ -93,7 +93,7 @@ export class Roadside {
   }
   place() {
     const roads = ROADS.filter(r => r.surf >= 0 && !r.runway);
-    const lit = LAYOUT ? (x, z) => Math.abs(x) < 330 && z > -860 && z < 420 : (x, z) => Math.max(Math.abs(x), Math.abs(z)) < 690 || AREAS.some(a => Math.hypot(x - a.x, z - a.z) < a.r * 1.1); // no street lights out in the country
+    const lit = LAYOUT && LAYOUT.WILD ? () => false : LAYOUT ? (x, z) => Math.abs(x) < 330 && z > -860 && z < 420 : (x, z) => Math.max(Math.abs(x), Math.abs(z)) < 690 || AREAS.some(a => Math.hypot(x - a.x, z - a.z) < a.r * 1.1); // no street lights out in the country
     for (const r of roads) {
       const S = sampleRoad(r), off = r.w + SHOULDER + 0.75, end = S[S.length - 1].s;
       const dirAt = i => { const a = S[Math.max(0, i - 1)], b = S[Math.min(S.length - 1, i + 1)], L = Math.hypot(b.x - a.x, b.z - a.z) || 1; return [(b.x - a.x) / L, (b.z - a.z) / L]; };

@@ -2,7 +2,7 @@
 // buildings, deep water and steep banks are closed, and the river is open only on its crossings. A* once per goal, then
 // the tank steers for the farthest point of the path that it can reach in a straight line.
 import * as THREE from 'three';
-import { CROSSINGS, WATER_Y, riverDist, roadDist, dirtDist } from './terrain.js';
+import { CROSSINGS, WATER_Y, riverDist, roadDist, dirtDist, LAYOUT } from './terrain.js';
 import { nearBld } from './modelbld.js';
 
 const C = 6, X0 = -900, Z0 = -1300, W = 300, H = 368, NC = W * H;
@@ -23,6 +23,7 @@ export function plan(world) {
   }
   for (const o of world.mb ? world.mb.list : []) for (let i = ci(o.x - o.hx - 7); i <= ci(o.x + o.hx + 7); i++) for (let j = cj(o.z - o.hz - 7); j <= cj(o.z + o.hz + 7); j++) {
     const k = j * W + i; if (!G[k]) continue; if (nearBld(o, cx(k), cz(k), 3.1)) G[k] = 0; else if (nearBld(o, cx(k), cz(k), 6) && G[k] < 9) G[k] += 3; }
+  if (LAYOUT && LAYOUT.WILD) for (const t of world.trees) { const k = cj(t.z) * W + ci(t.x); if (G[k] && G[k] < 40 && t.type !== 'bush') G[k] += 5; } // round the trees rather than through them
   return G;
 }
 const open = (k, r = 7) => { if (G[k]) return k; const i0 = k % W, j0 = Math.floor(k / W); for (let d = 1; d <= r; d++) { let b = -1, bd = 1e9; for (let j = -d; j <= d; j++) for (let i = -d; i <= d; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== d) continue; const a = i0 + i, c = j0 + j; if (a < 0 || c < 0 || a >= W || c >= H) continue; const n = c * W + a, q = i * i + j * j; if (G[n] && q < bd) { bd = q; b = n; } } if (b >= 0) return b; } return -1; };

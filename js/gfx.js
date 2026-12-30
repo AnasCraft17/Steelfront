@@ -112,15 +112,15 @@ export function surfaceTextures(q) {
 }
 
 // Splatted terrain: grass / soil / paved (asphalt or concrete) / rock, sampled at two scales to hide tiling
-export function terrainMaterial(q) {
+export function terrainMaterial(q, rows = false) { // rows: ploughed and sown fields have furrows (third map)
   const T = surfaceTextures(q);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, envMapIntensity: 0.3 });
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, { tGrass: { value: T.grass }, tSoil: { value: T.soil }, tAsph: { value: T.asphalt }, tRock: { value: T.rock }, tConc: { value: T.concrete }, tMacro: { value: T.macro }, tRel: { value: T.relief } }, LUX);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 splat; attribute float paved; varying vec4 vSplat; varying float vPaved; varying vec3 vWPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat = splat; vPaved = paved; vWPos = position;');
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 splat; attribute float paved; varying vec4 vSplat; varying float vPaved; varying vec3 vWPos;' + (rows ? ' attribute vec2 row; varying vec2 vRow;' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (rows ? 'vRow = row; ' : '') + 'vSplat = splat; vPaved = paved; vWPos = position;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-uniform sampler2D tGrass, tSoil, tAsph, tRock, tConc, tMacro; varying vec4 vSplat; varying float vPaved; varying vec3 vWPos;
+uniform sampler2D tGrass, tSoil, tAsph, tRock, tConc, tMacro; varying vec4 vSplat; varying float vPaved; varying vec3 vWPos;${rows ? ' varying vec2 vRow;' : ''}
 ${LUX_PARS}${CAUSTICS}
 #if TQ > 0
 uniform sampler2DArray tRel;
@@ -161,7 +161,10 @@ vec3 tri2(sampler2D t, vec2 a, vec2 b, float k){
 #endif
   float m = texture2D(tMacro, vWPos.xz / 420.0).r;
   alb *= 0.78 + 0.44 * m;
-#if TQ > 0
+${rows ? `  { float a = length(vRow); if (a > 0.05) { vec2 d = vRow / a; float u = dot(vWPos.xz, d), v = dot(vWPos.xz, vec2(-d.y, d.x)), fw = fwidth(u); u += 0.35 * sin(v * 0.13);
+      float fine = sin(u * 5.7) * (1.0 - smoothstep(0.25, 0.7, fw)), wide = sin(u * 0.62 + 1.7 * sin(v * 0.011)) * sin(u * 0.17) , tram = smoothstep(0.93, 0.985, cos(mod(u, 18.0) * 6.2832 / 1.9)) * step(mod(u, 18.0), 2.9) * (1.0 - smoothstep(0.5, 2.0, fw));
+      alb *= 1.0 + a * (0.3 * fine + 0.12 * wide) - tram * 0.34 * step(a, 0.5); } }
+` : ''}#if TQ > 0
   vec2 dx = dFdx(vWPos.xz), dy = dFdy(vWPos.xz); float vd = length(vViewPosition);
   if (uLux > 0.0 && vd < 95.0) { // close by: the real relief of each layer
     vec4 s = vec4(0.0); float k = 1.0 - smoothstep(45.0, 95.0, vd); vec2 pc = vWPos.xz / 9.0;
@@ -177,17 +180,17 @@ vec3 tri2(sampler2D t, vec2 a, vec2 b, float k){
       .replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= gRel.w; reflectedLight.indirectSpecular *= gRel.w;');
   };
   mat.defines = { TQ: q };
-  mat.customProgramCacheKey = () => 'terrainSplat' + q;
+  mat.customProgramCacheKey = () => 'terrainSplat' + q + (rows ? 'r' : '');
   return mat;
 }
 
 // ---------------------------------------------------------------- terrain data texture (height + grass density) for GPU grass
-export function terrainDataTexture(T, N, SURFIDX_GRASS = 0) {
+export function terrainDataTexture(T, N, SURFIDX_GRASS = 0) { // r ground height, g grass density, b ripe corn / dry grass, a height of the blades
   const d = new Uint16Array(N * N * 4);
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const k = j * N + i; let gsum = 0, cnt = 0;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const ii = Math.min(N - 1, Math.max(0, i + di)), jj = Math.min(N - 1, Math.max(0, j + dj)); gsum += T.s[jj * N + ii] === SURFIDX_GRASS ? 1 : 0; cnt++; }
-    d[k * 4] = THREE.DataUtils.toHalfFloat(T.h[k]); d[k * 4 + 1] = THREE.DataUtils.toHalfFloat(gsum / cnt); d[k * 4 + 2] = 0; d[k * 4 + 3] = THREE.DataUtils.toHalfFloat(1);
+    d[k * 4] = THREE.DataUtils.toHalfFloat(T.h[k]); d[k * 4 + 1] = THREE.DataUtils.toHalfFloat(gsum / cnt); { const f = T.f ? T.f[k] : 0; d[k * 4 + 2] = THREE.DataUtils.toHalfFloat(!T.f ? 0 : [0.5, 1, 0, 0.85, 0.2, 0.45][f]); d[k * 4 + 3] = THREE.DataUtils.toHalfFloat(!T.f ? 1 : [1.1, 1.75, 1, 0.5, 0.9, 0.8][f]); if (f === 5) d[k * 4 + 1] = THREE.DataUtils.toHalfFloat(0.66 * gsum / cnt); }
   }
   const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
   t.magFilter = t.minFilter = THREE.LinearFilter; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true;
@@ -255,7 +258,7 @@ export class Grass {
     mat.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, this.uniforms, LUX);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>
-uniform vec3 uCam; uniform vec2 uFwd; uniform float uTime, uHalf, uR, uCosV; uniform sampler2D uData, uTrample; attribute vec3 ofs; attribute float h; varying float vH; varying float vTint;`)
+uniform vec3 uCam; uniform vec2 uFwd; uniform float uTime, uHalf, uR, uCosV; uniform sampler2D uData, uTrample; attribute vec3 ofs; attribute float h; varying float vH; varying float vTint; varying float vGold;`)
         .replace('#include <begin_vertex>', `
 vec2 p = ofs.xy + 2.0 * uR * floor((uCam.xz - ofs.xy) / (2.0 * uR) + 0.5);
 vec4 dat = texture2D(uData, (p + uHalf) / (2.0 * uHalf));
@@ -263,17 +266,17 @@ float d = length(p - uCam.xz);
 float keep = step(ofs.z, clamp((dat.g - 0.55) * 2.4, 0.0, 1.0)) * (1.0 - smoothstep(uR * 0.6, uR, d));
 // tufts outside the camera's horizontal view cone collapse to nothing (no fragments, no overdraw)
 keep *= step(d, 3.0) + step(3.0, d) * step(uCosV, dot((p - uCam.xz) / max(d, 1e-3), uFwd));
-float sc = keep * (0.55 + 0.7 * fract(ofs.z * 13.7)) * (1.0 - 0.92 * texture2D(uTrample, (p + uHalf) / (2.0 * uHalf)).r); // flattened by tracks
+float sc = keep * dat.a * (0.55 + 0.7 * fract(ofs.z * 13.7)) * (1.0 - 0.92 * texture2D(uTrample, (p + uHalf) / (2.0 * uHalf)).r); // flattened by tracks
 float ang = ofs.z * 40.0;
 vec3 tr = vec3(position.x * cos(ang) - position.z * sin(ang), position.y, position.x * sin(ang) + position.z * cos(ang)) * sc;
 float wv = sin(uTime * 1.7 + p.x * 0.21 + p.y * 0.17) * 0.5 + sin(uTime * 3.1 + p.x * 0.7) * 0.18;
 tr.xz += vec2(0.18, 0.1) * wv * h * h * sc;
 vec3 transformed = vec3(p.x, dat.r - 0.04, p.y) + tr;
-vH = h; vTint = fract(ofs.z * 7.31);`)
+vH = h; vTint = fract(ofs.z * 7.31); vGold = dat.b;`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
         // the whole tuft takes the shadow of the ground it stands on: blades that sway in and out of a shadow blink
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\n#if defined(USE_SHADOWMAP)\nworldPosition = vec4(p.x, dat.r + 0.1, p.y, 1.0);\n#endif');
-      sh.fragmentShader = '#define LUX_GRASS\n' + sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying float vTint;\n' + LUX_PARS).replace('#include <lights_fragment_end>', translucent(0.55, 0.05) + `
+      sh.fragmentShader = '#define LUX_GRASS\n' + sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vH; varying float vTint; varying float vGold;\n' + LUX_PARS).replace('#include <lights_fragment_end>', translucent(0.55, 0.05) + `
 // a blade in the shade still gets the light of the sky and of the lit grass around it, as the ground does: without it the shade
 // was pitch black, and every tip swaying across its edge blinked. In full sun nothing is added
 #if NUM_DIR_LIGHTS > 0
@@ -281,7 +284,7 @@ vH = h; vTint = fract(ofs.z * 7.31);`)
 #endif`)
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);') // blades lit the same from both sides
         .replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a = 0.0;') // marks grass for the light pass (lux.js)
-        .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4(mix(vec3(0.10,0.13,0.04), mix(vec3(0.14,0.21,0.06), vec3(0.2,0.24,0.08), vTint), sqrt(max(vH, 0.0))), 1.0);');
+        .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4(mix(vec3(0.10,0.13,0.04), mix(vec3(0.14,0.21,0.06), vec3(0.2,0.24,0.08), vTint), sqrt(max(vH, 0.0))), 1.0); diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.19,0.14,0.05), mix(vec3(0.46,0.34,0.12), vec3(0.6,0.45,0.19), vTint), sqrt(max(vH, 0.0))), vGold * (0.55 + 0.45 * vTint));');
     };
     mat.customProgramCacheKey = () => 'grassTufts';
     this.mesh = new THREE.Group(); this.mesh.name = 'grass'; this.mat = mat;

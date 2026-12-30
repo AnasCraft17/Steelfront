@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuildings, BLD_TYPES, mergedClone, nearBld } from './modelbld.js';
 import { cityLayout, cityDecks } from './citybits.js';
 import { asphaltTexture } from './roads.js';
+import { wildLayout, wildTint } from './wild.js';
 import { AREAS, BRIDGE, HALF, desertAt, riverX, roadDist, fbm, WATER_Y, DIRT_ROADS, dirtDist, ROADS, LAYOUT, riverDist } from './terrain.js';
 import { facadeTextures, worldMappedMaterial, wedgeGeometry, chunkGeometry, CellIM, TRAMPLE, TRAMPLE_N } from './gfx.js';
 import { onBridge as onBridgeXZ } from './roads.js';
@@ -49,7 +50,7 @@ export class World {
   // ---------------- generation ----------------
   generate() {
     const T = this.T;
-    if (LAYOUT) { this.rangeBoards = []; this.addBridge(); cityDecks(this); cityLayout(this, rnd); return; } // the second map
+    if (LAYOUT) { this.rangeBoards = []; this.addBridge(); cityDecks(this); if (LAYOUT.WILD) wildLayout(this, rnd); else cityLayout(this, rnd); return; } // the second map
     const dense = true; // layout must not depend on graphics settings (co-op peers share block ids)
     const B = AREAS.find(a => a.id === 'base');
     for (let i = 0; i < 8; i++) {
@@ -93,7 +94,8 @@ export class World {
     if (this.queryBlocks(x, z, 4).length) return;
     if (this.queryProps(x, z, 6).some(o => o.kind === 'bld' && nearBld(o, x, z, 2))) return;
     const y = T.heightAt(x, z); if (y > 95) return;
-    const t = { x, z, y, kind: 'tree', type: kind, h: kind === 'pine' ? 9 + rnd() * 7 : 6 + rnd() * 4, r: 0.35, alive: true, idx: this.trees.length, rot: rnd() * 6.28 };
+    const t = { x, z, y, kind: 'tree', type: kind, h: kind === 'pine' ? 9 + rnd() * 7 : kind === 'scots' ? 15 + rnd() * 7 : kind === 'bush' ? 2.2 + rnd() * 2.2 : 6 + rnd() * 4, r: 0.35, alive: true, idx: this.trees.length, rot: rnd() * 6.28 };
+    if (kind === 'bush') { t.y -= t.h * 0.26; t.r = 0.2; } // scrub: only the crown of a small tree
     this.trees.push(t); this.pinsert(t, x, z);
   }
   pinsert(o, x, z) { const k = hkey(Math.floor(x / HC), Math.floor(z / HC)); let a = this.phash.get(k); if (!a) this.phash.set(k, a = []); a.push(o); }
@@ -688,7 +690,7 @@ export class World {
     }
     for (const im of Object.values(this.dIMs)) { im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.computeBoundingSphere(); }
     // trees
-    for (const t of this.trees) { const v = 0.8 + rnd() * 0.4, y = rnd() * 0.15; t.tint = new THREE.Color().setRGB(v * (1 + y), v * (1 + y * 0.6), v * (1 - y * 0.5)); } // every tree has a colour of its own
+    for (const t of this.trees) { const v = 0.8 + rnd() * 0.4, y = rnd() * 0.15; t.tint = LAYOUT && LAYOUT.WILD ? new THREE.Color().setRGB(...wildTint(t, rnd)) : new THREE.Color().setRGB(v * (1 + y), v * (1 + y * 0.6), v * (1 - y * 0.5)); } // every tree has a colour of its own
     this.treeIM = new Trees(this.trees, this.gfx, () => Math.min(this.gfx.view, 700) + 40); this.group.add(this.treeIM); this.windT = this.treeIM.time;
     // fences
     const fg = new THREE.BoxGeometry(1, 1, 1); fg.translate(0, 0.5, 0);
@@ -777,7 +779,7 @@ export class World {
     return h;
   }
   // Segment raycast against blocks, trunks, vehicles, fences. Returns nearest hit.
-  raycast(p0, p1, ignoreSmall = false) {
+  raycast(p0, p1, ignoreSmall = false, noTrees = false) {
     const d = tmpD.subVectors(p1, p0); const L = d.length(); if (L < 1e-6) return null; d.divideScalar(L);
     let best = null, bt = L;
     const seen = new Set();
@@ -795,7 +797,7 @@ export class World {
       const pa = this.phash.get(k);
       if (pa) for (const o of pa) {
         if (!o.alive) continue;
-        if ((o.kind === 'fence' || o.kind === 'pole') && ignoreSmall) continue;
+        if ((o.kind === 'fence' || o.kind === 'pole') && ignoreSmall || noTrees && o.kind === 'tree') continue;
         if (o.kind === 'bld') { const h = this.mb.ray(o, p0, d, bt, rayAABB); if (h && h.t < bt) { bt = h.t; best = { t: h.t, kind: 'bld', obj: o, chunk: h.chunk, normal: h.n.clone() }; } continue; }
         let r;
         if (o.kind === 'tree') r = rayAABB(p0, d, o.x - 0.35, o.y - 1, o.z - 0.35, o.x + 0.35, o.y + o.h * 0.45, o.z + 0.35, bt);

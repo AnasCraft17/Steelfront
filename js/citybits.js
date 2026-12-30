@@ -64,7 +64,7 @@ export function cityDecks(world) {
     world.pads.push({ x: q.x, z: q.z, hx: q.ux ? L / 2 + 0.5 : W / 2, hz: q.ux ? W / 2 : L / 2 + 0.5, top: Y, deck: true });
   }
   // the broken footbridge: a stub on each bank and its middle lying in the shallows, beside the lane of the ford
-  { const F = K.FORD, x = F.x + 10, T = world.T, y0 = T.heightAt(x, F.z - 25), y1 = T.heightAt(x, F.z + 25);
+  if (!K.WILD) { const F = K.FORD, x = F.x + 10, T = world.T, y0 = T.heightAt(x, F.z - 25), y1 = T.heightAt(x, F.z + 25);
     conc.push(box(3, 0.4, 14, x, y0 + 0.1, F.z - 22), box(3, 0.4, 11, x, y1 + 0.1, F.z + 23), box(1, 5, 1, x, y0 - 2.4, F.z - 16), box(1, 5, 1, x, y1 - 2.4, F.z + 18));
     for (const [dz, r, h] of [[-9.5, 0.33, -0.1], [3, -0.12, -1.0], [12.5, -0.3, 0]]) { const g = new THREE.BoxGeometry(3, 0.4, 11); g.rotateX(r); g.rotateY(0.08 * dz / 9); g.translate(x + dz * 0.06, h, F.z + dz); conc.push(g.toNonIndexed()); }
     for (let i = -3; i <= 3; i++) steel.push(box(0.05, 0.9, 0.05, x - 1.4, y0 + 0.7, F.z - 22 + i * 2), box(0.05, 0.9, 0.05, x + 1.4, y0 + 0.7, F.z - 22 + i * 2)); }

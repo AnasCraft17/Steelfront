@@ -4,6 +4,7 @@
 export const MAPS = [
   { id: 'lembah', name: 'Lembah sungai', desc: '3,2 km: tiga kota, tiga desa, gurun, hutan dan pegunungan' },
   { id: 'kota', name: 'Kota mati', desc: 'Kota panel yang ditinggalkan: blok flat rapat, halaman dalam, pabrik, sungai berkelok dan empat penyeberangan' },
+  { id: 'danau', name: 'Danau pinus', desc: 'Alam liar: danau besar, hutan pinus lebat, ladang gandum, jalan tanah, desa, peternakan tua, dan pegunungan bersalju' },
 ];
 const KEY = 'steelfront.map', GO = 'steelfront.go';
 const known = id => MAPS.some(m => m.id === id) ? id : MAPS[0].id;

@@ -8,6 +8,7 @@
 // All of them are world 'car' props: shells and blasts set them on fire, tanks crush them.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { wildWrecks } from './wild.js';
 import { dirtDist, roadDist, ROADS, AREAS, LAYOUT } from './terrain.js';
 import { cityWrecks } from './citybits.js';
 import { mergedClone } from './modelbld.js';
@@ -126,7 +127,7 @@ function rubbleHeaps(world, scene, heaps) {
   }
 }
 function parkingBays(world, scene) {
-  if (LAYOUT) { const H = cityWrecks(world, rnd); rubbleHeaps(world, scene, H); return 0; } // the second map: wrecks and rubble along its streets
+  if (LAYOUT) { const H = LAYOUT.WILD ? wildWrecks(world, rnd) : cityWrecks(world, rnd); rubbleHeaps(world, scene, H); return 0; } // the second map: wrecks and rubble along its streets
   const T = world.T, pads = [], lines = [], lots = world.reserved, heaps = [];
   const C = AREAS.find(a => a.id === 'city');
   // the two main roads (axis aligned) inside the city; bays every ~55 m, 9 stalls each, alternating sides
@@ -181,7 +182,7 @@ function parkingBays(world, scene) {
 
 // ---------------------------------------------------------------- military motor pool (base)
 function motorPool(world) {
-  const B = AREAS.find(a => a.id === 'base');
+  const B = AREAS.find(a => a.id === 'base'); if (!B) return { trucks: 0, jeeps: [], truckList: [] }; // (no base on the third map)
   // keep clear of where the model buildings (hangar, workshop, containers) go: see World.addModelBuildings
   const avoid = [[B.x + 60, B.z + 45, 40], [B.x - 70, B.z + 60, 34], [B.x + 22, B.z - 75, 26]];
   // never on a road or in the way of one: the whole footprint stays 3 m off the asphalt and 1.5 m off a dirt track

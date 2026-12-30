@@ -284,8 +284,8 @@ function toFloat(a) {
 // matte facades; windows a darker, glossier glass (the house models' window textures are a vivid blue)
 function tune(m) {
   const n = m.clone(); n.metalness = 0; n.roughness = 0.92; n.envMapIntensity = 0.35; // as the terrain: sky reflections only faintly
-  n.color = LAYOUT ? new THREE.Color(0.6, 0.565, 0.5) : new THREE.Color(0.97, 0.95, 0.92); // a touch of weathering (the abandoned town: years of dirt)
-  if (/window/i.test(m.name || '')) { n.color = LAYOUT ? new THREE.Color(0.2, 0.22, 0.23) : new THREE.Color(0.32, 0.36, 0.4); n.roughness = 0.25; n.envMapIntensity = 1; }
+  n.color = LAYOUT && !LAYOUT.WILD ? new THREE.Color(0.6, 0.565, 0.5) : new THREE.Color(0.97, 0.95, 0.92); // a touch of weathering (the abandoned town: years of dirt)
+  if (/window/i.test(m.name || '')) { n.color = LAYOUT && !LAYOUT.WILD ? new THREE.Color(0.2, 0.22, 0.23) : new THREE.Color(0.32, 0.36, 0.4); n.roughness = 0.25; n.envMapIntensity = 1; }
   if (n.map && !/window/i.test(m.name || '')) { n.bumpMap = n.map; n.bumpScale = 1.6; } // brick joints, tiles and boards stand out in low light
   return n;
 }

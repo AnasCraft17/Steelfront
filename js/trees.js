@@ -5,27 +5,29 @@
 import * as THREE from 'three';
 import { LUX, LUX_PARS, translucent } from './lux.js';
 import { CellIM } from './gfx.js';
+import { LAYOUT } from './terrain.js';
 
-export const VARS = 4;                       // 0, 1 conifer, 2, 3 broadleaf
-export const HALF_W = [0.3, 0.3, 0.46, 0.46]; // half the width of a far picture, in tree heights
+const WILD = !!(LAYOUT && LAYOUT.WILD);
+export const VARS = WILD ? 6 : 4;            // 0, 1 conifer, 2, 3 broadleaf, 4, 5 tall pine with a bare red trunk (third map only)
+export const HALF_W = [0.3, 0.3, 0.46, 0.46, 0.2, 0.2]; // half the width of a far picture, in tree heights
 export const Y0 = -0.02, Y1 = 1.04;
 const FADE = 0.14;                           // the last part of the near range is the crossing
 // near range (m) and most near trees, by texture quality
 const NEAR = [[42, 34], [62, 70], [90, 130]];
-export const treeVar = t => (t.type === 'pine' ? 0 : 2) + (t.v || 0);
+export const treeVar = t => (t.type === 'pine' ? 0 : t.type === 'scots' ? 4 : 2) + (t.v || 0);
 
 // ---------------------------------------------------------------- models
 const GEO = [];
 export function treeGeometry(v) {
   if (GEO[v]) return GEO[v];
   let seed = 71 + v * 613; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, rr = (a, b) => a + rnd() * (b - a);
-  const pos = [], uv = [], nor = [], col = [], idx = [], V = (x, y, z) => new THREE.Vector3(x, y, z), Y = V(0, 1, 0), pine = v < 2;
+  const pos = [], uv = [], nor = [], col = [], idx = [], V = (x, y, z) => new THREE.Vector3(x, y, z), Y = V(0, 1, 0), scots = v > 3, pine = v < 2 || scots;
   const vert = (p, u, w, n, l, warm = 0) => { pos.push(p.x, p.y, p.z); uv.push(u, w); nor.push(n.x, n.y, n.z); col.push(l * (1 + warm), l, l * (1 - warm)); return pos.length / 3 - 1; };
   // trunk or limb: the bark picture is mirrored from ring to ring and round the trunk, so it never shows a seam
   const bu = pine ? 0.5 : 0.75, tube = (pts, r0, r1, sides, light) => {
     let last = null; pts.forEach((p, i) => {
       const t = (pts[i + 1] || p).clone().sub(pts[i - 1] || p).normalize(), a = V(1, 0, 0).addScaledVector(t, -t.x).normalize(), b = t.clone().cross(a), f = i / (pts.length - 1), R = r0 + (r1 - r0) * f, ring = [];
-      for (let k = 0; k < sides; k++) { const q = k * Math.PI * 2 / sides, n = a.clone().multiplyScalar(Math.cos(q)).addScaledVector(b, Math.sin(q)), foot = p.y < 0.02 && i === 0 ? 1.45 : 1; ring.push(vert(p.clone().addScaledVector(n, R * foot), bu + 0.01 + 0.23 * Math.abs(1 - 2 * k / sides), 0.26 + 0.23 * (i % 2), n, light(p))); }
+      for (let k = 0; k < sides; k++) { const q = k * Math.PI * 2 / sides, n = a.clone().multiplyScalar(Math.cos(q)).addScaledVector(b, Math.sin(q)), foot = p.y < 0.02 && i === 0 ? 1.45 : 1; ring.push(vert(p.clone().addScaledVector(n, R * foot), bu + 0.01 + 0.23 * Math.abs(1 - 2 * k / sides), 0.26 + 0.23 * (i % 2), n, light(p), scots ? 0.46 * Math.min(1, p.y * 2.4) : 0)); }
       if (last) for (let k = 0; k < sides; k++) { const m = (k + 1) % sides; idx.push(last[k], ring[m], ring[k], last[k], last[m], ring[m]); } last = ring;
     });
   };
@@ -40,7 +42,16 @@ export function treeGeometry(v) {
     }
     for (let i = 0; i < 2; i++) for (let k = 0; k < 2; k++) { const a = rows[i][k], b = rows[i][k + 1], c = rows[i + 1][k], e = rows[i + 1][k + 1]; idx.push(a, c, e, a, e, b); }
   };
-  if (pine) {
+  if (scots) {
+    // a tall trunk, bare for more than half its height, grey at the foot and red above; a loose crown of upturned boughs
+    const bend = v === 5 ? 0.02 : -0.014, at = y => V(Math.sin(y * 3.1) * bend, y, Math.cos(y * 2.3) * bend * 0.6 - bend * 0.6), base = v === 5 ? 0.6 : 0.54;
+    tube([at(-0.02), at(0.12), at(0.32), at(0.52), at(0.72), at(0.88), at(0.97)], 0.0145, 0.003, 6, p => 0.85 + 0.75 * Math.min(1, p.y * 1.8) - 0.5 * Math.max(0, p.y - 0.6));
+    for (let i = 0; i < 5; i++) { const y = 0.3 + i * 0.055, a = i * 2.4, p = at(y); tube([p, p.clone().add(V(Math.sin(a) * 0.035, 0.004, Math.cos(a) * 0.035))], 0.0028, 0.001, 3, () => 0.55); } // dead stubs
+    const R = y => 0.165 * Math.pow(Math.max(0, Math.sin(Math.PI * Math.min(1, 0.16 + 0.84 * (y - base) / (1.02 - base)))), 0.7), light = q => (0.55 + 0.85 * Math.min(1, Math.hypot(q.x, q.z) / 0.15)) * (0.62 + 0.5 * (q.y - base) / (1 - base));
+    const nrm = (q, up) => V(q.x, 0, q.z).normalize().multiplyScalar(0.7).addScaledVector(Y, 0.6).addScaledVector(up, 0.3).normalize();
+    let az = v; for (let k = 0, y = base; y < 0.97; k++, y += 0.045) { az += 0.9; const n = 6; for (let i = 0; i < n; i++) { if (rnd() < 0.12) continue; const a = az + i / n * Math.PI * 2 + rr(-0.4, 0.4), L = R(y) * rr(0.75, 1.25) + 0.02, el = rr(-0.05, 0.55), p = at(y + rr(-0.02, 0.02));
+      card(p.addScaledVector(V(Math.sin(a), 0, Math.cos(a)), L * 0.15), V(Math.sin(a) * Math.cos(el), Math.sin(el), Math.cos(a) * Math.cos(el)), L, L * 0.95 + 0.03, i % 2 ? [0, 0, 0.5, 0.5] : [0.5, 0, 0.5, 0.25], { roll: rr(-0.6, 0.6), fold: rr(0.3, 0.8), bend: rr(0.05, 0.3), light, nrm }); } }
+  } else if (pine) {
     const slim = v === 1, RM = slim ? 0.19 : 0.235, base = slim ? 0.13 : 0.17, R = y => RM * Math.pow(Math.max(0, 1 - (y - base) / (1 - base)), 0.82) * (y < base + 0.08 ? 0.86 : 1) + 0.012;
     tube([V(0, -0.02, 0), V(0.003, 0.09, 0.002), V(-0.004, 0.25, 0.004), V(0.002, 0.5, -0.003), V(0, 0.75, 0), V(0, 0.985, 0)], 0.0165, 0.002, 6, p => 0.75 - 0.3 * Math.min(1, Math.max(0, p.y - 0.1) * 5));
     const light = q => { const r = Math.hypot(q.x, q.z) / (R(q.y) + 0.01); return (0.5 + 1.0 * Math.min(1, r * r)) * (0.8 + 0.38 * q.y); };
@@ -96,19 +107,19 @@ vFade = 0.0;
 #endif`);
   sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;').replace('#include <alphatest_fragment>', LEAF_ALPHA('1024.0') + '\n' + FADE_FRAG(false));
 }
-// far picture: instanceMatrix holds the foot in its last column, the height in [1][1] and the picture (0..7, + 8 mirrored) in [2][0]
+// far picture: instanceMatrix holds the foot in its last column, the height in [1][1] and the picture (0..2 VARS - 1, + 2 VARS mirrored) in [2][0]
 function patchFar(sh) {
   Object.assign(sh.uniforms, U);
   const hw = HALF_W.map(w => w.toFixed(3));
   sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uCam; uniform float uNear, uTime; varying float vFade; vec3 tW, tN;')
     .replace('#include <uv_vertex>', `
-{ vec3 ip = instanceMatrix[3].xyz; float h = instanceMatrix[1][1], k = floor(instanceMatrix[2][0] + 0.5), mir = step(7.5, k); k -= mir * 8.0; float c = mod(k, 4.0), row = floor(k / 4.0);
+{ vec3 ip = instanceMatrix[3].xyz; float h = instanceMatrix[1][1], k = floor(instanceMatrix[2][0] + 0.5), mir = step(${(VARS * 2 - 0.5).toFixed(1)}, k); k -= mir * ${(VARS * 2).toFixed(1)}; float c = mod(k, ${VARS.toFixed(1)}), row = floor(k / ${VARS.toFixed(1)});
   ${FADE_VERT}
   vec2 f = normalize(uCam.xz - ip.xz + vec2(1e-3, 0.0)); vec3 rt = vec3(f.y, 0.0, -f.x);
-  float hw = c < 1.5 ? ${hw[0]} : ${hw[2]}, sw = sin(uTime * 1.1 + ip.x * 0.11 + ip.z * 0.07) * 0.007 * position.y * position.y;
+  float hw = c < 1.5 ? ${hw[0]} : c < 3.5 ? ${hw[2]} : ${hw[4]}, sw = sin(uTime * 1.1 + ip.x * 0.11 + ip.z * 0.07) * 0.007 * position.y * position.y;
   tW = ip + rt * (position.x * hw + sw) * h + vec3(0.0, mix(${Y0.toFixed(3)}, ${Y1.toFixed(3)}, position.y) * h, 0.0);
   tN = normalize(rt * position.x * 0.85 + vec3(f.x, 0.0, f.y) * 0.55 + vec3(0.0, 0.25 + 0.35 * position.y, 0.0));
-  float uu = position.x * (1.0 - 2.0 * mir) * 0.5 + 0.5; vMapUv = vec2((c + 0.004 + uu * 0.992) / 4.0, 0.5 * (1.0 - row) + (0.004 + position.y * 0.992) * 0.5); }`)
+  float uu = position.x * (1.0 - 2.0 * mir) * 0.5 + 0.5; vMapUv = vec2((c + 0.004 + uu * 0.992) / ${VARS.toFixed(1)}, 0.5 * (1.0 - row) + (0.004 + position.y * 0.992) * 0.5); }`)
     .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = normalize((viewMatrix * vec4(tN, 0.0)).xyz);')
     .replace('#include <project_vertex>', 'vec4 mvPosition = viewMatrix * vec4(tW, 1.0); gl_Position = projectionMatrix * mvPosition;')
     .replace('#include <worldpos_vertex>', 'vec4 worldPosition = vec4(tW, 1.0);');
@@ -132,7 +143,7 @@ export function treeMaterials() {
     return [m, d];
   };
   const [near, nearD] = make(patchNear, 'treeN', true), [far, farD] = make(patchFar, 'treeF', false);
-  load('assets/tex/tree.webp', [near, nearD]); load('assets/tex/tree_far.webp', [far, farD]);
+  load('assets/tex/tree.webp', [near, nearD]); load(WILD ? 'assets/tex/tree_far6.webp' : 'assets/tex/tree_far.webp', [far, farD]);
   return MATS = { near, nearD, far, farD };
 }
 
@@ -149,7 +160,7 @@ export class Trees extends THREE.Group {
     const cap = NEAR[2][1]; this.near = Array.from({ length: VARS }, (_, v) => { const im = new THREE.InstancedMesh(treeGeometry(v), M.near, cap); im.setColorAt(0, new THREE.Color(1, 1, 1)); im.count = 0; im.frustumCulled = false; im.castShadow = im.receiveShadow = true; im.customDepthMaterial = M.nearD; this.add(im); return im; });
     this.pick = [];
   }
-  place(t, alive) { _m.makeScale(alive ? t.h : 0, alive ? t.h : 0, alive ? 1 : 0); _m.elements[8] = alive ? treeVar(t) + ((t.idx >> 1) % 2) * 4 + ((t.idx >> 2) % 2) * 8 : 0; _m.elements[10] = 0; _m.setPosition(t.x, t.y - SINK, t.z); this.far.setMatrixAt(t.fidx, _m); }
+  place(t, alive) { _m.makeScale(alive ? t.h : 0, alive ? t.h : 0, alive ? 1 : 0); _m.elements[8] = alive ? treeVar(t) + ((t.idx >> 1) % 2) * VARS + ((t.idx >> 2) % 2) * VARS * 2 : 0; _m.elements[10] = 0; _m.setPosition(t.x, t.y - SINK, t.z); this.far.setMatrixAt(t.fidx, _m); }
   fell(t) { this.place(t, false); this.far.instanceMatrix.needsUpdate = true; }
   // the same tree as a mesh of its own (one that falls), foot at the origin
   single(t) { const M = treeMaterials(), m = new THREE.Mesh(treeGeometry(treeVar(t)), M.near); m.customDepthMaterial = M.nearD; m.scale.setScalar(t.h); m.rotation.y = t.rot; m.castShadow = true; m.receiveShadow = true; return m; }
