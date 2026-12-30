@@ -1,6 +1,7 @@
 // Loading the gun, seen from outside: the spent case thrown out through a small ejection port in the turret, and the
 // open howitzer's breech, loading tray and rammer at work. The port is put on the turret by itself wherever its wall is
 // flat and free (findPort) and is as wide as the gun's calibre asks for; the case it throws is that calibre's too.
+import { poseST } from './stload.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TILT } from './spg2.js';
@@ -337,12 +338,12 @@ export const loadElev = t => t.hbr && !t.hbr.D && t.M.howitzer && t.loading && t
 export const startCycle = t => { t.rl = { t: 0, out: false }; t.rlF = 0; };
 const _p = new THREE.Vector3(), _n = new THREE.Vector3(), _q = new THREE.Quaternion();
 export function updateReload(t, dt) {
-  if (!t.portFlap && !t.hbr || !t.alive) return;
-  const R = t.rl, load = !t.puppet && t.loading; if (!R && !load) { if (t.rlF !== 1) { t.rlF = 1; poseReload(t, 1); } return; }
+  if (!t.portFlap && !t.hbr && !t.st) return; if (!t.alive) { if (t.st && t.rlF < 1) { t.rlF = 1; poseST(t, 1, dt); } return; }
+  const R = t.rl, load = !t.puppet && t.loading; if (!R && !load) { if (t.rlF !== 1) { t.rlF = 1; poseReload(t, 1); poseST(t, 1, dt); } return; }
   const T = t.puppet ? t.M.reload || 6 : t.reloadDuration(); if (R) R.t += dt;
   const f = t.rlF = load ? Math.max(0, Math.min(1, 1 - t.reloadT / T)) : R ? Math.min(1, R.t / T) : 1;
-  const cam = t.game.camera; if (!cam || cam.position.distanceToSquared(t.root.position) < 160 * 160 || f >= 1) poseReload(t, f);
-  if (R && !R.out && f > (t.hbr ? t.hbr.D ? 0.072 : 0.105 : 0.17)) { R.out = true; if (t.game.casings) t.game.casings.throwOut(t); }
+  const cam = t.game.camera; if (!cam || cam.position.distanceToSquared(t.root.position) < 160 * 160 || f >= 1) { poseReload(t, f); poseST(t, f, dt); }
+  if (R && !R.out && f > (t.hbr ? t.hbr.D ? 0.072 : 0.105 : 0.17)) { R.out = true; if (t.game.casings && !t.st) t.game.casings.throwOut(t); }
   if (f >= 1) t.rl = null;
 }
 

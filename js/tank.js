@@ -1,6 +1,7 @@
 // Tank: model splitting (hull / turret / mantlet / barrel / wheels / tracks), vehicle physics,
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
 import { shotOf } from './rounds.js';
+import { holdST, setupST, soundST } from './stload.js';
 import { crewStep, freshCrew, backAtPost, manned, loadFactor, turretFactor, driveFactor } from './relief.js';
 import { setStock } from './m1.js';
 import { addPort, setupReload, startCycle, updateReload, loadElev, layWheels } from './breech.js';
@@ -943,7 +944,7 @@ export class Tank {
     if (model.parts.rocket) { const P = model.parts.rocket, q = P.geos[0], m = q.mat.clone(); this.mats.push({ m, mi: 8, base: q.mat.color.clone(), track: true });
       const I = this.rocketMesh = new THREE.InstancedMesh(q.geo, m, P.pos.length), X = new THREE.Matrix4(); P.pos.forEach((v, i) => I.setMatrixAt(P.pos.length - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; this.barrelRecoil.add(I); }
-    this.gunElev = 0; setupRams(this, mk); setupReload(this, model, mk); // ejection port, the howitzer's breech
+    this.gunElev = 0; setupRams(this, mk); setupReload(this, model, mk); setupST(this, model, mk); // ejection port, the howitzer's breech
     this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil }; setupHatch(this, mk); setupCab(this, mk); this.crewV = new CrewView(this); putNumber(this, model);
     // a rocket launcher added to the tank: on the turret (turns with it) or on the hull (turns by itself), raised about its trunnions
     this.smkN = this.M.smokeL ? 2 : 0; this.smkCd = 0; this.hurt = false; // smoke grenades: salvoes left, wait (smokes.js); hurt: just hit (read by the AI)
@@ -1941,9 +1942,11 @@ export class Tank {
   weaponUpdate(dt) {
     this.gunFx(dt); this.ripUpdate(dt);
     if (this.reloadT > 0 && this.alive) {
-      this.reloadT -= dt;
+      const wait = holdST(this); if (wait !== !!this._stW) { this._stW = wait; if (wait && this.isPlayer) this.game.msg('Berhenti dulu: roket dimuat dengan derek dari luar', 2.5); }
+      if (!wait) this.reloadT -= dt;
       const total = this.reloadDuration(), f = 1 - this.reloadT / total;
       if (this.M.rocket) { while (this.railF < this.railN && f * this.railN >= this.railF + 1 - 1e-6) { this.railF++; if (this.ammo.HE > 0) { this.ammo.HE--; this.rails++; } if (this.isPlayer) this.game.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.5, own: true }); } }
+      else if (this.st && this.st.play) soundST(this, f, wait);
       else if (this.isPlayer) {
         const Q = this.hbr ? this.hbr.D ? [0.03, 0.46, 0.78] : this.M.hbr.karl ? [0.03, 0.3, 0.8] : this.M.hbr.bz ? [0.05, 0.46, 0.58] : [0.04, 0.4, 0.78] : [0.15, 0.55, 0.92];
         if (this.reloadStage === 0 && f > Q[0]) { this.reloadStage = 1; this.game.audio.reload(0); }

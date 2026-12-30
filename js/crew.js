@@ -19,6 +19,7 @@ const NEAR = 28, FAR = 260; // (m) the finer model up to here; nobody drawn beyo
 let RIG = null; // { near, pack, far: geometries, bones, J: joints, par, inv }
 const mats = {}, mat = (k, f) => mats[k] || (mats[k] = f()), V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion(), D2R = Math.PI / 180, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); };
 const skin = burnt => mat(burnt ? 'burnt' : 'field', () => { const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0, side: THREE.DoubleSide, color: 0x5a5148 }); if (!burnt) m.color.setRGB(1.3, 1.24, 1.16); return m; });
+export const crewSkin = skin;
 const PAR = { spA: 'root', spB: 'spA', neck: 'spB', head: 'neck', ...Object.fromEntries(['.L', '.R'].flatMap(s => [['ua' + s, 'spB'], ['fa' + s, 'ua' + s], ['ha' + s, 'fa' + s], ['th' + s, 'root'], ['sh' + s, 'th' + s], ['ft' + s, 'sh' + s], ...[1, 2, 3, 4, 5].flatMap(f => [['f' + f + 'a' + s, 'ha' + s], ['f' + f + 'b' + s, 'f' + f + 'a' + s]])])) };
 
 export function setCrewModels(gltf) {

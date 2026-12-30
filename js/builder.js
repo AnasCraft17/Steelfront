@@ -20,6 +20,7 @@ import { GUNS, gunOf, gunStats, buildBarrel, rocketGeo, openOnly } from './desig
 import { KARL_X, karlMount, karlCradle, karlTube, karlHull, karlArms, strvArms, flakShield, flakMount, flakCradle, buflaBody, strvKit, strvTube, layingGear, ammoDeck, flakSlots, FLAK_BZ, KARL_RAIL, KARL_CRANE, karlCrane, karlGate } from './spg2.js';
 import { skirtKit } from './skirts.js';
 import { lidGeo, cutWell as cutHatch, wellGeo } from './hatch.js';
+import { stKit } from './stkit.js';
 import { OWN_T, ownSecs, ownPlace, ownFront, turretKit, mantKit, hullKit, isMbt, mbtExhaust, mbtCage, hullBars, wedges } from './ww2.js';
 import { PACK, PACK_T, PACK_PRESETS, PACK_WHEELS, isPack, packBarrel, packDisc, packEnd, packHull, packSecs } from './pack.js';
 import { quadOf, quadMaxTw, beamGeo, boatSecs, soften } from './o279.js';
@@ -2198,14 +2199,15 @@ export function buildVehicle(bp0, opts = {}) {
     const n = best.n.clone(); if (n.x * s < 0) n.negate(); const u = V(0, 1, 0).addScaledVector(n, -n.y).normalize(), w = u.clone().cross(n), at = (a, b, c) => best.p.clone().addScaledVector(w, a).addScaledVector(u, b).addScaledVector(n, c), hd = tu.H * 0.72, B = (ww, hh, d, a, b, c, col) => turG.push(orientedBox(ww, hh, d, at(a, b, c), n, col));
     B(0.74, hd, 0.02, 0, 0, 0.008, DARK); B(0.7, hd - 0.04, 0.05, 0, 0, 0.02, PAINT); for (const b of [-0.3, 0.3]) B(0.16, 0.07, 0.07, -0.34, b * hd, 0.03, METAL); B(0.16, 0.03, 0.05, 0.22, 0, 0.07, METAL); B(0.13, 0.13, 0.04, 0, hd * 0.28, 0.05, PAINT); B(0.05, 0.05, 0.05, 0, hd * 0.28, 0.06, METAL); }
   // ---------------- parts (model units)
-  const holed = (g, own) => { if (!well || !own) return g; const c = cutHatch(g, cup.x, cup.z, rmI, well.y - well.d - 0.01, well.y + 0.004); return merge([c, wellGeo(cup.x, well.y, cup.z, rmI, well.d)]); }; // (the way down through the commander's hatch)
+  const ST = oT && oT.pack === 'sturmtiger' && casemate ? stKit(Q, tu, { ty0, tz }) : null; if (ST) { hullG.push(...ST.G.fix); for (const k of ['door', 'rear', 'mast', 'jib', 'crank', 'hook', 'room']) parts['st' + k] = { geos: [{ geo: toModel(merge(ST.G[k])), mat, mi: 0, ...(k === 'room' ? { plain: true, noShadow: true } : {}) }] }; } // its loading gear (stload.js)
+  const holed = (g, own) => { if (ST && own) g = ST.cut(g); if (!well || !own) return g; const c = cutHatch(g, cup.x, cup.z, rmI, well.y - well.d - 0.01, well.y + 0.004); return merge([c, wellGeo(cup.x, well.y, cup.z, rmI, well.d)]); }; // (the way down through the commander's hatch)
   parts.hull = { geos: [{ geo: toModel(holed(merge(hullG), casemate)), mat, mi: 0 }] };
   if (Q.cab) { const one = (g, m, x) => ({ geos: [{ geo: toModel(merge(g)), mat: m, mi: 0, ...x }] }); parts.cabIn = one(Q.cab.in, mat, { plain: true, noShadow: true }); parts.cabGlass = one(Q.cab.glass, pane(), { noShadow: true }); parts.cabShut = one(Q.cab.shut, mat); }
   const ctl = Q.ctl || Q.cab && Q.cab.ctl; if (ctl) for (const k in ctl.geos) parts[k] = { geos: [{ geo: toModel(merge(ctl.geos[k])), mat, mi: 0, plain: true, noShadow: true }] }; // (what the driver moves)
   if ((karl || strv) && drive !== 'wheel') for (const [g0, j, s, f] of (karl ? karlArms : strvArms)(Q, { trackX, tw, road: roadZ, wheelY: trackT + wheelR, top: Math.min(ys, trackT + wheelR + 0.72), W })) { const g = g0.index ? g0.toNonIndexed() : g0, P = g.attributes.position, w = new Float32Array(P.count * 2); for (let k = 0; k < P.count; k++) { w[k * 2] = 2 * j + (s > 0 ? 0 : 1); w[k * 2 + 1] = f(P.getY(k), P.getZ(k)); } g.setAttribute('aArm', new THREE.BufferAttribute(w, 2)); armG.push(g); }
   if (armG.length) parts.arms = { geos: [{ geo: toModel(merge(armG)), mat, mi: 0 }] };
   // the spent cases' way out: a port in the turret's wall as wide as the gun needs, or the howitzer's open breech
-  let port = null; const casing = rkt || noGun || mgun ? null : casingOf(g);
+  let port = null; const casing = rkt || noGun || mgun || bp.gun.id === 'rw61' ? null : casingOf(g);
   if (casing && open) { const q = howitzerGeo(cal, PAINT, METAL, cal * 1.22), mv3 = l => { const o = merge(l); o.translate(0, gy, pivZ + (flak ? FLAK_BZ : 0)); return toModel(o); }; parts.hring = mv3(q.ring); if (drum) { q.tray = drumGeo('tray', cal, PAINT, METAL); q.drum = drumGeo('drum', cal, PAINT, METAL); parts.hslide = { geos: [{ geo: toModel(merge(drumGeo('slide', cal, PAINT, METAL))), mat, mi: 0 }] }; } for (const k of drum ? ['block', 'tray', 'drum'] : karl ? [] : flak ? ['block'] : ['block', 'tray']) parts['h' + k] = { geos: [{ geo: mv3(q[k]), mat, mi: 0 }] }; }
   else if (casing) {
     const pos = l => l.filter(Boolean).map(q => (q.index ? q.toNonIndexed() : q).attributes.position.array), wall = [Float32Array.from(turTris.flatMap(t => [t.a, t.b, t.c].flatMap(p => [p.x, p.y, p.z])))];
@@ -2306,7 +2308,7 @@ export function buildVehicle(bp0, opts = {}) {
     // in model units like the drawn wheels (they were left in metres: the ground was read up to 20 cm away from the end wheels)
     stations: stations.map(q => { const o = { ...q }; for (const c of ['z', 'y', 'r', 'rr', 'x', 'w']) if (o[c] !== undefined) o[c] *= K; return o; }), trackX: trackX * K, trackX2: quad ? belts[1] * K : 0, trackTop: trackT * K, turretPivot: V(mgun ? gX * K : 0, ty0 * K, tz * K), gunPivot,
     muzzle: V(gX * K, (rkt ? br.y : gy) * K, br.muzzleZ), sight: sightP, coax: mgun ? V(gX * K, gy * K, br.muzzleZ) : V((gX - mw / 2 + 0.08) * K, (gy - 0.05) * K, (mz1 + 0.1) * K), bustle: V(0, roofY * K, (m1T ? tz - TU0.Lr - bustleOf(TU0) / 2 : tz - tu.Lr - bl / 2) * K),
-    plates, modules, crewAt, ctl: ctl ? ctl.ctl : null, lid, links: null, fenders: false, grime: true,
+    plates, modules, crewAt, ctl: ctl ? ctl.ctl : null, lid, stload: ST ? ST.A : null, links: null, fenders: false, grime: true,
     gears, gearN: nR, gearNames, eng: { kW, type: E.type }, tcStall: TR.tc, eff: TR.eff, pivot: TR.pivot,
     massKg: total * 1000, cgZ: cgZ * K, cgY, Ip, Ir, gunH: gy, susp: { name: SU.name, f: SU.f, z: SU.z, bump: strv ? 0.46 : SU.bump, droop: strv ? 0.52 : SU.droop }, groundY: 0,
     hl: Math.max(L / 2, zN, -zR0, FW ? FW.z + FW.r - 0.1 : 0) * K, hw: Math.max(trackX + tw / 2, FW ? FW.x + FW.w / 2 : 0) * K, hh: (yt + H + 0.3) * K,

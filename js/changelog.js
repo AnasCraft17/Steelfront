@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 191, title: "Isi ulang Sturmtiger dengan derek", items: [
+    "Isi ulang Sturmtiger kini diperagakan penuh: kru membuka pintu atap, kru lain keluar lewat pintu belakang dan memutar derek.",
+    "Roket 380 mm diangkat dari tanah, diturunkan lewat pintu atap, ditangkap kru di dalam, lalu didorong ke laras. Setelah itu derek dilipat dan pintu ditutup.",
+    "Berhentilah saat mengisi: selama kendaraan bergerak, pengisian Sturmtiger ditunda.",
+  ] },
   { id: 190, title: "Tampilan tempur dan bidikan baru", items: [
     "Tata letak, tombol, status tank, peta, amunisi, dan skor digambar ulang. Tata letak HUD Kustom lama dikembalikan ke awal, silakan atur lagi.",
     "Bidikan baru: lingkaran yang melebar saat bergerak, peluang tembus, nama musuh, dan teropong bulat dengan skala jarak.",

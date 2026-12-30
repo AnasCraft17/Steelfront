@@ -1723,4 +1723,5 @@ export const DICT = [
   ["Kondisi, modul & kecepatan", "Condition, modules & speed", "Состояние, модули и скорость"],
   ["Tombol jeda, pengaturan & suara", "Pause, settings & sound buttons", "Кнопки паузы, настроек и звука"],
   ["Perbaiki / P3K / pemadam / bensin", "Repair / first aid / extinguisher / fuel", "Ремонт / аптечка / огнетушитель / бензин"],
+  ["Berhenti dulu: roket dimuat dengan derek dari luar", "Stop first: the rocket is loaded by crane from outside", "Сначала остановитесь: ракету грузят краном снаружи"],
 ];

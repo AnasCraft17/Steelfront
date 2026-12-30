@@ -37,7 +37,7 @@ export function roundMats() {
 // stencilled lettering, as a strip wrapped around the body
 function markMat(lines, col) {
   const k = lines.join('/') + col, M = roundMats().mark; if (M.has(k)) return M.get(k); const c = document.createElement('canvas'); c.width = 256; c.height = 256; const x = c.getContext('2d'); x.fillStyle = col; x.textAlign = 'center'; x.textBaseline = 'middle';
-  lines.forEach((t, i) => { let f = 62; x.font = `600 ${f}px "Saira Condensed", "Arial Narrow", sans-serif`; while (f > 20 && x.measureText(t).width > 240) x.font = `600 ${f -= 3}px "Saira Condensed", "Arial Narrow", sans-serif`; x.fillText(t, 128, 128 + (i - (lines.length - 1) / 2) * 72); });
+  lines.forEach((t, i) => { let f = 62; x.font = `600 ${f}px "Saira Condensed", "Arial Narrow", sans-serif`; while (f > 20 && (x.measureText(t)?.width || 0) > 240) x.font = `600 ${f -= 3}px "Saira Condensed", "Arial Narrow", sans-serif`; x.fillText(t, 128, 128 + (i - (lines.length - 1) / 2) * 72); });
   x.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 160; i++) { x.globalAlpha = 0.25 + Math.random() * 0.6; x.fillRect(Math.random() * 256, Math.random() * 256, 1 + Math.random() * 5, 1 + Math.random() * 2); } // (worn paint)
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0.85, depthWrite: false, toneMapped: false }); M.set(k, m); return m;
 }

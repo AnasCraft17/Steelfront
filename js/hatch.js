@@ -11,11 +11,15 @@ export function sinkAt(f) { const a = lidOpen(f); let i = 1; while (i < DOWN.len
 export const HANDLE = 0.4; // where the inside handle is: lid radii beyond its middle
 // a round hole through everything between two heights: the pieces of each triangle outside the shaft are kept
 export function cutWell(geo, cx, cz, r, y0, y1, n = 24) {
-  const A = Object.entries(geo.attributes), P = geo.attributes.position, I = geo.index, cnt = I ? I.count : P.count, out = A.map(() => []), E = Array.from({ length: n }, (_, i) => { const a = (i + 0.5) / n * Math.PI * 2; return [Math.cos(a), Math.sin(a)]; }), R = r * Math.cos(Math.PI / n);
+  const R = r * Math.cos(Math.PI / n); return cutPrism(geo, Array.from({ length: n }, (_, i) => { const a = (i + 0.5) / n * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); return [c, s, R + cx * c + cz * s]; }), y0, y1);
+}
+// the same for any upright shaft: E = its walls [nx, nz, distance]
+export function cutPrism(geo, E, y0, y1) {
+  const A = Object.entries(geo.attributes), P = geo.attributes.position, I = geo.index, cnt = I ? I.count : P.count, out = A.map(() => []);
   const size = A.map(([, a]) => a.itemSize), corner = i => A.map(([, a]) => { const v = []; for (let k = 0; k < a.itemSize; k++) v.push(a.array[i * a.itemSize + k]); return v; }), ip = A.findIndex(([k]) => k === 'position'), mix = (a, b, u) => a.map((v, i) => v.map((w, k) => w + (b[i][k] - w) * u));
   const put = poly => { for (let i = 1; i + 1 < poly.length; i++) for (const c of [poly[0], poly[i], poly[i + 1]]) c.forEach((v, k) => out[k].push(...v)); };
   for (let i = 0; i < cnt; i += 3) {
-    let T = [0, 1, 2].map(j => corner(I ? I.getX(i + j) : i + j)); const ys = T.map(c => c[ip][1]), D = ([x, , z], [a, b]) => (x - cx) * a + (z - cz) * b - R;
+    let T = [0, 1, 2].map(j => corner(I ? I.getX(i + j) : i + j)); const ys = T.map(c => c[ip][1]), D = ([x, , z], [a, b, c]) => x * a + z * b - c;
     if (Math.max(...ys) < y0 || Math.min(...ys) > y1 || E.some(e => T.every(c => D(c[ip], e) >= 0))) { put(T); continue; }
     for (const e of E) { const ins = [], ext = []; for (let k = 0; k < T.length; k++) { const a = T[k], b = T[(k + 1) % T.length], da = D(a[ip], e), db = D(b[ip], e); (da > 0 ? ext : ins).push(a); if (da > 0 !== db > 0) { const m = mix(a, b, da / (da - db)); ins.push(m); ext.push(m); } } if (ext.length > 2) put(ext); T = ins; if (T.length < 3) break; }
   }
