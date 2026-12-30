@@ -1,6 +1,6 @@
 // The half-tracks and the big self-propelled guns: sound shapes, their own guns, spade, travel lock and limits; odd mixtures stay sound. Run: node tests/t29_newvehicles.mjs
 import { setup } from './harness.js';
-await setup(); const B = await import('../js/builder.js'), D = await import('../js/design.js'), T = await import('../js/tank.js'); let n = 0, bad = 0; const fail = (...a) => { bad++; if (bad < 15) console.log('FAIL', ...a); };
+await setup(); const { isPack } = await import('../js/pack.js'), B = await import('../js/builder.js'), D = await import('../js/design.js'), T = await import('../js/tank.js'); let n = 0, bad = 0; const fail = (...a) => { bad++; if (bad < 15) console.log('FAIL', ...a); };
 const build = (bp, tag) => { n++; const M = B.builderModel(B.sanitizeBP(bp)), p = M.prof; for (const k in M.parts) for (const g of M.parts[k].geos) { const a = g.geo.attributes.position.array; for (let i = 0; i < a.length; i++) if (!Number.isFinite(a[i])) { fail(tag, 'not a number in', k); break; } }
   for (const m of p.modules) if (![...m.min, ...m.max].every(isFinite) || m.min.some((v, i) => v >= m.max[i])) fail(tag, 'module', m.id); for (const s of p.stations) if (!isFinite(s.y + s.z)) fail(tag, 'station'); if (!isFinite(p.design.stats.massT + p.muzzle.z + p.gunPivot.y)) fail(tag, 'numbers'); return M; };
 const real = { koksan: [30, 42], malka: [40, 50], m107: [26, 34], type99: [36, 44], m3ht: [8, 10.5], m3a1: [8, 10.5], m2ht: [8, 10.5] };
@@ -9,6 +9,7 @@ for (const id in real) { const M = build(B.newBlueprint(id), id), p = M.prof, t 
   else { if (!p.howitzer || !M.parts.tlock || !B.isLorry({ base: id })) fail(id, 'travel lock / artillery'); if (!!M.parts.spade !== (id !== 'type99')) fail(id, 'spade'); if (id !== 'type99' && (!T.BOOM[p.boom] || T.BOOMS.indexOf(T.BOOM[p.boom]) < 5 || T.bigShell({ M: p }) !== T.BOOM[p.boom] || !(p.travLim < 0.6))) fail(id, 'shell'); } }
 // every special gun on every vehicle that can take an open mount, on every cab and running gear
 for (const id of ['mbt', 'bm31', 'malka', 'm3a1']) for (const cab of Object.keys(B.CABS)) for (const drive of ['track', 'half', 'wheel']) for (const g of ['m2hb', 'koksan170', 'a44_203', 'm113_175', 'how155'].filter(k => D.GUNS[k])) {
+  if (isPack(cab) && (id !== 'mbt' || drive === 'half')) continue; // (hulls traced from blueprints: once is enough, t56_pack.mjs tries them further)
   const bp = B.newBlueprint(id); bp.hull.cab = cab; bp.drive = drive; bp.tur = { ...bp.tur, type: 'open' }; bp.gun = { ...bp.gun, id: g, L: D.GUNS[g].L }; const q = B.sanitizeBP(bp); if (drive !== 'half' && B.isHalfCab(q)) fail(id, cab, drive, 'half-track body without half-track'); try { build(bp, [id, cab, drive, g].join()); } catch (e) { fail(id, cab, drive, g, e.message); } }
 // they do not fit in a closed turret
 for (const g of ['m2hb', 'koksan170', 'a44_203', 'm113_175']) for (const t of ['box', 'casemate']) { const bp = B.newBlueprint('mbt'); bp.tur.type = t; bp.gun.id = g; if (B.sanitizeBP(bp).gun.id === g) fail(g, 'in', t); }

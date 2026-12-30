@@ -14,6 +14,9 @@ export const WATER_LEVEL = -1.2; // = WATER_Y in terrain.js
 // moves. Grass takes one steady value per tuft (gfx.js), with fewer samples. shadowRadius carries the penumbra per unit of depth (see setShadow).
 const NOISE = 16;
 export function installLux() {
+  // What a cut-out picture (leaves, nets, signs) leaves blank must not reach the depth buffer either: some phones keep the depth of a discarded pixel in the
+  // picture the light pass reads, and every tree stood in a dark box. A shader that writes the depth itself is not tested before it has run.
+  const D = 'dithering_fragment'; if (!THREE.ShaderChunk[D].includes('gl_FragDepth')) THREE.ShaderChunk[D] += '\n#if defined( USE_ALPHATEST ) && __VERSION__ >= 300\n\tgl_FragDepth = gl_FragCoord.z;\n#endif\n';
   const C = THREE.ShaderChunk, k = 'shadowmap_pars_fragment', a = C[k].indexOf('#if defined( SHADOWMAP_TYPE_PCF )'), b = C[k].indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )');
   if (a < 0 || b < 0) return;
   C[k] = C[k].slice(0, a) + `#if defined( SHADOWMAP_TYPE_PCF )

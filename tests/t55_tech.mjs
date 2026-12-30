@@ -1,8 +1,8 @@
 // Tech tree: every vehicle of the garage is in it and can be reached; paying, starting afresh and starting with old progress.
 import assert from 'node:assert'; import { readFileSync } from 'node:fs';
 import { NODES, START, GIFT, has, stateOf, unlock, openNow, begin } from '../js/tech.js';
-const src = readFileSync(new URL('../js/builder.js', import.meta.url), 'utf8'), list = n => [...src.match(new RegExp(`${n} = \\[([^\\]]*)\\]`))[1].matchAll(/'(\w+)'/g)].map(m => m[1]);
-const owned = [...new Set([...list('LORRIES'), ...list('HALVES'), ...list('FLEET'), ...list('OWNED')])]; assert.deepEqual(Object.keys(NODES).sort(), owned.sort());
+const { PACK } = await import('../js/pack.js'); const src = readFileSync(new URL('../js/builder.js', import.meta.url), 'utf8'), list = n => [...src.match(new RegExp(`${n} = \\[([^\\]]*)\\]`))[1].matchAll(/'(\w+)'/g)].map(m => m[1]);
+const owned = [...new Set([...list('LORRIES'), ...list('HALVES'), ...list('FLEET'), ...list('OWNED'), ...Object.keys(PACK)])]; assert.deepEqual(Object.keys(NODES).sort(), owned.sort());
 const at = new Set(); for (const n of Object.values(NODES)) {
   const k = n.col + ',' + n.row; assert(!at.has(k), 'two at ' + k); at.add(k);
   if (!n.from) { assert(START.includes(n.id) && !n.xp && !n.cr); continue; } const p = NODES[n.from]; assert(p.col < n.col && n.xp > 0 && n.cr > 0, n.id);

@@ -436,8 +436,9 @@ export class PostFX {
     this.disposeChain();
     const M = this.mods, r = this.r, L = this.level;
     const size = r.getDrawingBufferSize(new THREE.Vector2());
-    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: L >= 2 && r.capabilities.isWebGL2 ? 4 : 0 });
-    const lit = this.lux >= 2 && !!this.sun; if (lit) rt.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
+    const lit = this.lux >= 2 && !!this.sun, phone = lit && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent); // (phones: the depth put together from four samples is not reliable round leaves; SMAA smooths the edges there)
+    const rt = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: L >= 2 && r.capabilities.isWebGL2 && !phone ? 4 : 0 });
+    if (lit) rt.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType);
     const c = new M.EffectComposer(r, rt); if (lit) c.renderTarget2.depthTexture = new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType); /* (a clone shares the first one's image: read and written at once) */ c.setPixelRatio(1); c.setSize(size.x, size.y);
     c.addPass(new M.RenderPass(this.scene, this.camera));
     if (lit) { this.light = new LightPass(this.camera, this.sun, surfaceTextures(1).macro, this.lux, size.x, size.y); c.addPass(this.light); }

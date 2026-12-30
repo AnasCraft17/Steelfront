@@ -1593,9 +1593,10 @@ export class Tank {
     for (let a = 0; a < NA; a++) {
       const yaw = a / NA * Math.PI * 2, sy = Math.sin(yaw), cy = Math.cos(yaw);
       const px = tp.x + off.x * cy + off.z * sy, pz = tp.z - off.x * sy + off.z * cy, py = tp.y + off.y; // trunnion
-      let lim = MECH;
-      for (let t = 0.6; t <= len; t += G) {
-        const j = Math.floor(t / G), cap = t < 1.5 ? 0.1 : 0.3, r = Math.min(cap, low[j] || 0.08), w = Math.min(cap, wide[j] || 0.08); // (close in it is the mantlet, which belongs to the turret)
+      let lim = MECH, t0 = 0.6;
+      if (this.M.inWall && cy > 0.9) for (let t = 0.6; t <= len; t += G) { const h = hm.get(key(px + sy * t, pz + cy * t)); if (h !== undefined && h > py - Math.min(0.3, low[Math.floor(t / G)] || 0.08) - 0.03) t0 = t + G; else if (t0 > 0.6) break; } // (a gun set deep in a casemate: the walls round it do not stop it, only what lies before the port)
+      for (let t = t0; t <= len; t += G) {
+        const j = Math.floor(t / G), cap = t < 1.5 ? 0.1 : 0.3, r = this.M.inWall && t < t0 + 0.5 ? 0.04 : Math.min(cap, low[j] || 0.08), w = Math.min(cap, wide[j] || 0.08); // (close in it is the mantlet, which belongs to the turret)
         for (const s of [-w, 0, w]) {
           const h = hm.get(key(px + sy * t + cy * s, pz + cy * t - sy * s)); if (h === undefined) continue;
           const need = Math.asin(Math.max(-1, Math.min(1, (h + CLEAR + r - py) / t))); if (need > lim) lim = need;

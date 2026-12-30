@@ -6,11 +6,18 @@ export const GIFT = { xp: 2500, cr: 12000 }; // for those who played before ther
 const N = {
   t34: [0, 0, null, 0, 0, 'Uni Soviet'], t62: [2, 0, 't34', 700, 3500, 'Uni Soviet'], t72: [3, 0, 't62', 1400, 7500, 'Rusia'],
   kv2: [1, 1, 't34', 350, 1800, 'Uni Soviet'], o279: [2, 1, 'kv2', 1000, 5000, 'Uni Soviet'],
-  bm8: [1, 2, 't34', 250, 1200, 'Uni Soviet'], katyusha: [2, 2, 'bm8', 450, 2200, 'Uni Soviet'], bm31: [3, 2, 'katyusha', 800, 4000, 'Uni Soviet'], koksan: [4, 2, 'bm31', 1800, 9000, 'Korea Utara'], malka: [5, 2, 'koksan', 3000, 15000, 'Rusia'],
-  bufla: [1, 3, 'm3ht', 400, 2000, 'Jerman'], strv103: [2, 3, 'bufla', 1000, 5000, 'Swedia'], leo2: [3, 3, 'strv103', 1600, 8000, 'Jerman Barat'], m1: [4, 3, 'leo2', 2500, 12000, 'Amerika Serikat'],
-  karl: [2, 4, 'bufla', 2000, 10000, 'Jerman'],
-  m3ht: [0, 5, null, 0, 0, 'Amerika Serikat'], m2ht: [1, 5, 'm3ht', 100, 500, 'Amerika Serikat'], m3a1: [2, 5, 'm2ht', 150, 800, 'Amerika Serikat'], arty: [3, 5, 'm3a1', 1200, 6000, 'Modern'],
-  m107: [3, 6, 'm3a1', 1000, 5000, 'Amerika Serikat'], type99: [4, 6, 'm107', 2200, 11000, 'Jepang'],
+  su100: [1, 2, 't34', 600, 3000, 'Uni Soviet'], is3: [2, 2, 'su100', 1300, 6500, 'Uni Soviet'],
+  bm8: [1, 3, 't34', 250, 1200, 'Uni Soviet'], katyusha: [2, 3, 'bm8', 450, 2200, 'Uni Soviet'], bm31: [3, 3, 'katyusha', 800, 4000, 'Uni Soviet'], koksan: [4, 3, 'bm31', 1800, 9000, 'Korea Utara'], malka: [5, 3, 'koksan', 3000, 15000, 'Rusia'],
+  pz3n: [1, 4, 'm3ht', 200, 1000, 'Jerman'], pz4j: [2, 4, 'pz3n', 400, 2000, 'Jerman'], tiger1: [3, 4, 'pz4j', 900, 4500, 'Jerman'], maus: [4, 4, 'tiger1', 2500, 12500, 'Jerman'],
+  stug3g: [2, 5, 'pz3n', 400, 2000, 'Jerman'], hetzer: [3, 5, 'stug3g', 500, 2500, 'Jerman'], jagdtiger: [4, 5, 'hetzer', 1800, 9000, 'Jerman'],
+  lefh39h: [2, 6, 'pz3n', 300, 1500, 'Jerman'], brummbar: [3, 6, 'lefh39h', 600, 3000, 'Jerman'], sturmtiger: [4, 6, 'brummbar', 1800, 9000, 'Jerman'],
+  puma: [2, 7, 'pz3n', 300, 1500, 'Jerman'], sturer: [3, 7, 'puma', 1100, 5500, 'Jerman'],
+  bufla: [1, 8, 'm3ht', 400, 2000, 'Jerman'], strv103: [2, 8, 'bufla', 1000, 5000, 'Swedia'], leo2: [3, 8, 'strv103', 1600, 8000, 'Jerman Barat'], m1: [4, 8, 'leo2', 2500, 12000, 'Amerika Serikat'],
+  karl: [2, 9, 'bufla', 2000, 10000, 'Jerman'],
+  m3ht: [0, 10, null, 0, 0, 'Amerika Serikat'], m2ht: [1, 10, 'm3ht', 100, 500, 'Amerika Serikat'], m3a1: [2, 10, 'm2ht', 150, 800, 'Amerika Serikat'], arty: [3, 10, 'm3a1', 1200, 6000, 'Modern'],
+  m107: [3, 11, 'm3a1', 1000, 5000, 'Amerika Serikat'], type99: [4, 11, 'm107', 2200, 11000, 'Jepang'],
+  m36: [1, 12, 'm3ht', 450, 2300, 'Amerika Serikat'], m6: [2, 12, 'm36', 700, 3500, 'Amerika Serikat'],
+  cromwell: [1, 13, 'm3ht', 350, 1800, 'Britania Raya'], churchill: [2, 13, 'cromwell', 500, 2500, 'Britania Raya'],
 };
 export const NODES = Object.fromEntries(Object.entries(N).map(([id, [col, row, from, xp, cr, land]]) => [id, { id, col, row, from, xp, cr, land }]));
 export const COLS = 1 + Math.max(...Object.values(NODES).map(n => n.col)), ROWS = 1 + Math.max(...Object.values(NODES).map(n => n.row));

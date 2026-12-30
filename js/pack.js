@@ -1,0 +1,68 @@
+// Vehicles traced from blueprints: each entry (pack-*.js) gives its hull and turret as sections read off the drawing, its running gear, the
+// barrel's profile and the functions that draw its fittings. Here they are turned into blueprints (presets) and fitted into the builder
+import * as THREE from 'three';
+import { brakeGeo, conv, hullSec, makeKit, topOf, V } from './packkit.js';
+import { GERMAN } from './pack-de.js';
+import { ALLIED } from './pack-al.js';
+export { PACK_WHEELS, packDisc, packEnd } from './packkit.js';
+const lerp = (a, b, u) => a + (b - a) * u, R3 = v => Math.round(v * 1000) / 1000;
+
+// heights and widths of a body made of sections, without its triangles: sec = [{ z, p: [[x, y]...] }] from the front to the rear
+export function surface(sec) {
+  const z1 = sec[0].z, z0 = sec[sec.length - 1].z, at = z => { if (z > z1 || z < z0) return null; for (let i = 0; i + 1 < sec.length; i++) { const a = sec[i], b = sec[i + 1]; if (z >= b.z) { const u = a.z - b.z > 1e-6 ? (a.z - z) / (a.z - b.z) : 0; return a.p.map((q, j) => [lerp(q[0], b.p[j][0], u), lerp(q[1], b.p[j][1], u)]); } } return sec[sec.length - 1].p; };
+  const wide = (P, y) => { let m = null; for (let j = 0; j + 1 < P.length; j++) { const [a, b] = [P[j], P[j + 1]], lo = Math.min(a[1], b[1]), hi = Math.max(a[1], b[1]); if (y < lo - 1e-6 || y > hi + 1e-6) continue; const x = hi - lo < 1e-6 ? Math.max(a[0], b[0]) : lerp(a[0], b[0], (y - a[1]) / (b[1] - a[1])); if (m === null || x > m) m = x; } return m; };
+  const wall = (y, z) => { const P = at(z); return P && wide(P, y) || 0; };
+  const roof = (x, z) => { const P = at(z); if (!P) return null; const X = Math.abs(x), e = P[P.length - 1]; if (X <= e[0]) return e[1]; let m = null; for (let j = 0; j + 1 < P.length; j++) { const [a, b] = [P[j], P[j + 1]], lo = Math.min(a[0], b[0]), hi = Math.max(a[0], b[0]); if (X < lo || X > hi || hi - lo < 1e-6) continue; const y = lerp(a[1], b[1], (X - a[0]) / (b[0] - a[0])); if (m === null || y > m) m = y; } return m; };
+  const on = (x, z) => { const y = roof(x, z); if (y === null) return null; const e = 0.02, f = (a, b, d) => a === null || b === null ? 0 : (b - a) / d; const n = V(-f(roof(x - e, z), roof(x + e, z), 2 * e), 1, -f(roof(x, z - e), roof(x, z + e), 2 * e)).normalize(); return { y, n, c: V(x, y, z) }; };
+  const end = (x, y, d) => { const inn = z => wall(y, z) >= Math.abs(x) - 1e-6 && wall(y, z) > 0; for (let i = 0; i <= 900; i++) { const z = d > 0 ? z1 - i * 0.01 : z0 + i * 0.01; if (z > z1 || z < z0) break; if (inn(z)) { let a = z + d * 0.01, b = z; for (let j = 0; j < 9; j++) { const m = (a + b) / 2; if (inn(m)) b = m; else a = m; } return b; } } return null; };
+  const face = d => (x, y) => { const z = end(x, y, d); if (z === null) return { c: V(x, y, d > 0 ? z1 : z0), n: V(0, 0, d) }; const e = 0.03, g = (a, b) => { a = end(...a, d); b = end(...b, d); return a === null && b === null ? 0 : a === null ? (b - z) / e : b === null ? (z - a) / e : (b - a) / (2 * e); }, n = V(-g([x - e, y], [x + e, y]), -g([x, y - e], [x, y + e]), 1).multiplyScalar(d); return { c: V(x, y, z), n: n.normalize() }; };
+  const side = (z, y, s = 1) => { const e = 0.03, x = wall(y, z), dy = (wall(y + e, z) || x) - (wall(y - e, z) || x), dz = (wall(y, z + e) || x) - (wall(y, z - e) || x); return { c: V(s * x, y, z), n: V(s, -dy / (2 * e), -dz / (2 * e)).normalize() }; };
+  return { at, wall, roof, on, front: face(1), rear: face(-1), side, z0, z1, top: z => { const P = at(Math.min(z1, Math.max(z0, z))); return P[P.length - 1][1]; } };
+}
+// the running gear read off the drawing: F, R = front and rear end wheel [px z, px y, radius m], w = [first, last road wheel]
+function gearOf(p, G) {
+  const { Z, Y } = conv(p.px), L = p.L, sf = G.sf === undefined ? 1 : G.sf, F = { z: Z(G.F[0]), y: Y(G.F[1]), r: G.F[2] }, B = { z: Z(G.R[0]), y: Y(G.R[1]), r: G.R[2] }, w = G.w.map(Z), rs = sf ? F.r : B.r, ri = sf ? B.r : F.r;
+  const zF0 = L / 2 - 0.12 - rs * 0.4, zR0 = -(L / 2 - 0.12 - ri * 0.4); // (rollerLayout's own places, from which tl and tz count)
+  return { n: G.n, D: G.D, tw: G.tw, susp: G.susp || 'torsion', steerAx: 1, halfLen: 0.6, lay: G.lay || 'single', wm: G.wm, rn: G.rn === undefined ? 0 : G.rn, ...(G.ro ? { ro: G.ro } : {}), ...(G.rgap ? { rgap: G.rgap } : {}), ...(G.bpair ? { bpair: G.bpair } : {}), ...(G.bgap ? { bgap: G.bgap } : {}), ...(G.bsz ? { bsz: G.bsz } : {}), kit: 'none', fender: 'none', pl: { k: 'none', bx: 0 }, tl: R3(F.z - B.z), tz: R3((F.z + B.z) / 2 - (zF0 + zR0) / 2),
+    se: { rs, ri, ys: R3(sf ? F.y : B.y), yi: R3(sf ? B.y : F.y), sf, f: R3(F.z - w[0]), r: R3(w[1] - B.z) } };
+}
+export const PACK = {}, PACK_T = {}, PACK_PRESETS = {};
+for (const [id, p] of Object.entries({ ...GERMAN, ...ALLIED })) {
+  p.id = id; const px = p.px, { Z, Y } = conv(px), S = hullSec(px, p.sec), wheel = p.drive === 'wheel'; p.hs = S; p.surf = surface(S);
+  const ys = S.flatMap(q => q.p.map(v => v[1])); p.yb = Math.min(...ys); p.yt = Math.max(...ys); p.W = p.w; p.E = p.w / 2 + 0.04 + (wheel ? p.run.tw : p.gear.tw);
+  const run = wheel ? p.run : gearOf(p, p.gear);
+  const t = p.tur, tz = Z(t.z), ty = topOf(S)(tz), TS = t.sec.map(([z, ...q]) => [Z(z) - tz, ...[0, 1, 2].map(i => [q[i * 2], Y(q[i * 2 + 1]) - ty])]).sort((a, b) => b[0] - a[0]), W = 2 * Math.max(...TS.flatMap(q => q.slice(1).map(v => v[0]))), H = Math.max(...TS.map(q => q[3][1]));
+  const at = v => [v[0], Z(v[1]) - tz, v[2] === undefined ? 0.3 : v[2]], gy = Y(t.gun);
+  PACK_T[id] = { W: R3(W), Lf: R3(TS[0][0]), Lr: R3(-TS[TS.length - 1][0]), H: R3(H), gun: (gy - ty) / H, mw: t.mw, mh: t.mh, out: t.out, cast: !!t.cast, walk: true, cas: !!t.cas, open: !!t.open, pack: id, ...(p.rounds ? { rounds: p.rounds } : {}), rim: t.rim || [0.31, 0.26, 0.09], cup: at(t.cup), hat: at(t.hat || t.cup), sgt: at(t.sgt || t.cup), sec: TS };
+  p.tz = tz; p.ty = ty; p.gy = gy; p.tsurf = surface(TS.map(([z, ...q]) => ({ z: z + tz, p: q.map(([x, y]) => [x, y + ty]) })));
+  const O = PACK_T[id], a = p.arm;
+  PACK_PRESETS[id] = { name: p.name, drive: p.drive || 'track', hull: { L: p.L, W: p.w, H: R3(p.yt - p.yb), clr: R3(p.yb), nose: 0.5, rnose: 0.5, ufA: 30, lfA: 30, urA: 10, lrA: 30, sideA: 0, spon: !wheel && !!p.spon, mat: 'rha', t: a.hull, skirt: p.sk ? p.sk.t : 0, engFront: false, cab: id }, run, eng: p.eng, trans: p.trans, vmax: p.vmax,
+    tur: { type: id, ring: t.ring || Math.min(2.2, R3(W * 0.76)), W: O.W, Lf: O.Lf, Lr: O.Lr, H: O.H, fA: 10, sA: 5, rA: 5, z: R3(tz), bustle: 0, mat: 'rha', t: a.tur },
+    gun: { id: p.gun, L: p.gunL, brake: p.brk || 'none', evac: 'none', sleeve: false, mrs: false }, crew: { auto: false, radio: false }, add: { mg: false, spare: false, det: false, smoke: false }, ...(t.gx ? { off: { gun: [t.gx, 0, 0] } } : {}) };
+  PACK[id] = p;
+}
+export const isPack = id => Object.hasOwn(PACK, id);
+// what the workshop changed about the hull: factors from the drawn size to the present one
+const hullMap = (p, h, E) => ({ kx: E / p.E, ky: h.H / R3(p.yt - p.yb), kz: h.L / p.L, y0: R3(p.yb), dy: h.clr });
+export function packSecs(id, h, E) { const p = PACK[id], m = hullMap(p, h, E); return { sec: p.hs.map(q => ({ z: q.z * m.kz, p: q.p.map(([x, y]) => [x * m.kx, m.dy + (y - m.y0) * m.ky]) })), ft: {} }; }
+const mapGeo = (G, f) => { for (const g of G) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const [x, y, z] = f(P.getX(i), P.getY(i), P.getZ(i)); P.setXYZ(i, x, y, z); } } return G; };
+const kitOf = (Q, p, S) => { const k = makeKit(Q, { px: p.px, top: S.top, wall: S.wall, on: S.on }); k.S = S; k.front = S.front; k.rear = S.rear; k.side = S.side; k.p = p; k.roof = S.roof; return k; };
+// the hull's fittings and exhausts; skirts are given back as boxes for their plates
+export function packHull(Q, id, h, E, skirt) {
+  const p = PACK[id], m = hullMap(p, h, E), k = kitOf(Q, p, p.surf), f = (x, y, z) => [x * m.kx, m.dy + (y - m.y0) * m.ky, z * m.kz]; p.hull(k, { skirt }); const n = k.o.length, boxes = [];
+  if (skirt && p.sk) { const { Z, Y } = k, x = p.sk.x, t = 0.012; for (const [a, b, y0, y1, c0 = 0, c1 = 0, xx = x] of p.sk.panels) { const za = Z(a), zb = Z(b), l = Y(y1), u = Y(y0), fr = za > zb; // panel from a to b, y0 upper; c0, c1: its upper edge drops at the front / rear end
+        const pts = [[za, l + (p.sk.cut && p.sk.cut[boxes.length] ? p.sk.cut[boxes.length][0] : 0)], [za, u - c0], [zb, u - c1], [zb, l + (p.sk.cut && p.sk.cut[boxes.length] ? p.sk.cut[boxes.length][1] : 0)]]; for (const s of [1, -1]) k.slab(pts, s * xx, s * (xx + t), k.PAINT); boxes.push([l, u, Math.min(za, zb), Math.max(za, zb), xx]); } }
+  mapGeo(k.o, f); return { geo: k.o, outlets: k.outlets.map(o => ({ ...o, p: V(...f(o.p.x, o.p.y, o.p.z)) })), boxes: boxes.map(([a, b, c, d, x]) => ({ y0: f(0, a, 0)[1], y1: f(0, b, 0)[1], z0: c * m.kz, z1: d * m.kz, x: x * m.kx })), n };
+}
+export function packTurret(Q, tu, { ty0, tz }) {
+  const p = PACK[tu.type], O = PACK_T[tu.type], k = kitOf(Q, p, p.tsurf), kx = tu.W / O.W, ky = tu.H / O.H, kf = tu.Lf / O.Lf, kr = tu.Lr / O.Lr; p.turret(k);
+  return mapGeo(k.o, (x, y, z) => [x * kx, ty0 + (y - p.ty) * ky, tz + (z - p.tz) * (z > p.tz ? kf : kr)]);
+}
+// the gun's own part: mantlet and what tips with it. (gx, gy, z) = the present place of the bore in the front plate
+export function packMant(Q, type, { gx, gy, z, k: s }) { const p = PACK[type], k = kitOf(Q, p, p.tsurf), z0 = p.tsurf.front(0, p.gy).c.z; k.zf = z0; k.gy = p.gy; p.mant(k); return mapGeo(k.o, (x, y, zz) => [gx + x * s, gy + (y - p.gy) * s, z + (zz - z0) * s]); }
+// the barrel, from the drawing's profile: stretched when a longer or shorter one is chosen. null: the workshop has fitted another gun
+export function packBarrel(Q, type, gunId, { gx, gy, z, from, cal, len }) {
+  const p = PACK[type]; if (gunId !== p.gun) return null; const k = kitOf(Q, p, p.tsurf), z0 = p.tsurf.front(0, p.gy).c.z, B = p.barrel, prof = B.map(([a, r]) => [k.Z(a) - z0 + z, r]), z9 = k.Z(p.muz) - z0 + z, f = len / p.gunL, c = cal / 1000;
+  prof[0][0] = Math.min(prof[0][0], from); const L = prof.map(([a, r]) => [from + (a - from) * (a > from ? f : 1), r]), e = L[L.length - 1]; k.barrel(gx, gy, L, c); let m = e[0]; if (p.brk && p.brk !== 'none' && p.brake) m += brakeGeo(k, p.brake, gx, gy, e[0] - 0.02, c, p.bs) - 0.02; if (p.muzzle) p.muzzle(k, gx, gy, e[0], c);
+  return { geo: k.o, muzzleZ: Math.max(m, from + (z9 - from) * f), rOut: Math.max(...L.map(q => q[1])) };
+}

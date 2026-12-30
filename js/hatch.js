@@ -61,7 +61,8 @@ export function setupHatch(t, mk) { // (mk: Tank's part maker)
   const g = t.lid = new THREE.Group(); g.position.copy(L.p); t.frames[q.part].add(g); mk('lid', g); g.rotation.x = -lidOpen(t.cmdF);
 }
 export const cmdAlive = t => !!(t.alive && t.modules.commander && t.modules.commander.hp > 0);
-export const cmdOut = t => !!(t.lid && cmdAlive(t) && t.cmdF < 0.3);
+export const cmdOut = t => !!((t.lid ? t.cmdF < 0.3 : openTop(t)) && cmdAlive(t)); // (no roof over him: he always sees out)
+const openTop = t => { const q = t.M.crewAt && t.M.crewAt.commander; return !!(q && q.open); };
 export function stepHatch(t, dt) {
   if (!t.lid || !cmdAlive(t)) return; const w = t.cmdIn ? 1 : 0, f = t.cmdF; if (f === w) return;
   t.cmdF = Math.min(1, Math.max(0, f + Math.sign(w - f) * dt / IN_T)); if ((f - w) * (t.cmdF - w) < 0) t.cmdF = w; t.lid.rotation.x = -lidOpen(t.cmdF);

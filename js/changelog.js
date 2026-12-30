@@ -3,6 +3,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 189, title: "Delapan belas kendaraan Perang Dunia II baru", items: [
+    "Jerman: Tiger I, Panzer III N, Panzer IV J, Maus, StuG III G, Hetzer, Jagdtiger, Sturmtiger, Brummbär, Sturer Emil, 10,5 cm leFH 18 auf 39H(f), dan Puma.",
+    "Sekutu: IS-3, SU-100, M6, M36 Jackson, Churchill Mk VI, dan Cromwell.",
+    "Bentuknya dijiplak dari gambar blueprint: roda, pelat, palka, alat, knalpot, rantai cadangan, dan ruang kru terbuka.",
+    "Sebelas meriam dan sembilan mesin baru di Bengkel, termasuk mortir roket 380 mm Sturmtiger.",
+    "Pohon teknologi bertambah: kendaraan baru dibuka dengan XP dan kredit, dan sebagian besar juga dipakai lawan.",
+    "Perbaikan: kotak gelap di sekitar pohon dan semak di sebagian HP pada grafis tinggi.",
+  ] },
   { id: 188, title: "Danau pinus menjadi peta utama", items: [
     "Permainan sekarang dimulai di Danau pinus. Lembah sungai dan Kota mati tetap bisa dipilih di menu peta, dan pilihan Anda disimpan.",
     "Latihan dan Kampanye tetap di Lembah sungai.",

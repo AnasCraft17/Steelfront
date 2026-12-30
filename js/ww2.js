@@ -2,6 +2,7 @@
 // and the fittings of their hulls (hull.cab). Metres, x left +, y up, z forward. Used by builder.js, whose drawing tools come as Q
 import * as THREE from 'three';
 import { boatKit, dishKit } from './o279.js';
+import { PACK_T, isPack, packMant, packTurret } from './pack.js';
 import { MBT_T, isMbt, mbtHull, mbtMant, mbtTurret } from './mbt.js';
 export { hullBars, isMbt, mbtCage, mbtExhaust, wedges } from './mbt.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), lerp = (a, b, u) => a + (b - a) * u;
@@ -14,6 +15,7 @@ export const OWN_T = {
     sec: [[1.02, [0.6, 0], [0.59, 0.03], [0.58, 0.06]], [0.7, [0.79, 0], [0.66, 0.32], [0.5, 0.64]], [-0.12, [0.97, 0], [0.86, 0.32], [0.74, 0.64]], [-0.96, [0.66, 0], [0.56, 0.32], [0.47, 0.64]], [-1.2, [0.5, 0], [0.49, 0.03], [0.48, 0.06]]] },
   o279: { W: 2.5, Lf: 1.5, Lr: 1.6, H: 0.8, gun: 0.5, mw: 0.56, mh: 0.46, out: 0.42, cast: true, rim: [0.33, 0.275, 0.1], cup: [0.44, -0.12, 0.36], hat: [-0.42, -0.2, 0.3], sgt: [0.36, 0.55, 0.16],
     sec: [[1.5, [0.42, 0], [0.4, 0.14], [0.28, 0.3]], [1.4, [0.66, 0], [0.62, 0.24], [0.38, 0.48]], [1.15, [0.9, 0], [0.83, 0.34], [0.48, 0.62]], [0.8, [1.1, 0], [1.0, 0.4], [0.62, 0.72]], [0.4, [1.22, 0], [1.1, 0.43], [0.74, 0.78]], [0, [1.25, 0], [1.13, 0.44], [0.78, 0.8]], [-0.4, [1.21, 0], [1.09, 0.43], [0.74, 0.79]], [-0.8, [1.08, 0], [0.96, 0.4], [0.62, 0.73]], [-1.15, [0.86, 0], [0.77, 0.34], [0.48, 0.63]], [-1.42, [0.58, 0], [0.52, 0.25], [0.33, 0.5]], [-1.6, [0.32, 0], [0.29, 0.16], [0.2, 0.34]]] },
+  ...PACK_T, // the vehicles traced from blueprints: pack.js
   ...MBT_T, // T-62, T-72B3, Leopard 2A4: mbt.js
 };
 const zMap = (O, tu) => z => z > 0 ? z * tu.Lf / O.Lf : z * tu.Lr / O.Lr;
@@ -31,6 +33,7 @@ export const hatch = (Q, o, x, y, z, r, a = 0) => { o.push(turnY(Q, [[r + 0.03, 
 
 // the turret's own fittings: hat = the second roof hatch, sgt = the gunner's periscope, roof(x, z) = height of the roof there
 export function turretKit(Q, tu, { ty0, tz, hat, sgt, cup, roof, plain, wall: hit, era, rk, smoke, mg }) {
+  if (isPack(tu.type)) return packTurret(Q, tu, { ty0, tz });
   if (isMbt(tu.type)) return mbtTurret(Q, tu, OWN_T[tu.type], { ty0, tz, hat, sgt, cup, roof, wall: hit, era, rk, smoke, mg, kz: zMap(OWN_T[tu.type], tu) });
   const o = [], S = ownSecs(tu).sec, P = (i, k, s) => V(s * S[i].p[k][0], S[i].p[k][1] + ty0, S[i].z + tz), H = tu.H, kz = zMap(OWN_T[tu.type], tu), kx = tu.W / OWN_T[tu.type].W;
   // a spot on side plate i (between sections i and i + 1): u along it from the front, v up; n = outward
@@ -65,6 +68,7 @@ export function turretKit(Q, tu, { ty0, tz, hat, sgt, cup, roof, plain, wall: hi
 }
 // the armour round the gun, in the gun's own part: it tips with it. z = the front plate at the bore's height, z1 = where the tube comes out
 export function mantKit(Q, type, { gx, gy, z, z1, mw, mh, k }) {
+  if (isPack(type)) return packMant(Q, type, { gx, gy, z, k });
   if (isMbt(type)) return mbtMant(Q, type, { gx, gy, z, z1, mw, mh, k });
   const o = [], ring = (z, w, h, c = 0.18) => [[-w / 2 + c * w, -h / 2], [w / 2 - c * w, -h / 2], [w / 2, -h / 2 + c * h], [w / 2, h / 2 - c * h], [w / 2 - c * w, h / 2], [-w / 2 + c * w, h / 2], [-w / 2, h / 2 - c * h], [-w / 2, -h / 2 + c * h]].map(([x, y]) => V(gx + x, gy + y, z));
   const hull = L => { const f = [{ pts: L[0].slice().reverse(), lab: 'b' }, { pts: L[L.length - 1], lab: 'f' }]; for (let i = 0; i + 1 < L.length; i++) for (let j = 0; j < 8; j++) { const q = (j + 1) % 8; f.push({ pts: [L[i][j], L[i][q], L[i + 1][q], L[i + 1][j]], lab: 's' }); } o.push(Q.solidGeo(f, Q.PAINT)); };
