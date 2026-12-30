@@ -7,7 +7,7 @@
 // is the same on every co-op peer and the roadside props and parked cars already keep clear of the footprints.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { roadDist, dirtDist, riverDist, LAYOUT, WATER_Y } from './terrain.js';
+import { roadDist, dirtDist, riverDist, LAYOUT, WATER_Y, HALF } from './terrain.js';
 import { MADE } from './citybits.js';
 import { KIT, kitSizes, kitMake } from './ruinkit.js';
 import { RAMP } from './halls.js';
@@ -93,7 +93,7 @@ export class ModelBuildings {
   }
   // the second map: at any angle (a, turn about y), sunk: metres of it below the ground (a lower block from a tall one).
   // gap: how close to its neighbours; the spot is moved up to R metres when a road, the river or another building is in the way
-  place(key, x, z, a, { sunk = 0, gap = 1.5, R = 12, road = 0.8 } = {}) {
+  place(key, x, z, a, { sunk = 0, gap = 1.5, R = 12, road = 0.8, flat = 99, ok = null } = {}) { // flat: metres of slope allowed under it; ok(x, z, r): may it stand there (then also clear of blocks, fences, lamps)
     const D = BLD_TYPES[key], W = this.w, c0 = Math.cos(a), s0 = Math.sin(a), lx = D.sx / 2, lz = D.sz / 2;
     const hx = lx * Math.abs(c0) + lz * Math.abs(s0), hz = lx * Math.abs(s0) + lz * Math.abs(c0);
     const at = (u, v) => [u * c0 + v * s0, -u * s0 + v * c0], P = [], nu = Math.ceil(lx / 2), nv = Math.ceil(lz / 2);
@@ -102,11 +102,20 @@ export class ModelBuildings {
       const r = n ? R * Math.sqrt(n / (R * 8)) : 0, t = n * 2.4, o = { kind: 'bld', key, x: x + Math.cos(t) * r, z: z + Math.sin(t) * r, hx, hz, h: D.h, q: 0, turned: true, a, c0, s0, lx, lz, sunk, g: null, alive: true };
       if (this.list.some(b => Math.abs(b.x - o.x) < hx + b.hx + gap && Math.abs(b.z - o.z) < hz + b.hz + gap && !apart(b, o, gap))) continue;
       if (P.some(([u, v]) => roadDist(o.x + u, o.z + v, true).d < road || dirtDist(o.x + u, o.z + v) < 0.3 || riverDist(o.x + u, o.z + v) < 27)) continue;
-      let y = 1e9; for (const [u, v] of P) y = Math.min(y, W.T.heightAt(o.x + u, o.z + v));
+      if (ok && (Math.max(Math.abs(o.x), Math.abs(o.z)) > HALF - 240 || !ok(o.x, o.z, Math.hypot(lx, lz)) || W.queryBlocks(o.x, o.z, Math.max(hx, hz) + 3).some(b => Math.abs(b.x - o.x) < hx + b.hx + 2 && Math.abs(b.z - o.z) < hz + b.hz + 2)
+        || W.queryProps(o.x, o.z, Math.max(hx, hz) + 4).some(q => q.kind !== 'tree' && q.kind !== 'bld' && Math.abs(q.x - o.x) < hx + (q.hx || 1) + 1 && Math.abs(q.z - o.z) < hz + (q.hz || 1) + 1))) continue;
+      let y = 1e9, y1 = -1e9; for (const [u, v] of P) { const h = W.T.heightAt(o.x + u, o.z + v); y = Math.min(y, h); y1 = Math.max(y1, h); } if (y1 - y > flat) continue;
       if (KIT[key] && KIT[key].enter) { const [l, u] = this.level(o.x, o.z, D, a); if (u - l > 0.62 || !this.doorsFree(o.x, o.z, KIT[key], a)) continue; o.y = u + 0.05; } else o.y = y - 0.15 - sunk;
+      if (ok && !this.gatesFree(o)) continue;
       return this.reserve(o);
     }
     return null;
+  }
+  // is the way to o's own doors free of other buildings, and does o stand in front of nobody's door? (o turned, for the old buildings)
+  gatesFree(o) {
+    const way = b => KIT[b.key].ramps.flatMap(r => { const F = KIT[b.key].floor, c = b.turned ? b.c0 : Math.round(Math.cos(b.q * Math.PI / 2)), s = b.turned ? b.s0 : Math.round(Math.sin(b.q * Math.PI / 2)), u = (r[0] + r[2]) / 2, v = (r[1] + r[3]) / 2, du = r[0] >= F[2] - 0.01 ? 1 : r[2] <= F[0] + 0.01 ? -1 : 0, dv = du ? 0 : Math.sign(v); return [3, 8, 13, 18].map(d => { const U = du ? du * (F[2] + d) : u, V = dv ? dv * (F[3] + d) : v; return [b.x + U * c + V * s, b.z - U * s + V * c]; }); });
+    const M = o.enter || KIT[o.key] && KIT[o.key].enter ? way(o) : []; if (M.some(([x, z]) => this.list.some(b => nearBld(b, x, z, 6.5)) || this.w.queryProps(x, z, 3).some(q => q.kind !== 'tree' && q.kind !== 'bld'))) return false;
+    return !this.halls.some(b => Math.hypot(b.x - o.x, b.z - o.z) < 90 && way(b).some(([x, z]) => nearBld(o, x, z, 6.5)));
   }
   // lowest and highest ground under a building turned by a
   level(x, z, D, a) { const c = Math.cos(a), s = Math.sin(a); let l = 1e9, u = -1e9; for (let i = -D.sx / 2; i <= D.sx / 2; i += 1.5) for (let k = -D.sz / 2; k <= D.sz / 2; k += 1.5) { const h = this.w.T.heightAt(x + i * c + k * s, z - i * s + k * c); l = Math.min(l, h); u = Math.max(u, h); } return [l, u]; }

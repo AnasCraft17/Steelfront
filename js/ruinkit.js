@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { HALLS } from './halls.js';
 import { FARMKIT } from './farmkit.js';
+import { OLDKIT } from './oldkit.js';
 
 const rgb = h => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; }, PI = Math.PI;
 const PLAST = 0xb9b09c, SAND = 0xb5a27c, CREAM = 0xc2b489, GREY = 0x8e8a80, CONC = 0x9a958a, DCONC = 0x6d6a62, DARK = 0x0d0e0f, WOOD = 0x5d4a37, STEEL = 0x565a5a, RUST = 0x7d4a30, SHEET = 0x8d9090, GREEN = 0x5b6646, BAG = 0x94835f, WHITE = 0xc9c6bc, BRICK = 0x9a5b43, EARTH = 0x9a8660, ROOF = 0x5a564f, ORANGE = 0xc25a1c;
@@ -183,6 +184,7 @@ export const KIT = {
     for (let i = 0; i < 26; i++) { const a = k.r(), b = k.r(); k.box(i % 3 ? 'brick' : 'wall', i % 3 ? BRICK : CONC, 0.3 + a * 0.5, 0.2 + b * 0.25, 0.3 + b * 0.4, 9 + a * 5.4, 0.05 + k.r() * 0.35, 1 + b * 3.8, 0, a * 3); } } },
   ...HALLS, // those a tank can drive into (halls.js)
   ...FARMKIT, // the third map's (farmkit.js)
+  ...OLDKIT, // old houses, hangars and ruins for every map (oldkit.js)
 };
 export const kitSizes = Object.fromEntries(Object.entries(KIT).map(([k, t]) => [k, t.size]));
 export function kitMake(key) { const k = new Kit(1 + Object.keys(KIT).indexOf(key) * 977); KIT[key].make(k); return k.out(); }

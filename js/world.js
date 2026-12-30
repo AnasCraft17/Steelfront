@@ -1,5 +1,7 @@
 // Destructible world: block-built structures with structural support, trees, fences,
 // civilian vehicles, fuel tanks, a bridge, and a pooled rigid-body debris system.
+import { oldSites } from './oldsites.js';
+import { plankFence } from './oldkit.js';
 import * as THREE from 'three';
 import { Trees } from './trees.js';
 import { Fleet } from './fleet.js';
@@ -635,6 +637,7 @@ export class World {
     for (const V of VS) for (const s of [-1, 1]) hall('h-barn', V.x + s * 60, V.z + s * 45, 100);
     for (const [x, z] of [[-215, -120], [205, -150], [-120, 230], [230, 60]]) hall(x < 0 ? 'h-ruin' : 'h-garage', x, z, 90);
     for (const A of AREAS.filter(a => a.town)) { hall('h-factory', A.x - 150, A.z - 60, 110); hall('h-ruin', A.x + 150, A.z + 60, 110); }
+    oldSites(this); // the old houses, hangars and ruins
     return mb.list.length;
   }
   addModelBuildings(gltf) { return this.mb.attach(gltf); }
@@ -693,8 +696,7 @@ export class World {
     for (const t of this.trees) { const v = 0.8 + rnd() * 0.4, y = rnd() * 0.15; t.tint = LAYOUT && LAYOUT.WILD ? new THREE.Color().setRGB(...wildTint(t, rnd)) : new THREE.Color().setRGB(v * (1 + y), v * (1 + y * 0.6), v * (1 - y * 0.5)); } // every tree has a colour of its own
     this.treeIM = new Trees(this.trees, this.gfx, () => Math.min(this.gfx.view, 700) + 40); this.group.add(this.treeIM); this.windT = this.treeIM.time;
     // fences
-    const fg = new THREE.BoxGeometry(1, 1, 1); fg.translate(0, 0.5, 0);
-    this.fenceIM = new CellIM(fg, new THREE.MeshStandardMaterial({ color: 0x7a5a38, roughness: 1 }), 64, () => Math.min(this.gfx.view, 350));
+    this.fenceIM = new CellIM(plankFence(), new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 1 }), 64, () => Math.min(this.gfx.view, 350));
     this.fenceIM.castShadow = true; this.group.add(this.fenceIM);
     for (const f of this.fences) f.idx = this.fenceIM.alloc(f.x, f.z); this.fenceIM.build();
     for (const f of this.fences) { m4.compose(p.set(f.x, f.y, f.z), q.setFromAxisAngle(UP, f.rot), s.set(0.12, f.h, f.len)); this.fenceIM.setMatrixAt(f.idx, m4); }

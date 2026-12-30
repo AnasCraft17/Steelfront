@@ -1,11 +1,11 @@
-// Buildings a tank can drive into (js/halls.js): on both maps with level floors and free doors; a tank drives in at every door, stands
+// Buildings a tank can drive into (js/halls.js): on all maps with level floors and free doors; a tank drives in at every door, stands
 // on the floor, is stopped by the walls, drives out again; shells pass the door and stop at walls and roof; the barrel stays under the
-// roof; the camera stays inside. Run: node tests/t48_halls.mjs [kota]
+// roof; the camera stays inside. Run: node tests/t48_halls.mjs [kota|danau]
 globalThis.__sfMap = process.argv[2] || 'lembah';
 const { setup } = await import('./harness.js'), { game, world, terrain } = await setup(), THREE = await import('three'), B = await import('../js/builder.js'), { Tank } = await import('../js/tank.js'), { KIT } = await import('../js/ruinkit.js'), { rayAABB } = await import('../js/world.js');
 const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; } else console.log('ok', m); };
 const mb = world.mb, H = mb.halls, at = (o, u, v) => { const c = o.turned ? o.c0 : Math.round(Math.cos(o.q * Math.PI / 2)), s = o.turned ? o.s0 : Math.round(Math.sin(o.q * Math.PI / 2)); return [o.x + u * c + v * s, o.z - u * s + v * c]; };
-const kinds = ['h-garage', 'h-factory', 'h-barn', 'h-ruin']; ok(H.length >= 10 && kinds.every(k => H.some(o => o.key === k)), `${H.length} on the map: ${kinds.map(k => k.slice(2) + ' ' + H.filter(o => o.key === k).length).join(', ')}`);
+const kinds = ['h-garage', 'h-factory', 'h-barn', 'h-ruin', 'h-hangar1', 'h-hangar2', 'h-hangar3', 'h-frame', 'h-power']; ok(H.length >= 10 && kinds.every(k => H.some(o => o.key === k)), `${H.length} on the map: ${kinds.map(k => k.slice(2) + ' ' + H.filter(o => o.key === k).length).join(', ')}`);
 { let bad = 0, out = 0; for (const o of H) for (let u = -o.hx; u <= o.hx; u += 1) for (let v = -o.hz; v <= o.hz; v += 1) { const X = o.x + u, Z = o.z + v, f = mb.floorAt(X, Z); if (f > -1e8 && f > o.y - 0.01 && terrain.heightAt(X, Z) > f) bad++; if (f > -1e8 && f > o.y - 0.01 && Math.abs(world.groundAt(X, Z, f + 1) - f) > 1e-6) out++; } ok(!bad && !out, `no earth through a floor (${bad}), tanks stand on them (${out})`); }
 const mk = (id, x, z, yaw) => { const t = new Tank(game, B.builderModel(B.sanitizeBP(B.newBlueprint(id))), { team: 0, x, z, yaw, load: { APFSDS: 20, HE: 20 } }); t.y = world.groundAt(x, z, 300); t.engineOn = true; t.sync(); for (let i = 0; i < 30; i++) t.update(1 / 60); return t; };
 // in at every door of every one

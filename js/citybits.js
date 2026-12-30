@@ -1,5 +1,6 @@
 // The second map's own pieces: where its buildings, trees and wrecks stand (plan in map_kota.js), its two small concrete
 // bridges, the broken footbridge in the ford, and two things made in code: a riveted oil tank and a gantry crane.
+import { oldSites } from './oldsites.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { LAYOUT as K, ROADS, HALF, WATER_Y, DECKS, fbm, roadDist, riverDist } from './terrain.js';
@@ -42,6 +43,7 @@ export function cityLayout(world, rnd) {
     const o = mb.place(key, X, Z, long ? Math.PI / 2 - t : -t, { sunk: k === 'flats' && fl++ % 2 ? 20.5 : sunk, ...(k === 'flats' ? { R: 26 } : k.startsWith('h-') ? { R: 70 } : 0), gap: k === 'k-wall' || k === 'k-hesco' ? 0 : k === 'box' || k === 'oil' || k === 'gantry' ? 0.6 : 1.2, ...(k === 'k-wall' || k === 'k-hesco' || k === 'k-block' ? { R: 0 } : 0) });
     if (!o) world.lost.push([k, x, y]);
   }
+  oldSites(world);
   // trees and scrub in every green space of the town, then the woods round it
   const C = K.CITY;
   for (let i = 0; i < 16000 && world.trees.length < 2500; i++) { const x = C.x0 - 60 + rnd() * (C.x1 - C.x0 + 120), z = C.z0 - 60 + rnd() * (C.z1 - C.z0 + 120); if (fbm(x / 45 + 11, z / 45, 2) < 0.36) continue; world.tryTree(x, z, rnd() < 0.14 ? 'pine' : 'leaf'); }

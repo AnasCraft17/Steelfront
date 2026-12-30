@@ -57,6 +57,7 @@ import { LANGS, setLang } from './i18n.js';
 import { readNotes } from './relnotes.js';
 setLang(CFG.lang); // before anything is shown
 import { attachBushes, MAX_BUSHES, onBarrel, barrelProfile, netSize } from './bush.js';
+import { Hangar } from './lobby.js';
 import { Workshop, customModel, blueprint } from './workshop.js';
 import { Battle10, TIME as TIME10, SIZE as SIZE10, LIVES as LIVES10 } from './battle10.js';
 import { Smokes, SMK_SALVOS } from './smokes.js';
@@ -505,7 +506,7 @@ class Game {
     this.clearTanks();
     const o = { team: 0, ...(LAYOUT ? { x: LAYOUT.START.menu[0], z: LAYOUT.START.menu[1] } : { x: 14, z: 30 }), yaw: -2.4, camo: CFG.camo, paint: CFG.paint, bushes: true, upg: CFG.upg, load: CFG.load, rack: CFG.rack }; let t;
     try { t = this.spawnTank({ ...o, model: this.playerModel() }); } catch (e) { console.warn('menu vehicle', e); this.clearTanks(); t = this.spawnTank({ ...o, model: CFG.tankModel }); } // (a broken design must not keep the menu from opening)
-    t.restGun(); t.sync(); t.engineOn = true; this.menuTank = t; this.menuKey = this.menuLook();
+    t.restGun(); t.sync(); t.engineOn = true; this.menuTank = t; this.menuKey = this.menuLook(); this.gStale = true;
     this.menuT = 0;
   }
   menuLook() { return JSON.stringify([this.designKey(), CFG.camo, CFG.paint, bushesFor(this.gKey())]); }
@@ -1332,19 +1333,20 @@ class Game {
     }
   }
   // ---------------------------------------------------------------- garage
+  // the hangar the menu and the garage show the vehicle in (lobby.js), with its lights
+  garageScene() {
+    if (this.gScene) return; const s = this.gScene = new THREE.Scene(); s.background = new THREE.Color(0x1a1e1f);
+    s.add(new THREE.HemisphereLight(0xeef0f4, 0x4a4438, 1.3));
+    const k = new THREE.DirectionalLight(0xffffff, 2.2); k.position.set(8, 14, 10); k.castShadow = true; k.shadow.mapSize.set(1024, 1024); const sc = k.shadow.camera; sc.left = sc.bottom = -8; sc.right = sc.top = 8; s.add(k);
+    const fill = new THREE.DirectionalLight(0xdfe6f2, 0.9); fill.position.set(-10, 6, -6); s.add(fill);
+    this.hangar = new Hangar(this.renderer); s.add(this.hangar.group); this.makeGTank();
+  }
   openGarage() {
     this.audio.resume();
     this.hideScreens(); $('garageUI').classList.remove('hidden');
     this.inGarage = true;
-    if (!this.gScene) {
-      const s = new THREE.Scene(); s.background = new THREE.Color(0x101511);
-      s.add(new THREE.HemisphereLight(0xeef0f4, 0x4a4438, 1.3));
-      const k = new THREE.DirectionalLight(0xffffff, 2.2); k.position.set(8, 14, 10); k.castShadow = true; k.shadow.mapSize.set(1024, 1024); const sc = k.shadow.camera; sc.left = sc.bottom = -8; sc.right = sc.top = 8; s.add(k);
-      const fill = new THREE.DirectionalLight(0xdfe6f2, 0.9); fill.position.set(-10, 6, -6); s.add(fill);
-      const floor = new THREE.Mesh(new THREE.CircleGeometry(9, 64), new THREE.MeshStandardMaterial({ color: 0x232a24, roughness: 0.8, metalness: 0.2 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true; s.add(floor);
-      const ring = new THREE.Mesh(new THREE.RingGeometry(8.6, 9, 64), new THREE.MeshBasicMaterial({ color: 0xc8e64a })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; s.add(ring);
-      this.gScene = s;
-      this.makeGTank();
+    this.garageScene();
+    if (!this.gCam) {
       this.gCam = { yaw: 0.8, pitch: 0.3, dist: 13, pan: new THREE.Vector3() };
       $('gPanBtn').onclick = () => { this.gPanMode = !this.gPanMode; $('gPanBtn').classList.toggle('on', this.gPanMode); };
       $('gCtrBtn').onclick = () => { this.gCam.pan.set(0, 0, 0); this.gCam.yaw = 0.8; this.gCam.pitch = 0.3; this.gCam.dist = 13; };
@@ -1684,14 +1686,16 @@ class Game {
     c.pan.x -= rx * dx * k; c.pan.z -= rz * dx * k; c.pan.y += dy * k;
     c.pan.x = THREE.MathUtils.clamp(c.pan.x, -6, 6); c.pan.z = THREE.MathUtils.clamp(c.pan.z, -6, 6); c.pan.y = THREE.MathUtils.clamp(c.pan.y, -1.2, 3);
   }
-  renderGarage(dt) {
-    if (this.gPicL && this.gPicL.length && !this.wsOpen && (this.gPicT -= dt) <= 0) { const [v, e] = this.gPicL.shift(); try { const cv = this.tankPic(v); if (cv.parentNode !== e) e.replaceChildren(cv); } catch (x) { console.warn('picture of ' + v.id, x); } }
-    const c = this.gCam, cam = this.camera; this.gTank.turretYaw = this.gBushMode || this.wsOpen ? 0 : Math.sin(performance.now() / 3000) * Math.min(0.4, this.gTank.M.travLim || 9); this.gTank.steerAng = this.wsOpen && this.workshop.steerShow > performance.now() ? Math.sin((this.workshop.steerShow - performance.now()) / 7000 * Math.PI * 4) * 0.6 : 0; /* the steering just set is shown moving */ this.gTank.restGun(); this.gTank.sync();
+  // lobby: the main menu, the camera going slowly round the vehicle
+  renderGarage(dt, lobby = false) {
+    if (lobby) { this.garageScene(); if (this.gStale) { this.gStale = false; this.makeGTank(); this.gTank.applyCamo(CFG.camo); this.bushRebuild(); } this.menuT += dt * 0.08; }
+    if (!lobby && this.gPicL && this.gPicL.length && !this.wsOpen && (this.gPicT -= dt) <= 0) { const [v, e] = this.gPicL.shift(); try { const cv = this.tankPic(v); if (cv.parentNode !== e) e.replaceChildren(cv); } catch (x) { console.warn('picture of ' + v.id, x); } }
+    const c = lobby ? { yaw: this.menuT + 0.7, pitch: 0.17, dist: 12.4, pan: { x: 0, y: 0.2, z: 0 } } : this.gCam, cam = this.camera; this.gTank.turretYaw = this.gBushMode || this.wsOpen ? 0 : Math.sin(performance.now() / 3000) * Math.min(0.4, this.gTank.M.travLim || 9); this.gTank.steerAng = this.wsOpen && this.workshop.steerShow > performance.now() ? Math.sin((this.workshop.steerShow - performance.now()) / 7000 * Math.PI * 4) * 0.6 : 0; /* the steering just set is shown moving */ this.gTank.restGun(); this.gTank.sync();
     const tx = c.pan.x, ty = 1.4 + c.pan.y, tz = c.pan.z;
     cam.position.set(tx + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, ty + 0.2 + Math.sin(c.pitch) * c.dist, tz + Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist);
-    cam.lookAt(tx, ty, tz); cam.fov = 45;
+    this.hangar.hold(cam.position, tx, ty, tz); cam.lookAt(tx, ty, tz); cam.fov = lobby ? 50 : 45;
     // the side panel covers the right of the screen: centre the picture in the part left free
-    const cv = this.renderer.domElement, W = cv.clientWidth, H = cv.clientHeight, pn = !$('wsPanel').classList.contains('hidden') ? $('wsPanel') : !$('garagePanel').classList.contains('hidden') ? $('garagePanel') : null;
+    const cv = this.renderer.domElement, W = cv.clientWidth, H = cv.clientHeight, pn = lobby ? null : !$('wsPanel').classList.contains('hidden') ? $('wsPanel') : !$('garagePanel').classList.contains('hidden') ? $('garagePanel') : null;
     const pw = pn ? Math.min(W * 0.6, pn.getBoundingClientRect().width) : 0;
     if (pw > 0 && W > 0) cam.setViewOffset(W, H, pw / 2, 0, W, H); else if (cam.view && cam.view.enabled) cam.clearViewOffset();
     cam.updateProjectionMatrix();
@@ -1727,6 +1731,7 @@ class Game {
       if (!this.running && this.menuTank) { this.menuTank.input.throttle = 0; }
     }
     if (this.inGarage) { if (this.skyfx) { this.skyfx.vis = 0; this.skyfx.box.style.opacity = '0'; } this.renderGarage(dt); return; }
+    if (!this.running && !this.player) { if (this.skyfx) { this.skyfx.vis = 0; this.skyfx.box.style.opacity = '0'; } this.renderGarage(dt, true); return; } // the main menu
     if (this.camera.view && this.camera.view.enabled) this.camera.clearViewOffset(); // the garage's off-centre view
     this.updateCamera(dt);
     if (this.skyfx) this.skyfx.update(dt, this.camera, !this.paused);

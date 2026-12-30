@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 187, title: "Bangunan tua dan hanggar baru", items: [
+    "Sebelas bangunan baru di ketiga peta: rumah tua, tiga hanggar, rangka bengkel, pabrik bata runtuh, sekolah hancur, gardu listrik, pabrik beton, dan dua toko.",
+    "Semua hanggar, rangka bengkel, dan gardu listrik bisa dimasuki tank.",
+    "Menu utama dan bengkel sekarang berada di dalam hanggar industri.",
+    "Pagar sekarang tersusun dari papan kayu.",
+  ] },
   { id: 186, title: "Peta baru: Danau pinus", items: [
     "Peta ketiga, Danau pinus: danau besar, sungai dan kolam, hutan pinus lebat, ladang gandum dan ladang bajak, jalan tanah, serta pegunungan bersalju di cakrawala. Pilih di menu peta.",
     "Isinya desa, peternakan tua, penggergajian, kincir di atas bukit, reruntuhan, tiga jembatan, dan dua tempat menyeberang yang dangkal.",

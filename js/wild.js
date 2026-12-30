@@ -1,5 +1,6 @@
 // The third map's own pieces: where its houses, trees, scrub, fences and wrecks stand (plan in map_danau.js), and the
 // snowy mountain range along the horizon.
+import { oldSites } from './oldsites.js';
 import * as THREE from 'three';
 import { LAYOUT as K, ROADS, DIRT_ROADS, AREAS, HALF, WATER_Y, DECKS, fbm, roadDist, dirtDist, riverDist, fieldAt, woodAt } from './terrain.js';
 import { ModelBuildings, nearBld, BLD_TYPES } from './modelbld.js';
@@ -12,7 +13,7 @@ export function wildLayout(world, rnd) {
   const F = at('farm'); put('h-barn', F.x + 34, F.z + 14, 0.25, { R: 45 }); put('h-barn', F.x - 42, F.z - 26, 1.75, { R: 45 }); put('house-c', F.x + 42, F.z - 34, 0.1); put('shed', F.x - 22, F.z + 34, 0.4); put('shed', F.x - 14, F.z + 40, 0.5); put('k-barn', F.x + 6, F.z + 62, 0.9, { R: 40 }); put('water-tower', F.x + 66, F.z + 40, 0);
   // the sawmill: halls, sheds and stacks of logs
   const S = at('sawmill'); put('h-factory', S.x + 38, S.z + 34, 0.2, { R: 50 }); put('warehouse-b', S.x - 46, S.z + 26, 0.1, { R: 40 }); put('ind-garage2', S.x - 34, S.z - 44, 1.3, { R: 40 }); put('shed', S.x + 14, S.z - 34, 0); put('container', S.x + 30, S.z - 48, 0.4);
-  for (let i = 0; i < 12; i++) put('k-logs', S.x + 58 - (i % 4) * 11, S.z - 22 - Math.floor(i / 4) * 7, 0.12, { gap: 0.5, R: 20 });
+  for (let i = 0; i < 12; i++) put('k-logs', S.x + 58 - (i % 4) * 11, S.z - 22 - Math.floor(i / 4) * 7, 0.12, { gap: 0.5, R: 28, ok: () => true }); // (not in front of a gate)
   // the mill on its hill, the ruined hamlet in the west, a watch post
   const M = at('mill'); put('k-mill', M.x + 16, M.z + 18, -2.4); put('house-b', M.x - 24, M.z + 20, 0.6); put('shed', M.x + 2, M.z + 30, 0.7);
   const U = at('ruin'); put('k-ruin1', U.x + 24, U.z - 12, 0.4); put('k-ruin2', U.x - 26, U.z + 14, 1.2); put('k-ruin1', U.x + 26, U.z + 34, 2.2); put('h-ruin', U.x - 22, U.z - 30, 0.3, { R: 90 });
@@ -24,10 +25,11 @@ export function wildLayout(world, rnd) {
       for (; t < L; t += 31) { const px = ax + dx * t, pz = az + dz * t; if (Math.hypot(px - V.x, pz - V.z) > V.r * 1.05) continue;
         for (const s of [-1, 1]) { if (rnd() < 0.14) continue; const key = HOMES[hk % HOMES.length], D = BLD_TYPES[key], off = r.w + 6 + D.sz / 2 + rnd() * 4, nx = -dz * s, nz = dx * s, x = px + nx * off, z = pz + nz * off; if (homes.some(h => Math.hypot(h.x - x, h.z - z) < 25)) continue;
           const a = Math.atan2(-nx, -nz) + (rnd() - 0.5) * 0.12, o = mb.place(key, x, z, a, { gap: 4, R: 5 }); if (!o) continue; homes.push(o); hk++;
-          mb.place(rnd() < 0.7 ? 'shed' : 'garage-row', x + nx * (D.sz / 2 + 9) + dx * 5, z + nz * (D.sz / 2 + 9) + dz * 5, a, { gap: 2, R: 6 });
+          mb.place((rnd(), 'shed'), x + nx * (D.sz / 2 + 9) + dx * 5, z + nz * (D.sz / 2 + 9) + dz * 5, a, { gap: 2, R: 6 });
           if (hk % 2) world.addFenceRing(x + nx * 5, z + nz * 5, o.hx + 6, o.hz + 8, 1.2); } }
       acc = t - L; } }
   world.homes = homes.length; put('clinic', at('village').x - 62, at('village').z + 66, 0.05, { R: 40 });
+  oldSites(world);
   // round bales on the stubble, boulders at the edge of the woods, pasture fences
   for (const f of K.FIELDS) { const c = Math.cos(f[4]), s = Math.sin(f[4]), P = (u, v) => [f[0] + u * f[2] * c - v * f[3] * s, f[1] + u * f[2] * s + v * f[3] * c];
     if (f[5] === 3) for (let i = 0; i < 13; i++) { const [x, z] = P((rnd() - 0.5) * 1.8, (rnd() - 0.5) * 1.8); if (roadDist(x, z).d > 4 && dirtDist(x, z) > 4) mb.place('k-bale', x, z, rnd() * 6, { gap: 3, R: 4 }); }
