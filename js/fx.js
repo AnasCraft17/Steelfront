@@ -63,18 +63,26 @@ const FS = `uniform float hdr; uniform sampler2D map; varying vec4 vC; void main
 
 // smoke trails of rockets in the air: one soft band per rocket that starts at its nozzle and follows its whole path, turned to
 // the camera, spreading and thinning with age. All of them are one mesh (48 rockets in the air: one draw call)
-const RVS = `attribute vec4 rgba; varying vec4 vC; varying vec2 vU; void main(){ vC=rgba; vU=uv; vec4 mv=modelViewMatrix*vec4(position,1.0); vC.a*=smoothstep(0.6,3.0,-mv.z); gl_Position=projectionMatrix*mv; }`;
-const RFS = `varying vec4 vC; varying vec2 vU; float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
-float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-void main(){ float b=n(vec2(vU.x*1.1,vU.y*2.5+3.0)), s=n(vec2(vU.x*2.7+9.0,vU.y*5.0)), e=abs(vU.y*2.0-1.0)+(b-0.5)*0.55; float a=(1.0-smoothstep(0.25,0.95,e))*(0.62+0.6*s);
- gl_FragColor=vec4(vC.rgb*(0.86+0.24*s),vC.a*a); if(gl_FragColor.a<0.01) discard; }`;
+// (vE: how far a place is from the band's two ends, in band widths: it thins out there, and never ends in a straight cut)
+const RVS = `attribute vec4 rgba; attribute vec2 ends; varying vec4 vC; varying vec2 vU, vE; void main(){ vC=rgba; vU=uv; vE=ends; vec4 mv=modelViewMatrix*vec4(position,1.0); vC.a*=smoothstep(0.6,3.0,-mv.z); gl_Position=projectionMatrix*mv; }`;
+// (the pattern is read from a small picture: worked out with sin and fract in the shader it failed on some phones, whose bands were then black slabs)
+const RFS = `uniform sampler2D noise; varying vec4 vC; varying vec2 vU, vE;
+void main(){ float b=texture2D(noise,vec2(vU.x*0.07,vU.y*0.16+0.2)).r, s=texture2D(noise,vec2(vU.x*0.17+0.55,vU.y*0.31)).r, e=abs(vU.y*2.0-1.0)+(b-0.5)*0.55;
+ float a=(1.0-smoothstep(0.25,0.95,e))*(0.62+0.6*s)*smoothstep(0.0,1.0,vE.x+(b-0.5)*0.5)*smoothstep(0.0,1.0,vE.y+(s-0.5)*0.5);
+ float A=clamp(vC.a*a,0.0,1.0); if(A<0.01) discard; gl_FragColor=vec4(vC.rgb*(0.86+0.24*s),A); }`;
+function noiseTex() { // smooth random pattern, 16 x 16 cells, repeating
+  const N = 64, C = 16, r = rng(4711), v = Array.from({ length: C * C }, r), d = new Uint8Array(N * N * 4), k = t => t * t * (3 - 2 * t);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const u = x * C / N, w = y * C / N, i = Math.floor(u), j = Math.floor(w), f = k(u - i), g = k(w - j), at = (a, b) => v[(b % C) * C + a % C], o = (y * N + x) * 4;
+    d[o] = d[o + 1] = d[o + 2] = 255 * ((at(i, j) * (1 - f) + at(i + 1, j) * f) * (1 - g) + (at(i, j + 1) * (1 - f) + at(i + 1, j + 1) * f) * g); d[o + 3] = 255; }
+  const t = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+}
 const RP = 30, RT = 72, RLIFE = 2.8; // points in a trail, trails at once, how long smoke stays (s)
 class Ribbons {
   constructor(scene) {
     this.list = []; const n = RP * RT * 2, g = this.geo = new THREE.BufferGeometry(), at = (k, s) => { const a = new THREE.BufferAttribute(new Float32Array(n * s), s); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; };
-    this.pa = at('position', 3); this.ca = at('rgba', 4); this.ua = at('uv', 2); const ix = [];
+    this.pa = at('position', 3); this.ca = at('rgba', 4); this.ua = at('uv', 2); this.ea = at('ends', 2); const ix = [];
     for (let t = 0; t < RT; t++) for (let i = 0; i + 1 < RP; i++) { const a = (t * RP + i) * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } g.setIndex(ix); g.setDrawRange(0, 0);
-    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ vertexShader: RVS, fragmentShader: RFS, transparent: true, depthWrite: false, side: THREE.DoubleSide })); this.m.frustumCulled = false; this.m.renderOrder = 2; scene.add(this.m);
+    this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: { noise: { value: noiseTex() } }, vertexShader: RVS, fragmentShader: RFS, transparent: true, depthWrite: false, side: THREE.DoubleSide })); this.m.frustumCulled = false; this.m.renderOrder = 2; scene.add(this.m);
   }
   add(s) { if (this.list.length >= RT) this.list.shift(); const r = { s, pts: [], d: 0, live: true, t: 0 }; this.list.push(r); return r; }
   // the nozzle is at (x, y, z) now; a = how thick the smoke leaves it
@@ -83,15 +91,15 @@ class Ribbons {
     if (L.length > 1 && r.t < RLIFE / (RP - 4)) { q.x = x; q.y = y; q.z = z; q.d = r.d; q.a = a; q.age = 0; r.t += dt; } else { r.t = 0; L.push({ x, y, z, d: r.d, a, age: 0, vx: (Math.random() - 0.5) * 0.7, vy: 0.25 + Math.random() * 0.4, vz: (Math.random() - 0.5) * 0.7 }); if (L.length > RP) L.shift(); }
   }
   update(dt, wind, cam) {
-    let k = 0; const P = this.pa.array, C = this.ca.array, U = this.ua.array;
+    let k = 0; const P = this.pa.array, C = this.ca.array, U = this.ua.array, E = this.ea.array;
     for (let i = this.list.length - 1; i >= 0; i--) { const r = this.list[i], L = r.pts; for (const q of L) { q.age += dt; const w = Math.min(1, q.age); q.x += (wind.x * 0.6 + q.vx) * w * dt; q.y += q.vy * w * dt; q.z += (wind.z * 0.6 + q.vz) * w * dt; } while (L.length && L[0].age > RLIFE) L.shift(); if (L.length < 2 && !r.live) this.list.splice(i, 1); r.live = false; }
-    for (const r of this.list) { const L = r.pts, n = L.length; if (n < 2 || k >= RT) continue; let sx = 1, sy = 0, sz = 0;
+    for (const r of this.list) { const L = r.pts, n = L.length; if (n < 2 || k >= RT) continue; const d0 = L[0].d, d1 = L[n - 1].d, far = Math.min(1, Math.max(0, (r.d - 12) / 28)); if (far <= 0) continue; let sx = 1, sy = 0, sz = 0;
       for (let i = 0; i < RP; i++) { const q = L[Math.min(i, n - 1)], a = L[Math.max(0, Math.min(i, n - 1) - 1)], b = L[Math.min(n - 1, i + 1)], tx = b.x - a.x, ty = b.y - a.y, tz = b.z - a.z, cx = cam.x - q.x, cy = cam.y - q.y, cz = cam.z - q.z;
         let x = ty * cz - tz * cy, y = tz * cx - tx * cz, z = tx * cy - ty * cx; const l = Math.hypot(x, y, z); if (l > 1e-5) { sx = x / l; sy = y / l; sz = z / l; }
-        const f = Math.min(1, q.age / RLIFE), w = Math.max(r.s * (0.13 + 0.95 * Math.pow(f, 0.55)), Math.hypot(cx, cy, cz) * 0.0011), o = (k * RP + i) * 2, al = q.a * Math.pow(1 - f, 1.25) * (i < n ? 1 : 0), c = 0.8 - 0.14 * f;
-        for (let e = 0; e < 2; e++) { const g = e ? 1 : -1, j = (o + e) * 3, m = (o + e) * 4, u = (o + e) * 2; P[j] = q.x + sx * w * g; P[j + 1] = q.y + sy * w * g; P[j + 2] = q.z + sz * w * g; C[m] = c; C[m + 1] = c * 0.98; C[m + 2] = c * 0.95; C[m + 3] = al; U[u] = q.d / (2.4 * r.s); U[u + 1] = e; } }
+        const f = Math.min(1, q.age / RLIFE), w = Math.max(r.s * (0.13 + 0.95 * Math.pow(f, 0.55)), Math.hypot(cx, cy, cz) * 0.0011), o = (k * RP + i) * 2, al = far * q.a * Math.pow(1 - f, 1.25) * (i < n ? 1 : 0), c = 0.8 - 0.14 * f;
+        for (let e = 0; e < 2; e++) { const g = e ? 1 : -1, j = (o + e) * 3, m = (o + e) * 4, u = (o + e) * 2; P[j] = q.x + sx * w * g; P[j + 1] = q.y + sy * w * g; P[j + 2] = q.z + sz * w * g; C[m] = c; C[m + 1] = c * 0.98; C[m + 2] = c * 0.95; C[m + 3] = al; U[u] = q.d / (2.4 * r.s); U[u + 1] = e; E[u] = (q.d - d0) / (2 * w); E[u + 1] = (d1 - q.d) / (2 * w); } }
       k++; }
-    this.geo.setDrawRange(0, k * (RP - 1) * 6); this.m.visible = k > 0; if (k) this.pa.needsUpdate = this.ca.needsUpdate = this.ua.needsUpdate = true;
+    this.geo.setDrawRange(0, k * (RP - 1) * 6); this.m.visible = k > 0; if (k) this.pa.needsUpdate = this.ca.needsUpdate = this.ua.needsUpdate = this.ea.needsUpdate = true;
   }
 }
 

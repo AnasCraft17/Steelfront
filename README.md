@@ -212,6 +212,9 @@ Game 3D tank berbasis web (Three.js r160, JavaScript modular tanpa build step) y
 | Granat asap yang bisa dipakai | Selesai (diuji di Node dan browser, belum di HP) | `js/smokes.js`: salvo enam granat, dua salvo, tombol ASAP / J; awan asap di `js/fx.js` (`smokeScreen`, `blocksSight`); disinkronkan online lewat pesan tembakan jenis `SMK` di `js/net.js`. AI di `js/ai.js` hanya menebak posisi tank di balik asap dan memakai asap sendiri setelah terkena tembakan. Tes: `tests/t40_smoke.mjs`. |
 | Detail blueprint T-72B3, T-62, Leopard 2A4 | Selesai (diuji di browser, belum di HP) | `js/mbt.js`: rok samping, fender, dek mesin, perlengkapan turret, dan nomor sisi turret mengikuti blueprint. |
 | Kelas rancangan Bengkel mengikuti lambung | Selesai (diuji di Node dan browser) | `classOfBp()` di `js/classes.js`; dipakai garasi, Bengkel, dan pemilihan tank AI. |
+| Peluncur roket tambahan mengikuti kamera | Selesai (diuji di browser, belum di HP) | `lnUpdate()` di `js/tank.js` mengarahkan peluncur pemain ke `ln.aim` yang diisi `js/main.js` setiap frame; tombol BEBAS disembunyikan untuk kendaraan yang hanya punya roket. |
+| Sentuhan bersamaan tanpa batas dari game | Selesai (diuji dengan 5 jari di browser, belum di HP) | `multiTouch()` di `js/input.js`: ketukan pada tombol atau peta tetap berlaku saat jari lain menahan analog. Batas jumlah jari ditentukan layar HP. |
+| Asap roket tanpa bidang hitam | Selesai di browser, perlu dipastikan di HP | `Ribbons` di `js/fx.js`: pola asap dibaca dari tekstur, ujung pita memudar, jejak sangat pendek tidak digambar. |
 
 Lagu "Black Out Days" (Phantogram) yang Anda kirim **tidak** dimasukkan ke game karena berhak cipta; gunakan menu Pengaturan → Musik latar untuk memutar file musik dari perangkat sendiri.
 

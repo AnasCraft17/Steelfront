@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 185, title: "Roket ikut kamera dan sentuhan bersamaan", items: [
+    "Peluncur roket tambahan selalu mengarah ke titik yang dilihat kamera, tanpa menekan tombol roket dulu. Yang menyatu dengan meriam ikut arah meriam.",
+    "Semua kontrol bisa disentuh bersamaan: analog, kamera, tembak, peta, dan jeda.",
+    "Asap roket diperbaiki: tidak ada lagi bidang hitam di depan peluncur.",
+  ] },
   { id: 184, title: "Gedung K17 Project Studio", items: [
     "Satu blok sembilan lantai di kedua peta sekarang menjadi kantor K17 Project Studio: dinding putih dan arang, papan nama di atap, dan logo di kedua sisi.",
     "Pada malam hari papan nama, logo, dan jendelanya menyala.",

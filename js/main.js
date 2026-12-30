@@ -1020,7 +1020,7 @@ class Game {
         case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': if (P.M.noGun) break; if (P.M.rocket) { this.msg('Katyusha hanya membawa roket HE', 1.5); break; } if (P.M.howitzer && +e.slice(-1) < 3) { this.msg('Howitzer hanya membawa HE dan asap', 1.5); break; } P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
         case 'swap': this.openSwitch(); return;
         case 'smk': { const r = this.smokes.use(P), m = { ok: 'Granat asap!', wait: 'Pelontar asap belum siap', empty: 'Granat asap habis · isi ulang di markas', none: 'Tank ini tidak punya pelontar asap' }[r]; if (m) this.msg(m, 1.6); if (r === 'empty') this.audio.click(); break; }
-        case 'rkt': if (P.ln) P.lnFire(this.aimPoint); break;
+        case 'rkt': if (P.ln) P.lnFire(P.ln.aim || this.aimPoint); break;
         case 'reload': if (P.M.noGun) break; P.manualReload(); this.msg('Isi ulang: ' + AMMO[P.selAmmo].name, 1.5); break;
         case 'engine': P.toggleEngine(); break;
         case 'spade': if (!P.spade || !P.alive) break; { const dn = P.toggleSpade(); this.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.2, own: true }); this.msg(dn ? 'Kaki penahan turun · kendaraan tidak bisa jalan' : 'Kaki penahan naik', 2); } break;
@@ -1060,7 +1060,7 @@ class Game {
   // free camera (third person): the camera turns round the vehicle while the gun keeps the direction it was laid in;
   // a second press brings the camera back behind the gun
   startLook(P) {
-    if (this.view === 'arty' || !P.alive) return; if (this.view !== 'third') { this.setView('third'); if (this.look) return; } // (out of the sight: laid already)
+    if (this.view === 'arty' || !P.alive || P.M.noGun) return; if (this.view !== 'third') { this.setView('third'); if (this.look) return; } // (out of the sight: laid already)
     this.look = { P, yaw: this.camYaw, pitch: this.camPitch, aimYaw: P.aimYaw, aimPitch: P.aimPitch, T: (this.aimPoint || P.pos).clone() }; this.msg('Kamera bebas: turret diam', 1.6);
   }
   // turns the third-person camera so that its reticle lies on the point T
@@ -1094,7 +1094,7 @@ class Game {
     }
     if (v === 'third' && (this.view === 'gunner' || this.view === 'commander')) { this.camPitch = 0.05; }
     if (v === 'free') { this.freePos = this.camera.position.clone(); }
-    if (lay) { this.aimCam(P, lay.T); this.look = { ...lay, yaw: this.camYaw, pitch: this.camPitch }; this.msg('Meriam tetap di bidikan terakhir · BEBAS untuk melepas', 2.5); }
+    if (lay && !P.M.noGun) { this.aimCam(P, lay.T); this.look = { ...lay, yaw: this.camYaw, pitch: this.camPitch }; this.msg('Meriam tetap di bidikan terakhir · BEBAS untuk melepas', 2.5); }
     this.view = v; this.zoom = v === 'gunner' ? 3 : 1;
     // out of the artillery sight: the launcher or howitzer stays laid on the target (free camera) until FREE is pressed
     if (typeof held === 'number' && v === 'third') { this.look = { P, yaw: this.camYaw, pitch: this.camPitch, aimYaw: P.aimYaw, aimPitch: held, T: this.artyT.clone(), hold: true, drvT: 0 }; P.indirect = true; P.deployWant = !P.M.rocket; this.msg((P.M.rocket ? 'Roket' : 'Meriam') + ' tetap mengarah ke target · BEBAS untuk melepas', 2.5); }
@@ -1159,7 +1159,7 @@ class Game {
   }
   // ---------------------------------------------------------------- camera
   updateCamera(dt) {
-    { const Q = this.player; if (Q && Q.ln && Q.ln.on && this.aimPoint && !this.look) Q.ln.T = this.aimPoint; } // the salvo follows the reticle
+    { const Q = this.player; if (Q && Q.ln && Q.ln.on && Q.ln.aim) Q.ln.T = Q.ln.aim; } // the salvo follows the reticle
     if (this.view === 'arty' && this.player && (this.artyOf !== this.player || !this.player.alive)) this.setView('third'); // new vehicle, or knocked out
     const P = this.player || this.menuTank; const cam = this.camera;
     let fov = 60;
@@ -1253,6 +1253,8 @@ class Game {
       const gy = this.world.groundAt(this.freePos.x, this.freePos.z, this.freePos.y) + 1; if (this.freePos.y < gy) this.freePos.y = gy;
       cam.position.copy(this.freePos); cam.lookAt(cam.position.clone().add(dir));
     }
+    // a rocket launcher is always laid where the camera looks, before FIRE too; one with its own turntable also while the gun rests in free camera
+    if (P.ln) { let T = this.aimPoint; if (this.look && P.M.addRk.own && v === 'third') { const d = new THREE.Vector3(0, 1 - 2 * this.aimScreenY, 0.5).unproject(cam).sub(cam.position).normalize(), h = this.raycastAll(cam.position, d, 3000, P); T = h ? h.point : cam.position.clone().addScaledVector(d, 2500); } if (T) P.ln.aim = T; }
     if (shake > 0) { cam.position.x += (Math.random() - .5) * shake * 0.25; cam.position.y += (Math.random() - .5) * shake * 0.25; cam.rotation.z += (Math.random() - .5) * shake * 0.02; }
     if (v === 'driver' || v === 'gunner' || v === 'commander') { cam.position.y += (Math.random() - .5) * Math.min(1, Math.abs(P.v) / 10) * 0.012; }
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }

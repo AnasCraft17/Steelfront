@@ -31,10 +31,21 @@ export class Input {
     this.mouseLocked = false; this.enabled = false;
     this.touchUsed = false;
     this.padIdx = null; this.padPrev = []; this.rebind = null;
-    this.buildTouch();
+    this.buildTouch(); this.multiTouch();
     this.bindKeys();
     window.addEventListener('gamepadconnected', e => { this.padIdx = e.gamepad.index; this.onPad && this.onPad(e.gamepad); });
     window.addEventListener('gamepaddisconnected', () => { this.padIdx = null; this.onPad && this.onPad(null); });
+  }
+  // any number of fingers at once. A browser only makes a "click" of a finger that touches alone: a tap on a button or the map
+  // while another finger holds the stick would be lost, so such a tap is clicked here
+  multiTouch() {
+    const F = new Map(); let last = null; // fingers down: id -> { el, x, y, multi }
+    const near = e => e && e.closest && e.closest('button,a[href],[data-tap]');
+    addEventListener('pointerdown', e => { if (e.pointerType !== 'touch') return; F.set(e.pointerId, { el: near(e.target), x: e.clientX, y: e.clientY, multi: F.size > 0 }); if (F.size > 1) for (const f of F.values()) f.multi = true; }, true);
+    addEventListener('pointerup', e => { const f = F.get(e.pointerId); F.delete(e.pointerId); if (!f || !f.multi || !f.el || this.editing || !f.el.isConnected || f.el.disabled) return;
+      if (Math.hypot(e.clientX - f.x, e.clientY - f.y) > 24) return; last = { el: f.el, t: e.timeStamp }; f.el.click(); }, true);
+    addEventListener('pointercancel', e => F.delete(e.pointerId), true); addEventListener('blur', () => F.clear());
+    addEventListener('click', e => { if (e.isTrusted && last && e.timeStamp - last.t < 500 && last.el.contains(e.target)) { e.stopPropagation(); e.preventDefault(); last = null; } }, true); // (the browser's own click after all: not twice)
   }
   press(a) { this.events.push(a); }
   consume() { const e = this.events; this.events = []; return e; }
@@ -52,7 +63,7 @@ export class Input {
         if (b.hold) { this.held[b.id] = true; el.classList.add('on'); } else { this.press(b.id); if (b.id === 'fire') this.held.fire = true; } // (held: a machine gun as the main weapon)
       });
       const up = e => { if (b.id === 'fire') this.held.fire = false; if (this.editing) return; if (b.hold) { this.held[b.id] = false; el.classList.remove('on'); } };
-      el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+      el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
     }
     this.layoutButtons();
     window.addEventListener('resize', () => this.layoutButtons());
@@ -82,7 +93,7 @@ export class Input {
     };
     joy.addEventListener('pointermove', move);
     const jend = e => { if (e.pointerId !== jid) return; jid = null; this.drive.x = this.drive.y = 0; this.resetStick(); };
-    joy.addEventListener('pointerup', jend); joy.addEventListener('pointercancel', jend);
+    joy.addEventListener('pointerup', jend); joy.addEventListener('pointercancel', jend); joy.addEventListener('lostpointercapture', jend);
     // aim pad
     const aim = document.getElementById('aim'); const ptrs = new Map();
     aim.addEventListener('pointerdown', e => { aim.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.touchUsed = true; });
@@ -91,7 +102,7 @@ export class Input {
       this.aim.dx += (e.clientX - p.x); this.aim.dy += (e.clientY - p.y); p.x = e.clientX; p.y = e.clientY;
     });
     const aend = e => ptrs.delete(e.pointerId);
-    aim.addEventListener('pointerup', aend); aim.addEventListener('pointercancel', aend);
+    aim.addEventListener('pointerup', aend); aim.addEventListener('pointercancel', aend); aim.addEventListener('lostpointercapture', aend);
   }
   layoutButtons() {
     const W = innerWidth, H = innerHeight;

@@ -1825,6 +1825,9 @@ export class Tank {
         const ready = Math.abs(wrap(y - (A.own ? L.yaw : 0))) < (A.own ? 0.03 : 0.1) && Math.abs(we - L.el) < 0.03; L.idle = 0;
         if (ready) { L.wait = 0; if ((L.t -= dt) <= 0) { L.t = Math.max(0, L.t + A.ripple); this.lnShoot(S); } }
         else if ((L.wait += dt) > 7) { L.on = false; if (this.isPlayer) this.game.msg('Arahkan turret ke sasaran', 1.8); }
+      } else if (this.isPlayer && this.alive && L.aim && !A.link && this.modules.launcher.hp > 0) { // always laid on the point under the reticle, before FIRE too (joined to a gun it goes with that)
+        if ((L.solT -= dt) <= 0) { L.solT = 0.12; L.T = L.aim; const s = this.lnSolve(); if (!s.why) { L.up = s.elev; L.lay = s.dir; } else { const o = L.G.getWorldPosition(new THREE.Vector3()); L.lay = new THREE.Vector3(L.aim.x - o.x, 0, L.aim.z - o.z).normalize(); const u = Math.min(0.5, Math.max(0.02, L.up ?? 0.1)); L.lay.multiplyScalar(Math.cos(u)).setY(Math.sin(u)); } } // (out of reach: the bearing at least, raised as before)
+        if (L.lay) { const l = L.lay.clone().applyQuaternion((A.own ? this.body : this.turret).getWorldQuaternion(new THREE.Quaternion()).invert()); wy = A.own ? Math.atan2(l.x, l.z) : 0; we = Math.asin(THREE.MathUtils.clamp(l.y, -1, 1)); }
       } else if (L.idle < 2) { wy = L.yaw; we = L.el; }
       // the crew climbs out and hangs new rockets up once the salvo is over
       if (!L.on && L.idle > 2 && L.n < A.n && L.res > 0 && this.alive && this.modules.launcher.hp > 0) { L.rT += dt; if (L.rT >= A.reload) { L.rT -= A.reload; L.n++; L.res--; if (this.isPlayer) this.game.audio.sfx('metal_fall', null, { vol: 0.14, rate: 1.5, own: true }); } } else L.rT = 0;

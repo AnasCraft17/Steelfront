@@ -1,5 +1,9 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Roket ikut kamera dan sentuhan bersamaan", "Rockets follow the camera, many touches at once", "Ракеты следуют за камерой, мультитач"],
+  ["Peluncur roket tambahan selalu mengarah ke titik yang dilihat kamera, tanpa menekan tombol roket dulu. Yang menyatu dengan meriam ikut arah meriam.", "The added rocket launcher always points where the camera looks, without pressing the rocket button first. One joined to the gun follows the gun.", "Дополнительная пусковая установка всегда наведена туда, куда смотрит камера, без нажатия кнопки ракет. Соединённая с пушкой следует за пушкой."],
+  ["Semua kontrol bisa disentuh bersamaan: analog, kamera, tembak, peta, dan jeda.", "All controls work at the same time: stick, camera, fire, map and pause.", "Все элементы управления работают одновременно: стик, камера, огонь, карта и пауза."],
+  ["Asap roket diperbaiki: tidak ada lagi bidang hitam di depan peluncur.", "Rocket smoke fixed: no more black slabs in front of the launcher.", "Исправлен дым ракет: больше нет чёрных плоскостей перед установкой."],
   ["Gedung K17 Project Studio", "K17 Project Studio building", "Здание K17 Project Studio"],
   ["Satu blok sembilan lantai di kedua peta sekarang menjadi kantor K17 Project Studio: dinding putih dan arang, papan nama di atap, dan logo di kedua sisi.", "One nine-storey block on both maps is now the K17 Project Studio office: white and charcoal walls, a name board on the roof and the logo on both ends.", "Один девятиэтажный дом на обеих картах теперь офис K17 Project Studio: белые и тёмные стены, вывеска на крыше и логотип с двух сторон."],
   ["Pada malam hari papan nama, logo, dan jendelanya menyala.", "At night its name board, logo and windows are lit.", "Ночью светятся вывеска, логотип и окна."],
