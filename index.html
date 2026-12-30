@@ -366,7 +366,10 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 <style>
 #garageUI{position:fixed;inset:0;z-index:18;pointer-events:none}
 #garageUI>*{pointer-events:auto}
-#garageTop{position:absolute;left:16px;top:max(14px,env(safe-area-inset-top));display:flex;gap:8px;align-items:center}
+#garageTop{position:absolute;left:max(14px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));max-width:calc(100% - min(350px,46vw) - 90px);display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+#garageTop .back{margin:0;min-height:42px;padding:0 15px;border:0;border-radius:10px;background:rgba(10,14,12,.72);font:600 16px "Barlow Condensed",sans-serif}#garageTitle{font:700 21px "Barlow Condensed",sans-serif;text-shadow:0 1px 5px #000}
+#gCamCtl{display:flex;gap:2px}#garageTitle{order:9;flex-basis:100%}.gi{width:42px;height:42px;display:grid;place-items:center;padding:0;border:0;border-radius:10px;background:rgba(10,14,12,.72);color:var(--ink)}.gi.hidden{display:none}.gi svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.gi.on{background:var(--acc);color:#111}.gi:disabled svg{opacity:.3}
+#garageUI.ws #garageTitle{display:none}
 #garagePanel{position:absolute;right:12px;top:max(14px,env(safe-area-inset-top));bottom:14px;width:min(330px,46vw);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px}
 #modelChips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
 #rkChips{margin-top:8px}#rkChips small{color:var(--dim)}#rkChips.hidden{display:none}
@@ -380,12 +383,17 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 .upg{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.06);font-size:14px}
 .upg button{min-height:40px;padding:4px 10px;background:#141c17;border:1px solid var(--line);border-radius:5px}
 #modLegend{position:absolute;left:16px;bottom:16px;background:var(--panel);border-radius:6px;padding:8px 10px;font-size:13px;max-width:52vw}
-#wsPanel{position:absolute;right:12px;top:max(14px,env(safe-area-inset-top));bottom:14px;width:min(380px,50vw);overflow:auto;background:rgba(11,16,13,.9);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(200,230,74,.22);border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px #0009;scrollbar-width:thin}
-#wsUndo:disabled,#wsRedo:disabled{opacity:.35}
-#wsPanel .wsHead{display:flex;gap:6px;align-items:center}
-#wsPanel .wsHead .back{min-height:40px;padding:0 14px;border-radius:999px;white-space:nowrap;font:600 15px "Barlow Condensed",sans-serif}
-#wsPanel .wsHead input[type=text]{flex:1;min-width:0;min-height:40px;background:rgba(255,255,255,.05);border:1px solid transparent;border-radius:999px;color:inherit;padding:4px 14px;font:700 17px "Barlow Condensed",sans-serif;letter-spacing:.02em}
-#wsPanel .wsHead input[type=text]:focus{outline:none;border-color:var(--acc)}
+/* workshop: name, one row of numbers, the sections, then only what belongs to the chosen section */
+#wsPanel{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));bottom:12px;width:min(350px,46vw);overflow:auto;background:rgba(12,16,14,.88);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-radius:14px;padding:8px 16px 14px;scrollbar-width:none}#wsPanel::-webkit-scrollbar{display:none}#wsPanel.hidden{display:none}
+.wsHead{display:flex;gap:8px;align-items:center}
+.wsHead input[type=text]{flex:1;min-width:0;height:42px;background:none;border:0;border-bottom:1px solid transparent;border-radius:0;color:inherit;padding:0;text-overflow:ellipsis;font:700 21px "Barlow Condensed",sans-serif}
+.wsHead input[type=text]:focus{outline:none;border-color:var(--acc)}
+.wsBtnS{flex:none;min-height:36px;padding:0 12px;border:0;border-radius:9px;background:rgba(255,255,255,.09);color:var(--ink);font:600 14px "Barlow Condensed",sans-serif}.wsBtnS.warn{width:100%;margin-top:12px;color:#ffb08a}
+#wsPick{display:none}#wsPanel.pick #wsPick{display:block;margin-top:8px}#wsPanel.pick #wsSum,#wsPanel.pick #wsBody{display:none}
+#wsPre{display:grid;grid-template-columns:1fr 1fr;gap:6px}#wsPanel #wsPre .chip{min-height:44px;padding:4px 10px;text-align:left;line-height:1.1;overflow-wrap:anywhere}
+#wsInsp{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:14px;display:flex;padding:3px;border-radius:10px;background:rgba(10,14,12,.72)}#wsInsp.hidden{display:none}
+#wsInsp .gi,#wsTabs .gi{background:none;border-radius:8px;color:var(--dim)}#wsInsp .gi.on,#wsTabs .gi.on{background:var(--acc);color:#111}#wsModel{flex:none}#wsModel:not(.on){background:rgba(255,255,255,.09)}
+#garageUI.ws #modLegend{bottom:66px;max-width:calc(100% - min(350px,46vw) - 100px)}
 .wsTog{display:flex;align-items:center;gap:10px;margin:8px 2px 0;font-size:13px;color:var(--dim);cursor:pointer;user-select:none}
 .wsTog input{position:absolute;opacity:0;pointer-events:none}
 .wsTog i{flex:0 0 36px;height:20px;border-radius:999px;background:#2a332d;position:relative;transition:background .2s}
@@ -393,45 +401,36 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 .wsTog input:checked+i{background:var(--acc)}.wsTog input:checked+i::after{transform:translateX(16px);background:#111}
 .wsTog input:checked~span{color:var(--ink)}
 /* view switch: one segmented control */
-#wsInsp{display:flex;gap:0;background:rgba(255,255,255,.05);border-radius:999px;padding:3px;margin:6px 0}
-#wsPanel #wsInsp .chip{flex:1;min-height:32px;padding:0 6px;border:0;border-radius:999px;background:none;color:var(--dim);font:600 13px "Barlow Condensed",sans-serif;letter-spacing:.03em}
-#wsPanel #wsInsp .chip.on{background:var(--acc);color:#111}
 .wsDrive{display:flex;align-items:center;gap:8px;margin:8px 2px 0;font:600 13px "Barlow Condensed",sans-serif;color:var(--dim);letter-spacing:.04em}
 .wsDrive #wsDrive{flex:1;display:flex;background:rgba(255,255,255,.05);border-radius:999px;padding:3px}
 #wsPanel .wsDrive .chip{flex:1;min-height:32px;padding:0 8px;border:0;border-radius:999px;background:none;color:var(--dim);font:600 14px "Barlow Condensed",sans-serif}
 #wsPanel .wsDrive .chip.on{background:var(--acc);color:#111}
-.wsPreHead{display:flex;align-items:center;justify-content:space-between;margin:6px 2px 4px;font:600 13px "Barlow Condensed",sans-serif;color:var(--dim);letter-spacing:.04em}
-#wsPanel .wsPreHead .chip{min-height:30px;padding:0 12px;border-radius:999px;background:rgba(255,120,80,.1);border:1px solid rgba(255,140,90,.45);color:#ffb08a;font:600 13px "Barlow Condensed",sans-serif}
-#wsPre{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}#wsPre::-webkit-scrollbar{display:none}
-#wsPanel #wsPre .chip{flex:0 0 auto;white-space:nowrap}
 .wsPreBox summary{list-style:none;cursor:pointer;font:600 13px "Barlow Condensed",sans-serif;color:var(--dim);padding:4px 2px;letter-spacing:.04em}
 .wsPreBox summary::-webkit-details-marker{display:none}
 .wsPreBox summary::before{content:"▸ ";color:var(--acc)}.wsPreBox[open] summary::before{content:"▾ "}
-/* section tabs: one swipeable row of underline tabs that stays on top */
-#wsTabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none;position:sticky;top:-10px;z-index:3;margin:4px -12px 6px;padding:6px 10px 0;background:#0c110e;border-bottom:1px solid rgba(255,255,255,.08);
-  -webkit-mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 18px),transparent);mask-image:linear-gradient(90deg,transparent 0,#000 14px,#000 calc(100% - 18px),transparent)}
-#wsTabs::-webkit-scrollbar{display:none}
-#wsTabs .chip{flex:0 0 auto;min-height:38px;padding:0 11px;border:0;border-radius:0;background:none;color:var(--dim);font:600 15px "Barlow Condensed",sans-serif;letter-spacing:.03em;border-bottom:3px solid transparent}
-#wsTabs .chip.on{color:var(--acc);border-bottom-color:var(--acc);background:none}
+/* the sections: a rail of icons beside the panel, all of them in sight */
+#wsTabs{display:none;position:absolute;right:calc(max(12px,env(safe-area-inset-right)) + min(350px,46vw) + 6px);top:max(12px,env(safe-area-inset-top));max-height:calc(100% - 24px);overflow-y:auto;scrollbar-width:none;flex-direction:column;padding:3px;border-radius:12px;background:rgba(12,16,14,.88)}#wsTabs::-webkit-scrollbar{display:none}#garageUI.ws #wsTabs{display:flex}
+#wsTabs .gi{flex:0 1 42px;min-height:27px;height:auto}#wsTabs .gi svg{width:23px;height:23px}
+.wsT{margin:6px 0 4px;font:700 19px "Barlow Condensed",sans-serif}#wsBody>.note:first-of-type{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:0 0 6px;font-size:13px}#wsBody>.note.all:first-of-type{display:block}
 /* buttons inside the sections: small soft pills */
 #wsBody .chips{gap:5px}
-#wsPanel .wsc .chip{min-height:34px;padding:0 12px;border-radius:999px;font:600 14px "Barlow Condensed",sans-serif;letter-spacing:.02em;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08)}
-#wsPanel .wsc .chip.on{background:rgba(200,230,74,.16);color:var(--acc);border-color:rgba(200,230,74,.55)}
+#wsPanel .wsc .chip,#wsPanel .clsTabs .chip{min-height:36px;padding:0 12px;border-radius:9px;font:600 14px "Barlow Condensed",sans-serif;background:rgba(255,255,255,.07);border:0}#wsPanel .clsTabs .chip{font-size:15px}
+#wsPanel .wsc .chip.on,#wsPanel .clsTabs .chip.on{background:var(--acc);color:#111}
 #wsPanel .wsc .chip:active{transform:scale(.97)}
-.wsr{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.05);font-size:14px}
+.wsr{display:grid;grid-template-columns:1fr auto;gap:0 8px;padding:6px 0 4px;font-size:14px}
 .wsr label small{display:block;color:var(--dim);font-size:12px}
-.wsr input[type=range]{grid-column:1/3;width:100%;min-height:30px}
+.wsr input[type=range]{grid-column:1/3;width:100%;min-height:26px}
 .wsl{margin:10px 0 4px;font:700 15px "Barlow Condensed",sans-serif;color:var(--dim)}
-.wsstat{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:8px 0}
-.wsstat span{background:rgba(255,255,255,.045);border-radius:9px;padding:4px 6px;font-size:12px;color:var(--dim);line-height:1.15}
-.wsstat b{display:block;font:700 18px "Barlow Condensed",sans-serif;color:var(--fg,#e8ecd8)}
-.wswarn{background:rgba(200,120,40,.18);border:1px solid rgba(220,140,60,.5);border-radius:5px;padding:6px 8px;font-size:13px;line-height:1.4;margin-bottom:6px}
+.wsstat{display:grid;grid-template-columns:repeat(4,auto);justify-content:space-between;margin:2px 0 4px;font-size:12px;color:var(--dim);line-height:1.2}
+.wsstat b{display:block;font:700 18px "Barlow Condensed",sans-serif;color:var(--ink)}
+.wswarn{padding:4px 0 6px;font-size:13px;line-height:1.35;color:#ffb35c}
 .wst{width:100%;border-collapse:collapse;font-size:13px}.wst td{padding:4px 2px;border-bottom:1px solid rgba(255,255,255,.06)}.wst td:last-child{text-align:right}
-@media (max-width:640px){#garagePanel,#wsPanel{top:auto;height:50vh;width:auto;left:12px}}
+@media (max-width:640px){#garagePanel,#wsPanel{top:auto;height:50vh;width:auto;left:12px}#garageTop{max-width:calc(100% - 28px)}#wsInsp{bottom:calc(50vh + 72px)}#wsTabs{top:auto;bottom:calc(50vh + 18px);left:12px;right:12px;flex-direction:row;justify-content:space-between;overflow:auto hidden}#wsTabs .gi{flex:1 1 30px;min-width:28px;height:40px}#garageUI.ws #modLegend{bottom:calc(50vh + 124px);max-width:none}}
 </style>
 <div id="garageUI" class="hidden">
-  <div id="garageTop"><button class="back" id="garageBack" style="margin:0;background:var(--panel)">← Menu</button><b style="font:700 22px 'Barlow Condensed'" id="garageTitle">GARASI · M1 ABRAMS</b><button class="back" id="wsBtn" style="margin:0;background:var(--panel)">🔧 Bengkel tank</button></div>
-  <div id="gCamCtl" style="position:fixed;left:16px;top:74px;display:flex;gap:6px;z-index:5"><button class="chip" id="gPanBtn" title="Geser kamera dengan satu jari (dua jari juga bisa)">✥ Geser</button><button class="chip" id="gCtrBtn" title="Kembalikan kamera">⟲ Pusat</button><button class="chip hidden" id="wsUndo" title="Batalkan perubahan terakhir (Ctrl+Z)" disabled>↶ Undo</button><button class="chip hidden" id="wsRedo" title="Ulangi perubahan yang dibatalkan (Ctrl+Y)" disabled>↷ Redo</button></div>
+  <div id="garageTop"><button class="back" id="garageBack">← Menu</button><button class="back hidden" id="wsBack">← Garasi</button><b id="garageTitle">GARASI · M1 ABRAMS</b><button class="back" id="wsBtn">🔧 Bengkel tank</button>
+    <div id="gCamCtl"><button class="gi hidden" id="wsUndo" aria-label="Undo" title="Batalkan perubahan terakhir (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"/></svg></button><button class="gi hidden" id="wsRedo" aria-label="Redo" title="Ulangi perubahan yang dibatalkan (Ctrl+Y)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l5 5-5 5M20 11H10a5 5 0 0 0 0 10h3"/></svg></button><button class="gi" id="gPanBtn" aria-label="Geser" title="Geser kamera dengan satu jari (dua jari juga bisa)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></button><button class="gi" id="gCtrBtn" aria-label="Pusat" title="Kembalikan kamera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4"/></svg></button></div></div>
+  <div id="wsInsp" class="hidden"></div>
   <div id="garagePanel">
     <div class="chips hidden" id="modelChips"></div>
     <h3>Inspeksi</h3>
@@ -461,14 +460,13 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
     <p class="note" style="margin:0 0 6px" id="rackInfo"></p>
     <div id="loadRows"></div>
   </div>
+  <div id="wsTabs"></div>
   <div id="wsPanel" class="hidden">
-    <div class="wsHead"><button class="back" id="wsBack" style="margin:0">← Garasi</button><input type="text" id="wsName" maxlength="32" aria-label="Nama rancangan" placeholder="Nama tank"></div>
-    <div class="wsDrive"><span>Dipakai</span><div id="wsDrive"><button class="chip" data-d="0">M1 asli</button><button class="chip" data-d="1">Rancangan ini</button></div></div>
+    <div class="wsHead"><input type="text" id="wsName" maxlength="32" aria-label="Nama rancangan" placeholder="Nama tank"><button class="gi" id="wsModel" aria-label="Ganti model"></button></div>
+    <div id="wsPick"><div class="wsc" id="wsPre"></div>
+      <div class="wsDrive"><span>Dipakai</span><div id="wsDrive"><button class="chip" data-d="0">M1 asli</button><button class="chip" data-d="1">Rancangan ini</button></div></div>
+      <button class="wsBtnS warn" id="wsReset" title="Kembalikan rancangan ke model dasarnya">↺ Reset model</button></div>
     <div id="wsSum"></div>
-    <div class="chips wsc" id="wsInsp"></div>
-    <div class="wsPreHead"><span>Model dasar</span><button class="chip" id="wsReset" title="Kembalikan rancangan ke model dasarnya">↺ Reset model</button></div>
-    <div class="wsc" id="wsPre"></div>
-    <div id="wsTabs"></div>
     <div id="wsBody"></div>
   </div>
   <div id="modLegend" class="hidden"></div>
@@ -592,6 +590,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 #touch .tb.fb::before{display:none}#touch .fbIn{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;box-sizing:border-box;border:calc(3*var(--k,var(--u))) solid #0d0f0c;background:radial-gradient(circle at 50% 28%,#4a4d47,#1f211e 70%);box-shadow:inset 0 calc(3*var(--k,var(--u))) calc(8*var(--k,var(--u))) rgba(0,0,0,.7),inset 0 calc(-6*var(--k)) calc(14*var(--k,var(--u))) rgba(0,0,0,.35)}
 #touch .fb.rdy .fbIn{background:radial-gradient(circle at 50% 28%,#a5472e,#57190f 62%,#2c0c07)}
 #touch .fbIn>*{grid-area:1/1}#touch .tb.fb svg{width:100%;height:100%;fill:none;stroke:#0d0f0c;stroke-width:4}#touch .fb svg .rl{stroke:var(--ha);stroke-width:3;transition:none}#touch .fb.rdy svg .rl{stroke:#c9e08a}
+#touch .fb.mgm img{transform:translateY(-17%) rotate(38deg) scale(.72)}#touch .fb.mgm b{align-self:end;margin-bottom:17%;font-size:calc(19*var(--k,var(--u)));line-height:1}#touch .fb.mgm[data-id=fire2] b{font-size:calc(15*var(--k,var(--u)))}
 #touch .fbIn img{width:calc(32*var(--k,var(--u)));height:calc(88*var(--k,var(--u)));transform:rotate(38deg);opacity:.3;filter:drop-shadow(0 calc(4*var(--k,var(--u))) calc(4*var(--k,var(--u))) rgba(0,0,0,.75))}#touch .rdy .fbIn img{opacity:1}#touch .fbIn b{font-size:calc(30*var(--k,var(--u)));font-weight:700;color:#fff;text-shadow:0 1px 4px #000;font-variant-numeric:tabular-nums}
 #touch .fb[data-id=fire2]{padding:0;background:none;box-shadow:0 3px calc(10*var(--k,var(--u))) rgba(0,0,0,.5)}#touch .fb[data-id=fire2] .fbIn{border:1px solid rgba(255,196,176,.65)}#touch .fb[data-id=fire2] svg{display:none}#touch .fb[data-id=fire2] img{width:calc(20*var(--k,var(--u)));height:calc(55*var(--k,var(--u)))}#touch .fb[data-id=fire2] b{font-size:calc(22*var(--k,var(--u)))}
 #touch .fb.hot .fbIn{border-color:#ff7a50}

@@ -13,7 +13,7 @@ const N = {
   lefh39h: [2, 6, 'pz3n', 300, 1500, 'Jerman'], brummbar: [3, 6, 'lefh39h', 600, 3000, 'Jerman'], sturmtiger: [4, 6, 'brummbar', 1800, 9000, 'Jerman'],
   puma: [2, 7, 'pz3n', 300, 1500, 'Jerman'], sturer: [3, 7, 'puma', 1100, 5500, 'Jerman'],
   bufla: [1, 8, 'm3ht', 400, 2000, 'Jerman'], strv103: [2, 8, 'bufla', 1000, 5000, 'Swedia'], leo2: [3, 8, 'strv103', 1600, 8000, 'Jerman Barat'], m1: [4, 8, 'leo2', 2500, 12000, 'Amerika Serikat'],
-  karl: [2, 9, 'bufla', 2000, 10000, 'Jerman'],
+  sdkfz9: [2, 9, 'bufla', 400, 2000, 'Jerman'], bergepz4: [3, 9, 'sdkfz9', 500, 2500, 'Jerman'], karl: [4, 9, 'bergepz4', 2000, 10000, 'Jerman'],
   m3ht: [0, 10, null, 0, 0, 'Amerika Serikat'], m2ht: [1, 10, 'm3ht', 100, 500, 'Amerika Serikat'], m3a1: [2, 10, 'm2ht', 150, 800, 'Amerika Serikat'], arty: [3, 10, 'm3a1', 1200, 6000, 'Modern'],
   m107: [3, 11, 'm3a1', 1000, 5000, 'Amerika Serikat'], type99: [4, 11, 'm107', 2200, 11000, 'Jepang'],
   m36: [1, 12, 'm3ht', 450, 2300, 'Amerika Serikat'], m6: [2, 12, 'm36', 700, 3500, 'Amerika Serikat'],

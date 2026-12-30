@@ -1,10 +1,12 @@
 // Workshop UI (garage, sandbox): edits the blueprint in CFG.bp tab by tab, rebuilds the display vehicle live and
 // shows its numbers (mass, power to weight, line-of-sight armour, penetration, ground pressure) and warnings.
+import { BASE_CAP, BASE_PULL, BLADES, RECO, RECO_LIM, recoOpt } from './recokit.js';
 import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
 import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, isCas, ARMOR_MATS, PRESETS, LIMITS, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET, OWNED, bpSlot, plainM1, QUADS, quadFits } from './builder.js';
 import { OWN_T } from './ww2.js';
 import { CLASSES, classOf, classOfBp, classTabs } from './classes.js';
+import { setIcon } from './icons.js';
 import { has as hasTank } from './tech.js';
 import { quadOf, quadMaxTw } from './o279.js';
 import { GUNS, gunOf, openOnly } from './design.js';
@@ -46,7 +48,7 @@ export class Workshop {
   show() {
     this.fromM1 = !CFG.useBp; // the M1 is chosen: its own design is opened (the player's other designs stay where they are)
     if (this.fromM1) this.swap('m1'); if (!CFG.bp) CFG.bp = newBlueprint('sov'); save();
-    this.open = true; this.g.wsOpen = true;
+    this.open = true; this.g.wsOpen = true; this.frame(true);
     $('garagePanel').classList.add('hidden'); $('wsPanel').classList.remove('hidden'); $('wsBtn').classList.add('hidden');
     this.g.setInspect('normal'); this.g.gBushSel = null; this.g.makeGTank(); this.g.bushRebuild(); this.g.drawGarageTitle(); this.draw();
     clearTimeout(this.ht); if (this.snap() !== this.hist[this.hi]) { this.hist = [this.snap()]; this.hi = 0; } this.histUI(); // another design than the one left here: a new history
@@ -55,11 +57,14 @@ export class Workshop {
   swap(id) { const b = CFG.bp, S = bpSlot(id); if (b && b.base === id) return; if (b) CFG[bpSlot(b.base)] = b; const o = CFG[S]; CFG.bp = o && (o.base === id || S === 'bpOwn') ? o : newBlueprint(id); }
   hide() {
     if (CFG.useBp && plainM1(CFG.bp)) { CFG.useBp = false; save(); } // nothing changed on it: the M1 as it is
-    this.note(); this.open = false; this.g.wsOpen = false; this.histUI(); this.highlight();
+    this.note(); this.open = false; this.g.wsOpen = false; this.frame(false); this.histUI(); this.highlight();
     if (this.g.wsInGame) { $('wsPanel').classList.add('hidden'); $('garagePanel').classList.remove('hidden'); $('wsBtn').classList.remove('hidden'); this.g.closeWorkshopInGame(); return; }
     $('garagePanel').classList.remove('hidden'); $('wsPanel').classList.add('hidden'); $('wsBtn').classList.remove('hidden');
     this.g.setInspect('normal'); this.g.makeGTank(); this.g.bushRebuild(); this.g.drawGarage();
   }
+  // what belongs to the workshop around the panel: its way back and the switch for how the tank is shown
+  frame(on) { $('garageUI').classList.toggle('ws', on); for (const id of ['wsBack', 'wsInsp']) $(id).classList.toggle('hidden', !on); $('garageBack').classList.toggle('hidden', on); this.models(false); }
+  models(on) { $('wsPanel').classList.toggle('pick', on); setIcon($('wsModel'), on ? 'done' : 'swap', on ? 'Selesai' : 'Ganti model'); $('wsModel').classList.toggle('on', on); $('wsPanel').scrollTop = 0; }
   // the blueprint changed: rebuild the display vehicle (debounced while a slider is dragged)
   changed(full) {
     clearTimeout(this.t);
@@ -147,23 +152,23 @@ export class Workshop {
     $('wsDrive').querySelectorAll('[data-d]').forEach(b => { b.classList.toggle('on', +b.dataset.d === (CFG.useBp ? 1 : 0)); b.onclick = () => { CFG.useBp = b.dataset.d === '1'; save(); this.draw(); }; });
     $('wsReset').onclick = async () => { const base = PRESETS[CFG.bp.base] ? CFG.bp.base : 'mbt';
       if (!await askConfirm(`Kembalikan rancangan ke model dasar "${PRESETS[base].name}"? Semua perubahan akan hilang.`, 'Reset')) return;
-      CFG.bp = newBlueprint(base); this.si = 0; this.pi = 0; this.edge = null; save(); this.changed(true); this.g.msg && this.g.msg('Model dikembalikan ke awal', 1.6); };
-    $('wsBack').onclick = () => this.hide();
-    const insp = [['normal', 'Eksterior'], ['armor', 'Tebal armor'], ['modules', 'Modul & kru']];
-    $('wsInsp').innerHTML = insp.map(([k, l]) => `<button class="chip ${(this.g.gInspect || 'normal') === k ? 'on' : ''}" data-i="${k}">${l}</button>`).join('');
+      CFG.bp = newBlueprint(base); this.si = 0; this.pi = 0; this.edge = null; save(); this.models(false); this.changed(true); this.g.msg && this.g.msg('Model dikembalikan ke awal', 1.6); };
+    $('wsBack').onclick = () => this.hide(); $('wsModel').onclick = () => this.models(!$('wsPanel').classList.contains('pick'));
+    const insp = [['normal', 'Eksterior', 'eye'], ['armor', 'Tebal armor', 'arm'], ['modules', 'Modul & kru', 'mods']];
+    $('wsInsp').innerHTML = insp.map(([k]) => `<button class="gi ${(this.g.gInspect || 'normal') === k ? 'on' : ''}" data-i="${k}"></button>`).join(''); insp.forEach(([, l, ic], i) => setIcon($('wsInsp').children[i], ic, l));
     $('wsInsp').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { this.g.setInspect(b.dataset.i); this.draw(); });
     $('wsPre').innerHTML = Object.entries(PRESETS).filter(([k]) => hasTank(CFG, k)).map(([k, p]) => `<button class="chip ${CFG.bp.base === k ? 'on' : ''}" data-p="${k}" data-cls="${classOf(k)}">${esc(p.name)}</button>`).join('');
     $('wsPre').querySelectorAll('[data-p]').forEach(b => b.onclick = async () => { const id = b.dataset.p, S = bpSlot(id), now = bpSlot(CFG.bp.base), o = CFG[S];
       if (S === now) { if (!await askConfirm(`Ganti rancangan dengan model "${PRESETS[id].name}"? Rancangan sekarang akan hilang.`, 'Ganti')) return; CFG.bp = newBlueprint(id); }
       else if (OWNED.includes(id)) this.swap(id); // (it has a place of its own: nothing is lost)
       else { if (o && !await askConfirm(`Ganti rancangan bengkel "${o.name}" dengan model "${PRESETS[id].name}"? Rancangan itu akan hilang.`, 'Ganti')) return; CFG[now] = CFG.bp; CFG.bp = newBlueprint(id); }
-      this.si = 0; this.pi = 0; this.edge = null; save(); this.changed(true); });
+      this.models(false); this.si = 0; this.pi = 0; this.edge = null; save(); this.changed(true); });
     classTabs($('wsPre'), [...$('wsPre').children], CFG.bp.base, classOf(CFG.bp.base));
     { let n = $('wsCls'); if (!n) { n = document.createElement('p'); n.id = 'wsCls'; n.className = 'note'; $('wsPre').after(n); } n.textContent = `Kelas mengikuti lambung: ${CLASSES[classOfBp(CFG.bp)]}. Mengganti turret atau meriam tidak mengubah kelas.`; }
-    $('wsTabs').innerHTML = TABS.map(([k, l]) => `<button class="chip ${this.tab === k ? 'on' : ''}" data-t="${k}">${l}</button>`).join('');
-    $('wsTabs').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.draw(); });
-    { const on = $('wsTabs').querySelector('.on'), w = $('wsTabs'); if (on) w.scrollLeft = on.offsetLeft - (w.clientWidth - on.offsetWidth) / 2; } // keep the active tab in view
-    $('wsBody').innerHTML = this.body(bp);
+    const rec = !!RECO[CFG.bp.hull.cab], tabs = rec ? [['reco', 'Derek'], ...TABS.filter(([k]) => !['shape', 'tur', 'gun'].includes(k))] : TABS; if (!tabs.some(([k]) => k === this.tab)) this.tab = tabs[0][0];
+    $('wsTabs').innerHTML = tabs.map(([k]) => `<button class="gi ${this.tab === k ? 'on' : ''}" data-t="${k}"></button>`).join(''); tabs.forEach(([k, l], i) => setIcon($('wsTabs').children[i], k === 'power' ? 'engine' : k, l));
+    $('wsTabs').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.models(false); this.draw(); });
+    $('wsBody').innerHTML = `<div class="wsT">${tabs.find(([k]) => k === this.tab)[1]}</div>` + this.body(bp); { const n = $('wsBody').querySelector('.note'); if (n) n.onclick = () => n.classList.toggle('all'); } // (a tap shows the whole note)
     this.wire();
     if (this.tab === 'shape') this.wireShape(); if (this.tab === 'pos') this.wirePos();
     this.highlight();
@@ -328,6 +333,10 @@ export class Workshop {
         ${d !== 'wheel' ? this.slider('hull.skirt', 'Rok samping (spaced)', ' mm', '0 = tanpa') : ''}
         ${this.chips('tur.mat', ARMOR_MATS, isCas(tr) ? 'Material kasemat' : 'Material turret')}
         ${this.slider('tur.t.f', 'Depan', ' mm')}${this.slider('tur.t.s', 'Samping', ' mm')}${this.slider('tur.t.r', 'Belakang', ' mm')}${this.slider('tur.t.u', 'Atap', ' mm')}`;
+      case 'reco': { const k = bp.hull.cab, o = recoOpt(bp.reco);
+        return `<p class="note">Peralatan evakuasi. Lengan lebih panjang menjangkau lebih jauh, derek lebih kuat mengangkat turret yang lebih berat, winch lebih kuat menarik tank berat lebih cepat dan kabelnya lebih sulit putus. Semuanya menambah berat.</p>
+        ${this.slider('reco.jib', 'Panjang lengan derek', '×', '', RECO_LIM.jib, o.jib)}${this.slider('reco.cap', 'Kekuatan derek', '×', `bawaan ${BASE_CAP[k]} ton`, RECO_LIM.cap, o.cap)}${this.slider('reco.winch', 'Kekuatan winch', '×', `bawaan ${BASE_PULL[k]} ton`, RECO_LIM.winch, o.winch)}
+        ${k === 'bergepz4' ? this.chips('reco.blade', BLADES, 'Bilah depan') : ''}`; }
       case 'stat': return '<div id="wsStatFull"></div>';
       case 'shape': return this.shapeBody(bp);
       case 'pos': return this.posBody(bp);
@@ -551,7 +560,7 @@ export class Workshop {
     const ap = Math.round(AMMO.APFSDS.pen(0, 1650) * st.penMul.APFSDS), ap1k = Math.round(AMMO.APFSDS.pen(1000) * st.penMul.APFSDS * Math.pow(Math.min(1, 1 - 0.0), 1));
     const ke = g.era === 'ww2' ? 'AP' : g.ap ? 'AP' : 'APFSDS';
     const top = Math.max(...T.GEARS) * 3.6;
-    $('wsSum').innerHTML = `<div class="wsstat"><span><b>${f1(st.massT)} t</b>massa</span><span><b>${f1(st.hpT)}</b>hp/t</span><span><b>${Math.round(top)}</b>km/j</span><span><b>${st.losHull}</b>mm depan</span><span><b>${st.losTur}</b>mm turret</span><span><b>${ap}</b>mm tembus</span></div>` +
+    $('wsSum').innerHTML = `<div class="wsstat"><span><b>${f1(st.massT)} t</b>massa</span><span><b>${Math.round(top)}</b>km/j</span><span><b>${st.losHull}</b>mm depan</span><span><b>${ap}</b>mm tembus</span></div>` +
       (st.warn.length ? `<div class="wswarn">${st.warn.map(w => `⚠ <span>${esc(w)}</span>`).join('<br>')}</div>` : '');
     const full = $('wsStatFull'); if (!full) return;
     const M = st.mass, rows = [['Armor', M.armour], ['Struktur & peralatan', M.structure + M.misc], ['Mesin', M.engine], ['Transmisi', M.trans], ['Suspensi', M.susp], ['Rantai', M.tracks], ['Roda', M.wheels], ['Meriam', M.gun], ['Peluncur roket', M.launcher || 0], ['Cincin & penggerak turret', M.turret], ['Amunisi (60)', M.ammo], ['BBM', M.fuel], ['Kru', M.crew]].filter(r => r[1] > 0.005);

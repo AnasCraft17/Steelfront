@@ -52,6 +52,21 @@ const P = {
   sound: '<path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>',
   muted: '<path d="M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6"/>',
   pause: '<path d="M8 5v14M16 5v14"/>',
+  // the workshop's sections
+  reco: '<path d="M3 20h10M7 20V9l11-5M7 9l-4 3M18 4v7M18 11v2a2.5 2.5 0 1 1-2.5 2.5"/>',
+  hull: '<path d="M2.5 13L7 8h11l3.5 4-2.5 5H5z"/>',
+  shape: '<path d="M6 17L8 7l9 1 2 9zM4.5 15.500h3v3h-3zM6.500 5.500h3v3h-3zM15.500 6.500h3v3h-3zM17.500 15.500h3v3h-3z"/>',
+  pos: '<path d="M3 15h18v5H3zM7 15v2M12 15v3M17 15v2M12 3v8M8.500 8l3.500 3.500L15.500 8"/>',
+  run: '<path d="M7 7h10a5 5 0 0 1 0 10H7A5 5 0 0 1 7 7M7 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4M17 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4"/>',
+  tur: '<path d="M9 15l1-6 3-2h5l3 4v4zM9.700 11H2M7 18.500h15"/>',
+  gun: '<path d="M2 10.500h4v3H2zM6 9.500h4v5H6zM10 10.500h12v3H10z"/>',
+  arm: '<path d="M12 3l7.500 3v5c0 5-3.500 8-7.500 10-4-2-7.500-5-7.500-10V6z"/>',
+  add: '<path d="M4 4h16v16H4zM12 8v8M8 12h8"/>',
+  crew: '<path d="M7 10V8.500a5 5 0 0 1 10 0V10zM8.500 10v1a3.500 3.500 0 0 0 7 0v-1M4.500 21a7.500 6 0 0 1 15 0"/>',
+  stat: '<path d="M5 20v-6M12 20V5M19 20v-9"/>',
+  mods: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/>',
+  swap: '<path d="M4 8h15l-4-4M20 16H5l4 4"/>',
+  done: '<path d="M5 12.500l5 5 9.500-11"/>',
   sliders: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M8 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5"/>',
 };
 // puts icon k into a button; name is what it does, for screen readers (translated by i18n.js)

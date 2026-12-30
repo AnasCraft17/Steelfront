@@ -3,6 +3,15 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 194, title: "Kendaraan derek dan misi pengawalan", items: [
+    "Dua kendaraan baru: Bergepanzer IV (derek 2 ton, bilah depan) dan half-track Sd.Kfz. 9/1 (derek putar 6 ton, empat kaki penyangga). Keduanya membawa MG 34 untuk membela diri.",
+    "Dereknya berfungsi: pasang, putar, naikkan lengan, angkat mesin, peti, dan turret yang terlepas, lalu ganti mesin tank sekutu yang rusak.",
+    "Tarik tank rusak ke markas dengan kabel untuk mendapat XP dan Kr. Bisa dicoba di Jelajah bebas.",
+    "Mode baru Kawal kendaraan derek: lindungi derek yang menarik tank rusak, atau kendarai sendiri dereknya.",
+    "Bengkel punya tab Derek: panjang lengan, kekuatan derek, kekuatan winch, dan jenis bilah.",
+    "Tampilan bengkel lebih sederhana: bagian tank dipilih lewat ikon di sisi panel, dan pilihan model punya halaman sendiri.",
+    "Jumlah peluru senapan mesin di tombol TEMBAK tidak lagi tertutup gambar peluru.",
+  ] },
   { id: 193, title: "Mata kru diperbaiki, sarung tangan hitam", items: [
     "Mata kru dibuat ulang: iris dan pupil lebih jelas, kelopak tidak lagi sayu, ada bulu mata dan alis, serta lubang balaclava lebih rapi.",
     "Semua kru kini memakai sarung tangan kulit hitam. Helm dan topi juga tetap rapi saat dilihat dari jauh.",

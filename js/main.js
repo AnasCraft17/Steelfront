@@ -20,6 +20,9 @@ import { World, rayAABB } from './world.js';
 import { FX } from './fx.js';
 import { manned, coveredBy } from './relief.js';
 import { Audio, VROLE } from './audio.js';
+import { Recovery } from './recovery.js';
+import { RecoPanel } from './recopanel.js';
+import { Rescue } from './rescue.js';
 import { Tank, prepareModelB, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, S as MS, wrap, splitRack, RACK_READY, RACK_HULL, HULL_STAGE1, collideTanks } from './tank.js';
 // shop: equipment bought with credits; a battle takes up to `take` of each on top of the standard kit
 const SHOP = [
@@ -93,6 +96,7 @@ const MODES = [
   { id: 'free', name: 'Jelajah bebas', desc: 'Tanpa musuh. Kendarai ke mana saja, uji fisika dan hancurkan lingkungan.' },
   { id: 'combat', name: 'Misi tempur', desc: 'Pertempuran cepat: empat tank musuh menyerang dari arah acak.' },
   { id: 'b10', name: '10 vs 10', desc: 'Pertempuran dua tim. Kursi kosong diisi AI. Setiap peserta punya 3 kesempatan, dan Anda memilih tank untuk tiap kesempatan.' },
+  { id: 'rescue', name: 'Kawal kendaraan derek', desc: 'Lindungi Bergepanzer IV atau Sd.Kfz. 9/1 yang menarik tank rusak sampai ke markas. Bila Anda sendiri mengendarai kendaraan derek, Anda yang menarik dan dua sekutu mengawal.' },
   { id: 'survival', name: 'Bertahan hidup', desc: 'Gelombang musuh tanpa akhir, makin banyak tiap gelombang.' },
   { id: 'test', name: 'Tes suspensi', desc: 'Peta khusus lintasan uji suspensi: gelombang, gundukan, tangga, batang kayu, lompatan, tanjakan 20–40°.' },
   { id: 'range', name: 'Lapangan tembak', desc: 'Peta khusus uji tembak armor: semua jenis tank sebagai target, jarak 100–2000 m, sudut 0–180°.' },
@@ -181,10 +185,10 @@ class Game {
     this.ballistics = new Ballistics(this);
     this.smokes = new Smokes(this);
     this.input = new Input(canvas);
-    this.hudEdit = new HudEditor(this.input);
+    this.hudEdit = new HudEditor(this.input); this.recoPanel = new RecoPanel(this);
     this.coop = new Coop(this);
     this.parts = new LooseParts(this); this.casings = new Casings(this);
-    this.support = new Support(this);
+    this.support = new Support(this); this.recovery = new Recovery(this);
     this.hud = new HUD(this); this.hud.buildMinimap(this.terrain);
     this.hitCam = new HitCam(this);
     this.coarse = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
@@ -586,6 +590,7 @@ class Game {
   clearTanks() {
     for (const t of this.tanks) t.dispose(); this.parts.clear(); this.casings.clear();
     for (const id of [...this.audio.loops.keys()]) if (!id.startsWith('amb')) this.audio.stopLoop(id);
+    if (this.recovery) this.recovery.clear(); this.rescue = null;
     if (this.smokes) { this.smokes.clear(); this.fx.fires = this.fx.fires.filter(f => f.kind !== 'screen'); } // (no smoke left over from the last round)
     this.tanks = []; this.ais = []; this.player = null; this.ballistics && (this.ballistics.list.forEach(p => p.tracer && this.fx.removeTracer(p.tracer)), this.ballistics.list = []);
     this.spotted.clear();
@@ -608,9 +613,9 @@ class Game {
   // The modes whose enemies arrive in waves, or that fill two teams: every type of vehicle is built behind the loading
   // screen, one per frame, instead of stopping the battle when the first of its kind drives in.
   foeTypes() { return Object.keys(BP_PRESETS).filter(k => !NO_AI.includes(k)); }
-  hasWaves(mode, idx = 0) { return mode === 'survival' || mode === 'coop' || mode === 'b10' || mode === 'pvp10' || (mode === 'campaign' && !!(MISSIONS[idx] && MISSIONS[idx].waves)); }
+  hasWaves(mode, idx = 0) { return mode === 'survival' || mode === 'rescue' || mode === 'coop' || mode === 'b10' || mode === 'pvp10' || (mode === 'campaign' && !!(MISSIONS[idx] && MISSIONS[idx].waves)); }
   async prepare(mode, idx) {
-    const l = this.hasWaves(mode, idx) ? this.foeTypes().filter(id => !this.readyTypes.has(id)) : []; if (!l.length) return;
+    const l = this.hasWaves(mode, idx) ? [...(mode === 'rescue' ? ['bergepz4', 'sdkfz9'] : []), ...this.foeTypes()].filter(id => !this.readyTypes.has(id)) : []; if (!l.length) return;
     const el = $('boot'); el.classList.remove('hidden');
     for (let i = 0; i < l.length; i++) { progress((i + 0.5) / l.length * 0.99, 'Menyiapkan kendaraan tempur…'); await nextFrame(); this.readyModel(l[i]); }
     el.classList.add('hidden');
@@ -686,6 +691,7 @@ class Game {
     // four match-ups. Never a random spot (that could be on a river bank or in a field of trees).
     let foe = null;
     if (mode === 'combat') { const [a, b] = COMBAT_BASES[Math.floor(Math.random() * COMBAT_BASES.length)]; const p = this.spawnSpot(a[0], a[1]); ps = [p.x, p.z, Math.atan2(b[0] - p.x, b[1] - p.z)]; foe = b; }
+    this.rescue = mode === 'rescue' ? new Rescue(this, COMBAT_BASES) : null; if (this.rescue) ps = this.rescue.start;
     if (mode === 'survival' || mode === 'coop') ps = LAYOUT ? [...LAYOUT.START.survival, Math.PI] : [-40, 260, Math.PI];
     if (ten || (CI && CI.b10)) this.b10 = new Battle10(this, !!CI);
     if (mode === 'pvp') { const b = this.teamBase(0, 0, this.artyChosen()); ps = [b.x, b.z, b.yaw]; }
@@ -701,6 +707,7 @@ class Game {
       this.targets = [[180, 512], [30, 528], [-170, 515], [-470, 525]].map(([x, z]) => this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }));
       this.objective = () => `Target tersisa: ${this.tanks.filter(t => t.team === 1 && t.alive).length}/4 · amunisi tak terbatas`;
     } else if (mode === 'free') this.objective = () => '';
+    else if (mode === 'rescue') { this.rescue.begin(); this.objective = () => this.rescue ? this.rescue.text() : ''; }
     else if (mode === 'test' || mode === 'range') { this.test = new TestMode(this, mode === 'test' ? 'susp' : 'range'); this.test.start(); this.objective = () => mode === 'test' ? '' : 'Amunisi tak terbatas'; }
     else if (mode === 'sbox') this.objective = () => `Mabar sandbox · ${1 + this.coop.peers.size} pemain · bebas saling uji tembak`;
     else if (mode === 'combat') {
@@ -850,6 +857,8 @@ class Game {
     else if (P.ammo[k] > 0 || P.loaded === k) { P.selAmmo = k; this.msg('Peluru berikut: ' + AMMO[k].full, 1.4); this.crewVoice(k === 'APFSDS' && P.M.design && P.M.design.stats.keName === 'AP' ? 'sel_AP' : 'sel_' + k); }
     this.audio.click();
   }
+  reward(xp, cr) { CFG.profile.xp += xp; CFG.profile.cr = (CFG.profile.cr || 0) + cr; save(); }
+  inMap(x, z) { return Math.abs(x) < HALF - 160 && Math.abs(z) < HALF - 160; }
   enemiesAlive() { return this.tanks.filter(t => t.team === 1 && t.alive).length; }
   spawnWave(n, defs) {
     const P = this.player;
@@ -889,7 +898,7 @@ class Game {
     if (this.ended || this.mode === 'coopc') return;
     if (this.b10) return;
     if (this.mode === 'pvp') { const S = this.pvpState; if (this.clock >= S.end) this.pvpEnd(S.score[0] > S.score[1] ? 0 : S.score[1] > S.score[0] ? 1 : -1); return; }
-    const P = this.player;
+    const P = this.player; if (this.rescue) this.rescue.update(dt);
     if (this.mode === 'combat' || (this.mode === 'campaign' && !this.waveDefs)) {
       if (this.enemiesAlive() === 0 && P.alive) { this.ended = true; this.msg('Misi berhasil', 3); setTimeout(() => this.finish(true), 2500); }
     }
@@ -1037,7 +1046,9 @@ class Game {
         case 'rkt': if (P.ln) P.lnFire(P.ln.aim || this.aimPoint); break;
         case 'reload': if (P.M.noGun) break; P.manualReload(); this.msg('Isi ulang: ' + AMMO[P.selAmmo].name, 1.5); break;
         case 'engine': P.toggleEngine(); break;
-        case 'spade': if (!P.spade || !P.alive) break; { const dn = P.toggleSpade(); this.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.2, own: true }); this.msg(dn ? 'Kaki penahan turun · kendaraan tidak bisa jalan' : 'Kaki penahan naik', 2); } break;
+        case 'tow': this.recovery.towKey(P); break; case 'grab': this.recovery.hookKey(P); break;
+        case 'blade': if (P.rc && P.rc.A.blade && P.alive) { P.rc.bladeWant = !P.rc.bladeWant; this.audio.sfx('metal_fall', null, { vol: 0.16, rate: 0.8, own: true }); } break;
+        case 'spade': if (P.rc) { this.recovery.toggleCrane(P); break; } if (!P.spade || !P.alive) break; { const dn = P.toggleSpade(); this.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.2, own: true }); this.msg(dn ? 'Kaki penahan turun · kendaraan tidak bisa jalan' : 'Kaki penahan naik', 2); } break;
         case 'cmd': if (!P.lid || !P.alive) break; if (!cmdAlive(P)) { this.msg('Komandan KO', 1.5); break; } P.cmdIn = !P.cmdIn; this.spotT = 0; this.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.5, own: true }); this.msg(P.cmdIn ? 'Komandan masuk · pantauan peta normal' : 'Komandan keluar · pantauan peta lebih luas', 2); break;
         case 'gearUp': if (P.manual) P.shift(1); break;
         case 'gearDown': if (P.manual) P.shift(-1); break;
@@ -1046,7 +1057,7 @@ class Game {
         case 'repair': { const r = P.startRepair(); if (r === 'ok') this.crewVoice('repair'); if (r !== 'ok') this.msg({ habis: 'Repair kit habis', utuh: 'Tidak ada yang rusak', sedang: 'Perbaikan sedang berjalan', mati: 'Tank sudah hancur' }[r], 1.5); break; }
       }
     }
-    if (!P || this.paused) return;
+    if (!P || this.paused) return; if (this.recoPanel) this.recoPanel.update();
     const d = I.driveOut;
     const own = P.M.hullTurn && P.alive && Math.abs(d.x) < 0.1 && Math.abs(d.y) < 0.1, face = () => { const e = Math.atan2(Math.sin(P.aimYaw - P.yaw), Math.cos(P.aimYaw - P.yaw)); P.input.steer = Math.abs(e) < 0.012 ? 0 : THREE.MathUtils.clamp(-(e * 2.2 + (P.yawRate || 0) * 0.7), -1, 1); }; // (a gun fixed in the hull: standing still, the vehicle turns itself to the aim)
     if (this.view === 'free' || this.view === 'arty') { P.input.throttle = 0; P.input.steer = 0; }
@@ -1492,7 +1503,7 @@ class Game {
     for (const id of ['hud', 'ctl', 'touch', 'hitCam']) $(id).classList.add('hidden'); this.input.enabled = false;
     this.input.resetStick && this.input.resetStick();
     this.openGarage(); this.workshop.show();
-    $('garageBack').classList.add('hidden'); // only "back to the battlefield" leads out, not to the menu
+    // only "back to the battlefield" leads out, not to the menu
     $('wsBack').textContent = '← Kembali ke medan';
   }
   closeWorkshopInGame(ended) {
@@ -1530,7 +1541,7 @@ class Game {
   }
   // the battle ended (online) while the player was still building
   leaveWorkshop() { if (!this.wsInGame) return; this.workshop.open = false; this.wsOpen = false; $('wsPanel').classList.add('hidden'); $('garagePanel').classList.remove('hidden'); $('wsBtn').classList.remove('hidden'); this.closeWorkshopInGame(true); }
-  closeGarage() { if (this.wsOpen) { this.wsOpen = false; this.workshop.open = false; $('wsPanel').classList.add('hidden'); $('garagePanel').classList.remove('hidden'); $('wsBtn').classList.remove('hidden'); } this.gBushMode = this.gBushAdd = false; this.gBushSel = null; this.audio.bgm('menu'); this.inGarage = false; this.setInspect('normal'); $('garageUI').classList.add('hidden'); this.showScreen('scrMain'); }
+  closeGarage() { if (this.wsOpen) { this.wsOpen = false; this.workshop.open = false; this.workshop.frame(false); this.workshop.histUI(); $('wsPanel').classList.add('hidden'); $('garagePanel').classList.remove('hidden'); $('wsBtn').classList.remove('hidden'); } this.gBushMode = this.gBushAdd = false; this.gBushSel = null; this.audio.bgm('menu'); this.inGarage = false; this.setInspect('normal'); $('garageUI').classList.add('hidden'); this.showScreen('scrMain'); }
   // the kinds of rocket the chosen Katyusha's launcher takes (one kind: just what it fires)
   drawRockets() {
     let e = $('rkChips'); if (!e) { e = document.createElement('div'); e.id = 'rkChips'; $('modelChips').after(e); }
@@ -1734,6 +1745,7 @@ class Game {
       // physics sub-steps
       const steps = Math.max(1, Math.ceil(simDt / (1 / 60))); const h = simDt / steps;
       for (let s = 0; s < steps; s++) { this.midStep = s < steps - 1; for (const t of this.tanks) if (!t.puppet) t.update(h); this.tankCollisions(); }
+      this.recovery.update(simDt);
       this.ballistics.update(simDt); this.smokes.update(simDt); if (this.running) this.support.update(simDt);
       this.world.update(simDt);
       if (this.trackMarks) this.trackMarks.update(this.tanks, simDt);

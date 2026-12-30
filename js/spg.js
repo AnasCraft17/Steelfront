@@ -4,8 +4,9 @@
 import * as THREE from 'three';
 import { buildControls } from './controls.js';
 import { buildCab } from './cabin.js';
+import { HATCH } from './pack-rec.js';
 
-export const HALF_CABS = { m3: 'M3', m3a1: 'M3A1', m2: 'M2', sdkfz8: 'Sd.Kfz. 8 lapis baja' };
+export const HALF_CABS = { m3: 'M3', m3a1: 'M3A1', m2: 'M2', sdkfz8: 'Sd.Kfz. 8 lapis baja', sdkfz9: 'Sd.Kfz. 9/1 derek' };
 const V = (x, y, z) => new THREE.Vector3(x, y, z), D2R = Math.PI / 180;
 const LEATHER = [0.12, 0.062, 0.032], CANVAS = [0.1, 0.105, 0.055];
 
@@ -28,6 +29,7 @@ export function tools(q) {
 // where the machine gun stands: a pedestal in the troop compartment (M3), the ring over the front right seat (M3A1), or the rail
 // round the compartment (M2). r: how far ahead of its axis the gun sits
 export function mgPlace(cab, D, tz, F) {
+  if (cab === 'bergepz4') return { kind: 'hatch', x: HATCH.x, z: tz, y: D + 0.56, r: HATCH.r }; if (cab === 'sdkfz9') return { kind: 'hatch', x: 0, z: F - 3.7, y: D + 1.48, r: 0.36 }; // a ring: over the hatch in the planks; between cab and crane
   if (cab === 'm3a1') return { kind: 'ring', x: -0.44, z: F - 2.5, y: D + 1.44, r: 0.4 };
   if (cab === 'm2') return { kind: 'rail', x: 0, z: F - 3.0, y: D + 1.16, r: 0.1 };
   return { kind: 'post', x: 0, z: tz, y: D + 1.26, r: 0 };

@@ -70,7 +70,7 @@ export class HUD {
     // the two triggers: the round in the breech, the time until the next one
     const mgun = !!P.M.mgun, ready = mgun ? P.mgAmmo > 0 && P.alive : !!P.loaded && P.canFire(), left = mgun || P.loaded ? 0 : Math.max(0, P.reloadT || 0), pic = this.shellPic(P.loaded || P.loading || P.selAmmo), f = mgun ? 1 - Math.min(1, P.mgHeat) : P.loaded ? 1 : left > 0 ? 1 - left / P.reloadDuration() : 0;
     for (const k of ['fire', 'fire2']) { const e = B[k]; if (!e) continue; const q = e._q || (e._q = { img: e.querySelector('img'), b: e.querySelector('b'), rl: e.querySelector('.rl') });
-      e.classList.toggle('rdy', ready); e.classList.toggle('hot', mgun && P.mgHeat > 0.7); if (q.src !== pic) q.img.src = q.src = pic; const t = mgun ? String(P.mgAmmo) : left > 0 ? left.toFixed(1) : ''; if (q.t !== t) q.b.textContent = q.t = t; const d = Math.round(f * 100) + ' 200'; if (q.d !== d) q.rl.setAttribute('stroke-dasharray', q.d = d); }
+      e.classList.toggle('rdy', ready); e.classList.toggle('hot', mgun && P.mgHeat > 0.7); e.classList.toggle('mgm', mgun); if (q.src !== pic) q.img.src = q.src = pic; const t = mgun ? String(P.mgAmmo) : left > 0 ? left.toFixed(1) : ''; if (q.t !== t) q.b.textContent = q.t = t; const d = Math.round(f * 100) + ' 200'; if (q.d !== d) q.rl.setAttribute('stroke-dasharray', q.d = d); }
     // the rounds
     for (const k of AMMO_ORDER) {
       const b = this.shellEls[k]; if (P.M.noGun) { b.style.display = 'none'; continue; } b.style.display = hw && k !== 'HE' && (k !== 'SMOKE' || P.M.rocket) ? 'none' : '';

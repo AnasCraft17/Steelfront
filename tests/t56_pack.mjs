@@ -1,11 +1,12 @@
 // Vehicles traced from blueprints (js/pack*.js): each builds, keeps its values, weighs about what it weighed, has its crew and stands in its class,
 // survives every limit of the workshop, drives and fires. Run: node tests/t56_pack.mjs [id]
 // (all at once: every fifth limit on each vehicle, all of them between the vehicles; with an id: every limit on that one)
+// (the Bergepanzer IV has no turret: t60_recovery.mjs)
 import { setup } from './harness.js';
 const { game } = await setup(), { Tank } = await import('../js/tank.js'), B = await import('../js/builder.js'), P = await import('../js/pack.js'), { classOf } = await import('../js/classes.js');
 let bad = 0, n = 0; const ok = (c, m) => { if (!c) { bad++; console.log('BAD', m); } };
-const REAL = { tiger1: 57, hetzer: 16, sturmtiger: 65, jagdtiger: 72, brummbar: 28, maus: 188, stug3g: 24, pz3n: 23, pz4j: 25, sturer: 35, lefh39h: 12.5, puma: 11.7, churchill: 40, cromwell: 28, m6: 57, m36: 28.6, is3: 46, su100: 31.6 }, ids = process.argv[2] ? [process.argv[2]] : Object.keys(P.PACK);
-ok(Object.keys(P.PACK).every(id => REAL[id]), 'a weight for every vehicle');
+const REAL = { tiger1: 57, hetzer: 16, sturmtiger: 65, jagdtiger: 72, brummbar: 28, maus: 188, stug3g: 24, pz3n: 23, pz4j: 25, sturer: 35, lefh39h: 12.5, puma: 11.7, churchill: 40, cromwell: 28, m6: 57, m36: 28.6, is3: 46, su100: 31.6 }, ids = process.argv[2] ? [process.argv[2]] : Object.keys(P.PACK).filter(k => !P.PACK[k].nt);
+ok(Object.keys(P.PACK).every(id => REAL[id] || P.PACK[id].nt), 'a weight for every vehicle');
 const check = (bp, tag) => { n++; let V; try { V = B.builderModel(B.sanitizeBP(bp)); } catch (e) { ok(false, tag + ' ' + e.stack.slice(0, 400)); return null; }
   for (const k in V.parts) for (const { geo } of V.parts[k].geos) for (const a of ['position', 'normal']) ok(geo.attributes[a].array.every(Number.isFinite), `${tag} ${k} ${a}`);
   for (const m of V.prof.modules) ok([...m.min, ...m.max].every(isFinite) && m.min.every((v, i) => v < m.max[i]), tag + ' module ' + m.id); return V; };

@@ -1,5 +1,6 @@
 // Tank: model splitting (hull / turret / mantlet / barrel / wheels / tracks), vehicle physics,
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
+import { setupReco } from './recovery.js';
 import { shotOf } from './rounds.js';
 import { holdST, setupST, soundST } from './stload.js';
 import { crewStep, freshCrew, backAtPost, manned, loadFactor, turretFactor, driveFactor } from './relief.js';
@@ -944,7 +945,7 @@ export class Tank {
     if (model.parts.rocket) { const P = model.parts.rocket, q = P.geos[0], m = q.mat.clone(); this.mats.push({ m, mi: 8, base: q.mat.color.clone(), track: true });
       const I = this.rocketMesh = new THREE.InstancedMesh(q.geo, m, P.pos.length), X = new THREE.Matrix4(); P.pos.forEach((v, i) => I.setMatrixAt(P.pos.length - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; this.barrelRecoil.add(I); }
-    this.gunElev = 0; setupRams(this, mk); setupReload(this, model, mk); setupST(this, model, mk); // ejection port, the howitzer's breech
+    this.gunElev = 0; setupRams(this, mk); setupReload(this, model, mk); setupST(this, model, mk); setupReco(this, model, mk); // ejection port, the howitzer's breech
     this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil }; setupHatch(this, mk); setupCab(this, mk); this.crewV = new CrewView(this); putNumber(this, model);
     // a rocket launcher added to the tank: on the turret (turns with it) or on the hull (turns by itself), raised about its trunnions
     this.smkN = this.M.smokeL ? 2 : 0; this.smkCd = 0; this.hurt = false; // smoke grenades: salvoes left, wait (smokes.js); hurt: just hit (read by the AI)
@@ -1061,6 +1062,7 @@ export class Tank {
   // the player lets the rear support down himself, or takes it up again (then it stays up until he wants it, or lays the gun from above)
   toggleSpade() { const dn = this.deployWant && !this.spadeOff || this.spadeMan; this.spadeMan = !dn; this.spadeOff = !!dn; return !dn; }
   deployUpdate(dt) {
+    if (this.rc && this.rc.up > 0 && !this.rc.net) { this.input.throttle = this.input.steer = 0; this.input.brake = true; } // (the crane is up: it stands)
     if (!this.M.howitzer) return;
     const turn = this.artyTurn(dt); if (turn && !this.spade) this.deploy = 0;
     const want = this.down = (this.deployWant && !this.spadeOff || this.spadeMan) && this.alive && !turn, still = Math.abs(this.v) < 0.4 && !this.airborne;
@@ -1180,6 +1182,7 @@ export class Tank {
       const rr0 = surf.rr * (dv0 === 'wheel' ? (soft ? 1.25 : 0.4) : dv0 === 'half' ? (soft ? 1.1 : 0.7) : 1);
       let res = (rr0 + (CLIMB_RR - rr0) * dig) * W * 0.5 + (depth > 0 ? v * v * 900 * Math.min(depth, 1.5) : 0); const r1 = res;
       if (this.modules['track' + (key === 'vL' ? 'L' : 'R')].hp <= 0) res += W * 0.25; // dragging a broken track
+      if (this.towF) res += this.towF * 0.5; // the wreck on the cable
       if (brakeOn || (Math.abs(c) < 0.02 && Math.abs(thr) < 0.05 && !steer)) res += 0.85 * surf.mu * W * 0.5 * brakeK;
       this.beltF[key] = (f - Fg - Math.sign(v) * (res - r1)) / hm; // what the sprocket hauls on the belt with (engine, steering, brakes), per mass
       // resistance opposes motion; static when nearly stopped
@@ -1255,7 +1258,7 @@ export class Tank {
     for (const ct of c) {
       const o = ct.obj;
       if (ct.kind === 'tree') {
-        if (sp > 0.8) { w.fellTree(o, this.forward.multiplyScalar(Math.sign(this.v) || 1)); this.vL *= 0.93; this.vR *= 0.93; continue; }
+        const pl = this.ploughing && this.v > 0; if (sp > (pl ? 0.2 : 0.8)) { w.fellTree(o, this.forward.multiplyScalar(Math.sign(this.v) || 1)); this.vL *= pl ? 0.985 : 0.93; this.vR *= pl ? 0.985 : 0.93; continue; }
         touching = true;
         if (push && (this.treePush = (this.treePush || 0) + dt) > 1.0) { this.treePush = 0; w.fellTree(o, new THREE.Vector3(o.x - this.pos.x, 0, o.z - this.pos.z)); this.shake && this.shake(0.15); continue; }
       }
@@ -1263,8 +1266,8 @@ export class Tank {
       else if (ct.kind === 'pole') { o.knock(this.forward.multiplyScalar(Math.sign(this.v) || 1)); this.vL *= 0.97; this.vR *= 0.97; continue; } // street light / traffic sign
       else if (ct.kind === 'car') { w.blowCar(o, true); this.vL *= 0.85; this.vR *= 0.85; this.shake(0.3); continue; }
       else if (ct.kind === 'block') {
-        const dmg = sp * 38 * (this.mass / 62000);
-        if (sp > 1.8 && w.damageBlock(o, dmg, this.forward)) { this.vL *= 0.86; this.vR *= 0.86; this.shake(0.25); if (this.isPlayer) this.game.audio.crumble(new THREE.Vector3(o.x, o.y, o.z), 'concrete'); continue; }
+        const pl = this.ploughing && this.v > 0, dmg = sp * 38 * (this.mass / 62000) * (pl ? 5 : 1);
+        if (sp > (pl ? 0.8 : 1.8) && w.damageBlock(o, dmg, this.forward)) { this.vL *= 0.86; this.vR *= 0.86; this.shake(0.25); if (this.isPlayer) this.game.audio.crumble(new THREE.Vector3(o.x, o.y, o.z), 'concrete'); continue; }
       }
       // solid: push out and kill velocity into the obstacle
       this.pos.x += ct.nx * ct.pen; this.pos.z += ct.nz * ct.pen;
@@ -2108,7 +2111,7 @@ export class Tank {
       }
       // machine gun on the running gear: each round chews the exposed track links / pins a little (~70 rounds
       // break a track, i.e. about one heat cycle of the coax); skirts and armour still stop it
-      const hmg = A.kind === 'MG' && !!(proj.owner && proj.owner.M.mgun); // a .50 cal: goes through thin plates
+      const hmg = A.kind === 'MG' && !!(proj.owner && proj.owner.M.mgun && !proj.owner.M.reco); // a .50 cal: goes through thin plates
       if (A.kind === 'MG' && pl.type === 'ext' && (pl.module === 'trackL' || pl.module === 'trackR')) {
         const m = this.modules[pl.module], was = m.hp; this.game.fx.sparks(point, 6, h.nW);
         if (was > 0) { this._mgHit = true; this.damageModule(pl.module, 1.4 + Math.random() * 0.4, report); this._mgHit = false; }
@@ -2395,8 +2398,13 @@ export class Tank {
     if (this.isPlayer) { this.game.msg(auto ? 'Pemadam otomatis (Halon) aktif' : 'Api dipadamkan', 2); this.game.crewVoice && this.game.crewVoice('fireout', 600); }
     return true;
   }
+  // the vehicle to be escorted holds out against a few hits that would have destroyed it (rescue.js): its crew patches it up
+  spare() {
+    if (!(this.tough > 0)) return false; const now = this.game.clock || 0; if (now < (this.toughT || 0)) return true; this.toughT = now + 2; if (--this.tough <= 0) return false;
+    if (this.fire) { this.fire.fx.ttl = 0; this.fire = null; } for (const m of Object.values(this.modules)) m.hp = Math.max(m.hp, 70); this.finishRepair(); this.engineOn = true; return true;
+  }
   cookOff(catastrophic) {
-    if (this.catastrophic) return;
+    if (this.catastrophic || this.spare()) return;
     this.catastrophic = catastrophic;
     const p = this.root.position.clone().add(new THREE.Vector3(0, 2, 0));
     this.game.fx.explosion(p, 3.5); this.game.audio.tankDeath(p, true); this.deathSnd = true;
@@ -2560,7 +2568,7 @@ export class Tank {
     SKIRT_IDS.forEach((id, i) => { if (m & (4 << i)) this.detachSkirt(id); });
   }
   knockOut(reason) {
-    if (!this.alive) return;
+    if (!this.alive || this.spare()) return;
     this.alive = false; this.knocked = true; this.knockReason = reason; this.engineOn = false;
     for (const e of this.mats) e.m.color.multiplyScalar(0.28);
     if (!this.fire) this.game.fx.fire(this.body, new THREE.Vector3(0, 2.2, -1), 60, 1.6);

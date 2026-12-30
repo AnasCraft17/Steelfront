@@ -34,7 +34,7 @@ export class AI {
       this.thinkT = 0.4 + Math.random() * 0.2;
       // nearest enemy
       let best = null, bd = 1e9;
-      for (const o of g.tanks) { if (o.team === t.team || !o.alive) continue; const d = o.pos.distanceTo(t.pos); if (d < bd) { bd = d; best = o; } }
+      for (const o of g.tanks) { if (o.team === t.team || !o.alive) continue; const d = o.pos.distanceTo(t.pos) * (g.rescue && g.rescue.tug === o ? 0.5 : 1); if (d < bd) { bd = d; best = o; } }
       const mk = g.support && g.support.foe(t); if (mk) { best = mk; bd = mk.pos.distanceTo(t.pos); } // (an enemy marked by a player of the team)
       this.target = best;
       if (best) {
@@ -60,7 +60,8 @@ export class AI {
         if (veil && !wasV) { this.veilAge = 0; this.guess = null; this.guessT = 0; this.blindShots = Math.random() < 0.4 ? 1 : 0; } if (veil) this.veilT = 6;
       }
     }
-    const tgt = this.target; if (this.smoked) this.veilAge += dt; else if (this.veilT > 0) this.veilT -= dt;
+    // nobody to fight: a vehicle on its way home, or one that keeps with a team mate, drives on all the same
+    const foe = this.target, tgt = foe || (this.passive && this.home ? { pos: this.home } : this.help ? { pos: this.help.t.pos } : null); if (!foe) this.los = false; if (this.smoked) this.veilAge += dt; else if (this.veilT > 0) this.veilT -= dt;
     // own smoke launchers: thrown when the tank has just been hit, then it backs away
     if (t.hurt) { t.hurt = false; if (tgt && !this.passive && g.smokes && !this.smoked && Math.random() < 0.6 && g.smokes.use(t) === 'ok' && !this.static) this.reverseT = 2.5; }
     // ---------------- movement ----------------
@@ -121,7 +122,7 @@ export class AI {
       throttle = speed * Math.max(0.15, Math.cos(err));
       if (Math.abs(err) > 1.2 && speed > 0) throttle = 0.1;
       // among the blocks: slowly up to a crossing and onto it, and never faster than the next corner allows
-      slow = LAYOUT && !!goal && t.v > (this.align || this.near ? 3 : this.crossing ? 7 : this.way && this.way.cross ? 5 : Math.abs(err) > 0.3 ? 5 : 11);
+      slow = (LAYOUT || this.vmax) && !!goal && t.v > Math.min(this.vmax || 99, this.align || this.near ? 3 : this.crossing ? 7 : this.way && this.way.cross ? 5 : Math.abs(err) > 0.3 ? 5 : LAYOUT ? 11 : 99);
       if (slow) throttle = 0;
       // stuck detection
       if (speed > 0.3 && Math.abs(t.v) < 0.4) this.stuckT += dt; else this.stuckT = Math.max(0, this.stuckT - dt);
@@ -144,12 +145,12 @@ export class AI {
       // keep inside the map
       if (Math.abs(t.pos.x) > HALF - 120 || Math.abs(t.pos.z) > HALF - 120) { const e = wrap(Math.atan2(-t.pos.x, -t.pos.z) - t.yaw); steer = THREE.MathUtils.clamp(-e * 2, -1, 1); throttle = 0.6; }
     }
-    let halt = false; if (this.route) [throttle, steer, halt] = this.route(t); // convoy on the shooting range
+    let halt = !!this.hold || !foe && !this.passive && !!this.help && this.help.t.pos.distanceTo(t.pos) < 45; if (halt) throttle = steer = 0; if (this.route) [throttle, steer, halt] = this.route(t); // convoy on the shooting range
     if (t.repairing > 0) throttle = steer = 0; // (the crew works outside)
     if (t.v < -0.05 && t.M.drive && t.M.drive !== 'track') steer = -steer; // wheels: reversing, the nose goes the other way
     inp.throttle = throttle; inp.steer = steer; inp.brake = halt || slow || (throttle === 0 && !steer);
     // ---------------- gunnery ----------------
-    if (!tgt || this.passive) { t.aimYaw = t.yaw + t.turretYaw; return; }
+    if (!foe || this.passive) { t.aimYaw = t.yaw + t.turretYaw; return; }
     // a camouflaged target that is not in sight: the gun points at where it was last seen, or stays put
     if (!this.los && this.hiddenBy) { if (this.lastSeen) t.aimYaw = Math.atan2(this.lastSeen.x - t.pos.x, this.lastSeen.z - t.pos.z); else t.aimYaw = t.yaw + t.turretYaw; return; }
     const from = t.muzzleWorld(tmpA.clone());
@@ -198,7 +199,7 @@ export class AI {
     const p = this.goPos; this.goPos = t.pos.clone(); if (this.los || !p || p.distanceTo(t.pos) > 12) return;
     for (let i = 0; i < 12; i++) { const a = Math.random() * 6.283, r = 60 + Math.random() * 60, x = t.pos.x + Math.sin(a) * r, z = t.pos.z + Math.cos(a) * r; if (this.blocked(x, z)) continue; this.detour = new THREE.Vector3(x, 0, z); this.detourT = 14; this.strafe = -this.strafe; break; }
   }
-  friendAhead(yaw, far) { const t = this.t, s = Math.sin(yaw), c = Math.cos(yaw); if (!this.g.b10) return false;
+  friendAhead(yaw, far) { const t = this.t, s = Math.sin(yaw), c = Math.cos(yaw); if (!this.g.b10 && !this.g.rescue) return false;
     return this.g.tanks.some(o => { if (o === t || o.team !== t.team || !o.alive) return false; const x = o.pos.x - t.pos.x, z = o.pos.z - t.pos.z, d = x * s + z * c; return d > 0 && d < far && Math.abs(x * c - z * s) < 3.5; }); }
   // water a tank must not drive into: deeper than 0.8 m (the ford is ~0.5 m; a tank drowns past 1.2 m)
   wet(x, z) { return this.g.world.groundAt(x, z, 50) < WATER_Y - 0.8; }
@@ -216,7 +217,7 @@ export class AI {
   blocked(x, z) {
     const g = this.g;
     if (this.wet(x, z)) return true;
-    if (g.b10 && !this.crossing) for (const o of g.tanks) if (o !== this.t && o.alive && o.team === this.t.team && Math.abs(o.v) < 2 && Math.hypot(o.pos.x - x, o.pos.z - z) < 5.5) return true; // go round a standing team mate instead of shoving it along
+    if ((g.b10 || g.rescue) && !this.crossing) for (const o of g.tanks) if (o !== this.t && o.alive && o.team === this.t.team && Math.abs(o.v) < 2 && Math.hypot(o.pos.x - x, o.pos.z - z) < 5.5) return true; // go round a standing team mate instead of shoving it along
     const h0 = g.world.groundAt(this.t.pos.x, this.t.pos.z, this.t.y + 1), h1 = g.world.groundAt(x, z, this.t.y + 1);
     if (h1 - h0 > 6) return true;
     for (const b of g.world.queryBlocks(x, z, 3)) if (!b.deck && b.y + b.hy > h1 + 0.8 && Math.abs(b.x - x) < b.hx + 2.2 && Math.abs(b.z - z) < b.hz + 2.2 && b.mat !== 'sandbag') return true;
