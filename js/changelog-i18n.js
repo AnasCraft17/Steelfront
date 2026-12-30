@@ -1,5 +1,8 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Danau pinus menjadi peta utama", "Pine Lake is now the main map", "Сосновое озеро теперь основная карта"],
+  ["Permainan sekarang dimulai di Danau pinus. Lembah sungai dan Kota mati tetap bisa dipilih di menu peta, dan pilihan Anda disimpan.", "The game now starts on Pine Lake. River Valley and Dead City can still be chosen in the map menu, and your choice is kept.", "Игра теперь начинается на Сосновом озере. Речную долину и Мёртвый город по-прежнему можно выбрать в меню карт, и ваш выбор сохраняется."],
+  ["Latihan dan Kampanye tetap di Lembah sungai.", "Training and Campaign stay on River Valley.", "Тренировка и Кампания остаются в Речной долине."],
   ["Bangunan tua dan hanggar baru", "Old buildings and a new hangar", "Старые здания и новый ангар"],
   ["Sebelas bangunan baru di ketiga peta: rumah tua, tiga hanggar, rangka bengkel, pabrik bata runtuh, sekolah hancur, gardu listrik, pabrik beton, dan dua toko.", "Eleven new buildings on all three maps: an old cottage, three hangars, a workshop frame, a ruined brick works, a shattered school, a powerhouse, a concrete plant and two shops.", "Одиннадцать новых зданий на всех трёх картах: старый дом, три ангара, каркас мастерской, разрушенный кирпичный завод, разбитая школа, электростанция, бетонный завод и два магазина."],
   ["Semua hanggar, rangka bengkel, dan gardu listrik bisa dimasuki tank.", "Tanks can drive into all the hangars, the workshop frame and the powerhouse.", "Танк может заехать во все ангары, каркас мастерской и электростанцию."],
