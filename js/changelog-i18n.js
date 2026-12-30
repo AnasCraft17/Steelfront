@@ -1,5 +1,8 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Gedung K17 Project Studio", "K17 Project Studio building", "Здание K17 Project Studio"],
+  ["Satu blok sembilan lantai di kedua peta sekarang menjadi kantor K17 Project Studio: dinding putih dan arang, papan nama di atap, dan logo di kedua sisi.", "One nine-storey block on both maps is now the K17 Project Studio office: white and charcoal walls, a name board on the roof and the logo on both ends.", "Один девятиэтажный дом на обеих картах теперь офис K17 Project Studio: белые и тёмные стены, вывеска на крыше и логотип с двух сторон."],
+  ["Pada malam hari papan nama, logo, dan jendelanya menyala.", "At night its name board, logo and windows are lit.", "Ночью светятся вывеска, логотип и окна."],
   ["Tech tree kendaraan", "Vehicle tech tree", "Дерево техники"],
   ["Menu baru Tech tree: 21 kendaraan dibuka bertahap dengan XP dan kredit dari pertempuran, mulai dari T-34/76 dan M3 half-track.", "New Tech tree menu: 21 vehicles are unlocked step by step with XP and credits from battles, starting with the T-34/76 and the M3 half-track.", "Новое меню «Дерево техники»: 21 машина открывается постепенно за опыт и кредиты из боёв, начиная с Т-34/76 и полугусеничного M3."],
   ["Pemain lama mendapat 2.500 XP dan 12.000 Kr, dan kendaraan yang sedang dipakai tetap terbuka.", "Players from earlier versions get 2,500 XP and 12,000 Kr, and the vehicle in use stays unlocked.", "Игроки прежних версий получают 2500 опыта и 12000 Kr, а используемая машина остаётся открытой."],

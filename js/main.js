@@ -61,6 +61,7 @@ import { Battle10, TIME as TIME10, SIZE as SIZE10, LIVES as LIVES10 } from './ba
 import { Smokes, SMK_SALVOS } from './smokes.js';
 import { begin as techBegin, has as hasTank, openNow } from './tech.js';
 import { TechTree } from './techtree.js';
+import { k17Night } from './k17.js';
 import { CLASSES, classOf, classOfBp, classTabs, foesOf } from './classes.js';
 import { builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, OWNED, bpSlot, plainM1, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
 import { GUNS } from './design.js';
@@ -263,6 +264,7 @@ class Game {
     if (!night && elev < 12) fc.lerp(new THREE.Color(0xb07850).multiplyScalar(0.55 + 0.45 * dayK), 0.45 * (1 - Math.max(0, elev) / 12));
     this.scene.fog.color.copy(fc); this.scene.background = night ? fc : null;
     if (this.roadside) this.roadside.setNight(elev < 3, THREE.MathUtils.clamp((3 - elev) / 7, 0.3, 1)); // street lights on from dusk
+    k17Night(elev < 3, THREE.MathUtils.clamp((3 - elev) / 7, 0.3, 1)); // (as the street lights)
     if (this.skyfx) this.skyfx.setEnv(this.sunDir, elev, this.weather, night);
     this.updateFog();
     this.envDirty = true;

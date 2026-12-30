@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 184, title: "Gedung K17 Project Studio", items: [
+    "Satu blok sembilan lantai di kedua peta sekarang menjadi kantor K17 Project Studio: dinding putih dan arang, papan nama di atap, dan logo di kedua sisi.",
+    "Pada malam hari papan nama, logo, dan jendelanya menyala.",
+  ] },
   { id: 183, title: "Tech tree kendaraan", items: [
     "Menu baru Tech tree: 21 kendaraan dibuka bertahap dengan XP dan kredit dari pertempuran, mulai dari T-34/76 dan M3 half-track.",
     "Pemain lama mendapat 2.500 XP dan 12.000 Kr, dan kendaraan yang sedang dipakai tetap terbuka.",

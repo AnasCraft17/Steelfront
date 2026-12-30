@@ -12,6 +12,7 @@ import { MADE } from './citybits.js';
 import { KIT, kitSizes, kitMake } from './ruinkit.js';
 import { RAMP } from './halls.js';
 import { HOUSES } from './houses.js';
+import { k17Parts } from './k17.js';
 
 // footprint (x, z) and height in metres, as built (footprint centred on the origin, base at y = 0)
 export const BLD_TYPES = {
@@ -155,6 +156,10 @@ export class ModelBuildings {
     for (const k in MADE) if (this.list.some(o => o.key === k)) { const parts = MADE[k](); this.T[k] = { parts, solid: solidBoxes(parts.map(p => p.g)) }; }
     for (const k in HOUSES) if (this.list.some(o => o.key === k)) this.T[k] = { parts: HOUSES[k].make(), solid: HOUSES[k].solid };
     for (const k in KIT) if (this.list.some(o => o.key === k)) this.T[k] = { parts: kitMake(k), solid: KIT[k].solid };
+    { // the studio's office: the whole nine-storey block nearest to the main avenue (on the big map: to the middle)
+      const [X, Z] = LAYOUT ? [-10, 0] : [14, 30], P = this.T['panel-9'], d = o => Math.hypot(o.x - X, o.z - Z), k = this.list.filter(o => o.key === 'panel-9' && !o.sunk && !o.g).sort((a, b) => d(a) - d(b))[0];
+      if (P && k) { k.look = 'k17'; this.k17 = k; this.T.k17 = { parts: k17Parts(P.parts) }; }
+    }
     for (const o of this.list) if (!o.g) this.build(o);
     return this.list.length;
   }
@@ -177,7 +182,7 @@ export class ModelBuildings {
     }
     if (!o.turned) for (const [x0, z0, x1, z1, h] of CLOSED[o.key] || []) { const c = Math.round(Math.cos(o.q * Math.PI / 2)), s = Math.round(Math.sin(o.q * Math.PI / 2)), a = [o.x + x0 * c + z0 * s, o.x + x1 * c + z1 * s], b = [o.z - x0 * s + z0 * c, o.z - x1 * s + z1 * c];
       this.screens.push([Math.min(...a), Math.min(...b), Math.max(...a), Math.max(...b), o.y, o.y + h]); }
-    if (!T.list) T.list = []; T.list.push(o); T.im = null; // (re)built on the next cull
+    const V = o.look ? this.T[o.look] : T; if (!V.list) V.list = []; V.list.push(o); V.im = null; // (re)built on the next cull
   }
   instances(key) {
     const T = this.T[key]; if (T.im) return T.im;
