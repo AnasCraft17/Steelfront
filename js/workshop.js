@@ -5,6 +5,7 @@ import { S as CFG, save } from './config.js';
 import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, ARMOR_MATS, PRESETS, LIMITS, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET, OWNED, bpSlot, plainM1, QUADS, quadFits } from './builder.js';
 import { OWN_T } from './ww2.js';
 import { CLASSES, classOf, classOfBp, classTabs } from './classes.js';
+import { has as hasTank } from './tech.js';
 import { quadOf, quadMaxTw } from './o279.js';
 import { GUNS, gunOf, openOnly } from './design.js';
 import { AMMO } from './tank.js';
@@ -142,6 +143,7 @@ export class Workshop {
     const bp = CFG.bp = sanitizeBP(CFG.bp);
     $('wsName').value = bp.name; $('wsName').onchange = () => { CFG.bp.name = $('wsName').value.slice(0, 32) || 'Rancangan'; save(); this.noteSoon(); this.g.drawGarageTitle && this.g.drawGarageTitle(); };
     // which vehicle the player drives (in every mode)
+    $('wsDrive').parentNode.classList.toggle('hidden', !hasTank(CFG, 'm1')); // (nothing to choose without the M1)
     $('wsDrive').querySelectorAll('[data-d]').forEach(b => { b.classList.toggle('on', +b.dataset.d === (CFG.useBp ? 1 : 0)); b.onclick = () => { CFG.useBp = b.dataset.d === '1'; save(); this.draw(); }; });
     $('wsReset').onclick = async () => { const base = PRESETS[CFG.bp.base] ? CFG.bp.base : 'mbt';
       if (!await askConfirm(`Kembalikan rancangan ke model dasar "${PRESETS[base].name}"? Semua perubahan akan hilang.`, 'Reset')) return;
@@ -150,7 +152,7 @@ export class Workshop {
     const insp = [['normal', 'Eksterior'], ['armor', 'Tebal armor'], ['modules', 'Modul & kru']];
     $('wsInsp').innerHTML = insp.map(([k, l]) => `<button class="chip ${(this.g.gInspect || 'normal') === k ? 'on' : ''}" data-i="${k}">${l}</button>`).join('');
     $('wsInsp').querySelectorAll('[data-i]').forEach(b => b.onclick = () => { this.g.setInspect(b.dataset.i); this.draw(); });
-    $('wsPre').innerHTML = Object.entries(PRESETS).map(([k, p]) => `<button class="chip ${CFG.bp.base === k ? 'on' : ''}" data-p="${k}" data-cls="${classOf(k)}">${esc(p.name)}</button>`).join('');
+    $('wsPre').innerHTML = Object.entries(PRESETS).filter(([k]) => hasTank(CFG, k)).map(([k, p]) => `<button class="chip ${CFG.bp.base === k ? 'on' : ''}" data-p="${k}" data-cls="${classOf(k)}">${esc(p.name)}</button>`).join('');
     $('wsPre').querySelectorAll('[data-p]').forEach(b => b.onclick = async () => { const id = b.dataset.p, S = bpSlot(id), now = bpSlot(CFG.bp.base), o = CFG[S];
       if (S === now) { if (!await askConfirm(`Ganti rancangan dengan model "${PRESETS[id].name}"? Rancangan sekarang akan hilang.`, 'Ganti')) return; CFG.bp = newBlueprint(id); }
       else if (OWNED.includes(id)) this.swap(id); // (it has a place of its own: nothing is lost)

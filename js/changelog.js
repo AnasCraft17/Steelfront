@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 183, title: "Tech tree kendaraan", items: [
+    "Menu baru Tech tree: 21 kendaraan dibuka bertahap dengan XP dan kredit dari pertempuran, mulai dari T-34/76 dan M3 half-track.",
+    "Pemain lama mendapat 2.500 XP dan 12.000 Kr, dan kendaraan yang sedang dipakai tetap terbuka.",
+    "Rancangan sendiri di Bengkel tank tetap gratis. Model dasar kendaraan yang belum dibuka muncul setelah dibuka di tech tree.",
+  ] },
   { id: 182, title: "Multiplayer online", items: [
     "Menu Multiplayer punya kartu Online: main lewat internet tanpa harus satu Wi-Fi. Semua mode didukung.",
     "Main cepat masuk ke room yang tersedia, atau membuka room baru. Ada juga daftar room dan room privat dengan kode 5 huruf.",

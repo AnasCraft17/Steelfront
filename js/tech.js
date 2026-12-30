@@ -1,0 +1,33 @@
+// The tech tree: which vehicles the player has, what the next ones cost and what has to come before them (no DOM, no three.js).
+// XP and credits are paid together, once. Workshop designs of the player's own are not part of it.
+export const START = ['t34', 'm3ht'];
+export const GIFT = { xp: 2500, cr: 12000 }; // for those who played before there was a tree
+// id: [column, row, parent, XP, credits, country]
+const N = {
+  t34: [0, 0, null, 0, 0, 'Uni Soviet'], t62: [2, 0, 't34', 700, 3500, 'Uni Soviet'], t72: [3, 0, 't62', 1400, 7500, 'Rusia'],
+  kv2: [1, 1, 't34', 350, 1800, 'Uni Soviet'], o279: [2, 1, 'kv2', 1000, 5000, 'Uni Soviet'],
+  bm8: [1, 2, 't34', 250, 1200, 'Uni Soviet'], katyusha: [2, 2, 'bm8', 450, 2200, 'Uni Soviet'], bm31: [3, 2, 'katyusha', 800, 4000, 'Uni Soviet'], koksan: [4, 2, 'bm31', 1800, 9000, 'Korea Utara'], malka: [5, 2, 'koksan', 3000, 15000, 'Rusia'],
+  bufla: [1, 3, 'm3ht', 400, 2000, 'Jerman'], strv103: [2, 3, 'bufla', 1000, 5000, 'Swedia'], leo2: [3, 3, 'strv103', 1600, 8000, 'Jerman Barat'], m1: [4, 3, 'leo2', 2500, 12000, 'Amerika Serikat'],
+  karl: [2, 4, 'bufla', 2000, 10000, 'Jerman'],
+  m3ht: [0, 5, null, 0, 0, 'Amerika Serikat'], m2ht: [1, 5, 'm3ht', 100, 500, 'Amerika Serikat'], m3a1: [2, 5, 'm2ht', 150, 800, 'Amerika Serikat'], arty: [3, 5, 'm3a1', 1200, 6000, 'Modern'],
+  m107: [3, 6, 'm3a1', 1000, 5000, 'Amerika Serikat'], type99: [4, 6, 'm107', 2200, 11000, 'Jepang'],
+};
+export const NODES = Object.fromEntries(Object.entries(N).map(([id, [col, row, from, xp, cr, land]]) => [id, { id, col, row, from, xp, cr, land }]));
+export const COLS = 1 + Math.max(...Object.values(NODES).map(n => n.col)), ROWS = 1 + Math.max(...Object.values(NODES).map(n => n.row));
+export const has = (S, id) => !NODES[id] || !!(S.tech && S.tech.own.includes(id)); // (what is not in the tree is free)
+// 'own' | 'open' (can be paid) | 'poor' (next in line, not enough XP or credits) | 'locked' (the one before it is missing)
+export function stateOf(S, id) {
+  if (has(S, id)) return 'own'; const n = NODES[id]; if (!has(S, n.from)) return 'locked';
+  return S.profile.xp >= n.xp && (S.profile.cr || 0) >= n.cr ? 'open' : 'poor';
+}
+export const openNow = S => Object.keys(NODES).filter(id => stateOf(S, id) === 'open');
+export function unlock(S, id) {
+  if (stateOf(S, id) !== 'open') return false; const n = NODES[id];
+  S.profile.xp -= n.xp; S.profile.cr -= n.cr; S.tech.own.push(id); return true;
+}
+// The first start with a tree. cur: the vehicle in use (null: a workshop design). Returns true for a player from before the tree.
+export function begin(S, cur) {
+  const p = S.profile, vet = !!(p.matches || p.xp || p.kills); S.tech = { own: [...START] };
+  if (vet) { p.xp += GIFT.xp; p.cr = (p.cr || 0) + GIFT.cr; if (NODES[cur] && !S.tech.own.includes(cur)) S.tech.own.push(cur); }
+  return vet;
+}

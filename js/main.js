@@ -59,7 +59,9 @@ import { attachBushes, MAX_BUSHES, onBarrel, barrelProfile, netSize } from './bu
 import { Workshop, customModel, blueprint } from './workshop.js';
 import { Battle10, TIME as TIME10, SIZE as SIZE10, LIVES as LIVES10 } from './battle10.js';
 import { Smokes, SMK_SALVOS } from './smokes.js';
-import { classOf, classOfBp, classTabs, foesOf } from './classes.js';
+import { begin as techBegin, has as hasTank, openNow } from './tech.js';
+import { TechTree } from './techtree.js';
+import { CLASSES, classOf, classOfBp, classTabs, foesOf } from './classes.js';
 import { builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, OWNED, bpSlot, plainM1, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
 import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
@@ -156,7 +158,7 @@ class Game {
     progress(0.67, 'Mendekode model…'); await nextFrame();
     const binB = Uint8Array.from(atob(b64b), c => c.charCodeAt(0)).buffer;
     this.models = { b: prepareModelB(await new Promise((res, rej) => new GLTFLoader().parse(binB, '', res, rej))) };
-    this.model = this.models.b; CFG.tankModel = 'b';
+    this.model = this.models.b; CFG.tankModel = 'b'; this.techStart(); this.tech = new TechTree(this);
     progress(0.74, 'Memuat bangunan…'); await nextFrame();
     try { const r = await fetch('assets/models/buildings.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.world.addModelBuildings(gl); }
     catch (e) { console.warn('model buildings', e); }
@@ -408,7 +410,7 @@ class Game {
     let quiet = false, timer = 0, choosing = null;
     const apply = d => {
       for (const k of SYNC_KEYS) if (d[k] !== undefined) { if (typeof CFG[k] === 'object' && CFG[k] && !Array.isArray(CFG[k])) Object.assign(CFG[k], d[k]); else CFG[k] = d[k]; }
-      quiet = true; save(); quiet = false; LS('steelfront.dirty', null);
+      quiet = true; this.techStart(d); quiet = false; LS('steelfront.dirty', null);
       $('inpName').value = CFG.profile.name; this.drawAccount();
     };
     const upload = () => { clearTimeout(timer); if (!C.signedIn || choosing) return Promise.resolve();
@@ -489,7 +491,7 @@ class Game {
     const acc = p.shots ? Math.round(p.hits / p.shots * 100) : 0;
     $('statsBox').innerHTML = `XP ${p.xp} · Pertempuran ${p.matches} · Menang ${p.wins}<br>Tank dihancurkan ${p.kills} · Gugur ${p.deaths}<br>Tembakan ${p.shots} · Kena ${p.hits} (${acc}%) · Rekor bertahan: gelombang ${p.best}`;
   }
-  showScreen(id) { this.hideScreens(); if (id) $(id).classList.remove('hidden'); if (id === 'scrAccount') this.drawAccount(); if (id === 'scrShop') this.drawShop(); if (id === 'scrMain') this.menuRefresh(); if (id === 'scrMain' && $('shopLabel')) $('shopLabel').textContent = 'Perlengkapan · ' + CFG.profile.cr + ' Kr'; }
+  showScreen(id) { this.hideScreens(); if (id) $(id).classList.remove('hidden'); if (id === 'scrAccount') this.drawAccount(); if (id === 'scrShop') this.drawShop(); if (id === 'scrTech') this.tech.show(); if (id === 'scrMain') this.menuRefresh(); if (id === 'scrMain' && $('shopLabel')) $('shopLabel').textContent = 'Perlengkapan · ' + CFG.profile.cr + ' Kr'; }
   // (another screen: the HUD editor closes with the changes kept, e.g. when the battle ends while the player is still editing)
   hideScreens() { if (this.hudEdit && this.hudEdit.on) { this.layoutReturn = false; this.hudEdit.setEditing(false); } document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden')); }
   msg(t, d) { this.hud.msg(t, d); }
@@ -910,6 +912,7 @@ class Game {
     const btns = [];
     if (win && this.mode === 'campaign' && this.missionIdx < MISSIONS.length - 1) btns.push(['Misi berikutnya', () => this.launch('campaign', this.missionIdx + 1), true]);
     if (!net) btns.push(['Ulangi', () => this.launch(this.modeKey, this.missionIdx), !btns.length]);
+    if (openNow(CFG).length) btns.push(['Kendaraan baru bisa dibuka', () => { this.endGame(); this.showScreen('scrTech'); }]);
     btns.push(['Menu utama', () => this.endGame()]);
     $('endBtns').innerHTML = ''; for (const [l, f, pri] of btns) { const b = document.createElement('button'); b.className = 'mbtn' + (pri ? ' pri' : ''); b.textContent = l; b.onclick = f; $('endBtns').appendChild(b); }
     if (this.b10) this.b10.hide();
@@ -1372,7 +1375,16 @@ class Game {
   get sandboxNet() { return this.mode === 'sbox' || (this.mode === 'coopc' && this.coop.kind === 'sandbox'); }
   // the vehicles the player owns, and choosing one: the M1, the artillery lorry, or the workshop design (kept when the lorry is chosen)
   artyChosen() { return !!CFG.useBp && isLorry(CFG.bp); } // one of the lorries (they start far behind)
-  ownTanks() {
+  // Every vehicle in use has to be one the player has: at the start, and after progress came from the cloud.
+  // from: that progress (saved before there was a tree: it begins now, with its gift)
+  techStart(from) {
+    const cur = () => !CFG.useBp ? 'm1' : CFG.bp && OWNED.includes(CFG.bp.base) ? CFG.bp.base : null;
+    if (!CFG.tech || !Array.isArray(CFG.tech.own) || (from && !from.tech)) { this.techGift = techBegin(CFG, cur()); if (!this.techGift) this.pickVehicle('t34'); }
+    if (cur() && !hasTank(CFG, cur())) this.pickVehicle('t34');
+    save();
+  }
+  ownTanks() { return this.allTanks().filter(v => v.id === 'own' || hasTank(CFG, v.id)); }
+  allTanks() {
     const isA = this.artyChosen(), own = CFG.bp && !OWNED.includes(CFG.bp.base) ? CFG.bp : CFG.bpOwn, now = k => CFG.bp && CFG.bp.base === k, lorry = (id, name) => ({ id, name, far: LORRIES.includes(id), on: !!CFG.useBp && now(id), bp: now(id) ? CFG.bp : CFG[bpSlot(id)] || newBlueprint(id) });
     const m1 = this.m1Design(), m1On = !CFG.useBp || now('m1');
     return [{ id: 'm1', name: 'M1 Abrams', on: m1On, bp: m1On && !CFG.useBp ? null : m1 }, lorry('kv2', 'KV-2'), lorry('t34', 'T-34/76'), lorry('o279', 'Object 279'), lorry('t62', 'T-62'), lorry('t72', 'T-72B3'), lorry('leo2', 'Leopard 2A4'), lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), lorry('bm8', 'Katyusha BM-8-48'), lorry('bm31', 'Katyusha BM-31-12'), ...FLEET.slice(4).map(id => lorry(id, BP_PRESETS[id].name)), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && own === CFG.bp }] : [])].map(v => ({ ...v, cls: v.id === 'own' ? classOfBp(own) : classOf(v.id) }));
@@ -1507,7 +1519,7 @@ class Game {
     $('modelChips').classList.remove('hidden'); classTabs($('modelChips'), VC.map(({ id: k, name: n, on, cls }) => { const b = document.createElement('button'); b.className = 'chip' + (on ? ' on' : ''); b.dataset.m = k; b.dataset.cls = cls; const pic = document.createElement('span'), nm = document.createElement('b'); pic.className = 'pic'; nm.textContent = n; b.append(pic, nm);
       b.onclick = () => { if (on) return; this.pickVehicle(k);
         save(); const insp = this.gInspect; this.setInspect('normal'); this.gBushSel = null; this.makeGTank(); this.bushRebuild(); if (insp && insp !== 'normal') this.setInspect(insp); this.drawGarage(); };
-      return b; }), cur.id, cur.cls, () => this.garagePics());
+      return b; }).concat(Object.keys(CLASSES).map(k => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.cls = k; b.id = 'gTech_' + k; const t = document.createElement('b'); t.textContent = 'Tech tree: buka kendaraan lain'; b.append(t); b.onclick = () => { this.closeGarage(); this.showScreen('scrTech'); }; return b; })), cur.id, cur.cls, () => this.garagePics());
     this.garagePics(); this.drawRockets();
     $('camoChips').innerHTML = Object.entries(CAMOS).filter(([k]) => k !== 'enemy').map(([k, c]) => `<button class="chip ${CFG.camo === k ? 'on' : ''}" data-c="${k}">${c.name}</button>`).join('');
     $('camoChips').querySelectorAll('[data-c]').forEach(b => b.onclick = () => { CFG.camo = b.dataset.c; save(); this.gTank.applyCamo(CFG.camo); this.drawGarage(); });
