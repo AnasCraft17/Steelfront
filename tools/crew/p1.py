@@ -25,7 +25,8 @@ tgt('head/head-rectangular', 0.35); tgt('chin/chin-jaw-drop-incr', 0.15); tgt('c
 S = json.load(open(D + 'rigs/default.mhskel')); W0 = json.load(open(D + 'rigs/default_weights.mhw'))['weights']
 BN = list(S['bones']); BI = {b: i for i, b in enumerate(BN)}; J = {k: V[v].mean(0) for k, v in S['joints'].items()}
 _V = V.copy(); V = np.zeros_like(V); tgt('macrodetails/caucasian-male-old', 0.42); tgt('macrodetails/caucasian-male-young', -0.42); tgt('macrodetails/universal-male-old-averagemuscle-averageweight', 0.42); tgt('macrodetails/universal-male-young-averagemuscle-averageweight', -0.42)
-_t = np.clip((_V[:, 1] - 6.7) / 0.7, 0, 1)[:, None]; _d = V.copy(); _hy = _V[:, 1] > 7.4; _d -= _d[_hy].mean(0); V = _V + _d * _t # (an older face; the rig keeps its joints)
+_t = np.clip((_V[:, 1] - 6.7) / 0.7, 0, 1)[:, None]; _d = V.copy(); _hy = _V[:, 1] > 7.4; _d -= _d[_hy].mean(0); _ec = [_V[np.unique(np.concatenate(G[g]))].mean(0) for g in ('helper-l-eye', 'helper-r-eye')]; _ne = 1 - 0.94 * np.clip(sum(np.exp(-(((_V[:, 0] - c[0]) / 0.27) ** 2 + ((_V[:, 1] - c[1]) / 0.19) ** 2 + ((_V[:, 2] - c[2]) / 0.6) ** 2) ** 2) for c in _ec), 0, 1)[:, None] # (the lids of a young man: open, not hanging)
+V = np.zeros_like(V); [tgt(f'eyes/{q}-eye-{t}', w) for q in 'lr' for t, w in (('height2-incr', 0.25), ('height1-incr', 0.15), ('height3-incr', 0.2), ('bag-decr', 0.4))]; _e2 = V.copy(); V = _V + _d * _t * _ne + _e2 # (an older face; the rig keeps its joints)
 WT = np.zeros((len(V), len(BN)))
 for b, L in W0.items():
     for i, w in L: WT[int(i), BI[b]] = w
@@ -161,5 +162,15 @@ hair = np.clip((p[:, 1] - 7.75) / 0.2, 0, 1) * np.clip((0.35 - p[:, 2]) / 0.2, 0
 hands.c = hands.c * (0.9 + 0.12 * noise(hands.v * 4))[:, None]
 eyes = []
 for g, s in (('helper-l-eye', 1), ('helper-r-eye', -1)):
-    e = subdiv(take(G[g], lin('d8d2c8')), 1); c = e.v.mean(0); d = np.hypot(e.v[:, 0] - c[0] - 0.01 * s, e.v[:, 1] - c[1]); fr = e.v[:, 2] > c[2]
-    e.c[(d < 0.09) & fr] = lin('3a3c36'); e.c[(d < 0.045) & fr] = 0.01; eyes.append(e)
+    # the ball: front part of a sphere, white with a warm rim, iris with rays and a dark edge, pupil, the light in it
+    e0 = take(G[g], lin('d8d2c8')); c = (e0.v.max(0) + e0.v.min(0)) / 2; R_ = float(np.median(np.linalg.norm(e0.v - c, axis=1))); P, Q = [], []; ir = 0.47; gz = np.array([0.03 * s, -0.03, 1.0]); gz /= np.linalg.norm(gz); ux = np.cross([0, 1, 0], gz); ux /= np.linalg.norm(ux); uy = np.cross(gz, ux)
+    for th in np.r_[np.linspace(0.004, ir * 1.15, 22), np.linspace(ir * 1.25, 1.75, 14)]:
+        for a in np.arange(72) / 72 * 2 * np.pi:
+            d = gz * np.cos(th) + (ux * np.cos(a) + uy * np.sin(a)) * np.sin(th); P.append(c + d * R_ * (1 + 0.035 * np.clip(1 - th / ir, 0, 1) ** 0.5)); t = th / ir
+            if t < 0.40: q = lin('050505')
+            elif t < 1.0: q = lin('6d5a3c') * (0.75 + 0.5 * t) * (1 + 0.22 * np.sin(a * 23 + 3 * np.sin(a * 5)) + 0.12 * np.sin(a * 41)) * (1 - 0.8 * np.clip((t - 0.80) / 0.2, 0, 1)) * (0.7 + 0.3 * np.clip((t - 0.4) / 0.12, 0, 1))
+            else: k = np.clip((t - 1) / 0.12, 0, 1); q = lin('3a342b') * (1 - k) + lin('b9b0a4') * k; q = q * (1 - np.array([0.10, 0.38, 0.36]) * np.clip((t - 1.5) / 1.3, 0, 1))
+            q = np.array(q, float) * (1 - 0.55 * np.clip((np.sin(a) * np.sin(th) - 0.10) / 0.28, 0, 1)) # (the shadow of the upper lid)
+            hl = np.hypot(np.cos(a) * th + 0.15, np.sin(a) * th - 0.17) / 0.075; q = q + (1 - q) * 0.9 * np.clip(1.6 - hl, 0, 1) * (hl < 1.6); Q.append(np.clip(q, 0, 1))
+    P = np.array(P).reshape(-1, 72, 3); F = [[i * 72 + j, i * 72 + (j + 1) % 72, (i + 1) * 72 + (j + 1) % 72, (i + 1) * 72 + j] for i in range(len(P) - 1) for j in range(72)]; f0 = F[800]; X = P.reshape(-1, 3); F = F if np.cross(X[f0[1]] - X[f0[0]], X[f0[2]] - X[f0[1]]) @ (X[f0[0]] - c) > 0 else [f[::-1] for f in F]
+    e = M(X, F, one('head', len(X)), np.array(Q)); e.w = np.tile(e0.w.mean(0), (len(X), 1)); e.R, e.c0 = R_, c; eyes.append(e)

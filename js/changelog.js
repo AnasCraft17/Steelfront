@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 193, title: "Mata kru diperbaiki, sarung tangan hitam", items: [
+    "Mata kru dibuat ulang: iris dan pupil lebih jelas, kelopak tidak lagi sayu, ada bulu mata dan alis, serta lubang balaclava lebih rapi.",
+    "Semua kru kini memakai sarung tangan kulit hitam. Helm dan topi juga tetap rapi saat dilihat dari jauh.",
+  ] },
   { id: 192, title: "Model tentara baru yang lebih realistis", items: [
     "Semua kru dibuat ulang: seragam dengan lipatan kain, saku, sepatu bot, dan balaclava hitam yang hanya memperlihatkan mata.",
     "Seragam mengikuti pasukan dan zaman: awak tank Jerman bertopi dan berheadphone, kru meriam terbuka berhelm baja, Soviet berhelm tank berbantalan, kru modern berhelm tank dan rompi.",
