@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { GUNS } from './design.js';
 export const SCALE = 1.6; // rounds and plates are drawn this much larger than life, both alike, so that they can be seen
-export const NATION = { m6_37: 'us', m3_75: 'us', m7_76: 'us', m1_76: 'us', m3_90: 'us', m4_105: 'us', m113_175: 'us', qf75: 'uk', besa15: 'uk', l4_183: 'uk', d10s: 'su', d10t: 'su', f34: 'su', l11: 'su', rhein: 'de', m10t: 'su', zis53: 'su', u5ts: 'su', m65: 'su', d25t: 'su', a46: 'su', a44_203: 'su', koksan170: 'su' };
+export const NATION = { m6_37: 'us', m3_75: 'us', m7_76: 'us', m1_76: 'us', m3_90: 'us', m4_105: 'us', m113_175: 'us', qf75: 'uk', besa15: 'uk', l5a1: 'uk', kpvt: 'su', ml20s: 'su', bl8: 'su', l4_183: 'uk', d10s: 'su', d10t: 'su', f34: 'su', l11: 'su', rhein: 'de', m10t: 'su', zis53: 'su', u5ts: 'su', m65: 'su', d25t: 'su', a46: 'su', a44_203: 'su', koksan170: 'su' };
 // shot: body, tip, ring; he: body, ring; hl (shaped charge): body, ring
 const PAINT = { de: { shot: [0x33373b, 0xe9e7de, 0xb8713a], he: [0x5b6238, 0xc9a43a], hl: [0x6b716c, 0xd8d6c8] }, us: { shot: [0x2b2e30, 0x2b2e30, 0xb8713a], he: [0x59603a, 0xe2c23c], hl: [0x59603a, 0xe2c23c] }, uk: { shot: [0x2f3336, 0xd9d7cc, 0xb8713a], he: [0x8a7a45, 0xb03a2a], hl: [0x4a5a3c, 0xe2c23c] }, su: { shot: [0x4a4f53, 0x8b9094, 0xb8713a], he: [0x6c7174, 0xb8713a], hl: [0x5d6266, 0xb03a2a] }, nato: { shot: [0x8d959b, 0xc9ced2, 0x596066], he: [0x59603a, 0xe2c23c], hl: [0x23272a, 0xe2c23c] } };
 // what a round is: sent along with the report of a hit (small, as it also goes over the network)

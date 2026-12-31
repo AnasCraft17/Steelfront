@@ -45,6 +45,8 @@ const D2R = Math.PI / 180;
 export const ENGINES = {
   p4hd: { name: 'Panhard 4 HD (bensin, 90 hp)', kW: 67, rpm: 4700, t: 0.16, type: 'petrol', note: 'Mesin boxer 4 silinder berpendingin udara Panhard AML.' },
   rootes: { name: 'Rootes 4,1 L 6 silinder (bensin, 90 hp)', kW: 67, rpm: 3200, t: 0.4, type: 'petrol', note: 'Mesin Humber Super Snipe di panser Humber.' },
+  b80: { name: 'Rolls-Royce B80 Mk 6A 8 silinder (bensin, 170 hp)', kW: 127, rpm: 3750, t: 0.45, type: 'petrol', note: 'Mesin 8 silinder segaris FV601 Saladin.' },
+  gaz41: { name: 'GAZ-41 V8 (bensin, 140 hp)', kW: 103, rpm: 3400, t: 0.27, type: 'petrol', note: 'V8 5,5 L di ekor BRDM-2.' },
   gmc270: { name: '2x GMC 270 (bensin, 194 hp)', kW: 145, rpm: 3000, t: 0.62, type: 'petrol', note: 'Dua mesin truk GMC 6 silinder di ekor Staghound.' },
   vw5t: { name: 'VW/Audi 5 silinder turbo (diesel, 87 PS)', kW: 64, rpm: 4500, t: 0.2, type: 'diesel', note: 'Mesin mobil 2 liter di Wiesel 1. Kecil, tetapi kendaraannya hanya 2,8 ton.' },
   horch35: { name: 'Horch 3,5 L V8 (bensin, 75 PS)', kW: 55, rpm: 3600, t: 0.3, type: 'petrol', note: 'V8 mobil Horch di belakang Sd.Kfz. 222.' },

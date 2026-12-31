@@ -3,6 +3,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 213, title: "Saladin, BRDM-2, dan ISU-152", items: [
+    "FV601 Saladin: mobil lapis baja enam roda Inggris dengan meriam 76 mm, kotak peralatan di atas spatbor, dan pelontar asap di kubah.",
+    "BRDM-2: kendaraan pengintai Soviet yang cepat dengan senapan mesin 14,5 mm KPVT. Tahan TEMBAK untuk menembak beruntun.",
+    "ISU-152: meriam serbu berat Soviet dengan howitzer 152 mm. Ledakannya sangat besar, isi ulangnya lambat.",
+    "ISU-152 (BL-8): varian percobaan dengan meriam 152 mm laras panjang yang menembus jauh lebih dalam.",
+    "Diperbaiki: spatbor Panzerspähwagen Tropen dan Sd.Kfz. 232 kini punya dinding dalam, tidak tembus pandang lagi.",
+  ] },
   { id: 212, title: "Tiga kendaraan pengintai Jerman", items: [
     "Sd.Kfz. 250/3: half-track komando terbuka dengan rangka antena dan senapan antitank 2 cm Solothurn. Senjatanya berputar 35 derajat ke tiap sisi.",
     "Leichter Panzerspähwagen Tropen: mobil lapis baja ringan dengan kubah terbuka, jaring pelindung, dan roda cadangan di sisi badan.",
