@@ -21,7 +21,7 @@ export function fineHull(k, p, { skirt }) {
   if (X.onHull) X.onHull(k, { skirt, p });
   for (const m of X.marks || []) if (m[0] === 'hull' && !(skirt && m[5] === 'bare')) { const [, kind, z, y, h, , up = 0.004] = m; for (const s of [1, -1]) { const f = k.side(k.Z(z), k.Y(y), s); k.mark(kind, f.c.addScaledVector(f.n, up), f.n, h); } }
   for (const m of X.marks || []) if (m[0] === 'front' || m[0] === 'rear') { const [w, kind, x, y, h] = m, f = k[w](x, k.Y(y)); k.mark(kind, f.c.addScaledVector(f.n, 0.004), f.n, h); }
-  if (X.num) { const [z, y, h] = X.num, f = k.side(k.Z(z), k.Y(y), 1); return { c: f.c, n: f.n, h }; } // (where the number 17 goes, on vehicles whose free places are doors and seams)
+  if (X.num) { const [z, y, h, x] = X.num, f = x ? { c: V(x, k.Y(y), k.Z(z)), n: V(1, 0, 0) } : k.side(k.Z(z), k.Y(y), 1); return { c: f.c, n: f.n, h }; } // (where the number 17 goes, on vehicles whose free places are doors and seams)
 }
 export function fineTurret(k, p) {
   const X = STOW[p.id] || {}, S = p.tsurf.S, st = X.tur || (p.tur.cast ? 'cast' : 'weld'); if (st !== 'cast') edges(k, S, st, 1, !!p.tur.back);

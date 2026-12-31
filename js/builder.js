@@ -46,6 +46,9 @@ export const ENGINES = {
   p4hd: { name: 'Panhard 4 HD (bensin, 90 hp)', kW: 67, rpm: 4700, t: 0.16, type: 'petrol', note: 'Mesin boxer 4 silinder berpendingin udara Panhard AML.' },
   rootes: { name: 'Rootes 4,1 L 6 silinder (bensin, 90 hp)', kW: 67, rpm: 3200, t: 0.4, type: 'petrol', note: 'Mesin Humber Super Snipe di panser Humber.' },
   b80: { name: 'Rolls-Royce B80 Mk 6A 8 silinder (bensin, 170 hp)', kW: 127, rpm: 3750, t: 0.45, type: 'petrol', note: 'Mesin 8 silinder segaris FV601 Saladin.' },
+  dd6v53: { name: 'Detroit Diesel 6V53T (diesel, 275 hp)', kW: 205, rpm: 2800, t: 0.78, type: 'diesel', note: 'V6 dua tak turbo LAV-25.' },
+  zf10: { name: 'Mitsubishi 10ZF V10 (diesel, 720 hp)', kW: 530, rpm: 2200, t: 2.0, type: 'diesel', note: 'V10 dua tak berpendingin udara Type 74.' },
+  ren307: { name: 'Renault 6 silinder (bensin, 307 hp)', kW: 226, rpm: 1900, t: 0.75, type: 'petrol', note: 'Mesin 6 silinder 16,5 L Char B1 bis.' },
   gaz41: { name: 'GAZ-41 V8 (bensin, 140 hp)', kW: 103, rpm: 3400, t: 0.27, type: 'petrol', note: 'V8 5,5 L di ekor BRDM-2.' },
   gmc270: { name: '2x GMC 270 (bensin, 194 hp)', kW: 145, rpm: 3000, t: 0.62, type: 'petrol', note: 'Dua mesin truk GMC 6 silinder di ekor Staghound.' },
   vw5t: { name: 'VW/Audi 5 silinder turbo (diesel, 87 PS)', kW: 64, rpm: 4500, t: 0.2, type: 'diesel', note: 'Mesin mobil 2 liter di Wiesel 1. Kecil, tetapi kendaraannya hanya 2,8 ton.' },
@@ -2037,7 +2040,7 @@ export function buildVehicle(bp0, opts = {}) {
   const ringR = casemate ? 0.8 : tu.ring / 2;
   box3('turretDrive', casemate ? 'Dudukan meriam' : 'Penggerak turret', 'hull', ringR * 0.7, -ringR * 0.7, (f88 ? ty0 + 0.4 : yt) - 0.35, (f88 ? ty0 + 0.4 : yt) - 0.04, tz - ringR * 0.5, tz + ringR * 0.5);
   // turret crew: gunner right-front, commander right-rear, loader left (or an autoloader carousel in the hull floor)
-  const cp = casemate ? 'hull' : 'turret', cy0 = casemate ? y0i + 0.2 : f88 ? ty0 + 0.05 : yt - 0.35, cy1 = Math.min(ty0 + H - 0.05, cy0 + 1.0);
+  const cp = casemate ? 'hull' : 'turret', cy0 = casemate ? y0i + 0.2 : f88 ? ty0 + 0.05 : Math.min(yt - 0.35, ty0 + H - 0.55), cy1 = Math.min(ty0 + H - 0.05, cy0 + 1.0);
   if (!casemate && !open && !pk && Math.min(e0 + eL, tz + ringR) - Math.max(e0, tz - ringR) > 0.75) warn.push('Mesin berada di bawah cincin turret: ruang kru turret sempit. Geser mesin atau turret.');
   const dh = cabin ? cL / 2 : 0.3; if (!dgl && !pk && (cabin || Math.abs(dx - dx0) + Math.abs(dz - dz0) > 0.05) && Math.min(dz + dh, tz + ringR) - Math.max(dz - dh, tz - ringR) > 0.1) warn.push('Kabin / palka pengemudi berada di bawah turret: geser salah satunya.');
   const tx = Math.max(0.35, Math.min(Wt / 2, ringR + 0.2) - 0.1);

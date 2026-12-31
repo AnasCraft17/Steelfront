@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 214, title: "LAV-25, AC 100, Type 74, dan Char B1 bis", items: [
+    "LAV-25: kendaraan tempur 8x8 Amerika dengan meriam otomatis 25 mm. Tahan TEMBAK untuk menembak beruntun.",
+    "AC 100 (6x6): proyek kendaraan tempur infanteri amfibi dengan meriam otomatis 20 mm.",
+    "Type 74: tank tempur utama Jepang dengan kubah cor yang rendah dan meriam 105 mm.",
+    "Char B1 bis: tank berat Prancis dengan dua meriam: 47 mm di kubah dan 75 mm di lambung, yang menembak dengan tombolnya sendiri.",
+  ] },
   { id: 213, title: "Saladin, BRDM-2, dan ISU-152", items: [
     "FV601 Saladin: mobil lapis baja enam roda Inggris dengan meriam 76 mm, kotak peralatan di atas spatbor, dan pelontar asap di kubah.",
     "BRDM-2: kendaraan pengintai Soviet yang cepat dengan senapan mesin 14,5 mm KPVT. Tahan TEMBAK untuk menembak beruntun.",
