@@ -1869,15 +1869,15 @@ class Game {
     if (B && P && P.alive && !this.ended) {
       const d = this.baseDist = Math.hypot(P.pos.x - B.x, P.pos.z - B.z), short = P.ammoShort(), full = AMMO_ORDER.reduce((a, k) => a + P.fullLoad[k], 0) + (P.ln ? P.M.addRk.n : 0);
       // three refills in a round: one starts by itself once a good part is missing, and lasts until full or until the tank leaves
-      const lim = !this.sandboxMode, used = P.refills || 0, need = short >= full * 0.15 || P.mgAmmo < 1200; if (d >= BASE_R) P.refilling = false;
-      if (lim && d < BASE_R && !P.refilling && (short > 0 || P.mgAmmo < 2400) && (used >= REFILLS || !need)) { this.supOn = false; s = used >= REFILLS ? { t: `Jatah isi ulang habis (${used}/${REFILLS})`, f: 1 - short / full, low: true } : null; }
+      const U = P.M.rap && !full ? P.M.rap.use : 0, part = n => U ? P.mgAmmo / 2400 : 1 - n / full; const lim = !this.sandboxMode, used = P.refills || 0, need = short >= full * 0.15 || P.mgAmmo < 1200; if (d >= BASE_R) P.refilling = false;
+      if (lim && d < BASE_R && !P.refilling && (short > 0 || P.mgAmmo < 2400) && (used >= REFILLS || !need)) { this.supOn = false; s = used >= REFILLS ? { t: `Jatah isi ulang habis (${used}/${REFILLS})`, f: part(short), low: true } : null; }
       else if (d < BASE_R && (short > 0 || P.mgAmmo < 2400)) {
-        if (Math.abs(P.v) > 2.5) s = { t: 'BASE · pelankan untuk isi amunisi', f: 1 - short / full };
+        if (Math.abs(P.v) > 2.5) s = { t: 'BASE · pelankan untuk isi amunisi', f: part(short) };
         else {
           if (lim && !P.refilling) { P.refilling = true; P.refills = used + 1; if (P.refills === REFILLS) this.msg('Isi ulang terakhir untuk kendaraan ini', 3); }
           if (!this.supOn) { this.supOn = true; if (short > 0) this.msg('Di base: amunisi diisi ulang', 2.5); }
           this.supT = (this.supT || 0) - dt; if (this.supT <= 0) { this.supT = P.M.rocket ? 19 / P.M.rocket : P.M.howitzer ? 1.2 : Math.min(0.5, 25 / full); if (P.resupply()) this.audio.sfx('thump', null, { vol: 0.25, rate: 1.3, own: true }); }
-          const n = P.ammoShort(); if (!n && P.mgAmmo >= 2400) P.refilling = false; s = { t: `ISI ULANG AMUNISI ${full - n}/${full}` + (lim ? ` · ke-${P.refills} dari ${REFILLS}` : ''), f: 1 - n / full, on: true };
+          const n = P.ammoShort(); if (!n && P.mgAmmo >= 2400) P.refilling = false; s = { t: `ISI ULANG AMUNISI ${U ? P.mgAmmo / U | 0 : full - n}/${U ? 2400 / U : full}` + (lim ? ` · ke-${P.refills} dari ${REFILLS}` : ''), f: part(n), on: true };
           if (!n && this.supOn && short > 0) { this.msg('Amunisi penuh', 2.5); this.crewVoice('restock', 300); }
         }
       } else { this.supOn = false; if (d >= BASE_R && full > 0 && short >= full * 0.85) s = { t: lim && used >= REFILLS ? `Jatah isi ulang habis (${used}/${REFILLS})` : short >= full ? `Amunisi habis · kembali ke base ${Math.round(d / 10) * 10} m` : `Amunisi menipis · base ${Math.round(d / 10) * 10} m`, f: 1 - short / full, low: true }; }

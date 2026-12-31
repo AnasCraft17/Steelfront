@@ -1851,4 +1851,12 @@ export const DICT = [
   ["Kamera rudal", "Missile camera", "Камера ракеты"],
   ["Kamera rudal: geser layar untuk membelokkan", "Missile camera: drag the screen to steer", "Камера ракеты: ведите пальцем, чтобы поворачивать"],
   ["Rudal mengikuti bidikan", "The missile follows the sight", "Ракета следует за прицелом"],
+  ["Horch 3,5 L V8 (bensin, 75 PS)", "Horch 3.5 L V8 (petrol, 75 PS)", "Horch 3,5 л V8 (бензин, 75 л.с.)"],
+  ["V8 mobil Horch di belakang Sd.Kfz. 222.", "Horch car V8 in the back of the Sd.Kfz. 222.", "Автомобильный V8 Horch в корме Sd.Kfz. 222."],
+  ["20 mm KwK 30 otomatis (L/55)", "20 mm KwK 30 automatic (L/55)", "20 мм KwK 30 автоматическая (L/55)"],
+  ["Meriam jarak jauh Grille 17: peluru HE 62,8 kg, jangkauan asli 28 km. Hanya HE dan asap. Arah samping terbatas, putar badannya untuk membidik.", "Long-range gun of the Grille 17: 62.8 kg HE shell, real range 28 km. HE and smoke only. Limited traverse, turn the hull to aim.", "Дальнобойная пушка Grille 17: фугасный снаряд 62,8 кг, реальная дальность 28 км. Только ОФ и дым. Угол наведения ограничен, поворачивайте корпус."],
+  ["Mortir berat Grille 21: peluru HE 113 kg. Ledakan lebih besar daripada 17 cm, isi ulang lebih lama.", "Heavy mortar of the Grille 21: 113 kg HE shell. A bigger blast than the 17 cm, slower to reload.", "Тяжёлая мортира Grille 21: фугасный снаряд 113 кг. Взрыв мощнее, чем у 17 см, перезарядка дольше."],
+  ["Meriam otomatis 2 cm Sd.Kfz. 222. Tahan TEMBAK untuk menembak beruntun: menembus kendaraan ringan, tidak menembus tank.", "2 cm automatic cannon of the Sd.Kfz. 222. Hold FIRE for bursts: goes through light vehicles, not through tanks.", "2-см автоматическая пушка Sd.Kfz. 222. Удерживайте ОГОНЬ для очередей: пробивает лёгкие машины, но не танки."],
+  ["Militer lama berusuk bahu", "Old military, ribbed shoulder", "Старый военный с рёбрами на плечах"],
+  ["Cembung tiga lubang", "Domed, three holes", "Выпуклый, три отверстия"],
 ];

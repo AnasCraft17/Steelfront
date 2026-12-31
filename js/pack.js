@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { brakeGeo, conv, hullSec, makeKit, topOf, V } from './packkit.js';
 import { fineHull, fineTurret } from './packfine.js';
 import { GERMAN } from './pack-de.js';
+import { GERMAN2 } from './pack-de2.js';
 import { ALLIED } from './pack-al.js';
 import { RECOVERY } from './pack-rec.js';
 import { WHEELED } from './pack-whl.js';
@@ -31,7 +32,7 @@ function gearOf(p, G) {
 }
 const hullOf = (id, p, wheel) => ({ L: p.L, W: p.w, H: R3(p.yt - p.yb), clr: R3(p.yb), nose: 0.5, rnose: 0.5, ufA: 30, lfA: 30, urA: 10, lrA: 30, sideA: 0, spon: !wheel && !!p.spon, mat: 'rha', t: p.arm.hull, skirt: p.sk ? p.sk.t : 0, engFront: false, cab: id });
 export const PACK = {}, PACK_T = {}, PACK_PRESETS = {};
-for (const [id, p] of Object.entries({ ...GERMAN, ...ALLIED, ...RECOVERY, ...WHEELED })) {
+for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...ALLIED, ...RECOVERY, ...WHEELED })) {
   p.id = id; const px = p.px, { Z, Y } = conv(px), S = hullSec(px, p.sec), wheel = p.drive === 'wheel'; p.hs = S; p.surf = surface(S);
   const ys = S.flatMap(q => q.p.map(v => v[1])); p.yb = Math.min(...ys); p.yt = Math.max(...ys); p.W = p.w; p.E = p.w / 2 + 0.04 + (wheel ? p.run.tw : p.gear.tw);
   if (wheel && p.run.ax) { p.run = { kit: 'none', fender: 'none', ...p.run, az: p.run.ax.map(a => Math.round(Z(a) / p.L * 1e4) / 1e4) }; delete p.run.ax; } const run = wheel ? p.run : gearOf(p, p.gear);
@@ -71,7 +72,8 @@ export function packMap(tu, { ty0, tz }) { const p = PACK[tu.type], O = PACK_T[t
 export function packMant(Q, type, { gx, gy, z, k: s }) { const p = PACK[type], k = kitOf(Q, p, p.tsurf), z0 = p.tsurf.front(0, p.gy).c.z; k.zf = z0; k.gy = p.gy; p.mant(k); return mapGeo(k.o, (x, y, zz) => [gx + x * s, gy + (y - p.gy) * s, z + (zz - z0) * s]); }
 // the barrel, from the drawing's profile: stretched when a longer or shorter one is chosen. null: the workshop has fitted another gun
 export function packBarrel(Q, type, gunId, { gx, gy, z, from, cal, len }) {
-  const p = PACK[type]; if (gunId !== p.gun) return null; const k = kitOf(Q, p, p.tsurf), z0 = p.tsurf.front(0, p.gy).c.z, B = p.barrel, prof = B.map(([a, r]) => [k.Z(a) - z0 + z, r]), z9 = k.Z(p.muz) - z0 + z, f = len / p.gunL, c = cal / 1000;
+  let p = PACK[type]; if (gunId !== p.gun) { if (!p.alt || !p.alt[gunId]) return null; p = { ...p, ...p.alt[gunId] }; } // (alt: the drawing's second gun)
+  const k = kitOf(Q, p, p.tsurf), z0 = p.tsurf.front(0, p.gy).c.z, B = p.barrel, prof = B.map(([a, r]) => [k.Z(a) - z0 + z, r]), z9 = k.Z(p.muz) - z0 + z, f = len / p.gunL, c = cal / 1000;
   prof[0][0] = Math.min(prof[0][0], from); const L = prof.map(([a, r]) => [from + (a - from) * (a > from ? f : 1), r]), e = L[L.length - 1]; k.barrel(gx, gy, L, c); let m = e[0]; if (p.brk && p.brk !== 'none' && p.brake) m += brakeGeo(k, p.brake, gx, gy, e[0] - 0.02, c, p.bs) - 0.02; if (p.muzzle) p.muzzle(k, gx, gy, e[0], c);
   return { geo: k.o, muzzleZ: Math.max(m, from + (z9 - from) * f), rOut: Math.max(...L.map(q => q[1])) };
 }

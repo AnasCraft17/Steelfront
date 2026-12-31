@@ -3,6 +3,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 197, title: "King Tiger, Grille 17/21, dan Sd.Kfz. 222", items: [
+    "King Tiger dengan turret Porsche: moncong 8,8 cm KwK 43, rok samping lima panel, kabel derek, dan nomor 313 seperti di gambar.",
+    "Grille 17/21: meriam artileri 17 cm di kasemat terbuka, elevasi sampai 65 derajat. Mortir 21 cm bisa dipilih di bengkel.",
+    "Sd.Kfz. 222: panser roda ringan dengan meriam otomatis 2 cm, turret terbuka, dan pelindung granat kawat. Tahan TEMBAK untuk menembak beruntun.",
+    "Ban militer lama berusuk bahu dan velg cembung tiga lubang bisa dipilih di bengkel.",
+    "Lantai di dalam palka komandan yang bolong diperbaiki.",
+  ] },
   { id: 196, title: "Lebih ringan di HP low end", items: [
     "Jauh lebih sedikit yang harus digambar HP di setiap frame, tanpa menurunkan resolusi: pada setelan Rendah segitiganya hampir setengahnya saja.",
     "Detail kecil yang lebih kecil dari sekitar satu piksel tidak digambar. Dari dekat tank tetap detail penuh.",

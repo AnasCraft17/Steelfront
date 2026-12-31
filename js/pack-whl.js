@@ -6,7 +6,7 @@ import { quad, rcws, shieldMg, tow } from './mounts.js';
 const PI = Math.PI, S2 = [1, -1];
 const arc = (zc, yc, R, a0, a1, n = 12) => Array.from({ length: n + 1 }, (_, i) => { const a = (a0 + (a1 - a0) * i / n) * PI / 180; return [zc + Math.cos(a) * R, yc + Math.sin(a) * R]; }); // degrees from straight ahead over the top
 // axle with its casing, brake drums, shafts and wishbones; springs up to the hull
-function axle(k, z, y, xo, { h = 0.45, steer = 0, prop = null } = {}) {
+export function axle(k, z, y, xo, { h = 0.45, steer = 0, prop = null } = {}) {
   const { add, box, cylX, METAL, PAINT, DARK } = k; add(k.cylZ(0.17, 0.2, 0, y, z, PAINT, 18), k.cylZ(0.12, 0.3, 0, y, z, METAL, 14), cylX(0.075, 0.44, 0, y, z, PAINT, 14)); for (let i = 0; i < 8; i++) add(k.cylZ(0.013, 0.22, Math.cos(i * PI / 4) * 0.145, y + Math.sin(i * PI / 4) * 0.145, z, METAL, 6));
   for (const s of S2) { k.rod(V(s * 0.2, y, z), V(s * xo, y, z), 0.034, METAL, 10); k.lathe([[0.034, 0], [0.066, 0.02], [0.05, 0.05], [0.066, 0.08], [0.036, 0.11]], s * 0.24, y, z, DARK, 'x', 12); add(cylX(0.17, 0.1, s * (xo + 0.02), y, z, METAL, 18));
     for (const q of [-0.16, 0.16]) { k.rod(V(s * 0.26, y - 0.1, z + q), V(s * (xo - 0.04), y - 0.09, z), 0.026, PAINT, 8); k.rod(V(s * 0.3, y + 0.16, z + q * 0.8), V(s * (xo - 0.04), y + 0.11, z), 0.02, PAINT, 8); }
