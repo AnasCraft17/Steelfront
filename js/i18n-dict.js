@@ -1901,5 +1901,9 @@ export const DICT = [
   ["Meriam 75 mm sedang diisi", "Loading the 75 mm gun", "75-мм пушка заряжается"],
   ["Peluru Meriam 75 mm habis · isi ulang di markas", "75 mm gun is out of rounds · refill at the base", "Снаряды 75-мм пушки кончились · пополните на базе"],
   ["Di luar busur tembak: putar badan tank ke sasaran", "Outside its arc of fire: turn the hull towards the target", "Вне сектора обстрела: поверните корпус к цели"],
+  ["Rheintochter R1 (rudal berpemandu)", "Rheintochter R1 (guided missile)", "Rheintochter R1 (управляемая ракета)"],
+  ["Roket besar 1,75 ton di landasan Panther (rancangan fiksi). Dipandu lewat bidikan, hulu ledaknya 136 kg: ledakan sangat besar. Isi ulang lama.", "A big 1.75 t rocket on a ramp on the Panther (fictional design). Guided through the sight, with a 136 kg warhead: a very large blast. Long reload.", "Большая ракета массой 1,75 т на направляющей «Пантеры» (вымышленный проект). Наводится через прицел, боевая часть 136 кг: очень мощный взрыв. Долгая перезарядка."],
+  ["Piringan cekung berbaut (Panther)", "Dished, bolted (Panther)", "Вогнутый диск на болтах («Пантера»)"],
+  ["Laras pendek L/30,5, BR-350A: 612 m/s (T-34 model 1940).", "Short L/30.5 barrel, BR-350A: 612 m/s (T-34 model 1940).", "Короткий ствол L/30,5, БР-350А: 612 м/с (Т-34 обр. 1940 г.)."],
   ["Roket / meriam kedua", "Rockets / second gun", "Ракеты / вторая пушка"],
 ];

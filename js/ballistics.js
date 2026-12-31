@@ -24,7 +24,7 @@ export class Ballistics {
     const RK = type === 'RKT' && owner && owner.M.addRk, DS = type !== 'MG' && type !== 'RKT' && owner && owner.M && owner.M.design && (two && statsOf(owner.M) || owner.M.design.stats); if (two) p.gun2 = true; // a workshop gun: its own muzzle velocity / penetration / HE blast
     if (DS) { p.vMul = DS.vMul[type] || 1; p.penMul = DS.penMul[type] || 1; p.blastMul = DS.blastMul || 1; }
     if (RK) p.blastMul = RK.blastMul; if (type === 'MG' && owner && owner.M && owner.M.mgun) p.penMul = owner.M.rap ? owner.M.rap.pen / 14 : HMG; p.mis = guided(owner, type);
-    p.hw = p.mis ? null : DS ? bigShell(owner) : type === 'RKT' ? warhead(owner, type) : null; p.rocket = type === 'RKT' || !!(p.hw && owner.M.rocket); p.arty = p.rocket || !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
+    p.hw = p.mis ? warhead(owner, type) : DS ? bigShell(owner) : type === 'RKT' ? warhead(owner, type) : null; p.rocket = type === 'RKT' || !!(p.hw && owner.M.rocket); p.arty = p.rocket || !p.mis && !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
     if (p.mis) p.tracer = this.game.fx.rocket(owner.M.mis.rk); else if (p.rocket) p.tracer = this.game.fx.rocket(RK ? RK.rk : owner && owner.M.rk);
     else if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? (owner && owner.M && owner.M.rap ? 10 : 6) : p.arty ? 2 : 16, type === 'MG' ? (owner && owner.M && owner.M.rap ? 1.1 : 0.6) : p.arty ? 0.7 : 1.6);
     // main-gun rounds leave a glowing trail of where they have been: the arc of the drop is plain to see
@@ -124,6 +124,7 @@ export class Ballistics {
     return best;
   }
   impact(p, hit, d) {
+    if (p.mis && p.hw) { p.type = 'HE'; p.penMul = 2.5; } // (a big rocket's warhead works by its blast)
     const g = this.game, A = AMMO[p.type], pt = hit.point;
     p.pen = A.pen(p.start.distanceTo(pt), p.vel.length() / (p.vMul || 1)) * (p.penMul || 1) - (p.penLoss || 0); // striking speed, after drag (a workshop gun: scaled to its own muzzle velocity and penetration)
     const shooterIsPlayer = p.owner && p.owner.isPlayer;

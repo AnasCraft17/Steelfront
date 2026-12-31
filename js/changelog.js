@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 203, title: "Panther Rheintochter, T-34 1940, Panzer IV H", items: [
+    "Panther Rheintochter R1: satu roket besar berpemandu di landasan miring, ledakannya sangat besar.",
+    "T-34/76 model 1940: turret las dengan satu palka besar, meriam pendek L-11, dan peti panjang di sisi badan.",
+    "Panzer IV Ausf. H dalam empat versi: susunan pelat samping, nomor 333, 722, dan 712 sesuai blueprint.",
+    "Masuk dengan Google Play Games berfungsi di versi Play Store.",
+  ] },
   { id: 202, title: "Dua meriam M3 Grant dan bentuk sesuai blueprint", items: [
     "M3 Grant: meriam 75 mm di lambung kini menembak sendiri dengan tombolnya, bersama meriam 37 mm di turret. Busurnya 14° ke kiri dan kanan.",
     "M3 Grant: rumah meriam 75 mm dibuat ulang, dan pintu mesin di belakang terbuka memperlihatkan mesinnya.",

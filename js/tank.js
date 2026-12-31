@@ -2,6 +2,7 @@
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
 import { gun2Update, refill2, setupGun2, short2 } from './gun2.js';
 import { setupReco } from './recovery.js';
+import { rheinRamp } from './rhein.js';
 import { S as CFG } from './config.js';
 import { setupLift, stepLift, riseOf, muMul, rrMul, turnMul } from './liftwheels.js';
 import { shotOf } from './rounds.js';
@@ -96,7 +97,7 @@ export const HMG = 1.6; // the half-tracks' .50 cal against the coaxial 7.62 mm:
 export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31, BOOM.h170, BOOM.h175, BOOM.h203, BOOM.h600]; // as sent over the network (number + 1)
 export const rocketSig = M => M.rk ? M.rk.sig : ROCKET_SIG;
 export const bigShell = t => t && t.M.rocket ? (t.M.rk && BOOM[t.M.rk.boom]) || HR : t && t.M.howitzer ? BOOM[t.M.boom] || HW : null; // which of the two a vehicle fires
-export const warhead = (t, type) => type === 'RKT' ? (t && t.M.addRk && BOOM[t.M.addRk.rk.boom]) || HR : type === 'MG' ? null : bigShell(t);
+export const warhead = (t, type) => type === 'RKT' ? (t && t.M.addRk && BOOM[t.M.addRk.rk.boom]) || HR : type === 'MG' ? null : t && t.M.mis ? BOOM[t.M.mis.boom] || null : bigShell(t);
 export const RIPPLE = 0.42; // seconds between two rockets of a salvo
 // War Thunder-like ricochet: none below ricT[0], certain above ricT[1], linear chance in between; a plate much
 // thinner than the round (overmatch) cannot deflect a long-rod penetrator
@@ -1474,8 +1475,8 @@ export class Tank {
     // barrel stays steady in the world while the hull rumbles; without stabiliser it shakes with the hull
     this.gun.rotation.x = HA - this.gunElev - (this.stab ? (this.vib || 0) * Math.cos(this.turretYaw) : 0); if (this.ln && this.ln.rod) this.lnLink(); stepRams(this);
     layWheels(this); if (this.crewV) this.crewV.update(); // (after the gun: his hands go to its wheels and its breech)
-    this.barrelRecoil.position.z = -this.recoil;
-    if (this.rocketMesh) this.rocketMesh.count = this.rails;
+    this.barrelRecoil.position.z = -this.recoil; if (this.M.mis && this.M.mis.tilt) rheinRamp(this);
+    if (this.rocketMesh) this.rocketMesh.count = this.M.mis ? this.puppet ? this.lastShotT && performance.now() / 1000 - this.lastShotT < (this.M.reload || 6) ? 0 : 1 : this.loaded ? 1 : 0 : this.rails;
     this.root.updateMatrix(); this.root.matrixWorld.copy(this.root.matrix); frameChain(this.root); // the frames hits, guns and cameras work in; the meshes follow when they are drawn
     if (this.game.midStep || (!this.root.visible && this.unseen)) return; // wheels and tracks are only for the eye: once per picture, and not for a tank that is off the screen (Game.cullView)
     // per-wheel suspension travel & rotation
@@ -1896,6 +1897,7 @@ export class Tank {
     let disp = 0.00025 + 0.0003 * Math.min(1, Math.abs(this.v) / 12) + 0.00025 * Math.min(1, Math.abs(this.turretRate || 0) / 0.7) + (this.stab ? 0 : 0.0012 * Math.min(1, Math.abs(this.v) / 4)) + (this.modules.barrel.hp < 50 ? 0.002 : 0) + (this.modules.turretDrive.hp <= 30 ? 0.0006 * Math.min(1, Math.abs(this.v) / 5) : 0);
     dir.x += (Math.random() - .5) * 2 * disp; dir.y += (Math.random() - .5) * 2 * disp; dir.z += (Math.random() - .5) * 2 * disp; dir.normalize();
     const DS = this.M.design && this.M.design.stats, vm = DS && DS.vMul[type] || 1; // a workshop gun: its own muzzle velocity / penetration / HE blast
+    if (this.M.mis && this.M.mis.tilt) { const f = Math.hypot(dir.x, dir.z), e = Math.atan2(dir.y, f) + this.M.mis.tilt + rheinRamp(this), c = Math.cos(e) / f; dir.set(dir.x * c, Math.sin(e), dir.z * c); } // (a ramp steeper than the sight: the rocket leaves along it and then turns down onto the line)
     const vel = dir.clone().multiplyScalar(A.v0 * vm).addScaledVector(this.forward, this.v);
     if (IS) { // chosen charge: small differences in muzzle velocity and in the lay scatter the rounds (artyScatter)
       const gs = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2, right = new THREE.Vector3(dir.z, 0, -dir.x).normalize();
