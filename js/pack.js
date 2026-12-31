@@ -6,6 +6,7 @@ import { fineHull, fineTurret } from './packfine.js';
 import { GERMAN } from './pack-de.js';
 import { ALLIED } from './pack-al.js';
 import { RECOVERY } from './pack-rec.js';
+import { WHEELED } from './pack-whl.js';
 export { PACK_WHEELS, packDisc, packEnd } from './packkit.js';
 const lerp = (a, b, u) => a + (b - a) * u, R3 = v => Math.round(v * 1000) / 1000;
 
@@ -30,12 +31,12 @@ function gearOf(p, G) {
 }
 const hullOf = (id, p, wheel) => ({ L: p.L, W: p.w, H: R3(p.yt - p.yb), clr: R3(p.yb), nose: 0.5, rnose: 0.5, ufA: 30, lfA: 30, urA: 10, lrA: 30, sideA: 0, spon: !wheel && !!p.spon, mat: 'rha', t: p.arm.hull, skirt: p.sk ? p.sk.t : 0, engFront: false, cab: id });
 export const PACK = {}, PACK_T = {}, PACK_PRESETS = {};
-for (const [id, p] of Object.entries({ ...GERMAN, ...ALLIED, ...RECOVERY })) {
+for (const [id, p] of Object.entries({ ...GERMAN, ...ALLIED, ...RECOVERY, ...WHEELED })) {
   p.id = id; const px = p.px, { Z, Y } = conv(px), S = hullSec(px, p.sec), wheel = p.drive === 'wheel'; p.hs = S; p.surf = surface(S);
   const ys = S.flatMap(q => q.p.map(v => v[1])); p.yb = Math.min(...ys); p.yt = Math.max(...ys); p.W = p.w; p.E = p.w / 2 + 0.04 + (wheel ? p.run.tw : p.gear.tw);
-  const run = wheel ? p.run : gearOf(p, p.gear);
-  if (p.nt) { p.tz = p.nt.z; PACK[id] = p; PACK_PRESETS[id] = { name: p.name, drive: 'track', hull: hullOf(id, p, wheel), run, eng: p.eng, trans: p.trans, vmax: p.vmax, tur: { type: 'open', ring: 1, W: 1.3, Lf: 0.6, Lr: 0.7, H: 0.95, fA: 0, sA: 0, rA: 0, z: R3(p.tz), bustle: 0, mat: 'rha', t: { f: 6, s: 6, r: 6, u: 5 } },
-    gun: { id: p.nt.gun, L: 79, brake: 'none', evac: 'none', sleeve: false, mrs: false }, crew: p.crew, add: { mg: false, spare: false, det: false, smoke: false } }; continue; } // (no turret of its own: only a machine gun on the roof)
+  if (wheel && p.run.ax) { p.run = { kit: 'none', fender: 'none', ...p.run, az: p.run.ax.map(a => Math.round(Z(a) / p.L * 1e4) / 1e4) }; delete p.run.ax; } const run = wheel ? p.run : gearOf(p, p.gear);
+  if (p.nt) { p.tz = p.nt.z; PACK[id] = p; PACK_PRESETS[id] = { name: p.name, drive: p.drive || 'track', hull: hullOf(id, p, wheel), run, eng: p.eng, trans: p.trans, vmax: p.vmax, tur: { type: 'open', ring: 1, W: 1.3, Lf: 0.6, Lr: 0.7, H: 0.95, fA: 0, sA: 0, rA: 0, z: R3(p.tz), bustle: 0, mat: 'rha', t: { f: 6, s: 6, r: 6, u: 5 } },
+    gun: { id: p.nt.gun, L: p.nt.L || 79, brake: 'none', evac: 'none', sleeve: false, mrs: false }, crew: p.crew, add: { mg: false, spare: false, det: false, smoke: false } }; continue; } // (no turret of its own: only a machine gun on the roof)
   const t = p.tur, tz = Z(t.z), ty = topOf(S)(tz), TS = t.sec.map(([z, ...q]) => [Z(z) - tz, ...[0, 1, 2].map(i => [q[i * 2], Y(q[i * 2 + 1]) - ty])]).sort((a, b) => b[0] - a[0]), W = 2 * Math.max(...TS.flatMap(q => q.slice(1).map(v => v[0]))), H = Math.max(...TS.map(q => q[3][1]));
   const at = v => [v[0], Z(v[1]) - tz, v[2] === undefined ? 0.3 : v[2]], gy = Y(t.gun);
   PACK_T[id] = { W: R3(W), Lf: R3(TS[0][0]), Lr: R3(-TS[TS.length - 1][0]), H: R3(H), gun: (gy - ty) / H, mw: t.mw, mh: t.mh, out: t.out, ...(t.ballZ ? { ballZ: t.ballZ } : {}), cast: !!t.cast, walk: true, cas: !!t.cas, open: !!t.open, pack: id, ...(p.rounds ? { rounds: p.rounds } : {}), rim: t.rim || [0.31, 0.26, 0.09], cup: at(t.cup), hat: at(t.hat || t.cup), sgt: at(t.sgt || t.cup), sec: TS };
@@ -43,7 +44,7 @@ for (const [id, p] of Object.entries({ ...GERMAN, ...ALLIED, ...RECOVERY })) {
   const O = PACK_T[id], a = p.arm;
   PACK_PRESETS[id] = { name: p.name, drive: p.drive || 'track', hull: hullOf(id, p, wheel), run, eng: p.eng, trans: p.trans, vmax: p.vmax,
     tur: { type: id, ring: t.ring || Math.min(2.2, R3(W * 0.76)), W: O.W, Lf: O.Lf, Lr: O.Lr, H: O.H, fA: 10, sA: 5, rA: 5, z: R3(tz), bustle: 0, mat: 'rha', t: a.tur },
-    gun: { id: p.gun, L: p.gunL, brake: p.brk || 'none', evac: 'none', sleeve: false, mrs: false }, crew: { auto: false, radio: false }, add: { mg: false, spare: false, det: false, smoke: false }, ...(t.gx ? { off: { gun: [t.gx, 0, 0] } } : {}) };
+    gun: { id: p.gun, L: p.gunL, brake: p.brk || 'none', evac: 'none', sleeve: false, mrs: false }, crew: p.crew || { auto: false, radio: false }, add: { mg: false, spare: false, det: false, smoke: false }, ...(t.gx ? { off: { gun: [t.gx, 0, 0] } } : {}) };
   PACK[id] = p;
 }
 export const isPack = id => Object.hasOwn(PACK, id);

@@ -70,6 +70,8 @@ import { TechTree } from './techtree.js';
 import { k17Night } from './k17.js';
 import { CLASSES, classOf, classOfBp, classTabs, foesOf } from './classes.js';
 import { PACK } from './pack.js';
+import { toggleLift } from './liftwheels.js';
+import { riding, steerMis, misCamera, toggleMisCam } from './misview.js';
 import { builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, OWNED, bpSlot, plainM1, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
 import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
@@ -914,7 +916,7 @@ class Game {
         }
       }
     }
-    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') { if (P.ln) P.ln.res = P.M.addRk.n; if (!P.M.noGun) for (const k of AMMO_ORDER) if (!P.M.howitzer || k === 'HE' || (k === 'SMOKE' && !P.M.rocket)) P.ammo[k] = Math.max(P.ammo[k], P.M.rocket || 5); }
+    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') { if (P.ln) P.ln.res = P.M.addRk.n; if (!P.M.noGun) for (const k of AMMO_ORDER) if (P.M.mis ? k === 'HEAT' : !P.M.howitzer || k === 'HE' || (k === 'SMOKE' && !P.M.rocket)) P.ammo[k] = Math.max(P.ammo[k], P.M.rocket || 5); }
   }
   finish(win, draw = false) {
     if (this.hitCam) this.hitCam.hide();
@@ -1040,7 +1042,9 @@ class Game {
         case 'zoomIn': if (this.view === 'arty') { this.artyH = Math.max(60, this.artyH * 0.88); break; } if (this.view === 'gunner') this.zoom = Math.min(aimSteps(P).at(-1), this.zoom + 1); else this.camDist = Math.max(6, this.camDist - 1.2); break;
         case 'zoomOut': if (this.view === 'arty') { this.artyH = Math.min(260, this.artyH / 0.88); break; } if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(26, this.camDist + 1.2); break;
         case 'ammo': if (P.M.noGun) break; { const i = AMMO_ORDER.indexOf(P.selAmmo); for (let k = 1; k <= 4; k++) { const n = AMMO_ORDER[(i + k) % 4]; if (P.ammo[n] > 0) { P.selAmmo = n; break; } } this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); this.audio.click(); break; }
-        case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': if (P.M.noGun) break; if (P.M.rocket) { this.msg('Katyusha hanya membawa roket HE', 1.5); break; } if (P.M.howitzer && +e.slice(-1) < 3) { this.msg('Howitzer hanya membawa HE dan asap', 1.5); break; } P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
+        case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': if (P.M.noGun) break; if (P.M.mis) { this.msg('Kendaraan ini hanya membawa rudal', 1.5); break; } if (P.M.rocket) { this.msg('Katyusha hanya membawa roket HE', 1.5); break; } if (P.M.howitzer && +e.slice(-1) < 3) { this.msg('Howitzer hanya membawa HE dan asap', 1.5); break; } P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
+        case 'mcam': if (P.M.mis) { this.audio.click(); toggleMisCam(this); } break;
+        case 'lift': { const up = toggleLift(P); if (up === null) break; this.audio.sfx('metal_fall', null, { vol: 0.12, rate: 0.8, own: true }); this.msg(up ? 'Roda tengah naik · cepat di jalan' : 'Roda tengah turun · cengkeraman kuat di tanah lunak', 2.2); break; }
         case 'swap': this.openSwitch(); return;
         case 'smk': { const r = this.smokes.use(P), m = { ok: 'Granat asap!', wait: 'Pelontar asap belum siap', empty: 'Granat asap habis · isi ulang di markas', none: 'Tank ini tidak punya pelontar asap' }[r]; if (m) this.msg(m, 1.6); if (r === 'empty') this.audio.click(); break; }
         case 'rkt': if (P.ln) P.lnFire(P.ln.aim || this.aimPoint); break;
@@ -1066,7 +1070,7 @@ class Game {
     if (P.spadeMan && Math.hypot(d.x, d.y) > 0.3 && !((this.spadeT = (this.spadeT || 0) - dt) > 0)) { this.spadeT = 3; this.msg('Naikkan kaki penahan dulu untuk jalan', 2); }
     P.input.brake = I.isHeld('brake'); this.support.drive(P, d);
     P.faceAim = this.view === 'arty' || !!(this.look && this.look.hold) && Math.hypot(d.x, d.y) < 0.15; // (artillery laid from above: the vehicle turns itself when the mount is at its stop)
-    P.input.mg = (I.isHeld('mg') || P.M.mgun && this.view !== 'loader' && I.isHeld('fire')) && this.view !== 'free' && !P.M.howitzer; // (an artillery lorry has no machine gun)
+    P.input.mg = (I.isHeld('mg') || P.M.mgun && this.view !== 'loader' && I.isHeld('fire')) && this.view !== 'free' && !P.M.howitzer && !P.M.mis; // (an artillery lorry has no machine gun)
     // aim
     const a = I.takeAim();
     if (this.view === 'arty') { // move the aim point over the ground: drag, stick, arrow keys
@@ -1074,6 +1078,7 @@ class Game {
       const rx = a.dx * mpp * (I.mouseLocked ? 0.7 : 1) * CFG.sens + (d.x + I.aimRate.x) * sp, fw = (-a.dy * mpp * CFG.sens - I.aimRate.y * sp) * inv + d.y * sp;
       this.artyMove(rx, fw); return;
     }
+    if (this.mr) { const q = 0.0032 * CFG.sens * (I.mouseLocked ? 0.7 : 1), n = CFG.invert ? -1 : 1; steerMis(this, -(a.dx * q + I.aimRate.x * dt * 1.6 * CFG.sens), -(a.dy * q + I.aimRate.y * dt * CFG.sens) * n); return; } // (the player's own missile)
     const zf = this.view === 'gunner' || this.view === 'commander' ? 1 / this.zoom : 1;
     const k = 0.0032 * CFG.sens * zf * (I.mouseLocked ? 0.7 : 1);
     const inv = CFG.invert ? -1 : 1;
@@ -1211,6 +1216,7 @@ class Game {
     const sp = this.b10 && this.b10.specT; // every tank lost: the camera goes round a team mate
     if (sp) { const q = sp.root.position; cam.position.set(q.x, q.y + 4.4, q.z).addScaledVector(dir, -this.camDist); cam.position.y = Math.max(cam.position.y, this.world.groundAt(cam.position.x, cam.position.z, cam.position.y) + 0.8); cam.lookAt(q.x, q.y + 3, q.z); cam.fov = 60; cam.updateProjectionMatrix(); return; }
     if (this.look && (this.look.P !== P || !P.alive)) this.look = null;
+    if (riding(this, dt)) { misCamera(this, dt); P.root.visible = true; this.sightLook(''); this.gunPointScreen = this.mgPointScreen = null; return; }
     if (v === 'third') {
       const pivot = P.turret.getWorldPosition(new THREE.Vector3()); pivot.y += 2.2;
       const back = dir.clone().multiplyScalar(-this.camDist);
@@ -2043,7 +2049,7 @@ class Game {
       if (np.ln && from.ln) { np.ln.n = Math.min(np.ln.n, from.ln.n); np.ln.res = Math.min(np.ln.res, from.ln.res); }
       if (np.M.rocket && from.M.rocket) { np.rails = from.rails; np.loaded = np.loading = null; np.reloadT = 0; np.startReload(); }
       if (from.parked && !from.loaded && !np.M.rocket && np.loaded) { np.loaded = null; np.startReload(); }
-      np.refills = from.refills || 0; for (const k of KEEP) if (k !== 'selAmmo' || !np.M.mgun && from[k] !== 'MG') np[k] = from[k]; np.hits = from.hits; np.lastHitBy = from.lastHitBy; np.engineOn = from.engineOn; if (np.lid && from.lid) { np.cmdIn = from.cmdIn; np.cmdF = from.cmdF; }
+      np.refills = from.refills || 0; for (const k of KEEP) if (k !== 'selAmmo' || !np.M.mgun && !np.M.mis && !from.M.mis && from[k] !== 'MG') np[k] = from[k]; np.hits = from.hits; np.lastHitBy = from.lastHitBy; np.engineOn = from.engineOn; if (np.lid && from.lid) { np.cmdIn = from.cmdIn; np.cmdF = from.cmdF; }
       if (from.fire && np.ignite) np.ignite(from.fire.src);
       if (!from.parked && !base) { np.turretYaw = from.turretYaw; np.aimYaw = from.aimYaw; }
     }

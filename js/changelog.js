@@ -3,6 +3,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 195, title: "Delapan kendaraan baru", items: [
+    "Kendaraan baru dari gambar rancangan: G6 Rhino, Panhard EBR 90, Panhard AML HE-60, Wiesel 1 TOW, IFV Sanca, RTV-01 Kalajengking, Pindad Anoa, dan VAB.",
+    "Roda baja tengah EBR bisa diangkat dan diturunkan lewat tombol RODA TENGAH: naik untuk cepat di jalan, turun untuk cengkeraman di tanah lunak.",
+    "Rudal Wiesel dan Kalajengking dikendalikan langsung: kamera terbang di belakangnya dan geseran layar membelokkannya. Tombol KAMERA RUDAL mengubahnya agar mengikuti bidikan.",
+    "IFV Sanca memakai meriam otomatis 30 mm. Tahan TEMBAK untuk menembak beruntun.",
+    "Kendaraan baru dibuka lewat pohon teknologi, dan semuanya bisa dimodifikasi di bengkel.",
+  ] },
   { id: 194, title: "Kendaraan derek dan misi pengawalan", items: [
     "Dua kendaraan baru: Bergepanzer IV (derek 2 ton, bilah depan) dan half-track Sd.Kfz. 9/1 (derek putar 6 ton, empat kaki penyangga). Keduanya membawa MG 34 untuk membela diri.",
     "Dereknya berfungsi: pasang, putar, naikkan lengan, angkat mesin, peti, dan turret yang terlepas, lalu ganti mesin tank sekutu yang rusak.",

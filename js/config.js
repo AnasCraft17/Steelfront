@@ -31,6 +31,7 @@ export const GFX_FIELDS = [
 ];
 
 const defaults = () => ({
+  misCam: true, // guided missiles: steered by hand from behind (misview.js)
   preset: guessPreset(),
   gfx: { ...PRESETS[guessPreset()] },
   sens: 1, btnScale: 1, mute: 0, hudV: 0, invert: false, gearMode: 'auto',

@@ -1,5 +1,6 @@
 // HUD: gunner primary sight, driver / commander / loader interior instrument panels,
 // module damage diagram, minimap, status readouts and hit reports.
+import { drawMis } from './misview.js';
 import { setIcon } from './icons.js';
 import { reliefIn, loadFactor } from './relief.js';
 import { cmdOut, CMD_NEAR } from './hatch.js';
@@ -54,7 +55,7 @@ export class HUD {
     const n = (k, v) => { const e = B[k], q = String(v); if (e && e._n !== q) e.dataset.n = e._n = q; }, bar = (e, f) => { const q = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%'; if (e && e._cd !== q) e.style.setProperty('--cd', e._cd = q); };
     const cool = (e, k, icon, name, text, left = sup.cd[k] || 0, all = COOL[k]) => { if (!e) return; if (icon) setIcon(e, icon, name, left > 0 ? Math.ceil(left) + ' dtk' : text); bar(e, left / all); };
     // round buttons
-    show('mg', !hw && !P.M.mgun); n('mg', P.mgAmmo); on('mg', P.mgHeat > 0.7, 'hot');
+    show('mg', !hw && !P.M.mgun && !P.M.mis); n('mg', P.mgAmmo); on('mg', P.mgHeat > 0.7, 'hot');
     show('smk', P.M.smokeL && !arty); if (P.M.smokeL) { cool(B.smk, 'smk', 'cloud', 'ASAP', 'Asap', P.smkN > 0 ? P.smkCd : 0, 20); n('smk', P.smkN); }
     show('rkt', P.ln && !arty); if (P.ln) { setIcon(B.rkt, P.ln.on ? 'stop' : 'rocket', P.ln.on ? 'STOP' : 'ROKET', P.ln.on ? 'Stop' : 'Roket'); n('rkt', P.ln.n + '+' + P.ln.res); on('rkt', P.ln.on); }
     show('sight', hw); if (hw) setIcon(B.sight, arty ? 'back' : 'arty', arty ? 'KEMBALI' : 'BIDIK DARI ATAS', arty ? 'Kembali' : 'Bidik peta');
@@ -66,21 +67,23 @@ export class HUD {
     show('look', !arty && !P.M.noGun); on('look', g.look); on('engine', !P.engineOn, 'off'); // (a vehicle that only has rockets: they always go with the camera)
     show('cam', hw); if (hw) { if (arty) { if (CFG_S.artyCam === 'drone') setIcon(B.cam, 'ir', 'KAMERA INFRARED'); else setIcon(B.cam, 'drone', 'KAMERA DRONE'); } else if (V === 'gunner') setIcon(B.cam, 'arty', 'ARTILERI'); else setIcon(B.cam, 'sight', 'BIDIK DEKAT'); } // (shows the picture it changes to)
     show('spade', P.spade && P.alive); if (P.spade) { if (P.down) setIcon(B.spade, 'spadeUp', 'NAIKKAN KAKI PENAHAN'); else setIcon(B.spade, 'spadeDn', 'TURUNKAN KAKI PENAHAN'); on('spade', P.down); }
+    if (P.M.mis) { show('cam', false); setIcon(B.mcam, 'cam', 'KAMERA RUDAL'); on('mcam', CFG_S.misCam !== false); } show('mcam', P.M.mis && P.alive);
+    show('lift', P.lw && P.alive); if (P.lw) { if (P.lw.up) setIcon(B.lift, 'liftDn', 'TURUNKAN RODA TENGAH'); else setIcon(B.lift, 'liftUp', 'NAIKKAN RODA TENGAH'); on('lift', !P.lw.up); }
     show('cmd', P.lid && P.alive); if (P.cmdIn) setIcon(B.cmd, 'cmdOut', 'KOMANDAN KELUAR'); else setIcon(B.cmd, 'cmdIn', 'KOMANDAN MASUK'); on('cmd', !P.cmdIn);
     // the two triggers: the round in the breech, the time until the next one
     const mgun = !!P.M.mgun, ready = mgun ? P.mgAmmo > 0 && P.alive : !!P.loaded && P.canFire(), left = mgun || P.loaded ? 0 : Math.max(0, P.reloadT || 0), pic = this.shellPic(P.loaded || P.loading || P.selAmmo), f = mgun ? 1 - Math.min(1, P.mgHeat) : P.loaded ? 1 : left > 0 ? 1 - left / P.reloadDuration() : 0;
     for (const k of ['fire', 'fire2']) { const e = B[k]; if (!e) continue; const q = e._q || (e._q = { img: e.querySelector('img'), b: e.querySelector('b'), rl: e.querySelector('.rl') });
-      e.classList.toggle('rdy', ready); e.classList.toggle('hot', mgun && P.mgHeat > 0.7); e.classList.toggle('mgm', mgun); if (q.src !== pic) q.img.src = q.src = pic; const t = mgun ? String(P.mgAmmo) : left > 0 ? left.toFixed(1) : ''; if (q.t !== t) q.b.textContent = q.t = t; const d = Math.round(f * 100) + ' 200'; if (q.d !== d) q.rl.setAttribute('stroke-dasharray', q.d = d); }
+      e.classList.toggle('rdy', ready); e.classList.toggle('hot', mgun && P.mgHeat > 0.7); e.classList.toggle('mgm', mgun); if (q.src !== pic) q.img.src = q.src = pic; const t = mgun ? String(P.M.rap ? Math.floor(P.mgAmmo / P.M.rap.use) : P.mgAmmo) : left > 0 ? left.toFixed(1) : ''; if (q.t !== t) q.b.textContent = q.t = t; const d = Math.round(f * 100) + ' 200'; if (q.d !== d) q.rl.setAttribute('stroke-dasharray', q.d = d); }
     // the rounds
     for (const k of AMMO_ORDER) {
-      const b = this.shellEls[k]; if (P.M.noGun) { b.style.display = 'none'; continue; } b.style.display = hw && k !== 'HE' && (k !== 'SMOKE' || P.M.rocket) ? 'none' : '';
+      const b = this.shellEls[k]; if (P.M.noGun) { b.style.display = 'none'; continue; } b.style.display = P.M.mis && k !== 'HEAT' || hw && k !== 'HE' && (k !== 'SMOKE' || P.M.rocket) ? 'none' : '';
       const q = b._q || (b._q = { img: b.querySelector('img'), b: b.querySelector('b'), s: b.querySelector('small'), i: b.querySelector('i') }), src = this.shellPic(k); if (q.src !== src) q.img.src = q.src = src;
       b.classList.toggle('sel', P.selAmmo === k);
       b.classList.toggle('loaded', P.loaded === k);
       const hk = P.hullAmmo ? P.hullAmmo[k] || 0 : 0;
       b.classList.toggle('empty', P.ammo[k] <= 0 && hk <= 0 && P.loaded !== k && P.loading !== k && !P.rails);
       const c = P.M.rocket ? P.rails + '+' + P.ammo[k] : P.ammo[k] + (P.loaded === k || P.loading === k ? '+1' : ''); if (q.c !== c) { q.s.textContent = q.c = c; q.s.classList.toggle('lg', c.length > 3); }
-      const nm = { APFSDS: 'AP', HEAT: 'HEAT', HE: P.M.rocket ? 'Roket' : 'HE', SMOKE: 'Asap' }[k] + (hk ? ' ·' + hk : ''); if (q.n !== nm) q.b.textContent = q.n = nm; // ·n = rounds in the hull rack
+      const nm = ({ APFSDS: 'AP', HEAT: 'HEAT', HE: P.M.rocket ? 'Roket' : 'HE', SMOKE: 'Asap' }[P.M.mis ? 0 : k] || 'Rudal') + (hk ? ' ·' + hk : ''); if (q.n !== nm) q.b.textContent = q.n = nm; // ·n = rounds in the hull rack
       const w = P.loading === k && P.reloadT > 0 ? Math.round((1 - P.reloadT / P.reloadDuration()) * 100) + '%' : '0'; if (q.w !== w) q.i.style.width = q.w = w;
     }
     // tools: the dark curtain is what is still to be done
@@ -290,7 +293,7 @@ export class HUD {
     const D = P.M.design && P.M.design.stats, pen = A.pen(bt) * (D && D.penMul && D.penMul[k] || 1); I.pen = I.tk.penChance(k, pen, p0.addScaledVector(d, Math.max(0, bt - 1.5)), d); return I;
   }
   penWord(n) { return n === 2 ? ['tinggi', '#a8d46a'] : n === 1 ? ['sedang', '#f5b045'] : ['rendah', '#ff8460']; }
-  ammoWord() { const P = this.g.player; return P.M.mgun || P.M.rocket && P.M.design ? P.M.design.stats.g.short : P.M.noGun ? P.M.addRk.short : { APFSDS: 'AP', HEAT: 'HEAT', HE: 'HE', SMOKE: 'Asap' }[P.loaded || P.loading || P.selAmmo]; }
+  ammoWord() { const P = this.g.player; return P.M.mgun || P.M.mis || P.M.rocket && P.M.design ? P.M.design.stats.g.short : P.M.noGun ? P.M.addRk.short : { APFSDS: 'AP', HEAT: 'HEAT', HE: 'HE', SMOKE: 'Asap' }[P.loaded || P.loading || P.selAmmo]; }
   // state of the gun and the chance of going through, two lines
   gunState(c, x, y, r, ready) {
     const P = this.g.player, u = uiScale() * r, I = this.aimInfo(), left = Math.max(0, P.reloadT || 0), dead = P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0; if (!P.alive) return;
@@ -349,7 +352,7 @@ export class HUD {
   }
   drawSight() {
     const g = this.g, P = g.player, c = this.cx, W = this.cv.width, H = this.cv.height, r = this.r;
-    c.clearRect(0, 0, W, H);
+    c.clearRect(0, 0, W, H); if (g.mr) { drawMis(g, c, W, H, r); return; }
     const view = g.view;
     const accent = '#c8e64a';
     // where the gun is currently pointing (for 3rd person / commander)

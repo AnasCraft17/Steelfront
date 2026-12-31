@@ -246,6 +246,8 @@ export class Audio {
   }
   // one recorded M240 shot (0.38 s with its short echo) per round: the sound stops as soon as the gun stops firing
   mg(pos, own) { this.play('mg', pos, { vol: (own ? 0.45 : 0.7) * (0.9 + Math.random() * 0.2), rate: 0.94 + Math.random() * 0.12, ref: 25, own }); }
+  // a 30 mm automatic cannon: the same shot deeper, with a thump under it
+  autoCannon(pos, own) { this.play('mg', pos, { vol: (own ? 0.8 : 1.25) * (0.92 + Math.random() * 0.16), rate: 0.56 + Math.random() * 0.05, ref: 45, own }); this.noise(pos, { dur: 0.16, f0: 420, f1: 70, vol: own ? 0.4 : 0.7, own, ref: 45 }); }
   // random variation of a recorded group; returns false when nothing is loaded (synth fallback)
   sfx(group, pos, o = {}) {
     const n = SFX[group]; let name = group;

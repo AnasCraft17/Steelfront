@@ -11,6 +11,8 @@ import { MAP_ID, hasMap, go as goMap } from './maps.js';
 import * as THREE from 'three';
 import { AMMO, BOOMS, warhead } from './tank.js';
 import { isLorry } from './builder.js';
+import { stepLift } from './liftwheels.js';
+import { packMis, readMis } from './misview.js';
 import { S as CFG } from './config.js';
 import { CHANGES } from './changelog.js';
 import { SERVER } from './netcfg.js';
@@ -371,17 +373,18 @@ export class Coop {
   applyPose(t, k, fromClient) {
     // k: [x,y,z,yaw,pitch,roll,turretYaw,gunElev,vL,vR,rpm,flags]
     t.net = { x: k[0], y: k[1], z: k[2], yaw: k[3], pitch: k[4], roll: k[5], ty: k[6], ge: k[7], at: performance.now() };
-    t.vL = k[8]; t.vR = k[9]; t.v = (k[8] + k[9]) / 2; t.rpm = k[10]; t.engineOn = !!(k[11] & 8); t.steerAng = (k[11] >> 5 & 63) ? ((k[11] >> 5 & 63) - 32) / 50 : 0; t.cmdIn = !!(k[11] & 2048);
+    t.vL = k[8]; t.vR = k[9]; t.v = (k[8] + k[9]) / 2; t.rpm = k[10]; t.engineOn = !!(k[11] & 8); t.steerAng = (k[11] >> 5 & 63) ? ((k[11] >> 5 & 63) - 32) / 50 : 0; t.cmdIn = !!(k[11] & 2048); if (t.lw) t.lw.up = !(k[11] & 4096);
     t.netFire = !!(k[11] & 2); t.deployWant = !!(k[11] & 16); // (an artillery lorry's spade)
     if (k[12] !== undefined && t.applyDamageMask && k[12] !== t.netMask) { t.netMask = k[12]; t.applyDamageMask(k[12]); } // snapped tracks, lost skirts
     if (k[13] !== undefined && t.applyWheelMask && k[13] !== t.netWheels) { t.netWheels = k[13]; t.applyWheelMask(k[13]); } // wheels torn off
     if (k[14] && t.applyTileMask && k[14] !== t.netTiles) { t.netTiles = k[14]; t.applyTileMask(k[14]); } // armour panels knocked off
+    if (t.M && t.M.mis && t !== this.g.player) readMis(this.g, t, k[15] || 0);
     if (k[15] && t.rc) readReco(t, k[15], id => this.host ? this.g.tanks.find(o => o.id === id) : id === this.myId ? this.g.player : this.byId.get(id));
     if (t.puppetFresh === undefined) { t.puppetFresh = false; t.pos.set(k[0], 0, k[2]); t.y = k[1]; t.yaw = k[3]; t.turretYaw = k[6]; t.gunElev = k[7]; }
   }
   poseOf(t) {
-    const fl = (t.alive ? 1 : 0) | (t.fire ? 2 : 0) | (t.catastrophic ? 4 : 0) | (t.engineOn ? 8 : 0) | (t.down && t.deploy > 0 ? 16 : 0) | (Math.max(1, Math.min(63, Math.round((t.steerAng || 0) * 50) + 32)) << 5) | (t.cmdIn ? 2048 : 0); // bits 5-10: how far the wheels are turned (as others see them); 11: the commander is down in his turret
-    return [r2(t.pos.x), r2(t.y), r2(t.pos.z), r3(t.yaw), r3(t.pitch), r3(t.roll), r3(t.turretYaw), r3(t.gunElev), r2(t.vL), r2(t.vR), r2(t.rpm), fl, t.damageMask ? t.damageMask() : 0, t.wheelMask ? t.wheelMask() : 0, t.tileMask ? t.tileMask() : '', ...(t.rc ? [packReco(t)] : [])]; // (last: what a recovery vehicle's crane, plough and cable do)
+    const fl = (t.alive ? 1 : 0) | (t.fire ? 2 : 0) | (t.catastrophic ? 4 : 0) | (t.engineOn ? 8 : 0) | (t.down && t.deploy > 0 ? 16 : 0) | (Math.max(1, Math.min(63, Math.round((t.steerAng || 0) * 50) + 32)) << 5) | (t.cmdIn ? 2048 : 0) | (t.lw && !t.lw.up ? 4096 : 0); // bits 5-10: how far the wheels are turned (as others see them); 11: the commander is down in his turret
+    return [r2(t.pos.x), r2(t.y), r2(t.pos.z), r3(t.yaw), r3(t.pitch), r3(t.roll), r3(t.turretYaw), r3(t.gunElev), r2(t.vL), r2(t.vR), r2(t.rpm), fl, t.damageMask ? t.damageMask() : 0, t.wheelMask ? t.wheelMask() : 0, t.tileMask ? t.tileMask() : '', ...(t.rc ? [packReco(t)] : t.M.mis ? [packMis(t)] : [])]; // (last: what a recovery vehicle's crane, plough and cable do)
   }
   // destroyed puppet: same look as knockOut, without scoring/game-over logic on this machine
   puppetDie(t, catastrophic, onHost, why) {
@@ -412,7 +415,7 @@ export class Coop {
       if (t.spade) t.deploy = Math.max(0, Math.min(1, t.deploy + (t.deployWant ? dt / 2.4 : -dt / 1.8)));
       if (t.gunFx) t.gunFx(dt); // barrel recoil + bore smoke
       const dy = t.yaw0 === undefined ? 0 : Math.atan2(Math.sin(t.yaw - t.yaw0), Math.cos(t.yaw - t.yaw0)); t.yaw0 = t.yaw; t.yawRate += (Math.max(-2, Math.min(2, -dy / Math.max(dt, 1e-3))) - t.yawRate) * f; // (its tyres lean in a turn)
-      if (t.puppetWheels) t.puppetWheels(dt);
+      if (t.lw) stepLift(t, dt); if (t.puppetWheels) t.puppetWheels(dt);
       if (t.alive || !t.flyingTurret) t.sync();
       if (this.host && t.damageUpdate && !t.alive) t.damageUpdate(dt); // flying turret physics
       if (!t.alive && t.flyingTurret && t.damageUpdate) t.damageUpdate(dt);

@@ -2,6 +2,7 @@
 // impacts, ricochet, over-penetration and a fire-control solver for superelevation.
 import * as THREE from 'three';
 import { AMMO, HMG, bigShell, warhead } from './tank.js';
+import { MIS_VM, guide, guided } from './missile.js';
 import { SURF, WATER_Y, HALF } from './terrain.js';
 
 const G = 9.81;
@@ -20,12 +21,12 @@ export class Ballistics {
     const p = { owner, type, pos: pos.clone(), vel: vel.clone(), start: pos.clone(), life: 0, traveled: 0, pen: 0, alive: true, hitTanks: new Set(), ricochets: 0 };
     const RK = type === 'RKT' && owner && owner.M.addRk, DS = type !== 'MG' && type !== 'RKT' && owner && owner.M && owner.M.design && owner.M.design.stats; // a workshop gun: its own muzzle velocity / penetration / HE blast
     if (DS) { p.vMul = DS.vMul[type] || 1; p.penMul = DS.penMul[type] || 1; p.blastMul = DS.blastMul || 1; }
-    if (RK) p.blastMul = RK.blastMul; if (type === 'MG' && owner && owner.M && owner.M.mgun) p.penMul = HMG;
-    p.hw = DS ? bigShell(owner) : type === 'RKT' ? warhead(owner, type) : null; p.rocket = type === 'RKT' || !!(p.hw && owner.M.rocket); p.arty = p.rocket || !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
-    if (p.rocket) p.tracer = this.game.fx.rocket(RK ? RK.rk : owner && owner.M.rk);
-    else if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? 6 : p.arty ? 2 : 16, type === 'MG' ? 0.6 : p.arty ? 0.7 : 1.6);
+    if (RK) p.blastMul = RK.blastMul; if (type === 'MG' && owner && owner.M && owner.M.mgun) p.penMul = owner.M.rap ? owner.M.rap.pen / 14 : HMG; p.mis = guided(owner, type);
+    p.hw = p.mis ? null : DS ? bigShell(owner) : type === 'RKT' ? warhead(owner, type) : null; p.rocket = type === 'RKT' || !!(p.hw && owner.M.rocket); p.arty = p.rocket || !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
+    if (p.mis) p.tracer = this.game.fx.rocket(owner.M.mis.rk); else if (p.rocket) p.tracer = this.game.fx.rocket(RK ? RK.rk : owner && owner.M.rk);
+    else if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? (owner && owner.M && owner.M.rap ? 10 : 6) : p.arty ? 2 : 16, type === 'MG' ? (owner && owner.M && owner.M.rap ? 1.1 : 0.6) : p.arty ? 0.7 : 1.6);
     // main-gun rounds leave a glowing trail of where they have been: the arc of the drop is plain to see
-    if (tracer && type !== 'MG' && !p.arty) p.trail = this.game.fx.trail(A.col);
+    if (tracer && type !== 'MG' && !p.arty && !p.mis) p.trail = this.game.fx.trail(A.col);
     this.list.push(p);
     const co = this.game.coop; if (co && co.active && !co._spawning) co.onSpawnProjectile(owner, type, pos, vel, tracer);
     return p;
@@ -38,13 +39,14 @@ export class Ballistics {
     const A = AMMO[p.type];
     p.life += dt;
     const Z = this.game.world.T.zone, inZ = Z && p.pos.x > Z.x0 - 300 && p.pos.x < Z.x1 + 300 && p.pos.z > Z.z0 - 300 && p.pos.z < Z.z1 + 300; // a test map lies outside the main map
-    if (p.life > (p.arty ? 60 : 7) || (!inZ && (Math.abs(p.pos.x) > HALF + 200 || Math.abs(p.pos.z) > HALF + 200)) || p.pos.y < -60) {
+    if (p.life > (p.arty ? 60 : p.mis ? 20 : 7) || (!inZ && (Math.abs(p.pos.x) > HALF + 200 || Math.abs(p.pos.z) > HALF + 200)) || p.pos.y < -60) {
       p.alive = false; return;
     }
     // integrate (semi-implicit) with drag
     const sp = p.vel.length();
     if (p.arty) tmp.copy(p.vel);
-    p.vel.multiplyScalar(Math.max(0, 1 - (p.arty ? ARTY_DRAG : A.drag) * sp * dt)); p.vel.y -= G * dt;
+    if (p.mis) { guide(p, dt); if (!p.alive) { this.game.fx.explosion(p.pos, 0.6); return; } }
+    else { p.vel.multiplyScalar(Math.max(0, 1 - (p.arty ? ARTY_DRAG : A.drag) * sp * dt)); p.vel.y -= G * dt; }
     if (p.arty) p1.copy(p.pos).addScaledVector(tmp, dt / 2).addScaledVector(p.vel, dt / 2); // mean velocity over the step: the same arc at any frame rate, as in indirect()
     else p1.copy(p.pos).addScaledVector(p.vel, dt);
     let guard = 0;
@@ -71,7 +73,7 @@ export class Ballistics {
       p.tracer.position.copy(p.pos).addScaledVector(p.vel, -0.008);
       p.tracer.lookAt(tmp.copy(p.pos).add(p.vel));
       p.tracer.visible = p.life > 0.012;
-      if (p.rocket) { this.game.fx.rocketFly(p, dt); return; }
+      if (p.rocket || p.mis) { this.game.fx.rocketFly(p, dt); return; }
       // keep the tracer at least a few pixels wide however far it is or however much the sight zooms
       const cam = this.game.camera;
       if (cam && cam.isPerspectiveCamera) {
@@ -244,7 +246,7 @@ export class Ballistics {
   // Fire control: gun elevation (rad, relative to line of sight) needed to hit a target at range r
   // vm: a workshop gun's muzzle velocity multiplier for this round (1 = the standard gun)
   superelevation(type, r, vm = 1) {
-    if (!r || r < 50) return 0;
+    if (!r || r < 50 || vm === MIS_VM && type === 'HEAT') return 0; // (a guided missile holds the line)
     const key = type + ':' + Math.round(r / 10) + (vm !== 1 ? ':' + vm.toFixed(3) : '');
     if (this.cache[key] !== undefined) return this.cache[key];
     const A0 = AMMO[type], A = vm !== 1 ? { ...A0, v0: A0.v0 * vm } : A0;
