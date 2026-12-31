@@ -32,6 +32,9 @@ export function splitProf(prof, cut) {
     p.part = p.min ? of((p.min[2] + p.max[2]) / 2) : 'turret'; out.push(p);
   }
   prof.plates = out; for (const [id, x, z] of [['driver', 0.6, 0], ['gunner', -0.6, 0], ['loader', -0.6, 1]]) { const m = prof.modules.find(v => v.id === id), E = prof.emplace, c = E.mid[z] + E.hatch[1]; if (m) { m.part = z ? 'chB' : 'chA'; m.min = [x - 0.3, 0.72, c - 0.35].map(v => v * K); m.max = [x + 0.3, 1.86, c + 0.35].map(v => v * K); } } // (their seats under the hatches)
+  // the engines at the back of the chassis, the gearbox at the front, the fuel in the rear one; the commander where he stands on the gun
+  for (const [id, z, dz] of [['engine', 0, -1.7], ['trans', 0, 2.75], ['fuelL', 1, -1.7], ['fuelR', 1, -1.7]]) { const m = prof.modules.find(v => v.id === id); if (m) { const d = (prof.emplace.mid[z] + dz) * K - (m.min[2] + m.max[2]) / 2; m.part = z ? 'chB' : 'chA'; m.min[2] += d; m.max[2] += d; } }
+  { const m = prof.modules.find(v => v.id === 'commander'), c = prof.crewAt.commander; if (m && c) { const [x, y, z] = c.p; m.part = 'turret'; m.min = [x - 0.27, y + 0.1, z - 0.28].map(v => v * K); m.max = [x + 0.27, y + 1.3, z + 0.28].map(v => v * K); } }
   for (const m of prof.modules) if (m.part === 'hull') m.part = of((m.min[2] + m.max[2]) / 2); for (const id in prof.crewAt) { const c = prof.crewAt[id]; if (c.part === 'hull') c.part = of(c.p[2] * K); }
 }
 

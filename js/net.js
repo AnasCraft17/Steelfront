@@ -377,7 +377,7 @@ export class Coop {
     // k: [x,y,z,yaw,pitch,roll,turretYaw,gunElev,vL,vR,rpm,flags]
     t.net = { x: k[0], y: k[1], z: k[2], yaw: k[3], pitch: k[4], roll: k[5], ty: k[6], ge: k[7], at: performance.now() };
     t.vL = k[8]; t.vR = k[9]; t.v = (k[8] + k[9]) / 2; t.rpm = k[10]; t.engineOn = !!(k[11] & 8); t.steerAng = (k[11] >> 5 & 63) ? ((k[11] >> 5 & 63) - 32) / 50 : 0; t.cmdIn = !!(k[11] & 2048); if (t.lw) t.lw.up = !(k[11] & 4096);
-    t.netFire = !!(k[11] & 2); t.deployWant = !!(k[11] & 16); // (an artillery lorry's spade)
+    t.netFire = !!(k[11] & 2); t.deployWant = !!(k[11] & 16); if (t.sp) { t.down = t.deployWant; if (t.puppetFresh === undefined && t.down) t.deploy = 1; } // (an artillery lorry's spade)
     if (k[12] !== undefined && t.applyDamageMask && k[12] !== t.netMask) { t.netMask = k[12]; t.applyDamageMask(k[12]); } // snapped tracks, lost skirts
     if (k[13] !== undefined && t.applyWheelMask && k[13] !== t.netWheels) { t.netWheels = k[13]; t.applyWheelMask(k[13]); } // wheels torn off
     if (k[14] && t.applyTileMask && k[14] !== t.netTiles) { t.netTiles = k[14]; t.applyTileMask(k[14]); } // armour panels knocked off
