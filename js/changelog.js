@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 209, title: "Sd.Kfz. 9 dengan Flak 88 mm", items: [
+    "Sd.Kfz. 9 8,8 cm Flak 18: half-track berat dengan kabin lapis baja dan meriam 88 mm yang bisa berputar penuh.",
+    "Saat berhenti, dinding baknya rebah menjadi lantai kerja dan empat penyangga turun ke tanah. Saat jalan, semuanya terlipat lagi.",
+    "Pengisi mengambil peluru dari rak di sampingnya, lalu memasukkannya dari sisi meriam.",
+    "Ke arah depan laras harus naik melewati kabin: untuk sasaran datar, putar kendaraan ke samping.",
+  ] },
   { id: 208, title: "28 cm DKM 44 dan tiga half-track flak", items: [
     "28 cm DKM 44: meriam raksasa di antara dua sasis Panther. Sasis depan dan belakang menekuk saat berbelok.",
     "Tombol kaki penahan memasangnya: meriam turun ke tanah, empat penyangga melebar, kedua sasis pindah ke kanan dan kiri.",

@@ -155,7 +155,7 @@ export class TestMode {
   // move there with a fresh, undamaged tank (a crash on the course can knock out the turret drive, tracks...)
   teleport(x, z, yaw) {
     if (!this.g.player) return; this.g.respawnPlayer(true); const P = this.g.player;
-    P.pos.set(x, 0, z); P.y = this.g.world.groundAt(x, z, 300) + 0.3; P.pos.y = P.y; P.yaw = yaw; P.v = 0; P.vL = P.vR = 0; P.vs = 0; P.yawRate = 0; P.turretYaw = 0;
+    P.pos.set(x, 0, z); P.y = this.g.world.groundAt(x, z, 300) + 0.3; P.pos.y = P.y; P.yaw = yaw; P.v = 0; P.vL = P.vR = 0; P.vs = 0; P.yawRate = 0; P.turretYaw = P.M.yaw0 || 0;
     P.pitch = P.roll = 0; P.pv = P.rv = P.yv = 0; P.accel = 0; P.airborne = false; P.aimYaw = yaw; // upright and at rest (also after a roll-over on the course)
     P.sync && P.sync(); this.g.camYaw = yaw; this.prev = null; this.gMax = 1; this.travelMax = 0;
   }

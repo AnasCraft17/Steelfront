@@ -3,6 +3,7 @@
 import { gun2Update, refill2, setupGun2, short2 } from './gun2.js';
 import { setupReco } from './recovery.js';
 import { rheinRamp } from './rhein.js';
+import { foldStep, poseFold, setupFold } from './foldbed.js';
 import { bendStep, setupCrewGear, setupEmplace, emplaceHeight, emplacePose, emplaceStep, parkLay, chassisOf, MEN, manBoxes, menOut, roomFor, rowOf } from './emplace.js';
 import { S as CFG } from './config.js';
 import { setupLift, stepLift, riseOf, muMul, rrMul, turnMul } from './liftwheels.js';
@@ -907,7 +908,7 @@ export class Tank {
       }
       parent.add(grp); return grp;
     };
-    this.hullMesh = mk('hull', this.body); setupEmplace(this, model, mk); // (a gun between two chassis: they are groups of their own)
+    this.hullMesh = mk('hull', this.body); setupFold(this, model, mk); setupEmplace(this, model, mk); // (a gun between two chassis: they are groups of their own)
     this.armU = null; const arms = mk('arms', this.body);
     if (arms) { this.armU = { value: Array.from({ length: 20 }, () => new THREE.Vector2()) }; arms.traverse(o => { if (o.isMesh) { armShader(o.material, this.armU); o.frustumCulled = false; } }); }
     // tracks with independently scrolling textures
@@ -972,7 +973,7 @@ export class Tank {
     this.pos = new THREE.Vector3(opts.x || 0, 0, opts.z || 0);
     this.yaw = opts.yaw || 0; this.vL = 0; this.vR = 0; this.vs = 0; this.v = 0; this.yawRate = 0; this.accel = 0;
     this.y = 0; this.yv = 0; this.pitch = 0; this.pv = 0; this.roll = 0; this.rv = 0; this.airborne = false;
-    this.turretYaw = 0; this.gunElev = 0; this.turretRate = 0; this.elevRate = 0;
+    this.turretYaw = this.M.yaw0 || 0; this.gunElev = 0; this.turretRate = 0; this.elevRate = 0;
     this.aimYaw = this.yaw; this.aimPitch = 0;
     // gearbox: the stock tank's X1100 (4 forward, 2 reverse), or a workshop vehicle's own transmission
     this.GEARS = this.M.gears || GEARS; this.NI = this.M.gearN !== undefined ? this.M.gearN : 2; this.gearNames = this.M.gearNames || GEAR_NAMES;
@@ -1585,7 +1586,7 @@ export class Tank {
     if (this.M.hullAim) return -0.26; // (the gun does not move in the hull: nothing on it can be in the way)
     const tab = this.M._depr || (this.M._depr = this.buildDepression());
     const f = ((yaw / (Math.PI * 2)) % 1 + 1) % 1 * tab.length, i = Math.floor(f) % tab.length, u = f - Math.floor(f);
-    return tab[i] + (tab[(i + 1) % tab.length] - tab[i]) * u;
+    const v = tab[i] + (tab[(i + 1) % tab.length] - tab[i]) * u; return this.bed && this.fold < 0.4 ? Math.max(0, v) : v; // (over the bed's walls and the barrel's rest, foldbed.js)
   }
   // the same for every bearing the gun passes on its way from yaw by dy (looks at most half a radian ahead)
   depressionOver(yaw, dy) { dy = THREE.MathUtils.clamp(dy, -0.5, 0.5); let m = this.depressionAt(yaw); const n = Math.ceil(Math.abs(dy) / 0.05); for (let i = 1; i <= n; i++) m = Math.max(m, this.depressionAt(yaw + dy * i / n)); return m; }
@@ -1596,7 +1597,7 @@ export class Tank {
     // hull height map in hull-local metres: highest triangle point per 15 cm cell, turret and gun excluded
     this.root.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(this.hull.matrixWorld).invert(), hm = new Map(), A = new THREE.Vector3(), B = new THREE.Vector3(), Cv = new THREE.Vector3(), P = new THREE.Vector3();
-    const skip = new Set(); this.turret.traverse(o => skip.add(o)); if (this.tl) this.tl.g.traverse(o => skip.add(o)); // (the travel lock gives way)
+    const skip = new Set(); this.turret.traverse(o => skip.add(o)); if (this.tl) this.tl.g.traverse(o => skip.add(o)); if (this.bed) this.bed.root.traverse(o => skip.add(o)); // (the travel lock gives way)
     const key = (x, z) => Math.round(x / G) + ',' + Math.round(z / G);
     this.body.traverse(o => {
       if (!o.isMesh || skip.has(o) || !o.visible || o.material.transparent || o.userData.batch || o.userData.spot && o.userData.spot.cab) return;
@@ -1949,6 +1950,7 @@ export class Tank {
     const cz = (this.M.cgZ || 0) * S, gx = (this.M.gunPivot.x - this.M.turretPivot.x) * S, gz = (this.M.gunPivot.z - this.M.turretPivot.z) * S, tz = this.M.turretPivot.z * S - cz;
     const px = gx * c + gz * s, pz = tz + gz * c - gx * s, se = Math.sin(this.gunElev), side = gx - tz * s, vj = J / this.mass, lim = (v, m) => Math.max(-m, Math.min(m, v));
     if (this.deploy > 0.9) { this.pv += wp * c * 0.5; this.rv += wr * s * 0.4; this.recoilKick = 0; if (this.isPlayer) this.game.camShake = Math.max(this.game.camShake || 0, 1.3); return; } // the spade takes the recoil into the ground
+    if (this.fold > 0.9) { this.pv += wp * c * 0.4; this.rv += wr * s * 0.25; this.recoilKick = 0; return; } // (the arms on both sides hold it)
     this.pv += wp * c; this.rv += wr * s;
     this.pv -= lim(vj * pz * se * FEEL * 0.35 / Ip, 1.5); this.rv -= lim(vj * px * se * FEEL * 0.35 / Ir * 0.3, 1.5);
     this.twv = lim((this.twv || 0) + vj * side * ce * FEEL / Ip, 0.6); // a twist that springs back (physics step)
@@ -1960,7 +1962,7 @@ export class Tank {
   }
   // barrel run-out & counter-recoil and the lingering bore smoke; also used for network puppets
   gunFx(dt) {
-    this.lnUpdate(dt); gun2Update(this, dt); updateReload(this, dt); if (this.tl) this.lockFx(dt);
+    this.lnUpdate(dt); gun2Update(this, dt); updateReload(this, dt); if (this.bed) foldStep(this, dt); if (this.tl) this.lockFx(dt);
     if (this.puppet && this.rails < this.M.rocket) { this.railIdle = (this.railIdle || 0) + dt; if (this.railIdle > 6) { this.railIdle -= this.M.reload || 2.2; this.rails++; } } // another player's lorry: about when its rails fill again
     if (this.recoilT !== undefined && this.recoilT < 1.2) {
       this.recoilT += dt; const t = this.recoilT, L = this.hbr ? Math.min(0.8, Math.max(0.2, 0.85 / Math.max(0.1, Math.sin(this.gunElev)) - 0.7)) : this.M.howitzer ? 0.8 : 0.36; // model units (~0.33 m stroke; a raised howitzer's is shorter, clear of the bed)

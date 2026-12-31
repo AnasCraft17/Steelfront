@@ -15,7 +15,7 @@ const N = {
   bufla: [1, 8, 'm3ht', 400, 2000, 'Jerman'], strv103: [2, 8, 'bufla', 1000, 5000, 'Swedia'], leo2: [3, 8, 'strv103', 1600, 8000, 'Jerman Barat'], m1: [4, 8, 'leo2', 2500, 12000, 'Amerika Serikat'],
   sdkfz9: [2, 9, 'bufla', 400, 2000, 'Jerman'], bergepz4: [3, 9, 'sdkfz9', 500, 2500, 'Jerman'], karl: [4, 9, 'bergepz4', 2000, 10000, 'Jerman'],
   rheintochter: [6, 24, 'pz4h712', 2500, 12000, 'Jerman'], dkm44: [7, 24, 'rheintochter', 4000, 20000, 'Jerman'],
-  sdkfz72: [1, 25, 'm3ht', 250, 1200, 'Jerman'], sws: [2, 25, 'sdkfz72', 350, 1800, 'Jerman'], sdkfz71: [3, 25, 'sws', 350, 1800, 'Jerman'],
+  sdkfz72: [1, 25, 'm3ht', 250, 1200, 'Jerman'], sws: [2, 25, 'sdkfz72', 350, 1800, 'Jerman'], sdkfz71: [3, 25, 'sws', 350, 1800, 'Jerman'], sdkfz9flak: [4, 25, 'sdkfz71', 700, 3500, 'Jerman'],
   t3440: [1, 23, 't34', 150, 800, 'Uni Soviet'], pz4h: [2, 24, 'pz3n', 350, 1800, 'Jerman'], pz4h722: [3, 24, 'pz4h', 200, 1000, 'Jerman'], pz4h333: [4, 24, 'pz4h722', 200, 1000, 'Jerman'], pz4h712: [5, 24, 'pz4h333', 200, 1000, 'Jerman'],
   m3ht: [0, 10, null, 0, 0, 'Amerika Serikat'], m2ht: [1, 10, 'm3ht', 100, 500, 'Amerika Serikat'], m3a1: [2, 10, 'm2ht', 150, 800, 'Amerika Serikat'], arty: [3, 10, 'm3a1', 1200, 6000, 'Modern'],
   m107: [3, 11, 'm3a1', 1000, 5000, 'Amerika Serikat'], type99: [4, 11, 'm107', 2200, 11000, 'Jepang'],

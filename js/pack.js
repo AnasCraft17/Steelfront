@@ -44,7 +44,7 @@ for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...GERMAN3, ...GER
   p.id = id; const px = p.px, { Z, Y } = conv(px), S = hullSec(px, p.sec), wheel = p.drive === 'wheel', sh = p.sq ? p.sq[0] : v => v, st = p.sq ? p.sq[1] : v => v; p.hs = S; p.surf = surface(S); p.hq = p.sq ? S.map(q => ({ ...q, p: q.p.map(([x, y]) => [x, sh(y)]) })) : S; // (sq: heights as drawn, for the hull and the turret, where the fittings are given in the real ones)
   const ys = p.hq.flatMap(q => q.p.map(v => v[1])); p.yb = Math.min(...ys); p.yt = Math.max(...ys); p.W = p.w; p.E = p.w / 2 + 0.04 + (wheel ? p.run.tw : p.gear.tw);
   if (wheel && p.run.ax) { p.run = { kit: 'none', fender: 'none', ...p.run, az: p.run.ax.map(a => Math.round(Z(a) / p.L * 1e4) / 1e4) }; delete p.run.ax; } const run = wheel ? p.run : gearOf(p, p.gear);
-  if (p.nt) { p.tz = p.nt.z; PACK[id] = p; PACK_PRESETS[id] = { name: p.name, drive: p.drive || 'track', hull: hullOf(id, p, wheel), run, eng: p.eng, trans: p.trans, vmax: p.vmax, tur: { type: 'open', ring: 1, W: 1.3, Lf: 0.6, Lr: 0.7, H: 0.95, fA: 0, sA: 0, rA: 0, z: R3(p.tz), bustle: 0, mat: 'rha', t: { f: 6, s: 6, r: 6, u: 5 } },
+  if (p.nt) { p.tz = p.nt.z; PACK[id] = p; PACK_PRESETS[id] = { name: p.name, drive: p.drive || 'track', hull: hullOf(id, p, wheel), run, eng: p.eng, trans: p.trans, vmax: p.vmax, tur: { type: 'open', ring: 1, W: 1.3, Lf: 0.6, Lr: 0.7, H: p.nt.H || 0.95, fA: 0, sA: 0, rA: 0, z: R3(p.tz), bustle: 0, mat: 'rha', t: { f: 6, s: 6, r: 6, u: 5 } },
     gun: { id: p.nt.gun, L: p.nt.L || 79, brake: 'none', evac: 'none', sleeve: false, mrs: false }, crew: p.crew, add: { mg: false, spare: false, det: false, smoke: false } }; continue; } // (no turret of its own: only a machine gun on the roof)
   const t = p.tur, tz = Z(t.z), ty = topOf(p.hq)(tz), TS = t.sec.map(([z, ...q]) => [Z(z) - tz, ...[0, 1, 2].map(i => [q[i * 2], st(Y(q[i * 2 + 1])) - ty])]).sort((a, b) => b[0] - a[0]), W = 2 * Math.max(...TS.flatMap(q => q.slice(1).map(v => v[0]))), H = Math.max(...TS.map(q => q[3][1]));
   const at = v => [v[0], Z(v[1]) - tz, v[2] === undefined ? 0.3 : v[2]], gy = Y(t.gun);
@@ -74,6 +74,8 @@ export function packHull(Q, id, h, E, skirt) {
 }
 // the loose parts of a gun that is set down to fire (emplace.js), metres round their own hinges
 export function packEmplace(Q, id) { const p = PACK[id]; return p.emplace.parts(kitOf(Q, p, p.surf)); }
+// the parts of a bed that folds down (foldbed.js): { name: { geo round its hinge, p: the hinge, metres } }, in the present place
+export function packFold(Q, id, h, E) { const p = PACK[id], m = hullMap(p, h, E), f = (x, y, z) => [x * m.kx, m.dy + (y - m.y0) * m.ky, z * m.kz], P = p.fold(kitOf(Q, p, p.surf)), free = k => k === 'foot' || k === 'screw' || k === 'hinge'; for (const k in P) { const v = P[k]; if (k === 'hinge') mapGeo(v.geo, f); if (free(k)) continue; mapGeo(v.geo, f); v.p = f(...v.p); if (v.l) { v.l *= m.kz; v.drop *= m.ky; } for (const g of v.geo) g.translate(-v.p[0], -v.p[1], -v.p[2]); } return P; }
 // the gun in the hull that moves by itself (gun2.js): what turns, what tips with the barrel, what runs back; and its two axes, in the present place
 export function packGun2(Q, id, h, E) {
   const p = PACK[id], m = hullMap(p, h, E), G = p.gun2, f = (x, y, z) => [x * m.kx, m.dy + (y - m.y0) * m.ky, z * m.kz], part = d => { const k = kitOf(Q, p, p.surf); d(k); return mapGeo(k.o, f); }, { Z, Y } = conv(p.px), at = (x, y, z) => V(...f(x, Y(y), Z(z)));

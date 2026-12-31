@@ -1928,4 +1928,8 @@ export const DICT = [
   ["Tempat terlalu sempit untuk memasang meriam", "Not enough room to set the gun down", "Слишком тесно для установки орудия"],
   ["Ada kendaraan lain di dekat meriam", "Another vehicle is too close to the gun", "Рядом с орудием другая машина"],
   ["Mesin mati: sasis tidak bisa bergerak", "Engine off: the chassis cannot move", "Двигатель заглушен: шасси не могут двигаться"],
+  ["Bak direbahkan, penyangga diturunkan", "Bed walls and supports going down", "Борта и опоры опускаются"],
+  ["Bak dan penyangga dilipat", "Bed walls and supports folding up", "Борта и опоры складываются"],
+  ["Kabin menghalangi laras: putar kendaraan ke samping", "The cab blocks the barrel: turn the vehicle sideways", "Кабина мешает стволу: разверните машину боком"],
+  ["Pelat berlubang delapan (Sd.Kfz. 9)", "Disc with eight holes (Sd.Kfz. 9)", "Диск с восемью отверстиями (Sd.Kfz. 9)"],
 ];
