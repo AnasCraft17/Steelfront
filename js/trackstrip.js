@@ -36,7 +36,7 @@ export function isSprocket(M, s) { const st = M.stations; if (st[s].road || st[s
 // loop: N points [z, y] round the belt (body units), link k lies between point k and k + 1
 export function bindTrack(tank, side) {
   let C = BIND.get(tank.model); if (!C) BIND.set(tank.model, C = {}); if (C[side] !== undefined) return C[side];
-  C[side] = null; const P = tank.model.parts['track' + side]; if (!P) return null;
+  C[side] = null; const P = tank.model.parts['track' + side]; if (!P || tank.M.tandem) return null;
   const S = tank.body.scale.x, links = P.geos.every(q => q.geo.attributes._lc0), pts = []; let x0 = 1e9, x1 = -1e9, yBot = 1e9;
   for (const { geo } of P.geos) { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); if (x < x0) x0 = x; if (x > x1) x1 = x; yBot = Math.min(yBot, p.getY(i)); if (!links) pts.push([p.getZ(i), p.getY(i)]); } }
   const xc = (x0 + x1) / 2, B = { S, xc, hw: (x1 - x0) / 2 * S, rig: links ? 1 : 0, out: 0, inn: 0, flow: 0 };

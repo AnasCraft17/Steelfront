@@ -2,6 +2,7 @@
 // draws in all (parked vehicles, tanks). With shadow maps off (the low-end presets) they are what keeps the
 // vehicles from floating; with shadow maps on they are fainter and act as ambient occlusion under the hull.
 import * as THREE from 'three';
+import { chassisWorld } from './emplace.js';
 
 function blobTexture() {
   const s = 64, c = document.createElement('canvas'); c.width = c.height = s; const g = c.getContext('2d');
@@ -71,6 +72,7 @@ export class ContactShadows {
     let i = 0; const mesh = this.tanks, k = this.strength;
     for (const t of tanks) {
       if (i >= 48 || !t.root || !t.root.visible) continue;
+      if (t.sp && (t.deploy > 0.09 || Math.abs(t.sp.bend) > 0.04) && i < 46) { for (const c of t.sp.ch) { const q = chassisWorld(t, c); this.place(mesh, i++, q.x, q.z, q.yaw, 8, 4.4, k); } this.place(mesh, i++, t.pos.x, t.pos.z, t.yaw, 6.5, 3.6, k); continue; }
       const d = this.dims(t), yaw = t.yaw || 0, cx = t.pos.x + Math.sin(yaw) * d.cz, cz = t.pos.z + Math.cos(yaw) * d.cz;
       // a lifted hull (jump, recoil rear-up) casts a softer, fainter shadow
       const lift = Math.max(0, (t.y || 0) - this.T.heightAt(t.pos.x, t.pos.z)), f = Math.max(0, 1 - lift / 3);

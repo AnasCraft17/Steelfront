@@ -3,6 +3,7 @@
 import { gun2Update, refill2, setupGun2, short2 } from './gun2.js';
 import { setupReco } from './recovery.js';
 import { rheinRamp } from './rhein.js';
+import { bendStep, setupCrewGear, setupEmplace, emplaceHeight, emplacePose, emplaceStep, parkLay, chassisOf, MEN, manBoxes, menOut, roomFor, rowOf } from './emplace.js';
 import { S as CFG } from './config.js';
 import { setupLift, stepLift, riseOf, muMul, rrMul, turnMul } from './liftwheels.js';
 import { shotOf } from './rounds.js';
@@ -129,9 +130,9 @@ export function collideTanks(T, audio) {
     if (Math.abs(b.pos.x - a.pos.x) > 16 || Math.abs(b.pos.z - a.pos.z) > 16) continue;
     const fa = a.forward, fb = b.forward, A = a._row || (a._row = hullRow(a)), B = b._row || (b._row = hullRow(b)), rr = A.r + B.r;
     if (Math.hypot(b.pos.x - a.pos.x, b.pos.z - a.pos.z) > A.hl + B.hl) continue;
-    let best = null;
-    for (const oa of A.o) for (const ob of B.o) {
-      const dx = b.pos.x + fb.x * ob - a.pos.x - fa.x * oa, dz = b.pos.z + fb.z * ob - a.pos.z - fa.z * oa, d = Math.hypot(dx, dz);
+    let best = null; const ra0 = rowOf(a), rb0 = rowOf(b); // (a gun set down: it and its two chassis beside it)
+    for (const oa of ra0 || A.o) for (const ob of rb0 || B.o) {
+      const dx = (rb0 ? ob[0] : b.pos.x + fb.x * ob) - (ra0 ? oa[0] : a.pos.x + fa.x * oa), dz = (rb0 ? ob[1] : b.pos.z + fb.z * ob) - (ra0 ? oa[1] : a.pos.z + fa.z * oa), d = Math.hypot(dx, dz);
       if (d < rr && (!best || d < best.d)) best = { d, dx, dz, oa };
     }
     if (!best) continue;
@@ -906,7 +907,7 @@ export class Tank {
       }
       parent.add(grp); return grp;
     };
-    this.hullMesh = mk('hull', this.body);
+    this.hullMesh = mk('hull', this.body); setupEmplace(this, model, mk); // (a gun between two chassis: they are groups of their own)
     this.armU = null; const arms = mk('arms', this.body);
     if (arms) { this.armU = { value: Array.from({ length: 20 }, () => new THREE.Vector2()) }; arms.traverse(o => { if (o.isMesh) { armShader(o.material, this.armU); o.frustumCulled = false; } }); }
     // tracks with independently scrolling textures
@@ -931,7 +932,7 @@ export class Tank {
     this.wheels = []; const roadS = this.M.stations.map((q, i) => q.kind === 'road' ? i : -1).filter(i => i >= 0);
     for (const side of ['L', 'R']) for (let s = 0; s < this.M.stations.length; s++) {
       const key = 'wheel' + side + s; const P = model.parts[key]; if (!P) continue;
-      const pivot = new THREE.Group(); pivot.position.copy(P.pivot); pivot.userData.still = true; this.body.add(pivot);
+      const pivot = new THREE.Group(); pivot.position.copy(P.pivot); pivot.userData.still = true; (this.sp ? chassisOf(this, P.pivot.z).g : this.body).add(pivot);
       if (this.M.stations[s].steer) pivot.rotation.order = 'YXZ'; // steered wheel: turn, then spin
       const inner = mk(key, pivot); inner.position.copy(P.pivot).negate();
       // road wheels are lowered onto the inner face of the track pads (the model leaves a ~4 cm gap) and spin
@@ -958,7 +959,7 @@ export class Tank {
       const I = this.rocketMesh = new THREE.InstancedMesh(q.geo, m, P.pos.length), X = new THREE.Matrix4(); P.pos.forEach((v, i) => I.setMatrixAt(P.pos.length - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; this.barrelRecoil.add(I); }
     this.gunElev = 0; setupRams(this, mk); setupReload(this, model, mk); setupST(this, model, mk); setupReco(this, model, mk); // ejection port, the howitzer's breech
-    this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil }; setupHatch(this, mk); setupCab(this, mk); this.crewV = new CrewView(this); putNumber(this, model);
+    this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil, ...this.frames0 }; setupHatch(this, mk); setupCab(this, mk); if (this.sp) setupCrewGear(this, mk); this.crewV = new CrewView(this); putNumber(this, model);
     // a rocket launcher added to the tank: on the turret (turns with it) or on the hull (turns by itself), raised about its trunnions
     this.smkN = this.M.smokeL ? 2 : 0; this.smkCd = 0; this.hurt = false; // smoke grenades: salvoes left, wait (smokes.js); hurt: just hit (read by the AI)
     this.ln = null; if (this.M.addRk) { const A = this.M.addRk, on = A.own ? this.body : this.turret, o = A.own ? new THREE.Vector3() : this.M.turretPivot, L = this.ln = { n: A.n, res: A.n, yaw: 0, el: 0, on: false, T: null, t: 0, rT: 0, idle: 99, solT: 0 };
@@ -1075,9 +1076,11 @@ export class Tank {
     const tn = this.M.steering ? this.M.steering.turn : 1; I.throttle = 0.5 * T.w; I.steer = -Math.sign(T.off) * T.w * (tn < 0 ? -1 : 1);
   }
   // the player lets the rear support down himself, or takes it up again (then it stays up until he wants it, or lays the gun from above)
-  toggleSpade() { const dn = this.deployWant && !this.spadeOff || this.spadeMan; this.spadeMan = !dn; this.spadeOff = !!dn; return !dn; }
+  // -> true: down, false: up, or a text: why it cannot be done here
+  toggleSpade() { if (this.sp) { if (!this.spadeMan) { const w = Math.abs(this.v) > 0.3 ? 'Berhenti dulu' : !this.canDrive() || !this.engineOn ? 'Mesin mati: sasis tidak bisa bergerak' : this.deploy > 0 ? null : roomFor(this); if (w) return w; } return this.spadeMan = !this.spadeMan; } const dn = this.deployWant && !this.spadeOff || this.spadeMan; this.spadeMan = !dn; this.spadeOff = !!dn; return !dn; }
   deployUpdate(dt) {
     if (this.rc && this.rc.up > 0 && !this.rc.net) { this.input.throttle = this.input.steer = 0; this.input.brake = true; } // (the crane is up: it stands)
+    if (this.sp) return emplaceStep(this, dt);
     if (!this.M.howitzer) return;
     const turn = this.artyTurn(dt); if (turn && !this.spade) this.deploy = 0;
     const want = this.down = (this.deployWant && !this.spadeOff || this.spadeMan) && this.alive && !turn, still = Math.abs(this.v) < 0.4 && !this.airborne;
@@ -1232,6 +1235,7 @@ export class Tank {
       const dvW = yr * B, cur = this.vL - this.vR, k = Math.min(1, dt / (0.1 + Math.min(0.22, av * 0.011))); // (the hull follows the wheels a moment later, the faster the later)
       const nd = cur + (dvW + (skid ? Math.sign(vm) * steer * (SG ? SG.aid : 1) * 0.15 * Math.min(1, Math.abs(vm) / 2) : 0) - cur) * k; this.vL = vm + nd / 2; this.vR = vm - nd / 2;
     } else if (skid < 1) { this.steerAng = steer * 0.5; this.crab = 0; }
+    if (this.sp && !brokenL && !brokenR) bendStep(this, steer, B, dt); // (steered by its two chassis turning under the gun)
     const prevV = this.v;
     this.v = (this.vL + this.vR) * 0.5;
     this.accel = (this.v - prevV) / dt;
@@ -1271,7 +1275,7 @@ export class Tank {
   }
   collide(dt) {
     const w = this.game.world;
-    const hl = (this.M.hl || 4.0) * S, hw = (this.M.hw || 1.95) * S;
+    const hl = this.sp && this.deploy > 0.17 ? 3 : (this.M.hl || 4.0) * S, hw = (this.M.hw || 1.95) * S;
     const c = w.tankContacts(this.pos, this.forward, hl, hw, this.y, this.y + (this.M.hh || 3.0) * S, this.v, this.mass, this.tmpContacts);
     const sp = Math.abs(this.v);
     // pushing against a tree at a crawl (stuck between trunks, no run-up): a tank leans on it and pushes it over
@@ -1478,21 +1482,23 @@ export class Tank {
     layWheels(this); if (this.crewV) this.crewV.update(); // (after the gun: his hands go to its wheels and its breech)
     this.barrelRecoil.position.z = -this.recoil; if (this.M.mis && this.M.mis.tilt) rheinRamp(this);
     if (this.rocketMesh) this.rocketMesh.count = this.M.mis ? this.puppet ? this.lastShotT && performance.now() / 1000 - this.lastShotT < (this.M.reload || 6) ? 0 : 1 : this.loaded ? 1 : 0 : this.rails;
-    this.root.updateMatrix(); this.root.matrixWorld.copy(this.root.matrix); frameChain(this.root); // the frames hits, guns and cameras work in; the meshes follow when they are drawn
+    if (this.sp) emplaceHeight(this);
+    this.root.updateMatrix(); this.root.matrixWorld.copy(this.root.matrix); frameChain(this.root); if (this.sp) emplacePose(this); // the frames hits, guns and cameras work in; the meshes follow when they are drawn
     if (this.game.midStep || (!this.root.visible && this.unseen)) return; // wheels and tracks are only for the eye: once per picture, and not for a tank that is off the screen (Game.cullView)
     // per-wheel suspension travel & rotation
     const inv = _si.copy(this.body.matrixWorld).invert(), p = _sp;
     for (const wh of this.wheels) {
       if (wh.gone) { if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = 0; } if (wh.arm) wh.arm.set(-(this.M.susp ? this.M.susp.droop : 0.1) / S, 0); continue; } // (a bogie arm without its wheel hangs down)
       const tk = this.tracks[wh.side], sp = !tk.g && tk.spin && isSprocket(this.M, wh.s) ? tk.spin : 0; // (a sprocket without its track runs free: trackstrip.js)
+      const sc = this.sp ? chassisOf(this, wh.rest.z) : null; if (sc) wh.ang += (wh.side === 'L' ? sc.vL : sc.vR) * (this.game.dtLast || 1 / 60) / (wh.spinR * S);
       if (!(this.lw && this.lw.k > 0.6 && this.M.stations[wh.s].lift)) wh.ang += ((wh.side === 'L' ? this.vL : this.vR) + sp) * (1 / 60) / (wh.spinR * S) * (this.game.dtLast ? this.game.dtLast * 60 : 1);
       let travel = 0, want = 0;
       if (wh.road) {
         const gy = this.wheelGround[wh.s * 2 + (wh.side === 'L' ? 0 : 1)];
         // the ground under this wheel's track (at the track's own side: the wheel pivots sit on the centre line in
         // the model), in the hull frame; the wheel and the lower track run move so the track's underside is on it
-        p.set(wh.side === 'L' ? this.M.trackX : -this.M.trackX, 0, wh.rest.z).applyMatrix4(this.body.matrixWorld); p.y = gy; p.applyMatrix4(inv);
-        want = p.y - this.trackBot;
+        p.set(wh.side === 'L' ? this.M.trackX : -this.M.trackX, 0, wh.rest.z); if (sc && !this.deploy && this.sp.bend) p.applyMatrix4(sc.g.matrix); p.applyMatrix4(this.body.matrixWorld); p.y = gy; p.applyMatrix4(inv);
+        want = p.y - this.trackBot; if (sc) want = (want + this.sp.off / S) * (1 - sc.b); // (out on its own it stands level on the ground)
         if (this.M.stations[wh.s].kind === 'tyre') want = (gy - this.tyreAt(wh.s, wh.side === 'L' ? 1 : -1, this._ta || (this._ta = [0, 0]))[1]) / Math.cos(this.pitch) / S;
         travel = Math.max(-(this.M.susp ? this.M.susp.droop : 0.34) / S, Math.min((this.M.stations[wh.s].bump || (this.M.susp ? this.M.susp.bump : 0.38)) / S, want)); // the lower track run follows (see beltShader)
       }
@@ -1514,7 +1520,7 @@ export class Tank {
     // camera: further off nobody sees the difference and the ground samples are saved.
     const ST = this.M.stations, nS = ST.length, cam = this.game.camera, near = !cam || cam.position.distanceToSquared(this.pos) < 160 * 160;
     let iR0 = -1, iR1 = -1; for (let i = 0; i < nS; i++) if (ST[i].road) { if (iR0 < 0) iR0 = i; iR1 = i; }
-    const wld = this.game.world, rt = this.right, ry = this.y + 1.0, BELTm = ((this.M.susp ? this.M.susp.bump : 0.38) + 0.25) / S; // between the wheels the belt bends up into the gap, past the wheels' bump stop
+    const out = this.sp && this.deploy > 0, wld = this.game.world, rt = this.right, ry = this.y + 1.0, BELTm = ((this.M.susp ? this.M.susp.bump : 0.38) + 0.25) / S; // between the wheels the belt bends up into the gap, past the wheels' bump stop
     for (const side of ['L', 'R']) {
       const t = this.tracks[side]; if (!t.g || !t.U || !t.U.uTrD) continue;
       const A = t.U.uTr.value, D = t.U.uTrD.value, K = D.length, z0 = ST[0].z, dz = (ST[nS - 1].z - z0) / (K - 1);
@@ -1526,7 +1532,7 @@ export class Tank {
         const e0 = !ST[i].road, e1 = !ST[i + 1].road; // from the outer road wheel up to the sprocket or idler the belt lies on the wheel's rim, then runs straight
         if (e0 !== e1 && ST[e0 ? i + 1 : i].kind !== 'tyre') { const w = ST[e0 ? i + 1 : i], q = ST[e0 ? i : i + 1], wh = this.roadW(side, e0 ? i + 1 : i), t0 = A[e0 ? i + 1 : i], sg = e0 ? -1 : 1;
           if (Math.abs(t0) > 0.01) tr = lowPath(sg * z, sg * (wh ? wh.pivot.position.z : w.z), w.y + t0, w.r, sg * q.z, q.y, q.r) - lowPath(sg * z, sg * w.z, w.y, w.r, sg * q.z, q.y, q.r); }
-        if (near && iR0 >= 0 && z >= ST[iR0].z - 1e-4 && z <= ST[iR1].z + 1e-4) {
+        if (near && !out && iR0 >= 0 && z >= ST[iR0].z - 1e-4 && z <= ST[iR1].z + 1e-4) {
           p.set(side === 'L' ? this.M.trackX : -this.M.trackX, this.trackBot + tr, z).applyMatrix4(this.body.matrixWorld); // where the belt's underside really is (pitched hull)
           const wx = p.x, wz = p.z;
           p.y = Math.max(wld.groundAt(wx, wz, ry), wld.groundAt(wx + rt.x * 0.3, wz + rt.z * 0.3, ry), wld.groundAt(wx - rt.x * 0.3, wz - rt.z * 0.3, ry));
@@ -1540,6 +1546,7 @@ export class Tank {
     if (this.trackUV) for (const side of ['L', 'R']) {
       const t = this.tracks[side]; if (!t.g) continue;
       t.off += (side === 'L' ? this.vL : this.vR) / S * this.trackUV.k * (this.game.dtLast || 1 / 60);
+      if (this.sp) { t.g.children.forEach((o, i) => { const c = this.sp.ch[i], k = 'o' + side; o.matrixAutoUpdate = false; o.matrix.copy(c.g.matrix); o.matrixWorldNeedsUpdate = true; c[k] = (c[k] || 0) + (side === 'L' ? c.vL : c.vR) / S * this.trackUV.k * (this.game.dtLast || 1 / 60); if (o.material.map) o.material.map.offset[this.trackUV.axis] = t.off + c[k]; }); continue; } // (each chassis its own belts)
       t.g.traverse(o => { if (o.isMesh && o.material.map) o.material.map.offset[this.trackUV.axis] = t.off; });
     }
     // link tracks: every link slides on towards the next one's place (see beltShader)
@@ -1566,7 +1573,7 @@ export class Tank {
         else { // this side's pull: the sprocket's own force; for a tank driven over the network, from its speeding up, climb and rolling resistance
           const acc = (v - (R.pv || 0)) / dt; R.pv = v; const f = this.beltF ? this.beltF[side === 'L' ? 'vL' : 'vR'] || 0 : acc + 9.8 * Math.sin(this.pitch) + 0.5 * Math.sign(v) * Math.min(1, Math.abs(v)); R.step(dt, W, len, f / 1.6, v / S, (this._ay + this._ap * R.z0 * S) / S, (this._ay + this._ap * R.z1 * S) / S); }
       }
-      t.U.uSag.value.set(R.d); t.U.uSagP.value.set(R.z0, 1 / R.dz, R.yc, 1);
+      t.U.uSag.value.set(M.tandem ? R.d.map(() => 0) : R.d); /* (two belts one behind the other lie taut) */ t.U.uSagP.value.set(R.z0, 1 / R.dz, R.yc, 1);
     }
   }
   // ---------------- turret & gun ----------------
@@ -1574,6 +1581,7 @@ export class Tank {
   // (deck, fenders, tracks, engine deck) for this turret bearing. Over the sides the barrel reaches past the hull
   // edge and can dip further, down to the mount's mechanical stop. Computed once per model from its geometry.
   depressionAt(yaw) {
+    if (this.sp) return this.deploy > 0 ? -0.03 : 0; // (it lies in its cradle; set down, nothing is left under the barrel)
     if (this.M.hullAim) return -0.26; // (the gun does not move in the hull: nothing on it can be in the way)
     const tab = this.M._depr || (this.M._depr = this.buildDepression());
     const f = ((yaw / (Math.PI * 2)) % 1 + 1) % 1 * tab.length, i = Math.floor(f) % tab.length, u = f - Math.floor(f);
@@ -1706,7 +1714,7 @@ export class Tank {
     // under the lorry would throw the round 50 m to the side)
     let AL = null; if (this.artyAim) { AL = this.artyAim.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()); }
     // desired local angles from world aim
-    const desiredYaw = AL ? Math.atan2(AL.x, AL.z) : wrap(this.aimYaw - this.yaw);
+    const PK = parkLay(this), desiredYaw = PK !== null ? 0 : AL ? Math.atan2(AL.x, AL.z) : wrap(this.aimYaw - this.yaw); // (PK: held straight while its chassis come and go)
     const LO = this.tl ? this.lockUpdate(dt, desiredYaw) : 0, wall = this.gunWall(dt, LO > 0); if (LO === 2) rate = erate = 0;
     if (this.isPlayer && this.M.addRk && this.M.addRk.lim) { const off = Math.abs(wrap(desiredYaw)) > this.M.addRk.lim + 0.03; if (off && !this.limSaid && Math.abs(this.turretYaw) > this.M.addRk.lim - 0.02) { this.limSaid = true; this.game.msg('Turret terhalang peluncur roket', 1.8); } else if (!off) this.limSaid = false; }
     const TL = this.M.travLim;
@@ -1724,7 +1732,7 @@ export class Tank {
     const hullPitchAlong = this.pitch * Math.cos(this.turretYaw) + this.roll * Math.sin(this.turretYaw);
     const LK = this.ln && this.ln.on && this.M.addRk.link && this.ln.we !== undefined; // the salvo lays the gun: the rockets are linked to it
     const low = loadElev(this); if (this.hbr && this.loading) erate *= 1.7; // (a howitzer is let down to load it)
-    const desiredElev = THREE.MathUtils.clamp(Math.min(low === null ? 9 : low, LO === 1 ? 0 : LK ? this.ln.we : AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong), Math.max(way, THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
+    const desiredElev = THREE.MathUtils.clamp(PK !== null ? PK : Math.min(low === null ? 9 : low, LO === 1 ? 0 : LK ? this.ln.we : AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong), Math.max(way, THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
     let de = THREE.MathUtils.clamp(desiredElev - this.gunElev, -erate * dt, erate * dt);
     if (wall && Math.abs(de) > 1e-5) { const a = this.gunAt(this.turretYaw, this.gunElev), b = this.gunAt(this.turretYaw, this.gunElev + de); if (b && b.pen > (a ? a.pen : 0) + 0.002) de = 0; }
     const MB = this.game.world.mb; // under a roof the muzzle stays below it
@@ -1778,6 +1786,7 @@ export class Tank {
   // the box an internal module occupies now: an ammo rack shrinks with the rounds in it (rounds are stowed along
   // its length) and an empty rack is not there at all (null)
   moduleBox(M) {
+    if (this.sp && M.crew && MEN.some((q, i) => q.id === M.id && menOut(this, i))) return null; // (out at the gun)
     if (!M.rack || !this.ammo) return M;
     const { n, f } = this.rackFill(M.rack); if (n <= 0) return null;
     const ax = M.rack === 'ready' ? 0 : 2, min = M.min.slice(), max = M.max.slice();
@@ -1889,6 +1898,7 @@ export class Tank {
     if (this.M.mgun) return false; // (a machine gun fires for as long as FIRE is held: update)
     if (this.M.noGun) return this.lnFire(this.game.aimPoint);
     if (this.M.rocket) return this.fireRockets();
+    if (this.sp && this.deploy < 1) { if (this.isPlayer && this.alive) this.game.msg(this.spadeMan ? 'Meriam sedang dipasang' : 'Turunkan meriam ke tanah dulu (tombol kaki penahan)', 2); return false; }
     if (!this.canFire()) return false;
     if (this.tl && this.tl.up > 0.4 && this.alive) { this.lockOpen(); this.tl.fire = 2.5; if (this.isPlayer) this.game.msg('Penyangga laras dibuka', 1.2); return false; } // (the shot follows as soon as the gun is laid)
     const IS = this.indirect ? this.artyAim : null; if (this.indirect) { const w = this.artyWait(); if (w) { if (this.isPlayer) this.game.msg(w, 1.4); return false; } }
@@ -1996,7 +2006,8 @@ export class Tank {
     const rap = this.M.rap; // an automatic cannon: fewer, far heavier rounds
     if (this.input.mg && this.alive && this.mgAmmo >= (rap ? rap.use : 1) && this.mgCd <= 0 && this.mgHeat < 1 && mgOk && !this.M.mis) {
       this.mgCd = rap ? 60 / rap.rpm : hv ? 0.115 : 0.1; this.mgAmmo -= rap ? rap.use : 1; this.mgHeat += rap ? 0.036 : hv ? 0.016 : 0.012;
-      const mz = this.coaxWorld();
+      const mz = hv ? this.muzzleWorld() : this.coaxWorld(); // (a gun on a mount: its muzzle goes up and down with it)
+      if (rap && rap.twin) { this.barrelN = this.barrelN ? 0 : 1; const up = this.gunFrame.localToWorld(this._up2 = (this._up2 || new THREE.Vector3()).copy(this.M.muzzle).setY(this.M.muzzle.y + (this.barrelN ? 0.5 : -0.5) * rap.twin / S)); mz.copy(up); } // (two barrels, one above the other, fire in turn)
       const dir = this.gunDirWorld();
       dir.x += (Math.random() - .5) * 0.006; dir.y += (Math.random() - .5) * 0.006; dir.z += (Math.random() - .5) * 0.006; dir.normalize();
       this.game.ballistics.spawn(this, 'MG', mz, dir.multiplyScalar(AMMO.MG.v0), !!rap || this.mgAmmo % 3 === 0);
@@ -2073,7 +2084,7 @@ export class Tank {
       const nW = r.n.clone().transformDirection(fr.matrixWorld);
       hits.push({ t: r.t / scale, plate: pl, nW, face: ax, lp, sx });
     }
-    if (this.alive) for (const B of crewBoxes(this.M)) { // men who stand clear of the armour
+    if (this.alive) for (const B of this.sp && this.deploy > 0.5 ? crewBoxes(this.M).concat(manBoxes(this)) : crewBoxes(this.M)) { // men who stand clear of the armour
       const mod = this.modules[B.id]; if (!mod || mod.hp <= 0 || B.id === 'commander' && this.lid && this.cmdF > 0.5) continue; const fr = this.frames[B.part]; if (!fr) continue; const inv = fr.matrixWorld.clone().invert();
       lo.copy(p0).applyMatrix4(inv); ld.copy(p0).add(dir).applyMatrix4(inv).sub(lo); const sc = ld.length(); ld.divideScalar(sc); const r = rayAABB(lo, ld, ...B.min, ...B.max, maxT * sc); if (!r) continue;
       hits.push({ t: r.t / sc, plate: crewPlate(B.id, mod.name), nW: dir.clone().negate(), face: 'f', lp: lo.clone().addScaledVector(ld, r.t), sx: 1, name: mod.name });
@@ -2082,7 +2093,7 @@ export class Tank {
     return hits;
   }
   boundsHit(p0, dir, maxT) {
-    const c = new THREE.Vector3(this.pos.x, this.y + 1.5, this.pos.z), R = 7.2;
+    const c = new THREE.Vector3(this.pos.x, this.y + 1.5, this.pos.z), R = this.sp ? 11 : 7.2;
     const oc = new THREE.Vector3().subVectors(p0, c); const b = oc.dot(dir), cc = oc.lengthSq() - R * R;
     const disc = b * b - cc; if (disc < 0) return false;
     const t = -b - Math.sqrt(disc); return t < maxT && -b + Math.sqrt(disc) > 0;
@@ -2442,6 +2453,7 @@ export class Tank {
     this.knockOut('Amunisi meledak');
   }
   detachTurret() {
+    if (this.sp) { this.game.fx.fire(this.turret, new THREE.Vector3(0, 1.5, 0), 25, 2.5); return; } // (38 t of gun and carriage stay where they are)
     // turret becomes a free rigid body thrown by the blast
     const t = this.turret; const wp = new THREE.Vector3(), wq = new THREE.Quaternion(), ws = new THREE.Vector3();
     t.updateMatrixWorld(true); t.matrixWorld.decompose(wp, wq, ws);
@@ -2703,7 +2715,9 @@ export class Tank {
     for (const wh of this.wheels) if (!wh.gone && ok(wh.key)) L.push({ key: wh.key, holder: wh.pivot, wh });
     for (const id of SKIRT_IDS) { const s = this.skirts[id]; if (s.g && !s.gone && ok(id)) L.push({ key: id, holder: s.g, wh: null }); }
     if (L.length < 3 || L.length > PartBatch.MAX || this.decals.length) return;
-    this.batch = new PartBatch(this, model, L, m => camoShader(m, this.camoU, null, null, 0)); this.batch.update();
+    const pt = m => camoShader(m, this.camoU, null, null, 0);
+    if (this.sp) { const B = this.sp.ch.map(c => new PartBatch(this, model, L.filter(p => p.wh && chassisOf(this, p.wh.rest.z) === c), pt, c.g)); this.batch = { parts: B.flatMap(b => b.parts), update() { for (const b of B) b.update(); }, free(p) { for (const b of B) if (b.parts.includes(p)) b.free(p); }, dispose() { for (const b of B) b.dispose(); } }; }
+    else this.batch = new PartBatch(this, model, L, pt); this.batch.update();
   }
   dispose() { for (const s in this.tracks) { const g = this.tracks[s].g; if (g) g.traverse(o => { if (o.isMesh && o.material.map) o.material.map.dispose(); }); } // (each belt scrolls its own copy of the picture)
     this.game.scene.remove(this.root); if (this.crewV) this.crewV.dispose(); if (this.batch) this.batch.dispose(); if (this.flyingTurret) this.game.scene.remove(this.flyingTurret.obj); }

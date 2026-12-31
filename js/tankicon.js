@@ -36,10 +36,11 @@ function sprite(T, k, { flat = null, line = 'rgba(240,245,230,.85)' } = {}) {
   return { cv: o, x, y, w: W / Q, h: H / Q };
 }
 
+const hullOf = t => t.sp ? t.sp.ch.reduce((a, c) => a.concat(meshes(c.g.children[0])), meshes(t.hullMesh)) : meshes(t.hullMesh); // (two chassis, as on the road)
 export class TankIcon {
   constructor(tank, R, Rg = R) { // R: room for the hull all round, Rg: room for the gun
     this.t = tank; this.tint = {};
-    const M = tank.M, ring = M.turretPivot.z, hull = tris(meshes(tank.hullMesh)), run = tris(this.runMeshes('L').concat(this.runMeshes('R'))), gun = tris(meshes(tank.barrelMesh));
+    const M = tank.M, ring = M.turretPivot.z, hull = tris(hullOf(tank)), run = tris(this.runMeshes('L').concat(this.runMeshes('R'))), gun = tris(meshes(tank.barrelMesh));
     // scale: the hull may turn all the way round inside the ring, and the gun should fit too (a very long one is cut off)
     const b = bounds(hull.concat(run)), far = Math.hypot(Math.max(b.x1, -b.x0), Math.max(b.z1 - ring, ring - b.z0));
     const kh = (R - 8) / Math.max(1, far), kg = gun.length ? (Rg - 6) / Math.max(1, bounds(gun).z1 - ring) : kh;
@@ -49,7 +50,7 @@ export class TankIcon {
   runMeshes(side) { const t = this.t; let o = meshes(t.tracks[side] && t.tracks[side].g); for (const w of t.wheels) if (w.side === side && !w.gone && t.M.stations[w.s].kind === 'tyre') o = o.concat(meshes(w.inner)); return o; }
   hull() {
     const t = this.t; let key = ''; for (const id in t.skirts) key += t.skirts[id].gone ? 1 : 0;
-    if (key !== this.hullKey) { this.hullKey = key; let l = meshes(t.hullMesh); for (const id in t.skirts) if (!t.skirts[id].gone) l = l.concat(meshes(t.skirts[id].g)); this.hullS = sprite(tris(l), this.k); }
+    if (key !== this.hullKey) { this.hullKey = key; let l = hullOf(t); for (const id in t.skirts) if (!t.skirts[id].gone) l = l.concat(meshes(t.skirts[id].g)); this.hullS = sprite(tris(l), this.k); }
     return this.hullS;
   }
   // tracks and tyres of one side, and the barrel, filled with their damage colour

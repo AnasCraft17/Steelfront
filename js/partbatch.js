@@ -36,14 +36,14 @@ const DEPTH = new WeakMap(); // uniform array -> its shadow material
 
 export class PartBatch {
   // parts: [{ key, holder (the group that moves), wh (Tank.wheels entry) or null }]; paint(mat) adds the tank's own shader
-  constructor(tank, model, parts, paint) {
+  constructor(tank, model, parts, paint, parent = tank.body) {
     this.t = tank; this.parts = parts; this.u = { value: Array.from({ length: MAX }, () => new THREE.Vector4()) }; this.meshes = [];
     const key = parts.map(p => p.key).join(), C = model._batch || (model._batch = new Map()); let L = C.get(key); if (!L) C.set(key, L = build(model, parts.map(p => p.key)));
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); this.patch(depth, 'partDepth', false); DEPTH.set(this.u, depth);
     for (const { geo, mat, mi, shadow } of L) {
       const m = mat.clone(); paint(m); this.patch(m, 'tankcamoBatch', true);
       const o = new THREE.Mesh(geo, m); o.castShadow = shadow; o.receiveShadow = true; o.frustumCulled = false; o.matrixAutoUpdate = false; o.customDepthMaterial = depth;
-      o.userData.extra = o.userData.decal = o.userData.batch = true; this.meshes.push(o); tank.body.add(o);
+      o.userData.extra = o.userData.decal = o.userData.batch = true; this.meshes.push(o); parent.add(o);
       // its own part's meshes carry the colours in use (paint, burnt, hot): the batch is one more entry of the same kind
       const like = tank.mats.find(e => e.mi === mi && e.key === mat.uuid); if (like) { m.color.copy(like.m.color); if (m.emissive && like.m.emissive) { m.emissive.copy(like.m.emissive); m.emissiveIntensity = like.m.emissiveIntensity; } }
       tank.mats.push({ m, mi, base: mat.color.clone(), track: false, key: mat.uuid, em: like && like.em && like.em.clone() });

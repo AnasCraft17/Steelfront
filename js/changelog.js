@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 208, title: "28 cm DKM 44 dan tiga half-track flak", items: [
+    "28 cm DKM 44: meriam raksasa di antara dua sasis Panther. Sasis depan dan belakang menekuk saat berbelok.",
+    "Tombol kaki penahan memasangnya: meriam turun ke tanah, empat penyangga melebar, kedua sasis pindah ke kanan dan kiri.",
+    "Kru keluar dari palka, naik ke meriam, lalu mengoperasikannya. Menembak hanya bisa setelah terpasang.",
+    "Baru juga: sWS, Sd.Kfz. 7/2, dan Sd.Kfz. 7/1 dengan meriam antipesawat.",
+  ] },
   { id: 207, title: "Fitur kode redeem", items: [
     "Kode hadiah kini bisa ditukar dengan XP dan Kredit: buka Akun, lalu bagian Kode redeem.",
     "Tiap kode berlaku sekali per profil.",

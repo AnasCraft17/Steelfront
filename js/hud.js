@@ -66,7 +66,7 @@ export class HUD {
     cool(B.nitro, 'nitro', 'nitro', 'NITRO', 'Nitro'); on('nitro', P.nitroT > 0); on('hullLock', sup.hullLock); on('cruise1', sup.cruise === 1); on('cruise2', sup.cruise === 2);
     show('look', !arty && !P.M.noGun); on('look', g.look); on('engine', !P.engineOn, 'off'); // (a vehicle that only has rockets: they always go with the camera)
     show('cam', hw); if (hw) { if (arty) { if (CFG_S.artyCam === 'drone') setIcon(B.cam, 'ir', 'KAMERA INFRARED'); else setIcon(B.cam, 'drone', 'KAMERA DRONE'); } else if (V === 'gunner') setIcon(B.cam, 'arty', 'ARTILERI'); else setIcon(B.cam, 'sight', 'BIDIK DEKAT'); } // (shows the picture it changes to)
-    show('spade', P.spade && P.alive); if (P.spade) { if (P.down) setIcon(B.spade, 'spadeUp', 'NAIKKAN KAKI PENAHAN'); else setIcon(B.spade, 'spadeDn', 'TURUNKAN KAKI PENAHAN'); on('spade', P.down); }
+    show('spade', (P.spade || P.sp) && P.alive); if (P.spade || P.sp) { if (P.down) setIcon(B.spade, 'spadeUp', P.sp ? 'KEMAS MERIAM' : 'NAIKKAN KAKI PENAHAN'); else setIcon(B.spade, 'spadeDn', P.sp ? 'PASANG MERIAM' : 'TURUNKAN KAKI PENAHAN'); on('spade', P.down); }
     if (P.M.mis) { show('cam', false); setIcon(B.mcam, 'cam', 'KAMERA RUDAL'); on('mcam', CFG_S.misCam !== false); } show('mcam', P.M.mis && P.alive);
     show('lift', P.lw && P.alive); if (P.lw) { if (P.lw.up) setIcon(B.lift, 'liftDn', 'TURUNKAN RODA TENGAH'); else setIcon(B.lift, 'liftUp', 'NAIKKAN RODA TENGAH'); on('lift', !P.lw.up); }
     show('cmd', P.lid && P.alive); if (P.cmdIn) setIcon(B.cmd, 'cmdOut', 'KOMANDAN KELUAR'); else setIcon(B.cmd, 'cmdIn', 'KOMANDAN MASUK'); on('cmd', !P.cmdIn);

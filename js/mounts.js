@@ -2,7 +2,7 @@
 // on a hatch, missile launchers. As mgGeo in spg.js: -> fixed (on the hull), turn (goes round), cradle (tips), barrel, gz = pivot, muzzle.
 // P = { x, y (the bore), z, r (how far ahead of the turning axis the pivot lies) }, D = the roof's height. Metres
 import { makeKit, V } from './packkit.js';
-const kits = (Q, P) => { const o = { fixed: [], turn: [], cradle: [], barrel: [] }, k = {}; for (const n in o) k[n] = makeKit(Q, { o: o[n] }); return { o, ...k, gz: P.z + P.r, x: P.x, y: P.y }; };
+export const kits = (Q, P) => { const o = { fixed: [], turn: [], cradle: [], barrel: [] }, k = {}; for (const n in o) k[n] = makeKit(Q, { o: o[n] }); return { o, ...k, gz: P.z + P.r, x: P.x, y: P.y }; };
 const S2 = [1, -1];
 // .50 receiver with its cover, feed and barrel: shared by both machine-gun mounts
 function m2(K, k, bar) {

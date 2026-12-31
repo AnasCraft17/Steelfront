@@ -1087,7 +1087,7 @@ class Game {
         case 'engine': P.toggleEngine(); break;
         case 'tow': this.recovery.towKey(P); break; case 'grab': this.recovery.hookKey(P); break;
         case 'blade': if (P.rc && P.rc.A.blade && P.alive) { P.rc.bladeWant = !P.rc.bladeWant; this.audio.sfx('metal_fall', null, { vol: 0.16, rate: 0.8, own: true }); } break;
-        case 'spade': if (P.rc) { this.recovery.toggleCrane(P); break; } if (!P.spade || !P.alive) break; { const dn = P.toggleSpade(); this.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.2, own: true }); this.msg(dn ? 'Kaki penahan turun · kendaraan tidak bisa jalan' : 'Kaki penahan naik', 2); } break;
+        case 'spade': if (P.rc) { this.recovery.toggleCrane(P); break; } if (!P.spade && !P.sp || !P.alive) break; { const dn = P.toggleSpade(); if (typeof dn === 'string') { this.msg(dn, 2.5); break; } this.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.2, own: true }); this.msg(P.sp ? dn ? 'Memasang meriam: sasis keluar ke samping' : 'Mengemas meriam: sasis kembali' : dn ? 'Kaki penahan turun · kendaraan tidak bisa jalan' : 'Kaki penahan naik', 2); } break;
         case 'cmd': if (!P.lid || !P.alive) break; if (!cmdAlive(P)) { this.msg('Komandan KO', 1.5); break; } P.cmdIn = !P.cmdIn; this.spotT = 0; this.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.5, own: true }); this.msg(P.cmdIn ? 'Komandan masuk · pantauan peta normal' : 'Komandan keluar · pantauan peta lebih luas', 2); break;
         case 'gearUp': if (P.manual) P.shift(1); break;
         case 'gearDown': if (P.manual) P.shift(-1); break;
@@ -1102,7 +1102,7 @@ class Game {
     if (this.view === 'free' || this.view === 'arty') { P.input.throttle = 0; P.input.steer = 0; }
     else { P.input.throttle = d.y; P.input.steer = d.x;
       if (own && (!this.look || this.look.sight)) face(); }
-    if (P.spadeMan && Math.hypot(d.x, d.y) > 0.3 && !((this.spadeT = (this.spadeT || 0) - dt) > 0)) { this.spadeT = 3; this.msg('Naikkan kaki penahan dulu untuk jalan', 2); }
+    if (P.spadeMan && Math.hypot(d.x, d.y) > 0.3 && !((this.spadeT = (this.spadeT || 0) - dt) > 0)) { this.spadeT = 3; this.msg(P.sp ? 'Kemas meriam dulu untuk jalan' : 'Naikkan kaki penahan dulu untuk jalan', 2); }
     P.input.brake = I.isHeld('brake'); this.support.drive(P, d);
     P.faceAim = this.view === 'arty' || !!(this.look && this.look.hold) && Math.hypot(d.x, d.y) < 0.15; // (artillery laid from above: the vehicle turns itself when the mount is at its stop)
     P.input.mg = (I.isHeld('mg') || P.M.mgun && this.view !== 'loader' && I.isHeld('fire')) && this.view !== 'free' && !P.M.howitzer && !P.M.mis; // (an artillery lorry has no machine gun)
@@ -1854,7 +1854,7 @@ class Game {
     const c = this._cv || (this._cv = new THREE.Vector3());
     for (const t of this.tanks) {
       if (t.netHidden) continue; if (t === this.player) { t.root.matrixWorldAutoUpdate = true; if (t.unseen) { t.unseen = false; t.reseen = true; t.sync(); } if (!t.batched) t.makeBatch(t.model); continue; }
-      c.copy(t.root.position); c.y += 1.5; const v = t.root.visible = vc.sphere(c, 6.5, 3.5);
+      c.copy(t.root.position); c.y += 1.5; const v = t.root.visible = vc.sphere(c, t.sp ? 11 : 6.5, 3.5);
       t.root.matrixWorldAutoUpdate = v; // (its frames are kept up to date by Tank.sync)
       if (v) { if (t.unseen) { t.unseen = false; t.reseen = true; t.sync(); } if (!t.batched) t.makeBatch(t.model); } else t.unseen = true; // back on screen: wheels and tracks take their places at once
       if (t.flyingTurret) vc.object(t.flyingTurret.obj, 3);

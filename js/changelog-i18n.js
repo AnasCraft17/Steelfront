@@ -1,5 +1,10 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["28 cm DKM 44 dan tiga half-track flak", "28 cm DKM 44 and three flak half-tracks", "28 cm DKM 44 и три зенитных полугусеничника"],
+  ["28 cm DKM 44: meriam raksasa di antara dua sasis Panther. Sasis depan dan belakang menekuk saat berbelok.", "28 cm DKM 44: a giant gun hung between two Panther chassis. The front and rear chassis both turn in a bend.", "28 cm DKM 44: огромное орудие между двумя шасси «Пантеры». В повороте оба шасси поворачиваются."],
+  ["Tombol kaki penahan memasangnya: meriam turun ke tanah, empat penyangga melebar, kedua sasis pindah ke kanan dan kiri.", "The support button sets it up: the gun comes down, four outriggers spread, the chassis move to its right and left.", "Кнопка опор ставит орудие на землю: четыре опоры расходятся, шасси встают справа и слева."],
+  ["Kru keluar dari palka, naik ke meriam, lalu mengoperasikannya. Menembak hanya bisa setelah terpasang.", "The crew climb out of the hatches and up to the gun to work it. It fires only once it is set up.", "Экипаж выходит из люков и обслуживает орудие. Огонь возможен только после установки."],
+  ["Baru juga: sWS, Sd.Kfz. 7/2, dan Sd.Kfz. 7/1 dengan meriam antipesawat.", "Also new: sWS, Sd.Kfz. 7/2 and Sd.Kfz. 7/1 with anti-aircraft guns.", "Также новые: sWS, Sd.Kfz. 7/2 и Sd.Kfz. 7/1 с зенитными орудиями."],
   ["Fitur kode redeem", "Redeem codes", "Подарочные коды"],
   ["Kode hadiah kini bisa ditukar dengan XP dan Kredit: buka Akun, lalu bagian Kode redeem.", "Gift codes can now be exchanged for XP and credits: open Account, then Redeem code.", "Подарочные коды можно обменять на XP и кредиты: откройте «Аккаунт», раздел «Код подарка»."],
   ["Tiap kode berlaku sekali per profil.", "Each code works once per profile.", "Каждый код действует один раз на профиль."],
