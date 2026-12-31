@@ -16,6 +16,7 @@ import { WHEELED } from './pack-whl.js';
 import { TANDEM } from './pack-dkm.js';
 import { HALFTRACKS } from './pack-half.js';
 import { GUNCARRIERS } from './pack-gun.js';
+import { RADIO } from './pack-rad.js';
 export { PACK_WHEELS, packDisc, packEnd } from './packkit.js';
 const lerp = (a, b, u) => a + (b - a) * u, R3 = v => Math.round(v * 1000) / 1000;
 
@@ -41,7 +42,7 @@ function gearOf(p, G) {
 }
 const hullOf = (id, p, wheel) => ({ L: p.L, W: p.w, H: R3(p.yt - p.yb), clr: R3(p.yb), nose: 0.5, rnose: 0.5, ufA: 30, lfA: 30, urA: 10, lrA: 30, sideA: 0, spon: !wheel && !!p.spon, mat: 'rha', t: p.arm.hull, skirt: p.sk ? p.sk.t : 0, engFront: false, cab: id });
 export const PACK = {}, PACK_T = {}, PACK_PRESETS = {};
-for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...GERMAN3, ...GERMAN4, ...ALLIED, ...ALLIED2, ...SHERMANS, ...ALLIED3, ...RECOVERY, ...WHEELED, ...HALFTRACKS, ...GUNCARRIERS, ...TANDEM })) {
+for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...GERMAN3, ...GERMAN4, ...ALLIED, ...ALLIED2, ...SHERMANS, ...ALLIED3, ...RECOVERY, ...WHEELED, ...HALFTRACKS, ...GUNCARRIERS, ...RADIO, ...TANDEM })) {
   p.id = id; const px = p.px, { Z, Y } = conv(px), S = hullSec(px, p.sec), wheel = p.drive === 'wheel', sh = p.sq ? p.sq[0] : v => v, st = p.sq ? p.sq[1] : v => v; p.hs = S; p.surf = surface(S); p.hq = p.sq ? S.map(q => ({ ...q, p: q.p.map(([x, y]) => [x, sh(y)]) })) : S; // (sq: heights as drawn, for the hull and the turret, where the fittings are given in the real ones)
   const ys = p.hq.flatMap(q => q.p.map(v => v[1])); p.yb = Math.min(...ys); p.yt = Math.max(...ys); p.W = p.w; p.E = p.w / 2 + 0.04 + (wheel ? p.run.tw : p.gear.tw);
   if (wheel && p.run.ax) { p.run = { kit: 'none', fender: 'none', ...p.run, az: p.run.ax.map(a => Math.round(Z(a) / p.L * 1e4) / 1e4) }; delete p.run.ax; } const run = wheel ? p.run : gearOf(p, p.gear);
@@ -68,7 +69,7 @@ const mapGeo = (G, f) => { for (const g of G) { const P = g.attributes.position;
 const kitOf = (Q, p, S) => { const k = makeKit(Q, { px: p.px, top: S.top, wall: S.wall, on: S.on }); k.S = S; k.front = S.front; k.rear = S.rear; k.side = S.side; k.p = p; k.roof = S.roof; return k; };
 // the hull's fittings and exhausts; skirts are given back as boxes for their plates
 export function packHull(Q, id, h, E, skirt) {
-  const p = PACK[id], m = hullMap(p, h, E), k = kitOf(Q, p, p.surf), f = (x, y, z) => [x * m.kx, m.dy + (y - m.y0) * m.ky, z * m.kz]; p.hull(k, { skirt }); fineHull(k, p, { skirt }); const n = k.o.length, boxes = [];
+  const p = PACK[id], m = hullMap(p, h, E), k = kitOf(Q, p, p.surf), f = (x, y, z) => [x * m.kx, m.dy + (y - m.y0) * m.ky, z * m.kz]; p.hull(k, { skirt }); { const N = fineHull(k, p, { skirt }); if (N) { const [x, y, z] = f(N.c.x, N.c.y, N.c.z); Q.door = { x, y, z, n: N.n, h: N.h }; } } const n = k.o.length, boxes = [];
   if (skirt && p.sk) { const { Z, Y } = k, x = p.sk.x, t = 0.012; for (const [a, b, y0, y1, c0 = 0, c1 = 0, xx = x] of p.sk.panels) { const za = Z(a), zb = Z(b), l = Y(y1), u = Y(y0), fr = za > zb; // panel from a to b, y0 upper; c0, c1: its upper edge drops at the front / rear end
         const pts = [[za, l + (p.sk.cut && p.sk.cut[boxes.length] ? p.sk.cut[boxes.length][0] : 0)], [za, u - c0], [zb, u - c1], [zb, l + (p.sk.cut && p.sk.cut[boxes.length] ? p.sk.cut[boxes.length][1] : 0)]]; for (const s of [1, -1]) k.slab(pts, s * xx, s * (xx + t), k.PAINT); boxes.push([l, u, Math.min(za, zb), Math.max(za, zb), xx]); } }
   const sq = p.sq ? p.sq[0] : v => v; mapGeo(squash(k.o, p.sq && p.sq[0]), f); return { geo: k.o, outlets: k.outlets.map(o => ({ ...o, p: V(...f(o.p.x, sq(o.p.y), o.p.z)) })), boxes: boxes.map(([a, b, c, d, x]) => ({ y0: f(0, a, 0)[1], y1: f(0, b, 0)[1], z0: c * m.kz, z1: d * m.kz, x: x * m.kx })), n };

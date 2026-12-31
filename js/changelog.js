@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 212, title: "Tiga kendaraan pengintai Jerman", items: [
+    "Sd.Kfz. 250/3: half-track komando terbuka dengan rangka antena dan senapan antitank 2 cm Solothurn. Senjatanya berputar 35 derajat ke tiap sisi.",
+    "Leichter Panzerspähwagen Tropen: mobil lapis baja ringan dengan kubah terbuka, jaring pelindung, dan roda cadangan di sisi badan.",
+    "Sd.Kfz. 232 (8 Rad): mobil lapis baja delapan roda dengan rangka antena besar. Kubah dan meriam 2 cm KwK 30 berputar penuh di bawahnya.",
+    "Ketiganya ada di pohon riset, cabang Jerman. Tahan TEMBAK untuk menembak beruntun.",
+  ] },
   { id: 211, title: "Waffenträger 12,8 cm K 81 dan Semovente 149/40", items: [
     "Mittlerer Waffenträger 12,8 cm K 81: penghancur tank Jerman dengan meriam 128 mm di dudukan yang berputar penuh. Tembus lapis baja tebal dari jauh.",
     "Semovente 149/40: artileri Italia dengan peluru HE 149 mm. Meriamnya hanya berputar 15 derajat ke tiap sisi, jadi arahkan badannya dulu.",

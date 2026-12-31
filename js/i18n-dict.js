@@ -1935,4 +1935,8 @@ export const DICT = [
   ["Gurun luas", "Wide Desert", "Широкая пустыня"],
   ["Gurun terbuka 6,4 × 6,4 km untuk duel tank jarak jauh: tanpa bangunan, hanya bukit pasir, dataran kerikil, bongkah batu, dan gunung meja", "Open desert of 6.4 × 6.4 km for long-range tank duels: no buildings, only dunes, gravel plains, boulders and table mountains", "Открытая пустыня 6,4 × 6,4 км для дальних танковых дуэлей: без зданий, только дюны, щебнистые равнины, валуны и столовые горы"],
   ["Membangun medan Gurun luas…", "Building Wide Desert…", "Создание Широкой пустыни…"],
+  ["20 mm KwK 38 otomatis (L/55)", "20 mm KwK 38 automatic (L/55)", "20-мм автоматическая KwK 38 (L/55)"],
+  ["20 mm Solothurn PzB 785(i) (L/75)", "20 mm Solothurn PzB 785(i) (L/75)", "20-мм Solothurn PzB 785(i) (L/75)"],
+  ["Meriam otomatis 2 cm yang lebih cepat dari KwK 30. Tahan TEMBAK untuk menembak beruntun: menembus kendaraan ringan, tidak menembus tank.", "A 2 cm automatic cannon, faster than the KwK 30. Hold FIRE to fire in bursts: it pierces light vehicles, not tanks.", "2-см автоматическая пушка, скорострельнее KwK 30. Удерживайте ОГОНЬ для стрельбы очередями: пробивает лёгкие машины, но не танки."],
+  ["Senapan antitank 2 cm Solothurn pada Sd.Kfz. 250/3. Menembak lebih lambat dari KwK, menembus kendaraan ringan. Arah sampingnya terbatas ±35°.", "The 2 cm Solothurn anti-tank rifle of the Sd.Kfz. 250/3. It fires more slowly than the KwK and pierces light vehicles. It turns only ±35°.", "2-см противотанковое ружьё Solothurn на Sd.Kfz. 250/3. Стреляет медленнее KwK, пробивает лёгкие машины. Поворот всего ±35°."],
 ];

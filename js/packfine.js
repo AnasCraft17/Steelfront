@@ -19,8 +19,9 @@ export function fineHull(k, p, { skirt }) {
   // flush screws round the engine deck and along the roof's edge
   const zr = S[S.length - 1].z + 0.08, zf = p.tz - (X.deck === undefined ? 0.9 : X.deck); for (let z = zr; z < zf; z += 0.21) for (const s of [1, -1]) { const P = p.surf.at(z); if (!P) continue; const x = P[P.length - 1][0] - 0.07, q = k.on(s * x, z); if (q && q.n.y > 0.8 && x > 0.3) k.add(k.cylY(0.016, 0.01, s * x, q.y + 0.004, z, k.PAINT, 8), k.box(0.022, 0.003, 0.005, s * x, q.y + 0.0105, z, k.DARK)); }
   if (X.onHull) X.onHull(k, { skirt, p });
-  for (const m of X.marks || []) if (m[0] === 'hull' && !(skirt && m[5] === 'bare')) { const [, kind, z, y, h] = m; for (const s of [1, -1]) { const f = k.side(k.Z(z), k.Y(y), s); k.mark(kind, f.c.addScaledVector(f.n, 0.004), f.n, h); } }
+  for (const m of X.marks || []) if (m[0] === 'hull' && !(skirt && m[5] === 'bare')) { const [, kind, z, y, h, , up = 0.004] = m; for (const s of [1, -1]) { const f = k.side(k.Z(z), k.Y(y), s); k.mark(kind, f.c.addScaledVector(f.n, up), f.n, h); } }
   for (const m of X.marks || []) if (m[0] === 'front' || m[0] === 'rear') { const [w, kind, x, y, h] = m, f = k[w](x, k.Y(y)); k.mark(kind, f.c.addScaledVector(f.n, 0.004), f.n, h); }
+  if (X.num) { const [z, y, h] = X.num, f = k.side(k.Z(z), k.Y(y), 1); return { c: f.c, n: f.n, h }; } // (where the number 17 goes, on vehicles whose free places are doors and seams)
 }
 export function fineTurret(k, p) {
   const X = STOW[p.id] || {}, S = p.tsurf.S, st = X.tur || (p.tur.cast ? 'cast' : 'weld'); if (st !== 'cast') edges(k, S, st, 1, !!p.tur.back);
