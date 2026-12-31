@@ -708,7 +708,8 @@ export class World {
     for (const im of [...Object.values(this.im), ...Object.values(this.dIMs), this.fenceIM]) im && im.cull(cam, vc);
     if (!vc) return;
     if (this.mb) this.mb.cull(vc);
-    for (const c of this.cars) if (c.kind === 'car') vc.object(c.g, 3);
+    const far = (this.px || 1080) / (2 * Math.tan(fov * Math.PI / 360)) * 1.8; // (a car lower than a pixel is not drawn)
+    for (const c of this.cars) if (c.kind === 'car') { if (Math.hypot(c.g.position.x - cam.x, c.g.position.z - cam.z) > far) c.g.visible = false; else vc.object(c.g, 3); }
     if (this.newCars) { this.newCars = false; if (this.fleet) this.fleet.dispose(); this.fleet = new Fleet(this.group, this.cars); } if (this.fleet) this.fleet.update(cam, Math.tan(fov * Math.PI / 360) / 0.466);
     // settled rubble: per-cell instanced meshes
     if (this.rCells) for (const c of this.rCells.values()) c.im.visible = c.n > 0 && vc.sphere(c.bs.center, c.bs.radius, 2);

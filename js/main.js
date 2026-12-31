@@ -11,6 +11,7 @@ import { SkyFX } from './skyfx.js';
 import { S as CFG, save, saveHooks, PRESETS, GFX_FIELDS, applyPreset } from './config.js';
 import { Cloud, SYNC_KEYS, browserGoogleButton } from './cloud.js';
 import { CLOUD } from './cloudcfg.js';
+import { installLite, setLite } from './lite.js';
 import { LUX, installLux, setShadow, PlanarReflection, snapSun } from './lux.js';
 import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverDist, riverPoints, RIVER_CLEAR, LAYOUT, AREAS, SURF } from './terrain.js';
 import { Range } from './wild.js';
@@ -82,6 +83,8 @@ const $ = id => document.getElementById(id);
 const bootBar = $('bootBar'), bootMsg = $('bootMsg');
 const spin = $('spin'); // the turning ring at the bottom right
 const progress = (f, m) => { bootBar.style.width = spin.textContent = Math.round(f * 100) + '%'; if (f >= 1) { spin.classList.add('out'); setTimeout(() => spin.remove(), 350); } if (m) bootMsg.textContent = m; };
+// what stands at the origin and never moves: its thousands of frames need no look every picture
+const still = g => { if (!g) return; g.updateMatrixWorld(true); for (const o of g.children) o.matrixWorldAutoUpdate = false; };
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
 
 // ---------------------------------------------------------------- missions
@@ -128,7 +131,7 @@ class Game {
     this.readyTypes = new Set();
     progress(0.05, 'Menyiapkan renderer…');
     const canvas = $('gl');
-    installLux(); installAtmosphere(); // soft shadows, height fog, sun in-scatter, colour grade (shader chunks, before any material compiles)
+    installLux(); installLite(); setLite(!CFG.gfx.post); installAtmosphere(); // soft shadows, height fog, sun in-scatter, colour grade (shader chunks, before any material compiles)
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !!CFG.gfx.aa, powerPreference: 'high-performance' });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.55;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -148,9 +151,9 @@ class Game {
     await nextFrame();
     progress(0.12, LAYOUT ? (LAYOUT.WILD ? 'Membangun medan Danau pinus…' : 'Membangun medan Kota mati…') : 'Membangun medan 3,2 km…'); await nextFrame();
     this.terrain = new Terrain();
-    this.terrainMesh = this.terrain.buildMesh(CFG.gfx.terrainStep, CFG.gfx.texture); this.scene.add(this.terrainMesh);
+    this.terrainMesh = this.terrain.buildMesh(CFG.gfx.terrainStep, CFG.gfx.texture); this.scene.add(this.terrainMesh); still(this.terrainMesh);
     this.roads = buildRoads(this.terrain, this.scene, CFG.gfx.terrainStep);
-    this.water = makeWater(); this.scene.add(this.water);
+    this.water = makeWater(); this.scene.add(this.water); still(this.scene.children.find(o => o.name === 'roads'));
     this.terrainData = terrainDataTexture(this.terrain, TN, 0); this.water.material.userData.u.uData.value = this.terrainData; this.mirror = new PlanarReflection(WATER_Y);
     this.post = new PostFX(this.renderer, this.scene, this.camera, this.sun);
     this.applyGfx();
@@ -208,7 +211,7 @@ class Game {
     this.renderer.setAnimationLoop(t => this.frame(t)); this.resumeOnMap();
   }
   applyGfx() {
-    const g = CFG.gfx, r = this.renderer;
+    const g = CFG.gfx, r = this.renderer; setLite(!g.post);
     r.setPixelRatio(Math.min(g.pixel, Math.max(1, devicePixelRatio || 1)));
     r.setSize(innerWidth, innerHeight, false);
     r.shadowMap.enabled = g.shadows > 0;
@@ -233,7 +236,7 @@ class Game {
     if (this.terrainData && (!this.grass || this.grass.q !== g.grass)) { if (this.grass) this.grass.dispose(); this.grass = g.grass > 0 ? new Grass(this.scene, this.terrainData, this.world, HALF, g.grass) : null; if (this.grass) this.grass.q = g.grass; }
     if (this.post && (this.post.level !== g.post || this.post.lux !== g.lux)) { this.post.lux = g.lux; this.post.setLevel(g.post); }
     else if (this.post) this.post.build && this.post.ready && this.post.build();
-    this.scene && this.scene.traverse(o => { if (o.material) o.material.needsUpdate = true; });
+    this.scene && this.scene.traverse(o => { const m = o.material; if (!m) return; if (m.bumpMap || m.userData && m.userData.bump) { m.userData.bump = m.userData.bump || m.bumpMap; m.bumpMap = g.post ? m.userData.bump : null; } /* (relief of the asphalt: three more looks at the picture per pixel) */ m.needsUpdate = true; });
     this.envDirty = true;
   }
   onResize() {
@@ -1739,6 +1742,7 @@ class Game {
     if (lim && el < 1 / lim - 0.002) return;
     this.last = now;
     const dt = Math.min(0.05, el); this.dtLast = dt;
+    if (this.tankLod) this.tankLod.gov.tick(el, this.running && !this.paused && !this.inGarage);
     this.fps = this.fps ? this.fps * 0.95 + (1 / Math.max(el, 1e-3)) * 0.05 : 60;
     this.audio.setHush(this.inGarage); // no crew talk while building, though the battle goes on behind the workshop
     const garageOnly = this.inGarage && !(this.wsInGame && this.running && !this.wsFreeze); // in-game workshop: the world keeps simulating
@@ -1807,9 +1811,9 @@ class Game {
     vc.on = CFG.gfx.cull !== 0;
     vc.update(this.camera, this.night ? null : this.lightDir, this.sun.castShadow);
     if (this.view !== 'arty' && this.world.mb) vc.screen(this.world.mb.screens); // (the artillery's camera shows everything it looks at)
-    this.world.cull(this.camera.position, vc, this.camera.fov);
+    this.world.px = this.renderer.domElement.height; this.world.cull(this.camera.position, vc, this.camera.fov);
     if (this.roadside) this.roadside.cull(this.camera.position, vc, CFG.gfx.view + 60);
-    terrainLod(this.terrainMesh, this.camera.position);
+    terrainLod(this.terrainMesh, this.camera.position, CFG.gfx.post > 1 ? 450 : 260);
     const c = this._cv || (this._cv = new THREE.Vector3());
     for (const t of this.tanks) {
       if (t.netHidden) continue; if (t === this.player) { t.root.matrixWorldAutoUpdate = true; if (t.unseen) { t.unseen = false; t.reseen = true; t.sync(); } if (!t.batched) t.makeBatch(t.model); continue; }

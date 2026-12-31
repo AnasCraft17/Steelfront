@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 196, title: "Lebih ringan di HP low end", items: [
+    "Jauh lebih sedikit yang harus digambar HP di setiap frame, tanpa menurunkan resolusi: pada setelan Rendah segitiganya hampir setengahnya saja.",
+    "Detail kecil yang lebih kecil dari sekitar satu piksel tidak digambar. Dari dekat tank tetap detail penuh.",
+    "Bila FPS turun, game otomatis menyederhanakan benda jauh, lalu mengembalikannya saat sudah lancar.",
+    "Bangkai mobil, cahaya, dan perhitungan rute musuh dibuat lebih hemat.",
+  ] },
   { id: 195, title: "Delapan kendaraan baru", items: [
     "Kendaraan baru dari gambar rancangan: G6 Rhino, Panhard EBR 90, Panhard AML HE-60, Wiesel 1 TOW, IFV Sanca, RTV-01 Kalajengking, Pindad Anoa, dan VAB.",
     "Roda baja tengah EBR bisa diangkat dan diturunkan lewat tombol RODA TENGAH: naik untuk cepat di jalan, turun untuk cengkeraman di tanah lunak.",

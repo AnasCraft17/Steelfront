@@ -189,10 +189,10 @@ export class CrewView {
   update() {
     const T = this.t, g = T.game, L = this.list;
     const real = g.running ? g.clock || 0 : performance.now() / 1000, dt = clamp(real - (this.real ?? real), 0, 0.1); this.real = real; this.now += dt; stepHatch(T, dt); if (!L.length && !T.cab) return;
-    const inside = T.isPlayer && g.running && (g.view === 'gunner' || g.view === 'driver' || g.view === 'commander' || g.view === 'loader'), d = g.running && g.camera ? Math.hypot(g.camera.position.x - T.pos.x, g.camera.position.z - T.pos.z) * (g.camera.fov ? g.camera.fov / 60 : 1) : 0, far = d > NEAR;
+    const inside = T.isPlayer && g.running && (g.view === 'gunner' || g.view === 'driver' || g.view === 'commander' || g.view === 'loader'), d = g.running && g.camera ? Math.hypot(g.camera.position.x - T.pos.x, g.camera.position.z - T.pos.z) * (g.camera.fov ? g.camera.fov / 60 : 1) : 0, far = d > (g.tankLod && g.tankLod.gov.k > 1.5 ? 12 : NEAR);
     const cab = stepCab(T, d) || T.cab && T.mats[0].m.transparent; // (x-ray: the men are seen through the walls)
     stepControls(T, dt, inside ? 999 : d, !T.cab || cab);
-    const seen = !inside && d < FAR && !T.catastrophic; for (const c of L) c.m.visible = seen && (!c.q.cab || cab); if (!seen) { if (T.hbr && T.hbr.cs && T.hbr.A.kind !== 'karl') T.hbr.cs.visible = T.hbr.cc.visible = false; return; }
+    const seen = !inside && d < (g.tankLod && g.tankLod.gov.k > 1.5 ? 130 : FAR) && !T.catastrophic; for (const c of L) c.m.visible = seen && (!c.q.cab || cab); if (!seen) { if (T.hbr && T.hbr.cs && T.hbr.A.kind !== 'karl') T.hbr.cs.visible = T.hbr.cc.visible = false; return; }
     this.acc = (this.acc || 0) + dt; this.n = (this.n || 0) + 1; if (this.n > 2 && far && this.acc < (d > 80 ? 0.25 : 0.07)) return; const h = this.acc; this.acc = 0; // far away: fewer steps
     if ((this.look -= h) <= 0) { this.look = 0.35; this.foe = this.target(); }
     // how fast the gun and the hull are being turned (from their angles, so other players' tanks show it too)

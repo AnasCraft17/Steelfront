@@ -558,7 +558,7 @@ export class CellIM extends THREE.Group {
     const i = this.count++; this.cellOf[i] = c; this.local[i] = c.n++; return i;
   }
   build() {
-    for (const c of this.list) { c.im = new THREE.InstancedMesh(this.geometry, this.material, c.n); c.im.castShadow = this._cast; c.im.receiveShadow = this._recv; c.im.matrixAutoUpdate = false; this.add(c.im); }
+    for (const c of this.list) { c.im = new THREE.InstancedMesh(this.geometry, this.material, c.n); c.im.castShadow = this._cast; c.im.receiveShadow = this._recv; c.im.matrixAutoUpdate = c.im.matrixWorldAutoUpdate = false; this.add(c.im); }
     return this;
   }
   get castShadow() { return this._cast; } set castShadow(v) { this._cast = v; for (const c of this.list || []) if (c.im) c.im.castShadow = v; }

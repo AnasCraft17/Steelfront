@@ -85,7 +85,7 @@ export class AI {
       if (goal) this.lastGoal = goal;
       // already on the bridge / in the ford: always finish the crossing first, even when engaged
       if (!goal && this.onCrossing(t.pos)) goal = this.lastGoal || tgt.pos;
-      if (goal) goal = this.routeRiver(t.pos, goal); else this.crossing = this.near = false;
+      if (goal) goal = this.wayTo(t.pos, goal, dt); else this.crossing = this.near = false;
       if (goal && this.wet(goal.x, goal.z)) goal = null; // never aim for a spot in the river
       let desiredYaw, speed;
       if (goal) {
@@ -227,6 +227,12 @@ export class AI {
   }
   // the crossing this tank is on (deck / ford), if any
   onCrossing(p) { for (const c of CROSSINGS) { const X = p.x - c.x, Z = p.z - c.z; if (Math.abs(X * c.ux + Z * c.uz) < c.hl && Math.abs(X * c.uz - Z * c.ux) < (c.lane <= 2 ? 3 : 9)) return c; } return null; }
+  // the way is looked up ten times a second; while lining up on a deck or a ford, at every step
+  wayTo(from, to, dt) {
+    const R = this._rt || (this._rt = { t: 0, x: 0, z: 0, p: null }); R.t -= dt;
+    if (R.t > 0 && R.p && !this.near && !this.align && !this.backOut && Math.hypot(R.x - to.x, R.z - to.z) < 12) return R.p.clone();
+    R.t = 0.1; R.x = to.x; R.z = to.z; const p = this.routeRiver(from, to); R.p = p && p.clone(); return p;
+  }
   routeRiver(from, to) {
     this.crossing = false; this.align = false;
     const al = (p, c) => (p.x - c.x) * c.ux + (p.z - c.z) * c.uz, off = (p, c) => Math.abs((p.x - c.x) * c.uz - (p.z - c.z) * c.ux), at = (c, a) => new THREE.Vector3(c.x + c.ux * a, 0, c.z + c.uz * a);
