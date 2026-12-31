@@ -1932,4 +1932,7 @@ export const DICT = [
   ["Bak dan penyangga dilipat", "Bed walls and supports folding up", "Борта и опоры складываются"],
   ["Kabin menghalangi laras: putar kendaraan ke samping", "The cab blocks the barrel: turn the vehicle sideways", "Кабина мешает стволу: разверните машину боком"],
   ["Pelat berlubang delapan (Sd.Kfz. 9)", "Disc with eight holes (Sd.Kfz. 9)", "Диск с восемью отверстиями (Sd.Kfz. 9)"],
+  ["Gurun luas", "Wide Desert", "Широкая пустыня"],
+  ["Gurun terbuka 6,4 × 6,4 km untuk duel tank jarak jauh: tanpa bangunan, hanya bukit pasir, dataran kerikil, bongkah batu, dan gunung meja", "Open desert of 6.4 × 6.4 km for long-range tank duels: no buildings, only dunes, gravel plains, boulders and table mountains", "Открытая пустыня 6,4 × 6,4 км для дальних танковых дуэлей: без зданий, только дюны, щебнистые равнины, валуны и столовые горы"],
+  ["Membangun medan Gurun luas…", "Building Wide Desert…", "Создание Широкой пустыни…"],
 ];

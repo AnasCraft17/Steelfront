@@ -15,7 +15,7 @@ import { CLOUD } from './cloudcfg.js';
 import { playGamesFail } from './pgsfail.js';
 import { installLite, setLite } from './lite.js';
 import { LUX, installLux, setShadow, PlanarReflection, snapSun } from './lux.js';
-import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverDist, riverPoints, RIVER_CLEAR, LAYOUT, AREAS, SURF } from './terrain.js';
+import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverDist, riverPoints, RIVER_CLEAR, LAYOUT, OPEN, viewOf, AREAS, SURF } from './terrain.js';
 import { Range } from './wild.js';
 import { MAPS, MAP_ID, ownMap, wanted, choose, go as goMap, take as takeMap } from './maps.js';
 import { nearBld } from './modelbld.js';
@@ -129,6 +129,7 @@ const aimSteps = P => P.modules.optics.hp <= 0 ? [3] : [3, 8, 16 + CFG.upg.optic
 const ROLES = { C: 'commander', G: 'gunner', L: 'loader', D: 'driver', R: 'radio' }; // who speaks a line (VROLE in audio.js)
 // a building's ground plan as upright rectangles (a turned one: small squares along it)
 const bareRects = o => { if (!o.turned || Math.abs(o.c0 * o.s0) < 0.04) return [o]; const L = [], n = Math.ceil(o.lx / 2.5), m = Math.ceil(o.lz / 2.5); for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { const u = (i + 0.5) / n * 2 * o.lx - o.lx, v = (k + 0.5) / m * 2 * o.lz - o.lz; L.push({ x: o.x + u * o.c0 + v * o.s0, z: o.z - u * o.s0 + v * o.c0, hx: 0.6, hz: 0.6 }); } return L; };
+const FAR = OPEN ? 4500 : 3000; // how far the sight and the range finder reach (m)
 class Game {
   constructor() {
     this.view = 'third'; this.zoom = 1; this.camYaw = 0; this.camPitch = 0.05; this.camDist = 13; this.camShake = 0;
@@ -158,12 +159,12 @@ class Game {
     this.scene.fog = new THREE.FogExp2(0xb8c4cc, 0.0012);
     this.pmrem = new THREE.PMREMGenerator(this.renderer);
     await nextFrame();
-    progress(0.12, LAYOUT ? (LAYOUT.WILD ? 'Membangun medan Danau pinus…' : 'Membangun medan Kota mati…') : 'Membangun medan 3,2 km…'); await nextFrame();
+    progress(0.12, LAYOUT ? (LAYOUT.WILD ? OPEN ? 'Membangun medan Gurun luas…' : 'Membangun medan Danau pinus…' : 'Membangun medan Kota mati…') : 'Membangun medan 3,2 km…'); await nextFrame();
     this.terrain = new Terrain();
     { const st = CFG.gfx.terrainStep, m = this.terrainMesh = this.terrain.buildMesh(st, CFG.gfx.texture), again = { m: null }; m.children.forEach((o, i) => upload(o.geometry, () => { if (!again.m) { again.m = this.terrain.buildMesh(st, CFG.gfx.texture); setTimeout(() => { again.m = null; }); } return again.m.children[i].geometry; })); } this.scene.add(this.terrainMesh);
     canvas.addEventListener('webglcontextrestored', () => { lost(); this.envDirty = true; if (this.running) this.setPaused(true); }); still(this.terrainMesh);
     this.roads = buildRoads(this.terrain, this.scene, CFG.gfx.terrainStep);
-    this.water = makeWater(); this.scene.add(this.water); still(this.scene.children.find(o => o.name === 'roads'));
+    this.water = makeWater(); if (OPEN) this.water.visible = false; this.scene.add(this.water); still(this.scene.children.find(o => o.name === 'roads'));
     this.terrainData = terrainDataTexture(this.terrain, TN, 0); this.water.material.userData.u.uData.value = this.terrainData; this.mirror = new PlanarReflection(WATER_Y);
     this.post = new PostFX(this.renderer, this.scene, this.camera, this.sun);
     this.applyGfx();
@@ -239,8 +240,8 @@ class Game {
       this.sun.shadow.bias = -0.0004; this.sun.shadow.normalBias = 0.6; setShadow(r, this.sun, g);
       if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
     }
-    this.camera.far = g.view + 500; this.camera.updateProjectionMatrix();
-    if (this.world) this.world.gfx = g;
+    this.camera.far = viewOf(g.view) + 500; this.camera.updateProjectionMatrix();
+    if (this.world) this.world.gfx = OPEN ? { ...g, view: viewOf(g.view) } : g;
     if (this.scene && this.scene.fog) this.updateFog();
     LUX.uLux.value = g.lux >= 1 ? 1 : 0; if (this.mirror && g.reflection < 2) { this.mirror.dispose(); this.water.material.userData.u.uPlanar.value = 0; }
     if (this.fx) this.fx.q = g.particles;
@@ -297,8 +298,8 @@ class Game {
     this.envDirty = true;
   }
   updateFog() {
-    const base = 0.85 / CFG.gfx.view;
-    if (this.sunDir) { const elev = Math.asin(THREE.MathUtils.clamp(this.sunDir.y, -1, 1)) * 180 / Math.PI; setAtmosphere({ sunDir: this.sunDir, night: !!this.night, dayK: THREE.MathUtils.clamp((elev + 4) / 20, 0, 1), weather: this.weather, view: CFG.gfx.view }); }
+    const base = 0.85 / viewOf(CFG.gfx.view);
+    if (this.sunDir) { const elev = Math.asin(THREE.MathUtils.clamp(this.sunDir.y, -1, 1)) * 180 / Math.PI; setAtmosphere({ sunDir: this.sunDir, night: !!this.night, dayK: THREE.MathUtils.clamp((elev + 4) / 20, 0, 1), weather: this.weather, view: viewOf(CFG.gfx.view) }); }
     this.scene.fog.density = this.weather === 'fog' ? Math.max(base, 0.011) : this.weather === 'rain' ? Math.max(base, 0.004) : this.weather === 'overcast' ? base * 1.3 : base;
   }
   setWeather(w) {
@@ -902,7 +903,7 @@ class Game {
     if (defs) { for (const [x, z, y] of defs) this.addEnemy(x, z, y); return; }
     for (let i = 0; i < n; i++) {
       for (let k = 0; k < 20; k++) {
-        const a = Math.random() * Math.PI * 2, r = 650 + Math.random() * 250;
+        const a = Math.random() * Math.PI * 2, r = OPEN ? 1300 + Math.random() * 900 : 650 + Math.random() * 250;
         const x = THREE.MathUtils.clamp(P.pos.x + Math.cos(a) * r, -HALF + 160, HALF - 160), z = THREE.MathUtils.clamp(P.pos.z + Math.sin(a) * r, -HALF + 160, HALF - 160);
         if (this.terrain.heightAt(x, z) < WATER_Y + 1 || this.terrain.heightAt(x, z) > 60) continue;
         this.addEnemy(x, z, Math.atan2(P.pos.x - x, P.pos.z - z), { skill: 0.8 + this.wave * 0.08 }); break;
@@ -1140,13 +1141,13 @@ class Game {
   holdLay(dt, P, L) {
     const T = L.T, mz = P.muzzleWorld(), tp = P.turret.getWorldPosition(new THREE.Vector3()), hp = Math.hypot(T.x - tp.x, T.z - tp.z), typ = P.loaded || P.selAmmo;
     if (hp > 40) { this.autoRange(dt, P, L.hit ? T : null, mz); const hd = Math.hypot(T.x - mz.x, T.z - mz.z);
-      L.aimYaw = Math.atan2(T.x - tp.x, T.z - tp.z) - P.gunSide(hp); L.aimPitch = Math.atan2(T.y - mz.y, hd) + this.ballistics.superelevation(typ, Math.min(3000, this.lasedRange || (typ === 'APFSDS' ? 1200 : 800)), P.vMul(typ)); }
+      L.aimYaw = Math.atan2(T.x - tp.x, T.z - tp.z) - P.gunSide(hp); L.aimPitch = Math.atan2(T.y - mz.y, hd) + this.ballistics.superelevation(typ, Math.min(FAR, this.lasedRange || (typ === 'APFSDS' ? 1200 : 800)), P.vMul(typ)); }
     P.aimYaw = L.aimYaw; P.aimPitch = L.aimPitch; if (P.M.howitzer) this.closeLay(dt, P, T, P.aimPitch);
   }
   endLook() { const L = this.look; if (!L) return; this.look = null; if (L.sight && L.P === this.player) { this.aimCam(L.P, L.T); this.aimPoint = L.T; return; } if (L.hold) { L.P.deployWant = L.P.indirect = false; L.P.artyAim = null; this.artySolT = 0; } this.camYaw = L.yaw; this.camPitch = L.pitch; this.aimPoint = L.T; }
   // the point under the third-person reticle as the camera stands now
   camPoint(P) {
-    const c = this.camera, d = new THREE.Vector3(0, 1 - 2 * this.aimScreenY, 0.5).unproject(c).sub(c.position).normalize(), h = this.raycastAll(c.position, d, 3000, P, false);
+    const c = this.camera, d = new THREE.Vector3(0, 1 - 2 * this.aimScreenY, 0.5).unproject(c).sub(c.position).normalize(), h = this.raycastAll(c.position, d, FAR, P, false);
     return { d, T: h ? h.point : c.position.clone().addScaledVector(d, 2500) };
   }
   setView(v) {
@@ -1220,7 +1221,7 @@ class Game {
     if ((this.rangeT = (this.rangeT || 0) - dt) > 0) return; this.rangeT = 0.16;
     if (!P || !P.alive || P.modules.optics.hp <= 0) { this.lasedRange = 0; return; }
     const r = point ? point.distanceTo(from) : 0;
-    this.lasedRange = r > 5 && r < 4000 ? Math.round(r / 5) * 5 : 0;
+    this.lasedRange = r > 5 && r < FAR + 1000 ? Math.round(r / 5) * 5 : 0;
   }
   // slim = false: past lamp posts, signs, fences and tree trunks (the reticle would jump to them and back)
   raycastAll(from, dir, max, ignore, slim = true) {
@@ -1228,7 +1229,7 @@ class Game {
     const ox = from.x, oy = from.y, oz = from.z, dx = dir.x, dy = dir.y, dz = dir.z, top = T.zone || dy < 0 ? Infinity : T.peak || (T.peak = T.h.reduce((a, b) => Math.max(a, b), -Infinity) + 1); // (looking up above the highest hill: sky)
     for (let t = 2; t < max; t += t < 200 ? 2 : 6) { const y = oy + dy * t; if (y > top) break; if (y < T.heightAt(ox + dx * t, oz + dz * t)) { best = { t, point: from.clone().addScaledVector(dir, t) }; break; } }
     const lim = best ? best.t : max;
-    const w = this.world.raycast(from, from.clone().addScaledVector(dir, Math.min(lim, 1500)), !slim, !slim);
+    const w = this.world.raycast(from, from.clone().addScaledVector(dir, Math.min(lim, OPEN ? FAR : 1500)), !slim, !slim);
     if (w && w.t < (best ? best.t : 1e9)) best = { t: w.t, point: w.point };
     for (const tk of this.tanks) { if (tk === ignore) continue; const L = best ? best.t : max; if (!tk.boundsHit(from, dir, L)) continue; const h = tk.raycastPlates(from, dir, L); if (h.length) best = { t: h[0].t, point: from.clone().addScaledVector(dir, h[0].t) }; }
     return best;
@@ -1273,7 +1274,7 @@ class Game {
       // aim: ray from camera through the reticle
       const ndcY = 1 - 2 * this.aimScreenY;
       const rayDir = new THREE.Vector3(0, ndcY, 0.5).unproject(cam).sub(cam.position).normalize();
-      const hit = this.raycastAll(cam.position, rayDir, 3000, P, false);
+      const hit = this.raycastAll(cam.position, rayDir, FAR, P, false);
       const target = hit ? hit.point : cam.position.clone().addScaledVector(rayDir, 2500); this.aimPoint = target;
       const mz = P.muzzleWorld(); this.autoRange(dt, P, hit && hit.point, mz); const d = target.clone().sub(mz); const hd = Math.hypot(d.x, d.z);
       // traverse is measured from the turret pivot, which does not move as the turret turns: measured from the
@@ -1282,7 +1283,7 @@ class Game {
       const yawP = Math.atan2(dt0.x, dt0.z), camY = Math.atan2(rayDir.x, rayDir.z);
       P.aimYaw = hp > 4 ? yawP - P.gunSide(hp) : camY; // right under the turret: follow the camera heading
       // bullet drop: the gun is raised for the range measured by the automatic rangefinder (autoRange)
-      P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(3000, this.lasedRange || 0), P.vMul(P.loaded || P.selAmmo));
+      P.aimPitch = Math.atan2(d.y, hd) + this.ballistics.superelevation(P.loaded || P.selAmmo, Math.min(FAR, this.lasedRange || 0), P.vMul(P.loaded || P.selAmmo));
       // rockets: laid for the point under the reticle in the same way as in the artillery view, without the jacks
       if (P.M.rocket) { P.indirect = true; this.artySolve(dt, P, target); if (P.artyAim) this.rkElev = P.artyAim.elev; else P.aimPitch = this.rkElev || 0.4; } // (nothing in reach under the reticle: the rails stay up)
       else if (P.M.howitzer) this.closeLay(dt, P, target, P.aimPitch);
@@ -1306,7 +1307,7 @@ class Game {
       const mz = P.muzzleWorld(), tp = P.turret.getWorldPosition(new THREE.Vector3()), dd = tgt.clone().sub(mz), dt0 = tgt.clone().sub(tp), hd = Math.hypot(dd.x, dd.z);
       P.aimYaw = Math.hypot(dt0.x, dt0.z) > 4 ? Math.atan2(dt0.x, dt0.z) - P.gunSide(Math.hypot(dt0.x, dt0.z)) : this.camYaw;
       const typ = P.loaded || P.selAmmo, bs = this.lasedRange || (typ === 'APFSDS' ? 1200 : 800);
-      this.aimSuper = this.ballistics.superelevation(typ, Math.min(3000, bs), this.player ? this.player.vMul(typ) : 1);
+      this.aimSuper = this.ballistics.superelevation(typ, Math.min(FAR, bs), this.player ? this.player.vMul(typ) : 1);
       P.aimPitch = Math.atan2(dd.y, hd) + this.aimSuper; this.aimRange = hd;
       if (P.M.howitzer) { this.closeLay(dt, P, tgt, P.aimPitch); if (P.indirect && P.artyAim) this.aimSuper = P.artyAim.elev - Math.atan2(dd.y, hd); }
     } else if (v === 'commander') {
@@ -1332,7 +1333,7 @@ class Game {
     }
     // a rocket launcher is always laid where the camera looks, before FIRE too; one with its own turntable also while the gun rests in free camera
     if (P.g2) P.g2.aim = this.aimPoint;
-    if (P.ln) { let T = this.aimPoint; if (this.look && P.M.addRk.own && v === 'third') { const d = new THREE.Vector3(0, 1 - 2 * this.aimScreenY, 0.5).unproject(cam).sub(cam.position).normalize(), h = this.raycastAll(cam.position, d, 3000, P, false); T = h ? h.point : cam.position.clone().addScaledVector(d, 2500); } if (T) P.ln.aim = T; }
+    if (P.ln) { let T = this.aimPoint; if (this.look && P.M.addRk.own && v === 'third') { const d = new THREE.Vector3(0, 1 - 2 * this.aimScreenY, 0.5).unproject(cam).sub(cam.position).normalize(), h = this.raycastAll(cam.position, d, FAR, P, false); T = h ? h.point : cam.position.clone().addScaledVector(d, 2500); } if (T) P.ln.aim = T; }
     if (shake > 0) { cam.position.x += (Math.random() - .5) * shake * 0.25; cam.position.y += (Math.random() - .5) * shake * 0.25; cam.rotation.z += (Math.random() - .5) * shake * 0.02; }
     if (v === 'driver' || v === 'gunner' || v === 'commander') { cam.position.y += (Math.random() - .5) * Math.min(1, Math.abs(P.v) / 10) * 0.012; }
     if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
@@ -2002,7 +2003,7 @@ class Game {
     let best = null, bs = 1e9, rear = null, rd = 1e9, onScr = false; const now = this.cmdClock || 0;
     for (const t of this.spotted) {
       if (!t.alive || t.team === P.team || now - (t._seenT || -99) > 12) continue;
-      const d = t.pos.distanceTo(P.pos); if (d > 2500 || d < 25) continue;
+      const d = t.pos.distanceTo(P.pos); if (d > FAR - 500 || d < 25) continue;
       const eg = wrap(Math.atan2(t.pos.x - P.pos.x, t.pos.z - P.pos.z) - ty);
       if (Math.abs(eg) > 1.92) { if (d < rd) { rd = d; rear = { t, ey: eg }; } continue; } // > 110 deg off the gun: behind us
       v3.copy(t.root.position); v3.y += 1.2; v3.project(cam);
@@ -2067,7 +2068,7 @@ class Game {
     for (const t of this.spotted) {
       if (!t.alive || t.team === P.team || now - (t._seenT || -99) > 12) continue; const x = t.pos.x, z = t.pos.z, y = t.root.position.y + 1.25;
       if (far) { if (Math.hypot(T.x - x, T.z - z) < 9) { hit = t; break; } continue; }
-      const d = Math.hypot(x - b.x, z - b.z); if (d > 2500 || d < 6) continue; const el = Math.atan2(y - b.y, d) + this.ballistics.superelevation(P.loaded, Math.min(3000, d), P.vMul(P.loaded));
+      const d = Math.hypot(x - b.x, z - b.z); if (d > FAR - 500 || d < 6) continue; const el = Math.atan2(y - b.y, d) + this.ballistics.superelevation(P.loaded, Math.min(FAR, d), P.vMul(P.loaded));
       if (Math.abs(wrap(Math.atan2(x - b.x, z - b.z) - gy)) < 1.6 / d && Math.abs(el - gp) < Math.max(0.0012, 1.05 / d)) { hit = t; break; }
     }
     if (hit && !far) { if (hit !== L.nowTgt || (L.nowLosT = (L.nowLosT || 0) - 0.3) <= 0) { L.nowLosT = 1; L.nowLos = AI.prototype.hasLOS.call({ g: this }, P.sightWorld(), hit.root.position.clone().setY(hit.y + 1.6)); } if (!L.nowLos) { L.nowTgt = hit; hit = null; } }

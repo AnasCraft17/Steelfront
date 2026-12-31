@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { AMMO, HMG, bigShell, warhead } from './tank.js';
 import { MIS_VM, guide, guided } from './missile.js';
 import { baseKind, statsOf } from './gun2.js';
-import { SURF, WATER_Y, HALF } from './terrain.js';
+import { SURF, WATER_Y, HALF, OPEN } from './terrain.js';
 
 const G = 9.81;
 // Indirect fire. A real 155 mm throws its shell 5 to 40 km; this map is 3.2 km across, so the propellant charges are scaled
@@ -41,7 +41,7 @@ export class Ballistics {
     const A = AMMO[p.type];
     p.life += dt;
     const Z = this.game.world.T.zone, inZ = Z && p.pos.x > Z.x0 - 300 && p.pos.x < Z.x1 + 300 && p.pos.z > Z.z0 - 300 && p.pos.z < Z.z1 + 300; // a test map lies outside the main map
-    if (p.life > (p.arty ? 60 : p.mis ? 20 : 7) || (!inZ && (Math.abs(p.pos.x) > HALF + 200 || Math.abs(p.pos.z) > HALF + 200)) || p.pos.y < -60) {
+    if (p.life > (p.arty ? 60 : p.mis ? 20 : OPEN ? 12 : 7) || (!inZ && (Math.abs(p.pos.x) > HALF + 200 || Math.abs(p.pos.z) > HALF + 200)) || p.pos.y < -60) {
       p.alive = false; return;
     }
     // integrate (semi-implicit) with drag

@@ -2,7 +2,7 @@
 // snowy mountain range along the horizon.
 import { oldSites } from './oldsites.js';
 import * as THREE from 'three';
-import { LAYOUT as K, ROADS, DIRT_ROADS, AREAS, HALF, WATER_Y, DECKS, fbm, roadDist, dirtDist, riverDist, fieldAt, woodAt } from './terrain.js';
+import { LAYOUT as K, OPEN, CELL, ROADS, DIRT_ROADS, AREAS, HALF, WATER_Y, DECKS, fbm, roadDist, dirtDist, riverDist, fieldAt, woodAt } from './terrain.js';
 import { ModelBuildings, nearBld, BLD_TYPES } from './modelbld.js';
 
 const at = id => AREAS.find(a => a.id === id);
@@ -43,9 +43,20 @@ export function wildLayout(world, rnd) {
   for (let i = 0, m = world.trees.length; i < 9000 && world.trees.length < m + 420; i++) { const x = (rnd() - 0.5) * 1700, z = -900 + rnd() * 1800, d = Math.min(dirtDist(x, z) + 14, riverDist(x, z)); if (d > 46 || fieldAt(x, z) || fbm(x / 34, z / 34, 2) < 0.45) continue; world.tryTree(x, z, 'leaf'); }
   for (let i = 0, m = world.trees.length; i < 16000 && world.trees.length < m + 1300; i++) { const x = (rnd() - 0.5) * 1700, z = -950 + rnd() * 1850, w = woodAt(x, z); if (fieldAt(x, z) || fbm(x / 22 + 3, z / 22, 2) < (w > 0.2 ? 0.44 : 0.56)) continue; world.tryTree(x, z, 'bush'); }
 }
+// The desert (map_gurun.js): boulders alone and in groups, most of them below the table mountains, and dry scrub in the hollows. Everything a tank
+// can hide behind out there; the starting places stay clear
+export function openLayout(world, rnd) {
+  const mb = world.mb = new ModelBuildings(world), T = world.T, S = K.START, R = HALF - 260; world.lost = []; world.homes = 0;
+  const free = [S.free, S.survival, S.menu, ...S.teams, ...S.combat.flat()], ok = (x, z, r) => Math.abs(x) < R && Math.abs(z) < R && !free.some(p => Math.hypot(p[0] - x, p[1] - z) < r) && T.slopeIdx(Math.round((x + HALF) / CELL), Math.round((z + HALF) / CELL)) < 0.4;
+  const rock = (x, z) => ok(x, z, 24) && mb.place(rnd() < 0.6 ? 'k-rock3' : 'k-rock4', x, z, rnd() * 6, { gap: 2.5, R: 0, flat: 3 });
+  for (const [cx, cz, r] of K.MASSIFS) for (let i = 0; i < 16; i++) { const a = rnd() * 6.28, d = r * (0.95 + rnd() * 0.75); rock(cx + Math.cos(a) * d, cz + Math.sin(a) * d); }
+  for (let i = 0; i < 46; i++) { const x = (rnd() - 0.5) * 3600, z = (rnd() - 0.5) * 3600, n = 1 + Math.floor(rnd() * 4); for (let j = 0; j < n; j++) rock(x + (rnd() - 0.5) * 34, z + (rnd() - 0.5) * 34); }
+  for (let i = 0; i < 9000 && world.trees.length < 1500; i++) { const x = (rnd() - 0.5) * 4400, z = (rnd() - 0.5) * 4400; if (fbm(x / 95 + 3, z / 95, 3) < 0.5 || !ok(x, z, 10)) continue; const n = world.trees.length; world.tryTree(x, z, 'bush'); const t = world.trees[n]; if (t) { t.y += t.h * 0.26; t.h *= 0.55; t.y -= t.h * 0.26; } }
+}
 // how a tree of this map is coloured (its picture is a summer tree): gold, orange, rust and late green
 const AUTUMN = [[2.3, 1.42, 0.5], [2.45, 1.15, 0.42], [2.0, 0.86, 0.45], [1.7, 1.35, 0.6], [1.15, 1.1, 0.7], [1.35, 1.2, 0.6]];
 export function wildTint(t, rnd) {
+  if (OPEN) { const v = 0.8 + rnd() * 0.4; return [v * 1.9, v * 1.35, v * 0.78]; } // (parched)
   const v = 0.82 + rnd() * 0.34; if (t.type === 'pine') return [v * (0.8 + rnd() * 0.12), v * 0.9, v * 0.86]; if (t.type === 'scots') return [v * 1.08, v * 1.02, v * 0.86];
   const c = AUTUMN[Math.floor(rnd() * AUTUMN.length)]; return c.map(q => q * v * 0.86);
 }
@@ -69,12 +80,12 @@ export class Range extends THREE.Mesh {
       pos[k * 3] = x; pos[k * 3 + 1] = j ? -0.03 + Math.sin(Math.min(1, u * 1.35) * Math.PI / 2) ** 1.5 * ridge(x * 3.1 + 7, z * 3.1) * 0.3 * big : -0.7; pos[k * 3 + 2] = z; }
     for (let j = R - 2; j >= 0; j--) for (let i = 0; i < A; i++) { const n = (i + 1) % A, a = j * A + i, b = j * A + n, c = a + A, d = b + A; idx.push(a, b, c, b, d, c); } // far ones first: no depth among themselves
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-    super(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthWrite: false, uniforms: { haze: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, lit: { value: new THREE.Color(1, 1, 1) }, far: { value: 0.5 } },
+    super(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, depthWrite: false, uniforms: { haze: { value: new THREE.Color() }, sun: { value: new THREE.Vector3(0, 1, 0) }, lit: { value: new THREE.Color(1, 1, 1) }, far: { value: 0.5 }, dry: { value: OPEN ? 1 : 0 } },
       vertexShader: 'varying vec3 vN; varying vec3 vP; void main() { vN = normal; vP = position; vec4 p = projectionMatrix * viewMatrix * vec4(position * 300.0 + cameraPosition, 1.0); gl_Position = vec4(p.xy, p.w * 0.999995, p.w); }',
-      fragmentShader: `uniform vec3 haze, sun, lit; uniform float far; varying vec3 vN; varying vec3 vP;
+      fragmentShader: `uniform vec3 haze, sun, lit; uniform float far, dry; varying vec3 vN; varying vec3 vP;
 void main() { vec3 n = normalize(vN); if (n.y < 0.0) n = -n; float r = length(vP.xz), h = vP.y, up = n.y;
   float snow = smoothstep(0.05, 0.1, h + (up - 0.6) * 0.09 + 0.012 * sin(vP.x * 41.0) * sin(vP.z * 37.0)); float d = max(0.0, dot(n, sun));
-  vec3 c = mix(mix(vec3(0.045, 0.06, 0.05), vec3(0.13, 0.125, 0.12), smoothstep(0.03, 0.08, h)), vec3(0.8, 0.85, 0.92), snow) * lit * (0.32 + 0.95 * d);
+  vec3 c = mix(mix(vec3(0.045, 0.06, 0.05), vec3(0.13, 0.125, 0.12), smoothstep(0.03, 0.08, h)), vec3(0.8, 0.85, 0.92), snow); c = mix(c, vec3(0.36, 0.25, 0.16) * (0.85 + 0.15 * sin(h * 160.0)), dry); c *= lit * (0.32 + 0.95 * d);
   float f = clamp(far + 0.16 * (r - 1.0) + 0.8 * (1.0 - smoothstep(0.0, 0.115, h)), 0.0, 1.0); gl_FragColor = vec4(mix(c, haze, f), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>

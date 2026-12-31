@@ -1,6 +1,6 @@
 // Pieces of the third map made in code, in the manner of ruinkit.js: an old windmill, round bales, stacked logs, boulders.
 import * as THREE from 'three';
-const PI = Math.PI, WOOD = 0x5f4c39, OAK = 0x74604a, STRAW = 0xb79a58, STONE = 0x9b958a, DARK = 0x101112, ROCK = 0x8a867c;
+const PI = Math.PI, WOOD = 0x5f4c39, OAK = 0x74604a, STRAW = 0xb79a58, STONE = 0x9b958a, DARK = 0x101112, ROCK = 0x8a867c, SANDROCK = 0x9a7550;
 // a lump of rock that fills its box exactly
 function lump(k, sx, sy, sz, x, z, col) {
   const g = new THREE.IcosahedronGeometry(1, 2), P = g.attributes.position, s = k.r() * 50, b = new THREE.Box3();
@@ -28,5 +28,7 @@ export const FARMKIT = {
     let n = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 6 - j; i++) log(k, n++ % 3 ? 0x6a4f3a : 0x7d5a40, 0.27, 7.3 + k.r() * 0.6, (k.r() - 0.5) * 0.12, 0.28 + j * 0.47, (i - (5 - j) / 2) * 0.55); for (const x of [-2.8, 2.8]) for (const s of [-1, 1]) k.brace(WOOD, [x, 0, s * 1.62], [x, 2.2, s * 1.66], 0.1);
   } },
   'k-rock1': { size: { sx: 4.2, sz: 3.2, h: 2.3 }, solid: [[-1.7, -1.2, 1.7, 1.2, 1.8]], make(k) { lump(k, 4.2, 2.3, 3.2, 0, 0, ROCK); } },
+  'k-rock3': { size: { sx: 5.2, sz: 4.2, h: 2.9 }, solid: [[-2.1, -1.6, 2.1, 1.6, 2.3]], make(k) { lump(k, 5.2, 2.9, 4.2, 0, 0, SANDROCK); } }, // the desert's: reddish sandstone
+  'k-rock4': { size: { sx: 8.4, sz: 6, h: 4.6 }, solid: [[-3.6, -2.4, 1.6, 2.4, 3.8], [1.6, -1.6, 3.7, 2.2, 1.8]], make(k) { lump(k, 6.4, 4.6, 6, -1, 0, SANDROCK); lump(k, 3.2, 2.2, 3.4, 2.6, 0.6, 0xa07c56); } },
   'k-rock2': { size: { sx: 6.4, sz: 4.6, h: 3.6 }, solid: [[-2.7, -1.8, 1.2, 1.8, 3], [1.2, -1.2, 2.8, 1.8, 1.4]], make(k) { lump(k, 4.8, 3.6, 4.6, -0.8, 0, ROCK); lump(k, 2.4, 1.7, 2.6, 2, 0.6, 0x7e7a70); } },
 };

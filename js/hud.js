@@ -8,7 +8,7 @@ import { pick, t as tr } from './i18n.js';
 import { TankIcon, drawSprite } from './tankicon.js';
 import * as THREE from 'three';
 import { ARTY_SIG, rocketSig, GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
-import { SURF, N, HALF, CELL, WORLD, AREAS, DECKS } from './terrain.js';
+import { SURF, N, HALF, CELL, WORLD, OPEN, AREAS, DECKS } from './terrain.js';
 import { S as CFG_S } from './config.js';
 import { uiScale } from './input.js';
 import { COOL } from './support.js';
@@ -287,7 +287,7 @@ export class HUD {
   // what the sight is on: a tank (its name and state) and what the round in the gun would do there; looked up a few times a second
   aimInfo() {
     const g = this.g, P = g.player, now = performance.now(); if (this.ai && now - this.ai.at < 160) return this.ai; const I = this.ai = { at: now, tk: null, pen: null }; if (!P.alive || CFG_REAL() || !g.aimPoint) return I;
-    const p0 = P.sightWorld(), d = g.aimPoint.clone().sub(p0), L = d.length(); if (L < 2 || L > 3000) return I; d.multiplyScalar(1 / L);
+    const p0 = P.sightWorld(), d = g.aimPoint.clone().sub(p0), L = d.length(); if (L < 2 || L > (OPEN ? 4500 : 3000)) return I; d.multiplyScalar(1 / L);
     let bt = L + 4; for (const t of g.tanks) { if (t === P || t.netHidden || !t.boundsHit(p0, d, L + 6)) continue; const h = t.raycastPlates(p0, d, L + 6); if (h.length && h[0].t < bt && h[0].t > L - 4) { bt = h[0].t; I.tk = t; } }
     if (!I.tk) return I; const k = P.loaded || P.loading || P.selAmmo, A = AMMO[k]; if (P.M.noGun || P.M.mgun || !A || !I.tk.alive || I.tk.team === P.team) return I;
     const D = P.M.design && P.M.design.stats, pen = A.pen(bt) * (D && D.penMul && D.penMul[k] || 1); I.pen = I.tk.penChance(k, pen, p0.addScaledVector(d, Math.max(0, bt - 1.5)), d); return I;
@@ -436,7 +436,7 @@ export class HUD {
     // the aiming point: the tip of the triangle
     for (const [col, w] of [['rgba(0,0,0,.45)', 3.6 * s], [g.thermal ? '#ffd9a0' : '#ff5b32', Math.max(1.3 * r, 2 * s)]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.moveTo(cx, cy); c.lineTo(cx - 9 * s, cy + 16 * s); c.lineTo(cx + 9 * s, cy + 16 * s); c.closePath(); c.stroke(); }
     // drop of the round in the gun: aim with the mark "15" at a target 1500 m away while the gun is set for less
-    const typ = P.loaded || P.loading || P.selAmmo, set = g.lasedRange || (typ === 'APFSDS' ? 1200 : 800), B = g.ballistics, vm = P.vMul ? P.vMul(typ) : 1, s0 = B.superelevation(typ, Math.min(3000, set), vm), end = cy + 192 * s; let last = cy + 26 * s; const L = [];
+    const typ = P.loaded || P.loading || P.selAmmo, set = g.lasedRange || (typ === 'APFSDS' ? 1200 : 800), B = g.ballistics, vm = P.vMul ? P.vMul(typ) : 1, s0 = B.superelevation(typ, Math.min(OPEN ? 4500 : 3000, set), vm), end = cy + 192 * s; let last = cy + 26 * s; const L = [];
     const drop = rr => (B.superelevation(typ, rr, vm) - s0) * 1000 * mil, f0 = Math.ceil((set + 100) / 1000) * 1000, sp = [100, 200, 500, 1000].find(v => drop(f0 + v) - drop(f0) > 11 * s);
     if (sp && !P.indirect && !P.M.noGun && !P.M.mgun) for (let rr = Math.floor(set / sp) * sp + sp; rr <= 5000; rr += sp) { const y = cy + drop(rr); if (y > end) break; if (y - last < 9 * s) continue; last = y; L.push([rr, y, rr % (sp * 2) === 0]); } // (a lobbed round: the solver has the drop)
     const wd = (rr, big) => (big ? 11 + Math.min(9, rr / 500) : 8) * s; both(() => { c.moveTo(cx, cy + 42 * s); c.lineTo(cx, end); for (const [rr, y, big] of L) { const w = wd(rr, big); c.moveTo(cx - w, y); c.lineTo(cx + w, y); } }); for (const [rr, y, big] of L) if (big) num(String(rr / 100), cx + wd(rr, big) + 6 * s, y);

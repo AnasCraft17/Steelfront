@@ -5,6 +5,7 @@ export const MAPS = [ // (the first one is the main map)
   { id: 'danau', name: 'Danau pinus', desc: 'Alam liar: danau besar, hutan pinus lebat, ladang gandum, jalan tanah, desa, peternakan tua, dan pegunungan bersalju' },
   { id: 'lembah', name: 'Lembah sungai', desc: '3,2 km: tiga kota, tiga desa, gurun, hutan dan pegunungan' },
   { id: 'kota', name: 'Kota mati', desc: 'Kota panel yang ditinggalkan: blok flat rapat, halaman dalam, pabrik, sungai berkelok dan empat penyeberangan' },
+  { id: 'gurun', name: 'Gurun luas', desc: 'Gurun terbuka 6,4 × 6,4 km untuk duel tank jarak jauh: tanpa bangunan, hanya bukit pasir, dataran kerikil, bongkah batu, dan gunung meja' },
 ];
 const KEY = 'steelfront.map', GO = 'steelfront.go', MAIN = 'steelfront.mainmap';
 const known = id => MAPS.some(m => m.id === id) ? id : MAPS[0].id;

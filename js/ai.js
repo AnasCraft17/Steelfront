@@ -2,7 +2,7 @@
 // via bridge or ford, obstacle avoidance, hull angling, lead + ballistic superelevation.
 import * as THREE from 'three';
 import { wrap, AMMO } from './tank.js';
-import { riverSide, CROSSINGS, WATER_Y, HALF, LAYOUT } from './terrain.js';
+import { riverSide, CROSSINGS, WATER_Y, HALF, LAYOUT, OPEN } from './terrain.js';
 import { nearBld, nearWall } from './modelbld.js';
 import { nextOnWay } from './nav.js';
 import { concealment } from './bush.js';
@@ -43,7 +43,7 @@ export class AI {
         // bush camouflage: a covered side is spotted much later; a still tank that has not fired for 6 s and
         // shows this crew a well covered side is not spotted at all (beyond 40 m)
         const conc = concealment(best, eye), fired = performance.now() / 1000 - (best.lastShotT || -99) < 6, moving = Math.abs(best.v) > 3;
-        let range = 2400; this.hiddenBy = false;
+        let range = OPEN ? 3200 : 2400; this.hiddenBy = false;
         // paint that matches the ground: spotted from up to ~45% closer and noticed later (while still and quiet;
         // moving or firing gives the tank away whatever its colour)
         const cm = camoMatch(best, g.world), cmK = fired ? 0 : cm * (moving ? 0.35 : 1);
@@ -73,7 +73,7 @@ export class AI {
       if (!this.searchPt || this.searchT-- <= 0) { this.searchT = 600; const a = Math.random() * 6.28, r = 150 + Math.random() * 200; this.searchPt = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r); }
       if (g.b10) this.keepGoing(dt);
       let goal = this.los ? null : this.detourT > 0 ? this.detour : (this.lastSeen || (this.hiddenBy ? tgt.pos.clone().add(this.searchPt) : tgt.pos));
-      if (this.los && dist > 1100) goal = tgt.pos;
+      if (this.los && dist > (OPEN ? 1900 : 1100)) goal = tgt.pos;
       if (this.help && ((this.help.left -= dt) <= 0 || !this.help.t.alive)) this.help = null; if (this.help && !this.los && this.help.t.pos.distanceTo(t.pos) > 45) goal = this.help.t.pos; // called by a team mate
       if (this.smoked && this.lastSeen && this.veilAge < 9) goal = null; // waits for the smoke to thin before it goes and looks
       const backOff = this.los && dist < 180;
@@ -181,11 +181,11 @@ export class AI {
       this.reactT -= dt;
       const ty = t.yaw + t.turretYaw;
       const aligned = Math.abs(wrap(ty - t.aimYaw)) < 0.004 && Math.abs(t.gunElev - (t.aimPitch - (t.pitch * Math.cos(t.turretYaw) + t.roll * Math.sin(t.turretYaw)))) < 0.004;
-      const sigma = (0.0032 + dist * 2.2e-6) / this.skill + Math.abs(t.v) * 0.0008 + Math.abs(tgt.v) * 0.0005;
+      const sigma = (OPEN ? 0.0022 + dist * 0.5e-6 : 0.0032 + dist * 2.2e-6) / this.skill + Math.abs(t.v) * 0.0008 + Math.abs(tgt.v) * 0.0005;
       // first shot at a newly seen target: the gunner has not yet laid on it precisely (no perfect first-round hits)
       if (this.firstShot) { this.firstShot = false; const k = this.lostIn ? 1.8 : 1; this.lostIn = false; this.err.set(gauss() * sigma * 1.6 * k, gauss() * sigma * 1.1 * k); }
-      if (this.reactT <= 0 && t.loaded && aligned && dist < 2300 && this.friendAhead(t.aimYaw, hd)) { this.reactT = 0.6; this.creep = true; } // a team mate in the line of fire: hold, and move on
-      else if (this.reactT <= 0 && t.loaded && aligned && dist < 2300) {
+      if (this.reactT <= 0 && t.loaded && aligned && dist < (OPEN ? 2900 : 2300) && this.friendAhead(t.aimYaw, hd)) { this.reactT = 0.6; this.creep = true; } // a team mate in the line of fire: hold, and move on
+      else if (this.reactT <= 0 && t.loaded && aligned && dist < (OPEN ? 2900 : 2300)) {
         t.input.fire = true;
         this.err.set(gauss() * sigma, gauss() * sigma * 0.7); // the next shot is corrected, but not perfectly
         this.reactT = 1.0 + Math.random() * 1.5;
@@ -243,6 +243,7 @@ export class AI {
     const on = this.onCrossing(from), sa = riverSide(from.x, from.z), sb = riverSide(to.x, to.z);
     if (on) { const dir = (LAYOUT ? (sb === on.side ? 1 : -1) : Math.sign(al(to, on))) || 1; this.crossing = true; this.align = off(from, on) > Math.min(2, on.lane - 0.5); return at(on, al(from, on) + dir * (this.align ? 14 : 20)); }
     let best = null;
+    if (OPEN) return to; // (nothing to go round but boulders: the feelers do that)
     if (LAYOUT) { // among the blocks: along the way worked out on the plan of the town (nav.js)
       const w = nextOnWay(this, from, to); best = w.cross; if (!best) return w.p;
     } else {

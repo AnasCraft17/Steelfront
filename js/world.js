@@ -11,8 +11,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ModelBuildings, BLD_TYPES, mergedClone, nearBld } from './modelbld.js';
 import { cityLayout, cityDecks } from './citybits.js';
 import { asphaltTexture } from './roads.js';
-import { wildLayout, wildTint } from './wild.js';
-import { AREAS, BRIDGE, HALF, desertAt, riverX, roadDist, fbm, WATER_Y, DIRT_ROADS, dirtDist, ROADS, LAYOUT, riverDist } from './terrain.js';
+import { wildLayout, openLayout, wildTint } from './wild.js';
+import { AREAS, BRIDGE, HALF, desertAt, riverX, roadDist, fbm, WATER_Y, DIRT_ROADS, dirtDist, ROADS, LAYOUT, OPEN, riverDist } from './terrain.js';
 import { facadeTextures, worldMappedMaterial, wedgeGeometry, chunkGeometry, CellIM, TRAMPLE, TRAMPLE_N } from './gfx.js';
 import { onBridge as onBridgeXZ } from './roads.js';
 
@@ -53,6 +53,7 @@ export class World {
   // ---------------- generation ----------------
   generate() {
     const T = this.T;
+    if (OPEN) { this.rangeBoards = []; openLayout(this, rnd); return; } // the desert
     if (LAYOUT) { this.rangeBoards = []; this.addBridge(); cityDecks(this); if (LAYOUT.WILD) wildLayout(this, rnd); else cityLayout(this, rnd); return; } // the second map
     const dense = true; // layout must not depend on graphics settings (co-op peers share block ids)
     const B = AREAS.find(a => a.id === 'base');

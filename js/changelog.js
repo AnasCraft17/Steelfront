@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 210, title: "Peta baru: Gurun luas", items: [
+    "Gurun terbuka 6,4 × 6,4 km, empat kali lebih luas dari peta lain, untuk duel tank jarak jauh. Tidak ada bangunan, jalan, atau sungai.",
+    "Berlindung di balik bukit pasir, lembah kering, bongkah batu, dan gunung meja.",
+    "Jarak pandang di peta ini minimal 4,2 km di semua setelan grafis, dan pengukur jarak sampai 4,5 km.",
+    "Musuh di gurun menembak dari jarak hampir 3 km. Pilih petanya di menu peta.",
+  ] },
   { id: 209, title: "Sd.Kfz. 9 dengan Flak 88 mm", items: [
     "Sd.Kfz. 9 8,8 cm Flak 18: half-track berat dengan kabin lapis baja dan meriam 88 mm yang bisa berputar penuh.",
     "Saat berhenti, dinding baknya rebah menjadi lantai kerja dan empat penyangga turun ke tanah. Saat jalan, semuanya terlipat lagi.",
