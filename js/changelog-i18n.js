@@ -1,5 +1,8 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Fitur kode redeem", "Redeem codes", "Подарочные коды"],
+  ["Kode hadiah kini bisa ditukar dengan XP dan Kredit: buka Akun, lalu bagian Kode redeem.", "Gift codes can now be exchanged for XP and credits: open Account, then Redeem code.", "Подарочные коды можно обменять на XP и кредиты: откройте «Аккаунт», раздел «Код подарка»."],
+  ["Tiap kode berlaku sekali per profil.", "Each code works once per profile.", "Каждый код действует один раз на профиль."],
   ["Gambar kendaraan langsung muncul", "Vehicle pictures appear at once", "Изображения машин появляются сразу"],
   ["Tech tree, garasi, dan pilihan ganti kendaraan: semua gambar langsung ada saat dibuka.", "Tech tree, garage and vehicle change: all pictures are there as soon as you open them.", "Дерево техники, гараж и смена машины: все изображения есть сразу при открытии."],
   ["Gambar dengan cat Anda sendiri dibuat menyusul satu per satu, lalu disimpan di HP untuk lain kali.", "Pictures in your own paint follow one by one and are kept on the phone for next time.", "Изображения в вашей окраске появляются по одной и сохраняются на телефоне."],

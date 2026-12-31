@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 207, title: "Fitur kode redeem", items: [
+    "Kode hadiah kini bisa ditukar dengan XP dan Kredit: buka Akun, lalu bagian Kode redeem.",
+    "Tiap kode berlaku sekali per profil.",
+  ] },
   { id: 206, title: "Gambar kendaraan langsung muncul", items: [
     "Tech tree, garasi, dan pilihan ganti kendaraan: semua gambar langsung ada saat dibuka.",
     "Gambar dengan cat Anda sendiri dibuat menyusul satu per satu, lalu disimpan di HP untuk lain kali.",

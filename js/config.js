@@ -41,7 +41,7 @@ const defaults = () => ({
   // cmdDir: the commander talks the gunner onto the target (left / right / up / down / on)
   layout: {}, layoutWT: {}, hud: {}, hudOpacity: 1,
   pad: { fire: 7, zoom: 6, mg: 5, ammo: 4, cam: 0, brake: 1, reload: 2, view: 3, pause: 9, ext: 8, repair: 11, gearUp: 12, gearDown: 13, look: 10 },
-  profile: { name: 'Tamu', cr: 1500, xp: 0, kills: 0, deaths: 0, shots: 0, hits: 0, matches: 0, wins: 0, best: 0 },
+  profile: { name: 'Tamu', cr: 1500, xp: 0, kills: 0, deaths: 0, shots: 0, hits: 0, matches: 0, wins: 0, best: 0, gifts: [] },
   camo: 'desert',
   paint: { pattern: 'none', cols: ['#5d6b45', '#6e5d44', '#34332c'], scale: 1 }, // camouflage paint pattern (garage)
   tankModel: 'b', // the game's own tank model 'b' (tools/build_mbt.mjs), the only tank

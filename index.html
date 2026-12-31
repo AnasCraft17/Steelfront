@@ -265,6 +265,12 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
     <div class="row"><label for="inpName">Nama pemain</label><input id="inpName" class="tin" maxlength="16" style="width:160px"></div>
     <div id="statsBox" class="note" style="margin-top:10px"></div>
   </div>
+  <div class="card" id="giftCard">
+    <h3>Kode redeem</h3>
+    <p>Punya kode hadiah? Masukkan di sini untuk mendapat XP dan Kredit. Tiap kode berlaku sekali per profil.</p>
+    <form id="giftForm" class="row" style="gap:8px;border:0"><input id="inpGift" class="tin" placeholder="Masukkan kode" aria-label="Kode redeem" maxlength="64" autocapitalize="none" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" style="flex:1;min-width:0"><button class="mbtn pri" id="btnGift" type="submit" style="flex:none">Tukar</button></form>
+    <p id="giftStatus" class="note" role="status" style="margin-top:8px;color:var(--acc)"></p>
+  </div>
   <div class="card" id="cloudCard">
     <h3>Simpan akun (cloud)</h3>
     <div id="cloudOff" class="note">Akun cloud belum dikonfigurasi di versi ini (isi <code>js/cloudcfg.js</code>, lihat README "Akun cloud").</div>
@@ -313,6 +319,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
   <h2>Toko perlengkapan</h2>
   <p class="sub">Kredit: <b id="crNow">0</b> · didapat dari setiap pertempuran (tank dihancurkan, tembakan tembus, menang). Perlengkapan yang dibeli disimpan di gudang; tiap pertempuran tank membawa sebagian (batas per jenis) di atas perlengkapan standar, dan yang terpakai berkurang dari gudang.</p>
   <div class="card" style="max-width:640px" id="shopRows"></div>
+  <button class="mbtn" id="shopGift" style="margin-top:10px">Punya kode redeem?</button>
 </div>
 
 <div id="scrSettings" class="screen hidden">

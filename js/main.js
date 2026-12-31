@@ -83,6 +83,7 @@ import { detect, rosterSize } from './device.js';
 import { forgetModel, builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, OWNED, bpSlot, plainM1, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
 import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
+import { redeem } from './redeem.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
 import { ContactShadows } from './contact.js';
 const engOf = t => t.M.design && t.M.design.bp ? t.M.design.bp.eng : 'mb873'; // whose sound its engine makes
@@ -362,6 +363,12 @@ class Game {
     drawPad();
     // account
     $('inpName').value = CFG.profile.name; $('inpName').oninput = e => { CFG.profile.name = e.target.value || 'Tamu'; save(); this.drawAccount(); };
+    $('giftForm').onsubmit = e => { // a gift code (redeem.js)
+      e.preventDefault(); const r = redeem(CFG, $('inpGift').value), n = x => x.toLocaleString(CFG.lang === 'en' ? 'en-GB' : CFG.lang === 'ru' ? 'ru-RU' : 'id-ID'), s = $('giftStatus'); s.style.color = r.ok ? 'var(--acc)' : 'var(--warn)';
+      s.textContent = r.ok ? `Berhasil! Anda mendapat ${n(r.xp)} XP dan ${n(r.cr)} Kr.` : { empty: 'Isi kodenya dulu.', unknown: 'Kode tidak dikenal. Periksa lagi ejaannya.', used: 'Kode ini sudah pernah dipakai di profil ini.' }[r.why];
+      this.audio.click(); if (r.ok) { save(); $('inpGift').value = ''; $('inpGift').blur(); this.drawAccount(); }
+    };
+    $('shopGift').onclick = () => { this.audio.click(); this.showScreen('scrAccount'); $('giftCard').scrollIntoView({ block: 'center' }); };
     this.drawAccount();
     this.bindCloud();
     this.checkUpdate();
@@ -441,6 +448,7 @@ class Game {
     const apply = d => {
       if (d.hudV !== 2) d = { ...d, hud: undefined, layoutWT: undefined, hudV: undefined }; // (a layout made for the old HUD)
       for (const k of SYNC_KEYS) if (d[k] !== undefined) { if (typeof CFG[k] === 'object' && CFG[k] && !Array.isArray(CFG[k])) Object.assign(CFG[k], d[k]); else CFG[k] = d[k]; }
+      CFG.profile.gifts = (d.profile && d.profile.gifts) || []; // (the codes already used belong to that progress)
       quiet = true; this.techStart(d); quiet = false; LS('steelfront.dirty', null);
       $('inpName').value = CFG.profile.name; this.drawAccount();
     };
@@ -520,7 +528,7 @@ class Game {
   drawAccount() {
     const p = CFG.profile; if ($('acctLabel')) $('acctLabel').textContent = p.name + (this.cloud && this.cloud.signedIn ? ' ☁' : '');
     const acc = p.shots ? Math.round(p.hits / p.shots * 100) : 0;
-    $('statsBox').innerHTML = `XP ${p.xp} · Pertempuran ${p.matches} · Menang ${p.wins}<br>Tank dihancurkan ${p.kills} · Gugur ${p.deaths}<br>Tembakan ${p.shots} · Kena ${p.hits} (${acc}%) · Rekor bertahan: gelombang ${p.best}`;
+    $('statsBox').innerHTML = `XP ${p.xp} · Kredit ${p.cr || 0} · Pertempuran ${p.matches} · Menang ${p.wins}<br>Tank dihancurkan ${p.kills} · Gugur ${p.deaths}<br>Tembakan ${p.shots} · Kena ${p.hits} (${acc}%) · Rekor bertahan: gelombang ${p.best}`;
   }
   showScreen(id) { this.hideScreens(); if (id) $(id).classList.remove('hidden'); if (id === 'scrAccount') this.drawAccount(); if (id === 'scrShop') this.drawShop(); if (id === 'scrTech') this.tech.show(); if (id === 'scrMain') this.menuRefresh(); if (id === 'scrMain' && $('shopLabel')) $('shopLabel').textContent = 'Perlengkapan · ' + CFG.profile.cr + ' Kr'; }
   // (another screen: the HUD editor closes with the changes kept, e.g. when the battle ends while the player is still editing)
