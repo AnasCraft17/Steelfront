@@ -39,6 +39,8 @@ const D2R = Math.PI / 180;
 // kW, rated rpm, dry mass t, type (turbine | diesel | petrol)
 export const ENGINES = {
   p4hd: { name: 'Panhard 4 HD (bensin, 90 hp)', kW: 67, rpm: 4700, t: 0.16, type: 'petrol', note: 'Mesin boxer 4 silinder berpendingin udara Panhard AML.' },
+  rootes: { name: 'Rootes 4,1 L 6 silinder (bensin, 90 hp)', kW: 67, rpm: 3200, t: 0.4, type: 'petrol', note: 'Mesin Humber Super Snipe di panser Humber.' },
+  gmc270: { name: '2x GMC 270 (bensin, 194 hp)', kW: 145, rpm: 3000, t: 0.62, type: 'petrol', note: 'Dua mesin truk GMC 6 silinder di ekor Staghound.' },
   vw5t: { name: 'VW/Audi 5 silinder turbo (diesel, 87 PS)', kW: 64, rpm: 4500, t: 0.2, type: 'diesel', note: 'Mesin mobil 2 liter di Wiesel 1. Kecil, tetapi kendaraannya hanya 2,8 ton.' },
   horch35: { name: 'Horch 3,5 L V8 (bensin, 75 PS)', kW: 55, rpm: 3600, t: 0.3, type: 'petrol', note: 'V8 mobil Horch di belakang Sd.Kfz. 222.' },
   p12h: { name: 'Panhard 12H 6000 (bensin, 200 hp)', kW: 149, rpm: 3700, t: 0.36, type: 'petrol', note: 'Boxer 12 silinder setinggi 23 cm yang terbaring di bawah turret EBR.' },
@@ -723,14 +725,14 @@ function roadWheel(r, w, x, y, z, dual, planes, gap = 1, wm = 'dish') {
   return merge(out);
 }
 // rubber tyres: the tread's pattern, the shape of the side wall, and the rim. Only the looks: grip and weight stay the same
-export const TREADS = { std: { name: 'Palang (bawaan)' }, ndt: { name: 'Militer selang-seling (NDT)' }, chev: { name: 'Traktor V' }, block: { name: 'Blok off-road' }, road: { name: 'Jalan raya beralur' }, sand: { name: 'Gurun halus' }, knob: { name: 'Lumpur gigi besar' }, gel: { name: 'Militer lama berusuk bahu' }, chain: { name: 'Rantai salju' } };
+export const TREADS = { std: { name: 'Palang (bawaan)' }, ndt: { name: 'Militer selang-seling (NDT)' }, chev: { name: 'Traktor V' }, block: { name: 'Blok off-road' }, road: { name: 'Jalan raya beralur' }, sand: { name: 'Gurun halus' }, knob: { name: 'Lumpur gigi besar' }, gel: { name: 'Militer lama berusuk bahu' }, herr: { name: 'Gurun tulang ikan (Inggris)' }, lug: { name: 'Blok membulat (Amerika)' }, chain: { name: 'Rantai salju' } };
 export const SIDEWALLS = { std: { name: 'Biasa' }, balloon: { name: 'Gembung (balon)' }, flat: { name: 'Tegak kaku (run-flat)' }, rib: { name: 'Bergerigi samping' }, solid: { name: 'Karet padat berlubang' }, white: { name: 'Garis putih' } };
-export const RIMS = { disc: { name: 'Pelat datar' }, holes: { name: 'Berlubang' }, spoke: { name: 'Jari-jari' }, split: { name: 'Belah dua berbaut (combat)' }, deep: { name: 'Cekung dalam' }, dome: { name: 'Cembung tiga lubang' }, star: { name: 'Bintang lima' } };
+export const RIMS = { disc: { name: 'Pelat datar' }, holes: { name: 'Berlubang' }, spoke: { name: 'Jari-jari' }, split: { name: 'Belah dua berbaut (combat)' }, deep: { name: 'Cekung dalam' }, dome: { name: 'Cembung tiga lubang' }, oval: { name: 'Enam lubang lonjong' }, ringb: { name: 'Cincin baut besar' }, star: { name: 'Bintang lima' } };
 function tyreWheel(r, w, x, y, z, k = {}) {
   const out = [], seg = 44, side = Math.sign(x) || 1, tr = TREADS[k.tt] ? k.tt : 'std', sw = SIDEWALLS[k.ts] ? k.ts : 'std', rm = RIMS[k.tr] ? k.tr : 'disc'; // seg: fine enough for the flattened tread (Tank.flexTyre)
   const lathe = (pts, col, n = seg, dx = 0) => { const g = new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), n); g.rotateZ(Math.PI / 2); g.translate(x + dx, y, z); out.push(paint(g, col)); };
   // depth of the tread; the carcass lies that much below the rolling radius
-  const dep = { std: 0.0125, ndt: 0.028, chev: 0.045, block: 0.026, road: 0, sand: 0, knob: 0.05, gel: 0.016, chain: 0.0125 }[tr], R = r - (tr === 'std' || tr === 'chain' ? 0 : dep);
+  const dep = { std: 0.0125, ndt: 0.028, chev: 0.045, block: 0.026, road: 0, sand: 0, knob: 0.05, gel: 0.016, herr: 0.03, lug: 0.034, chain: 0.0125 }[tr], R = r - (tr === 'std' || tr === 'chain' ? 0 : dep);
   // cross-section from the inner bead over the tread to the outer one (the beads turn in behind the rim: no gap between tyre and disc)
   const half = { std: [[0.595, 0.34], [0.62, 0.5], [0.72, 0.52], [0.83, 0.52], [0.93, 0.5], [1, 0.38]], balloon: [[0.595, 0.34], [0.63, 0.46], [0.7, 0.55], [0.79, 0.58], [0.88, 0.56], [0.95, 0.48], [0.985, 0.38], [1, 0.26]],
     flat: [[0.595, 0.34], [0.62, 0.5], [0.655, 0.5], [0.665, 0.485], [0.9, 0.5], [0.97, 0.49], [1, 0.45]], gel: [[0.595, 0.34], [0.625, 0.45], [0.7, 0.52], [0.8, 0.53], [0.89, 0.5], [0.95, 0.43], [0.985, 0.34], [1, 0.24]] }[tr === 'gel' && sw === 'std' ? 'gel' : sw === 'balloon' ? sw : sw === 'flat' || sw === 'solid' ? 'flat' : 'std'];
@@ -750,6 +752,11 @@ function tyreWheel(r, w, x, y, z, k = {}) {
     const n = cnt(0.074), P = [[0.8, 0.52], [0.815, 0.555], [0.9, 0.53], [0.955, 0.465], [0.99, 0.37], [1, 0.25], [1, 0.17], [0.96, 0.17], [0.93, 0.4]].map(([a, b]) => [a * r, b * w]);
     for (const s of [1, -1]) { const sh = new THREE.Shape(P.map(([a, b]) => new THREE.Vector2(s * b, a))), g0 = new THREE.ExtrudeGeometry(sh, { depth: 0.042, bevelEnabled: false, steps: 1 }); g0.translate(0, 0, -0.021); g0.deleteAttribute('uv'); round(n, a => { const g = g0.clone(); g.rotateX(a + (s > 0 ? 0 : Math.PI / n)); g.translate(x, y, z); out.push(paint(g, RUBBER)); }); }
     round(n, a => { for (const s of [1, -1]) lug(a + (s > 0 ? Math.PI / n : 0), s * w * 0.075, w * 0.125, 0.052, dep, s * 0.3); }); }
+  // lugs running over the shoulder down the side wall: a = angle, s = side, P = profile [radius, half width], th = thick, sk = how far it turns towards the middle of the tread
+  const over = (n, P, th, sk = 0) => { for (const s of [1, -1]) { const base = []; for (let j = 0; j + 1 < P.length; j++) { const f = b => sk * (P[0][1] - b), [r0, b0] = P[j], [r1, b1] = P[j + 1], q = (rr, b, d) => { const a = f(b) + d * th / 2 / r, R1 = rr * r; return [s * b * w, Math.cos(a) * R1, Math.sin(a) * R1]; }, inn = (rr, b) => [Math.max(0.6, rr - 0.075), b * 0.96], A = q(r0, b0, -1), B = q(r0, b0, 1), C = q(r1, b1, 1), D = q(r1, b1, -1), [e0, h0] = inn(r0, b0), [e1, h1] = inn(r1, b1), a2 = q(e0, h0, -1), b2 = q(e0, h0, 1), c2 = q(e1, h1, 1), d2 = q(e1, h1, -1), F = [[A, B, C, D], [b2, c2, C, B], [a2, A, D, d2]]; if (j === P.length - 2) F.push([D, C, c2, d2]); if (!j) F.push([A, a2, b2, B]); for (const [p, u, v, m] of F) base.push(...(s > 0 ? [p, v, u, p, m, v] : [p, u, v, p, v, m]).flat()); }
+      const g0 = new THREE.BufferGeometry(); g0.setAttribute('position', new THREE.Float32BufferAttribute(base, 3)); g0.computeVertexNormals(); round(n, a => { const g = g0.clone(); g.rotateX(a + (s > 0 ? 0 : Math.PI / n)); g.translate(x, y, z); out.push(paint(g, RUBBER)); }); } };
+  if (tr === 'herr') over(cnt(0.079), [[0.79, 0.53], [0.87, 0.545], [0.94, 0.52], [0.985, 0.46], [1, 0.36], [1, 0.03]], 0.05, 0.42);
+  if (tr === 'lug') over(cnt(0.132), [[0.83, 0.52], [0.86, 0.555], [0.93, 0.54], [0.985, 0.48], [1, 0.38], [1, -0.05]], 0.066);
   if (tr === 'road') round(cnt(0.1), (a, i) => { for (const s of [1, -1]) lug(a, s * w * 0.4, w * 0.05, 0.05, 0.004); });
   if (tr === 'chain') { round(12, a => { lug(a, 0, w * 1.02, 0.028, 0.014, 0.28, METAL, 0.018); }); for (const s of [1, -1]) { const g = new THREE.TorusGeometry(r * 0.86, 0.011, 6, 40); g.rotateY(Math.PI / 2); g.translate(x + s * w * 0.55, y, z); out.push(paint(g, METAL)); round(12, a => { const q = new THREE.BoxGeometry(0.018, r * 0.17, 0.024); q.translate(s * w * 0.535, r * 0.935, 0); q.rotateX(a); q.translate(x, y, z); out.push(paint(q, METAL)); }); } }
   // side walls
@@ -767,6 +774,12 @@ function tyreWheel(r, w, x, y, z, k = {}) {
     L([[0, 0.3], [0.285, 0.3], [0.295, 0.33], [0.325, 0.33], [0.335, 0.27], [0.42, 0.25], [0.5, 0.19], [0.535, 0.17], [0.55, 0.2], [0.56, 0.42], [0.6, 0.47], [0.645, 0.47], [0.645, 0.4], [0.6, 0.36], [0.6, -0.42], [0, -0.42]]);
     round(3, a => { const c = [y + Math.cos(a) * r * 0.185, z + Math.sin(a) * r * 0.185]; out.push(cylX(r * 0.047, 0.008, F(0.3), ...c, PAINT, 16), cylX(r * 0.036, 0.012, F(0.3), ...c, DARK, 14)); });
     round(12, a => out.push(cylX(0.007, 0.012, F(0.24), y + Math.cos(a) * r * 0.45, z + Math.sin(a) * r * 0.45, PAINT, 6))); out.push(cylX(0.006, 0.05, F(0.4), y - r * 0.52, z, METAL, 6)); return merge(out); }
+  if (rm === 'oval' || rm === 'ringb') { const L = (p, c = PAINT, n = 40) => { const q = p.map(([a, b]) => [a * r, -side * b * w]); lathe(side > 0 ? q : q.reverse(), c, n); };
+    if (rm === 'oval') { // a dished disc with six oval openings near the well, a big ring of nuts round the hub's cap
+      L([[0, 0.34], [0.1, 0.34], [0.12, 0.3], [0.13, 0.24], [0.27, 0.22], [0.33, 0.3], [0.42, 0.27], [0.5, 0.17], [0.55, 0.16], [0.56, 0.42], [0.6, 0.47], [0.645, 0.47], [0.645, 0.4], [0.6, 0.36], [0.6, -0.42], [0, -0.42]]);
+      round(6, a => { const g = new THREE.CylinderGeometry(r * 0.075, r * 0.075, 0.02, 18); g.rotateZ(Math.PI / 2); g.scale(1, 0.72, 1.25); g.translate(0, r * 0.45, 0); g.rotateZ(0); const t = g.clone(); t.scale(1, 1, 1); for (const [q, c, u] of [[g, DARK, 0.235]]) { q.rotateX(a + 0.5); q.translate(F(u), y, z); out.push(paint(q, c)); } }); bolts(8, 0.2, 0.014, 0.245, METAL); bolts(16, 0.6, 0.008, 0.475, PAINT); out.push(cylX(0.022, 0.03, F(0.35), y, z, METAL, 8)); return merge(out); }
+    L([[0, 0.36], [0.09, 0.36], [0.1, 0.31], [0.19, 0.29], [0.21, 0.2], [0.3, 0.18], [0.34, 0.25], [0.44, 0.25], [0.46, 0.16], [0.53, 0.14], [0.55, 0.4], [0.6, 0.47], [0.645, 0.47], [0.645, 0.4], [0.6, 0.36], [0.6, -0.42], [0, -0.42]]); // the big lorry wheel: an inner ring with its twenty nuts, ten studs round the hub
+    bolts(20, 0.39, 0.013, 0.26, METAL); bolts(10, 0.255, 0.018, 0.2, METAL); out.push(cylX(r * 0.075, 0.03, F(0.37), y, z, METAL, 16)); return merge(out); }
   // an open bowl: the flange at the bead, the well inside it, the disc somewhere in the well
   const vd = { holes: 0.18, spoke: 0.2, split: 0.3, deep: -0.12, star: 0.24 }[rm], well = [[0, vd - 0.05], [0.56, vd - 0.05], [0.56, 0.42], [0.6, 0.47], [0.645, 0.47], [0.645, 0.4], [0.6, 0.36], [0.6, -0.42], [0, -0.42]].map(([a, b]) => [a * r, -side * b * w]);
   lathe(side > 0 ? well : well.reverse(), rm === 'spoke' || rm === 'star' ? DARK : PAINT, 30);
@@ -1973,7 +1986,7 @@ export function buildVehicle(bp0, opts = {}) {
   // turret crew: gunner right-front, commander right-rear, loader left (or an autoloader carousel in the hull floor)
   const cp = casemate ? 'hull' : 'turret', cy0 = casemate ? y0i + 0.2 : yt - 0.35, cy1 = Math.min(ty0 + H - 0.05, cy0 + 1.0);
   if (!casemate && !open && !pk && Math.min(e0 + eL, tz + ringR) - Math.max(e0, tz - ringR) > 0.75) warn.push('Mesin berada di bawah cincin turret: ruang kru turret sempit. Geser mesin atau turret.');
-  const dh = cabin ? cL / 2 : 0.3; if (!dgl && (cabin || Math.abs(dx - dx0) + Math.abs(dz - dz0) > 0.05) && Math.min(dz + dh, tz + ringR) - Math.max(dz - dh, tz - ringR) > 0.1) warn.push('Kabin / palka pengemudi berada di bawah turret: geser salah satunya.');
+  const dh = cabin ? cL / 2 : 0.3; if (!dgl && !pk && (cabin || Math.abs(dx - dx0) + Math.abs(dz - dz0) > 0.05) && Math.min(dz + dh, tz + ringR) - Math.max(dz - dh, tz - ringR) > 0.1) warn.push('Kabin / palka pengemudi berada di bawah turret: geser salah satunya.');
   const tx = Math.max(0.35, Math.min(Wt / 2, ringR + 0.2) - 0.1);
   // the gunner's seat moves inside the turret (bp.crew.pos.gunner), to either side of the gun
   { const Z = turTris.flatMap(t => [t.a.z, t.b.z, t.c.z]), z0 = Math.min(...Z) + 0.05, z1 = Math.max(...Z) - 0.05, xm = Math.max(tx, Wt / 2 - 0.1), q = bp.crew.pos.gunner || [0, 0];

@@ -4,20 +4,20 @@ export const START = ['t34', 'm3ht'];
 export const GIFT = { xp: 2500, cr: 12000 }; // for those who played before there was a tree
 // id: [column, row, parent, XP, credits, country]
 const N = {
-  t34: [0, 0, null, 0, 0, 'Uni Soviet'], t62: [2, 0, 't34', 700, 3500, 'Uni Soviet'], t72: [3, 0, 't62', 1400, 7500, 'Rusia'],
+  t34: [0, 0, null, 0, 0, 'Uni Soviet'], t3485: [1, 0, 't34', 300, 1500, 'Uni Soviet'], t62: [2, 0, 't3485', 700, 3500, 'Uni Soviet'], t72: [3, 0, 't62', 1400, 7500, 'Rusia'],
   kv2: [1, 1, 't34', 350, 1800, 'Uni Soviet'], o279: [2, 1, 'kv2', 1000, 5000, 'Uni Soviet'],
   su100: [1, 2, 't34', 600, 3000, 'Uni Soviet'], is3: [2, 2, 'su100', 1300, 6500, 'Uni Soviet'],
   bm8: [1, 3, 't34', 250, 1200, 'Uni Soviet'], katyusha: [2, 3, 'bm8', 450, 2200, 'Uni Soviet'], bm31: [3, 3, 'katyusha', 800, 4000, 'Uni Soviet'], koksan: [4, 3, 'bm31', 1800, 9000, 'Korea Utara'], malka: [5, 3, 'koksan', 3000, 15000, 'Rusia'],
   pz3n: [1, 4, 'm3ht', 200, 1000, 'Jerman'], pz4j: [2, 4, 'pz3n', 400, 2000, 'Jerman'], tiger1: [3, 4, 'pz4j', 900, 4500, 'Jerman'], maus: [4, 4, 'tiger1', 2500, 12500, 'Jerman'],
   stug3g: [2, 5, 'pz3n', 400, 2000, 'Jerman'], hetzer: [3, 5, 'stug3g', 500, 2500, 'Jerman'], jagdtiger: [4, 5, 'hetzer', 1800, 9000, 'Jerman'], tiger2p: [5, 5, 'jagdtiger', 2000, 10000, 'Jerman'],
   lefh39h: [2, 6, 'pz3n', 300, 1500, 'Jerman'], brummbar: [3, 6, 'lefh39h', 600, 3000, 'Jerman'], sturmtiger: [4, 6, 'brummbar', 1800, 9000, 'Jerman'], grille17: [5, 6, 'sturmtiger', 2200, 11000, 'Jerman'],
-  sdkfz222: [1, 7, 'm3ht', 250, 1200, 'Jerman'], puma: [2, 7, 'pz3n', 300, 1500, 'Jerman'], sturer: [3, 7, 'puma', 1100, 5500, 'Jerman'],
+  sdkfz222: [1, 7, 'm3ht', 250, 1200, 'Jerman'], puma: [2, 7, 'pz3n', 300, 1500, 'Jerman'], sturer: [3, 7, 'puma', 1100, 5500, 'Jerman'], sdkfz221: [1, 6, 'm3ht', 200, 1000, 'Jerman'],
   bufla: [1, 8, 'm3ht', 400, 2000, 'Jerman'], strv103: [2, 8, 'bufla', 1000, 5000, 'Swedia'], leo2: [3, 8, 'strv103', 1600, 8000, 'Jerman Barat'], m1: [4, 8, 'leo2', 2500, 12000, 'Amerika Serikat'],
   sdkfz9: [2, 9, 'bufla', 400, 2000, 'Jerman'], bergepz4: [3, 9, 'sdkfz9', 500, 2500, 'Jerman'], karl: [4, 9, 'bergepz4', 2000, 10000, 'Jerman'],
   m3ht: [0, 10, null, 0, 0, 'Amerika Serikat'], m2ht: [1, 10, 'm3ht', 100, 500, 'Amerika Serikat'], m3a1: [2, 10, 'm2ht', 150, 800, 'Amerika Serikat'], arty: [3, 10, 'm3a1', 1200, 6000, 'Modern'],
   m107: [3, 11, 'm3a1', 1000, 5000, 'Amerika Serikat'], type99: [4, 11, 'm107', 2200, 11000, 'Jepang'],
   m36: [1, 12, 'm3ht', 450, 2300, 'Amerika Serikat'], m6: [2, 12, 'm36', 700, 3500, 'Amerika Serikat'],
-  cromwell: [1, 13, 'm3ht', 350, 1800, 'Britania Raya'], churchill: [2, 13, 'cromwell', 500, 2500, 'Britania Raya'],
+  cromwell: [1, 13, 'm3ht', 350, 1800, 'Britania Raya'], churchill: [2, 13, 'cromwell', 500, 2500, 'Britania Raya'], humber: [1, 16, 'm3ht', 200, 1000, 'Britania Raya'], staghound: [2, 16, 'humber', 350, 1800, 'Amerika Serikat'],
   aml60: [1, 14, 'm3ht', 300, 1500, 'Prancis'], ebr90: [2, 14, 'aml60', 700, 3500, 'Prancis'], vab: [3, 14, 'ebr90', 500, 2500, 'Prancis'], wiesel: [4, 14, 'vab', 900, 4500, 'Jerman Barat'],
   anoa: [1, 15, 'm3ht', 400, 2000, 'Indonesia'], sanca: [2, 15, 'anoa', 1200, 6000, 'Indonesia'], kalajengking: [3, 15, 'sanca', 1500, 7500, 'Indonesia'],
   g6: [4, 10, 'arty', 2400, 12000, 'Afrika Selatan'],

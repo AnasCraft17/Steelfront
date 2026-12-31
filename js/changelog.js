@@ -3,6 +3,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 199, title: "Empat kendaraan baru dan plat K17 PROJECT", items: [
+    "Semua kendaraan berplat nomor sekarang memakai plat K17 PROJECT berkarat, juga mobil di jalan.",
+    "Sd.Kfz. 221: panser ringan dengan meriam 2,8 cm sPzB 41 dan dua perisai berlapis. Peluru tungsten kecilnya sangat cepat (1.400 m/s).",
+    "Humber Mk II: senapan mesin berat 15 mm Besa. Tahan TEMBAK untuk menembak beruntun.",
+    "Staghound: panser besar Amerika dengan meriam 37 mm, 89 km/jam.",
+    "T-34-85: turret besar dengan meriam 85 mm. Di pohon teknologi berada di antara T-34/76 dan T-62.",
+    "Tapak ban dan velg baru di bengkel, dibuat sesuai gambar kendaraannya.",
+  ] },
   { id: 198, title: "Plat nomor K17 PROJECT", items: [
     "Sd.Kfz. 222 memakai plat nomor K17 PROJECT dari pelat baja: huruf timbul, bingkai hitam, empat baut, dan karat.",
   ] },

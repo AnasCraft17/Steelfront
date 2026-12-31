@@ -1,5 +1,6 @@
 // Destructible world: block-built structures with structural support, trees, fences,
 // civilian vehicles, fuel tanks, a bridge, and a pooled rigid-body debris system.
+import { platePicture } from './plate.js';
 import { oldSites } from './oldsites.js';
 import { plankFence } from './oldkit.js';
 import * as THREE from 'three';
@@ -441,7 +442,7 @@ export class World {
       if (car.kind !== 'car' || car.mil) continue; // military vehicles keep their own models
       const t = T[(k++ * 5 + 3) % T.length], g = mergedClone(t.src), mats = new Map();
       g.traverse(o => { if (!o.isMesh) return; o.castShadow = !o.material.transparent; o.receiveShadow = true;
-        if (!mats.has(o.material)) { const m = o.material.clone(); if (!m.transparent) m.roughness = Math.max(m.roughness, 0.45); mats.set(o.material, m); } o.material = mats.get(o.material); });
+        if (!mats.has(o.material)) { const m = o.material.clone(); if (m.name === 'Plate') m.map = platePicture(THREE) || m.map; if (!m.transparent) m.roughness = Math.max(m.roughness, 0.45); mats.set(o.material, m); } o.material = mats.get(o.material); });
       g.scale.setScalar(t.s); g.position.y = t.y;
       for (const c of [...car.g.children]) car.g.remove(c);
       car.g.add(g); car.mats = [...mats.values()]; car.body = { material: car.mats[0] }; car.model = t.slug;

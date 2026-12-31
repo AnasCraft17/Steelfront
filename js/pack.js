@@ -6,6 +6,7 @@ import { fineHull, fineTurret } from './packfine.js';
 import { GERMAN } from './pack-de.js';
 import { GERMAN2 } from './pack-de2.js';
 import { ALLIED } from './pack-al.js';
+import { ALLIED2 } from './pack-al2.js';
 import { RECOVERY } from './pack-rec.js';
 import { WHEELED } from './pack-whl.js';
 export { PACK_WHEELS, packDisc, packEnd } from './packkit.js';
@@ -32,7 +33,7 @@ function gearOf(p, G) {
 }
 const hullOf = (id, p, wheel) => ({ L: p.L, W: p.w, H: R3(p.yt - p.yb), clr: R3(p.yb), nose: 0.5, rnose: 0.5, ufA: 30, lfA: 30, urA: 10, lrA: 30, sideA: 0, spon: !wheel && !!p.spon, mat: 'rha', t: p.arm.hull, skirt: p.sk ? p.sk.t : 0, engFront: false, cab: id });
 export const PACK = {}, PACK_T = {}, PACK_PRESETS = {};
-for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...ALLIED, ...RECOVERY, ...WHEELED })) {
+for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...ALLIED, ...ALLIED2, ...RECOVERY, ...WHEELED })) {
   p.id = id; const px = p.px, { Z, Y } = conv(px), S = hullSec(px, p.sec), wheel = p.drive === 'wheel'; p.hs = S; p.surf = surface(S);
   const ys = S.flatMap(q => q.p.map(v => v[1])); p.yb = Math.min(...ys); p.yt = Math.max(...ys); p.W = p.w; p.E = p.w / 2 + 0.04 + (wheel ? p.run.tw : p.gear.tw);
   if (wheel && p.run.ax) { p.run = { kit: 'none', fender: 'none', ...p.run, az: p.run.ax.map(a => Math.round(Z(a) / p.L * 1e4) / 1e4) }; delete p.run.ax; } const run = wheel ? p.run : gearOf(p, p.gear);

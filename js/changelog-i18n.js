@@ -1,5 +1,12 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Empat kendaraan baru dan plat K17 PROJECT", "Four new vehicles and K17 PROJECT plates", "Четыре новые машины и номера K17 PROJECT"],
+  ["Sd.Kfz. 221: panser ringan dengan meriam 2,8 cm sPzB 41 dan dua perisai berlapis. Peluru tungsten kecilnya sangat cepat (1.400 m/s).", "Sd.Kfz. 221: light armoured car with the 2.8 cm sPzB 41 and two layered shields. Very fast small tungsten shot (1,400 m/s).", "Sd.Kfz. 221: лёгкий бронеавтомобиль с 2,8-см sPzB 41 и двумя щитами. Очень быстрый снаряд (1400 м/с)."],
+  ["Humber Mk II: senapan mesin berat 15 mm Besa. Tahan TEMBAK untuk menembak beruntun.", "Humber Mk II: 15 mm Besa heavy machine gun. Hold FIRE for bursts.", "Humber Mk II: 15-мм пулемёт Besa. Удерживайте ОГОНЬ для очереди."],
+  ["Staghound: panser besar Amerika dengan meriam 37 mm, 89 km/jam.", "Staghound: big American armoured car with a 37 mm gun, 89 km/h.", "Staghound: большой американский бронеавтомобиль, пушка 37 мм, 89 км/ч."],
+  ["T-34-85: turret besar dengan meriam 85 mm. Di pohon teknologi berada di antara T-34/76 dan T-62.", "T-34-85: large turret with an 85 mm gun. In the tech tree it stands between T-34/76 and T-62.", "Т-34-85: большая башня с пушкой 85 мм. В дереве — между Т-34/76 и Т-62."],
+  ["Semua kendaraan berplat nomor sekarang memakai plat K17 PROJECT berkarat, juga mobil di jalan.", "Every vehicle with a number plate now carries a rusty K17 PROJECT plate, street cars too.", "Все машины с номерами теперь носят ржавые номера K17 PROJECT, и городские тоже."],
+  ["Tapak ban dan velg baru di bengkel, dibuat sesuai gambar kendaraannya.", "New tyre treads and rims in the workshop, made after the vehicles' drawings.", "Новые протекторы и диски в мастерской, сделанные по чертежам машин."],
   ["Plat nomor K17 PROJECT", "K17 PROJECT number plates", "Номерные знаки K17 PROJECT"],
   ["Sd.Kfz. 222 memakai plat nomor K17 PROJECT dari pelat baja: huruf timbul, bingkai hitam, empat baut, dan karat.", "The Sd.Kfz. 222 has K17 PROJECT number plates of pressed steel: raised letters, a black rim, four screws and rust.", "У Sd.Kfz. 222 стальные номера K17 PROJECT: выпуклые буквы, чёрная рамка, четыре винта и ржавчина."],
   ["King Tiger, Grille 17/21, dan Sd.Kfz. 222", "King Tiger, Grille 17/21 and Sd.Kfz. 222", "King Tiger, Grille 17/21 и Sd.Kfz. 222"],
