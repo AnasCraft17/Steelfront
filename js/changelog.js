@@ -3,6 +3,17 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 201, title: "Suara mesin berbeda dan 14 tank baru", items: [
+    "Suara mesin mengikuti jenisnya: turbin, radial pesawat, V12, V8, 6 silinder, bokser, dan diesel dua langkah. Semua 43 mesin punya nada sendiri.",
+    "Bengkel: ketuk sebuah mesin untuk mendengar suaranya.",
+    "Keluarga Sherman: M4, M4A1, M4A2, M4A3 (105), versi 76 mm, Jumbo, Easy Eight, dan T34 Calliope dengan 60 roket.",
+    "T-44 dan T-54, Semovente 90/53, dan M3 Grant.",
+    "Semovente 90/53: pengisi mengambil peluru dari rak samping, dan isinya berkurang.",
+    "Kalajengking dibuat ulang: velg, lampu, pintu, dan kotak rudal.",
+    "Kendaraan beroda lebih realistis: setir berputar bertahap, badan miring, ban bisa selip, dan rem keras mengurangi belokan.",
+    "Pindad Anoa: senapan mesin atap bisa menunduk sampai 25 derajat, rudal Kalajengking sampai 20 derajat.",
+    "Pilih bahasa saat pertama kali membuka game. Kaca dan lampu tidak lagi tertutup kamuflase.",
+  ] },
   { id: 200, title: "Login Play Games: penyebab gagal terlihat", items: [
     "Login Google Play Games: pesan gagal sekarang menyebut penyebabnya dan cara memperbaikinya.",
   ] },

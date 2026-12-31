@@ -22,7 +22,7 @@ import { skirtKit } from './skirts.js';
 import { lidGeo, cutWell as cutHatch, wellGeo } from './hatch.js';
 import { stKit } from './stkit.js';
 import { OWN_T, ownSecs, ownPlace, ownFront, turretKit, mantKit, hullKit, isMbt, mbtExhaust, mbtCage, hullBars, wedges } from './ww2.js';
-import { PACK, PACK_T, PACK_PRESETS, PACK_WHEELS, isPack, packBarrel, packDisc, packEnd, packHull, packPlace, packSecs } from './pack.js';
+import { PACK, PACK_T, PACK_PRESETS, PACK_WHEELS, isPack, packBarrel, packDisc, packEnd, packHull, packMap, packPlace, packSecs } from './pack.js';
 import { HATCH } from './pack-rec.js';
 import { RECO, recoMass, recoOpt, bergKit, famoBody, famoKit, mg34Geo } from './recokit.js';
 import { quadOf, quadMaxTw, beamGeo, boatSecs, soften } from './o279.js';
@@ -49,8 +49,13 @@ export const ENGINES = {
   bf12: { name: 'Deutz BF12L513FC (diesel, 525 hp)', kW: 391, rpm: 2300, t: 1.15, type: 'diesel', note: 'Diesel V12 berpendingin udara G6 Rhino.' },
   white160: { name: 'White 160AX (bensin, 147 hp)', kW: 110, rpm: 3000, t: 0.5, type: 'petrol', note: 'Mesin 6 silinder half-track M3.' },
   c7: { name: 'Caterpillar C7 (diesel, 350 hp)', kW: 261, rpm: 2400, t: 0.6, type: 'diesel', note: 'Diesel 6 silinder kendaraan roda 8x8 ringan (Stryker).' },
+  r975: { name: 'Continental R-975 radial (bensin, 400 hp)', kW: 298, rpm: 2400, t: 0.52, type: 'petrol', note: 'Mesin radial 9 silinder pesawat, di M4 dan M4A1 Sherman.' },
+  gm6046: { name: 'GM 6046 (2x diesel 6-71, 410 hp)', kW: 306, rpm: 2100, t: 1.6, type: 'diesel', note: 'Dua mesin diesel truk digabung, di M4A2 Sherman.' },
+  spa15tb: { name: 'SPA 15TB M41 V8 (bensin, 145 hp)', kW: 108, rpm: 2400, t: 0.55, type: 'petrol', note: 'V8 11,9 L Semovente 90/53, mesinnya di depan meriam.' },
   gaa: { name: 'Ford GAA V8 (bensin, 500 hp)', kW: 373, rpm: 2600, t: 0.67, type: 'petrol', note: 'V8 18 L, M4A3 Sherman.' },
   v2: { name: 'V-2-34 V12 (diesel, 500 hp)', kW: 368, rpm: 1800, t: 0.75, type: 'diesel', note: 'Diesel aluminium 38,9 L (T-34).' },
+  v44: { name: 'V-44 V12 (diesel, 520 hp)', kW: 382, rpm: 1800, t: 0.78, type: 'diesel', note: 'Turunan V-2 yang dipasang melintang di T-44.' },
+  v54: { name: 'V-54 V12 (diesel, 520 hp)', kW: 382, rpm: 2000, t: 0.9, type: 'diesel', note: 'Diesel melintang T-54, dikembangkan menjadi V-55.' },
   v55: { name: 'V-55V V12 (diesel, 580 hp)', kW: 427, rpm: 2000, t: 0.92, type: 'diesel', note: 'Diesel V12 T-62, turunan V-2.' },
   v2k: { name: 'V-2K V12 (diesel, 600 hp)', kW: 441, rpm: 2000, t: 0.75, type: 'diesel', note: 'V-2 dengan putaran lebih tinggi (KV-1, KV-2).' },
   meteor: { name: 'Rolls-Royce Meteor V12 (bensin, 650 hp)', kW: 485, rpm: 2550, t: 0.74, type: 'petrol', note: 'Turunan Merlin (Cromwell, Centurion).' },
@@ -414,7 +419,7 @@ export function rollerLayout(bp) {
   const bSpan = zB - zA - pair, bMax = m > 1 ? bSpan / (m - 1) : 0, bMin = Math.min(bMax, pair + sp), bGap = r.bgap > 0 ? Math.min(bMax, Math.max(bMin, r.bgap)) : bMax, bRoom = m ? Math.max(0, (bSpan - bGap * (m - 1)) / 2) : 0, bOff = Math.min(bRoom, Math.max(-bRoom, r.bz || 0));
   for (let i = 0; i < m; i++) { const c = (zA + zB) / 2 + bOff + bGap * (i - (m - 1) / 2); bogies.push(c); road.push(c - pair / 2, c + pair / 2); }
   const fits = !m || zB - zA >= (2 * m - 1) * sp - 1e-6;
-  if (!m) for (let i = 0; i < r.n; i++) road.push(r.n === 1 ? (zA + zB) / 2 : zA + (zB - zA) * i / (r.n - 1));
+  if (!m) for (let i = 0; i < r.n; i++) { const g1 = r.n > 2 && r.g1 > 0 ? Math.min(r.g1, Math.max(0, zB - zA - (r.n - 1) * (r.D + 0.01))) : 0; road.push(r.n === 1 ? (zA + zB) / 2 : i === r.n - 1 ? zB : zA + (zB - zA - g1) * i / (r.n - 1)); } // (g1: a wider space behind the first wheel, T-54)
   const circ = [{ z: zF, y: sprFront ? yS : yI, r: sprFront ? rs : ri }, { z: zR, y: sprFront ? yI : yS, r: sprFront ? ri : rs }], [f, b] = circ, top = z => b.y + b.r + (f.y + f.r - b.y - b.r) * (z - zR) / (zF - zR);
   const auto = !(r.rn >= 0), n = auto ? Math.max(top(zF), top(zR)) - (TRACK_T + 2 * wR) > 0.12 ? m || Math.max(2, Math.min(4, Math.round((zF - zR) / 1.6))) : 0 : r.rn;
   const z0 = zR + b.r + ROLLER_R, z1 = zF - f.r - ROLLER_R, min = 2 * ROLLER_R + 0.03, max = n > 1 ? Math.max(min, (z1 - z0) / (n - 1)) : 0, even = (zF - zR) / (n + 1);
@@ -697,12 +702,14 @@ function wheelDisc(out, wm, r, ww, xc, y, z) {
 // Sherman-type bogie: a bracket on the hull side, two volute springs in it and an arm to each wheel, on both sides of the wheels.
 // arms + springs go to their own part, whose vertices follow the wheels' travel (armShader in tank.js): aArm = [wheel, how much of
 // its travel], wheel = 2 * (road wheel from the rear) + (0 left, 1 right). j = the bogie's number from the rear
-function bogieGeo(out, arms, j, s, trackX, tw, hullX, y, z, pair, D, top, sz = 1) {
+function bogieGeo(out, arms, j, s, trackX, tw, hullX, y, z, pair, D, top, sz = 1, kind = '') {
   const R = D / 2, hw = tw * 0.3, a0 = Math.max(0.02, Math.min(0.045, tw * 0.09)), a = sz === 1 ? a0 : Math.min(a0 * sz, Math.max(a0, (tw * 0.2 + 0.018) / 1.8)), y0 = y + R * 0.2, y1 = Math.max(y0 + 0.12, sz < 1 ? y0 + (top - y0) * (0.4 + 0.6 * sz) : top), h = y1 - y0;
   // pb = width of the frame (a wide pair gets longer arms, not a stretched frame); what lies between the wheels keeps clear of them
   const p0 = Math.min(pair, D * 1.3), pb = p0 * sz, clear = dy => dy >= R ? 9 : pair / 2 - Math.sqrt(R * R - dy * dy) - 0.01, capW = Math.min(p0 * 0.28 * sz, Math.max(p0 * 0.28, clear(y1 - h * 0.12 - y))), ps = p0 * Math.min(sz, Math.max(1, clear(y0 + h * 0.32 - y) / (p0 * 0.16)));
+  const LF = kind === 'leaf';
   const moving = (g, e, f) => { const P = g.attributes.position, w = new Float32Array(P.count * 2), i = 2 * (2 * j + (e > 0 ? 1 : 0)) + (s > 0 ? 0 : 1);
     for (let k = 0; k < P.count; k++) { w[k * 2] = i; w[k * 2 + 1] = typeof f === 'number' ? f : f(P.getZ(k)); } g.setAttribute('aArm', new THREE.BufferAttribute(w, 2)); arms.push(g); };
+  if (LF) { for (const q of [-1, 1]) { const xa = s * trackX + q * (hw + 0.03); for (const e of [-1, 1]) { const dz = pair / 2, dy = R * 0.5, l = Math.hypot(dz, dy); moving(boxM(0.028, R * 0.36, l, xa, y + dy / 2, z + e * dz / 2, PAINT, 0, e * Math.atan2(dy, dz)), e, zz => Math.max(0, Math.min(1, (zz - z) * e / dz))); moving(cylX(R * 0.24, 0.05, xa, y, z + e * dz, METAL, 14), e, 1); } out.push(cylX(R * 0.24, 0.06, xa, y + R * 0.5, z, METAL, 12), boxM(0.03, R * 1.2, R * 0.55, xa, y + R * 1.0, z, PAINT)); } out.push(cylX(R * 0.17, hw * 2 + 0.12, s * trackX, y + R * 1.42, z, METAL, 12)); return; } // (two wheels on a rocker that hangs from the end of a long leaf spring: Italian tanks)
   for (const q of [-1, 1]) { const x = s * trackX + q * (hw + a / 2 + 0.012), xa = x + q * a * 0.75; // the arms run outside the bracket's plates
     const sh = new THREE.Shape(); sh.moveTo(-pb * 0.2, 0); sh.lineTo(pb * 0.2, 0); sh.lineTo(pb * 0.36, h * 0.5); sh.lineTo(pb * 0.3, h); sh.lineTo(-pb * 0.3, h); sh.lineTo(-pb * 0.36, h * 0.5); sh.closePath();
     const hole = new THREE.Path(); hole.moveTo(-pb * 0.17, h * 0.3); hole.lineTo(-pb * 0.17, h * 0.84); hole.lineTo(pb * 0.17, h * 0.84); hole.lineTo(pb * 0.17, h * 0.3); hole.closePath(); sh.holes.push(hole);
@@ -711,6 +718,11 @@ function bogieGeo(out, arms, j, s, trackX, tw, hullX, y, z, pair, D, top, sz = 1
       moving(boxM(a * 0.7, Math.max(0.05, R * 0.24) * sz, l, xa, y + dy / 2, z + e * dz / 2, PAINT, 0, e * Math.atan2(dy, dz)), e, zz => Math.max(0, Math.min(1, (zz - z) * e / dz)));
       moving(cylX(R * 0.22 * sz, a * 1.6, x + q * a * 0.45, y, z + e * dz, METAL, 14), e, 1); }
     out.push(cylX(R * 0.2 * sz, a * 2.2, x + q * a * 0.45, y + R * 0.34, z, METAL, 12)); }
+  if (kind === 'hv') { // horizontal volute springs over the wheels, squeezed between the arms' upper ends (M4A3E8)
+    const ys = y + R * 1.12, l = pair * 0.62; for (const q of [-1, 1]) for (let i = 0; i < 5; i++) out.push(cylZ(R * (0.3 - i * 0.022), l * 0.2, s * trackX, ys, z + q * (l * 0.04 + i * l * 0.095), i % 2 ? DARK : METAL, 16)); out.push(boxM(hw * 1.5, R * 0.75, 0.05, s * trackX, ys, z, PAINT)); for (const e of [-1, 1]) { moving(boxM(hw * 1.1, R * 0.95, 0.06, s * trackX, ys - R * 0.25, z + e * l * 0.56, PAINT, 0, e * 0.16), e, 0.3); for (const q of [-1, 1]) out.push(cylZ(R * 0.1, l * 1.05, s * trackX + q * hw * 0.75, ys + R * 0.42, z, METAL, 10)); }
+    const xo = trackX - hw; out.push(boxM(xo - hullX + 0.06, R * 0.7, pb * 0.36, s * (xo + hullX - 0.06) / 2, ys - R * 0.1, z, PAINT)); return; }
+  if (kind === 'top') { // the early bogie of the M3: its return roller sits on the head of the bracket
+    out.push(cylX(R * 0.42, hw * 1.5, s * trackX, y1 + R * 0.12, z, RUBBER, 22), cylX(R * 0.16, hw * 2.1, s * trackX, y1 + R * 0.12, z, METAL, 12)); }
   const cylY = (r, hh, yy, zz, col) => { const g = new THREE.CylinderGeometry(r, r * 0.8, hh, 14); g.translate(s * trackX, yy, zz); return paint(g, col); };
   for (const e of [-1, 1]) for (let i = 0; i < 4; i++) moving(cylY(ps * 0.075 * (1 - i * 0.06), h * 0.12, y0 + h * (0.38 + i * 0.13), z + e * ps * 0.085, i % 2 ? DARK : METAL), e, 0.4 * (3 - i) / 3); // volute springs, squeezed from below
   out.push(boxM(hw * 2 + 0.03, h * 0.12, capW * 2, s * trackX, y1 - h * 0.06, z, PAINT)); // cap
@@ -726,8 +738,8 @@ function roadWheel(r, w, x, y, z, dual, planes, gap = 1, wm = 'dish') {
 }
 // rubber tyres: the tread's pattern, the shape of the side wall, and the rim. Only the looks: grip and weight stay the same
 export const TREADS = { std: { name: 'Palang (bawaan)' }, ndt: { name: 'Militer selang-seling (NDT)' }, chev: { name: 'Traktor V' }, block: { name: 'Blok off-road' }, road: { name: 'Jalan raya beralur' }, sand: { name: 'Gurun halus' }, knob: { name: 'Lumpur gigi besar' }, gel: { name: 'Militer lama berusuk bahu' }, herr: { name: 'Gurun tulang ikan (Inggris)' }, lug: { name: 'Blok membulat (Amerika)' }, chain: { name: 'Rantai salju' } };
-export const SIDEWALLS = { std: { name: 'Biasa' }, balloon: { name: 'Gembung (balon)' }, flat: { name: 'Tegak kaku (run-flat)' }, rib: { name: 'Bergerigi samping' }, solid: { name: 'Karet padat berlubang' }, white: { name: 'Garis putih' } };
-export const RIMS = { disc: { name: 'Pelat datar' }, holes: { name: 'Berlubang' }, spoke: { name: 'Jari-jari' }, split: { name: 'Belah dua berbaut (combat)' }, deep: { name: 'Cekung dalam' }, dome: { name: 'Cembung tiga lubang' }, oval: { name: 'Enam lubang lonjong' }, ringb: { name: 'Cincin baut besar' }, star: { name: 'Bintang lima' } };
+export const SIDEWALLS = { std: { name: 'Biasa' }, balloon: { name: 'Gembung (balon)' }, flat: { name: 'Tegak kaku (run-flat)' }, rib: { name: 'Bergerigi samping' }, solid: { name: 'Karet padat berlubang' }, white: { name: 'Garis putih' }, mil: { name: 'Militer bergurat' } };
+export const RIMS = { disc: { name: 'Pelat datar' }, holes: { name: 'Berlubang' }, spoke: { name: 'Jari-jari' }, split: { name: 'Belah dua berbaut (combat)' }, deep: { name: 'Cekung dalam' }, dome: { name: 'Cembung tiga lubang' }, oval: { name: 'Enam lubang lonjong' }, ringb: { name: 'Cincin baut besar' }, star: { name: 'Bintang lima' }, lock: { name: 'Beadlock militer' } };
 function tyreWheel(r, w, x, y, z, k = {}) {
   const out = [], seg = 44, side = Math.sign(x) || 1, tr = TREADS[k.tt] ? k.tt : 'std', sw = SIDEWALLS[k.ts] ? k.ts : 'std', rm = RIMS[k.tr] ? k.tr : 'disc'; // seg: fine enough for the flattened tread (Tank.flexTyre)
   const lathe = (pts, col, n = seg, dx = 0) => { const g = new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), n); g.rotateZ(Math.PI / 2); g.translate(x + dx, y, z); out.push(paint(g, col)); };
@@ -762,6 +774,10 @@ function tyreWheel(r, w, x, y, z, k = {}) {
   // side walls
   const wall = (f) => { for (const s of [1, -1]) f(s); };
   if (sw === 'rib') wall(s => round(cnt(0.13), a => { const g = new THREE.BoxGeometry(0.03, r * 0.13, 0.05); g.translate(s * w * 0.5, r * 0.9 - dep, 0); g.rotateX(a); g.translate(x, y, z); out.push(paint(g, RUBBER)); }));
+  if (sw === 'mil') wall(s => { if (s !== side) return; // a combat tyre: the bead's guard, two raised rings, fine serrations between them, scuff blocks under the shoulder
+    for (const [q, t] of [[0.68, 0.011], [0.735, 0.006], [0.855, 0.006]]) { const g = new THREE.TorusGeometry(r * q, t, 5, 40); g.rotateY(Math.PI / 2); g.translate(x + s * w * 0.518, y, z); out.push(paint(g, RUBBER)); }
+    round(54, a => { const g = new THREE.BoxGeometry(0.008, r * 0.1, 0.007); g.translate(s * w * 0.522, r * 0.795, 0); g.rotateX(a); g.translate(x, y, z); out.push(paint(g, RUBBER)); });
+    round(cnt(0.12), a => { const g = new THREE.BoxGeometry(0.026, r * 0.085, 0.066); g.translate(s * w * 0.5, r * 0.915 - dep * 0.6, 0); g.rotateX(a); g.translate(x, y, z); out.push(paint(g, RUBBER)); }); });
   if (sw === 'solid') wall(s => { round(14, a => out.push(cylX(r * 0.052, 0.012, x + s * (w * 0.498), y + Math.cos(a) * r * 0.79, z + Math.sin(a) * r * 0.79, DARK, 10))); });
   if (sw === 'white') wall(s => lathe([[0.7, -0.012], [0.79, -0.012], [0.79, 0.012], [0.7, 0.012]].map(([a, b]) => [a * r, b]), [0.55, 0.54, 0.5], seg, s * w * 0.518));
   if (sw === 'std' || sw === 'rib' || sw === 'balloon') wall(s => { const g = new THREE.TorusGeometry(r * 0.66, 0.008, 5, 36); g.rotateY(Math.PI / 2); g.translate(x + s * w * (sw === 'balloon' ? 0.51 : 0.505), y, z); out.push(paint(g, RUBBER)); }); // the rim guard bead
@@ -774,6 +790,10 @@ function tyreWheel(r, w, x, y, z, k = {}) {
     L([[0, 0.3], [0.285, 0.3], [0.295, 0.33], [0.325, 0.33], [0.335, 0.27], [0.42, 0.25], [0.5, 0.19], [0.535, 0.17], [0.55, 0.2], [0.56, 0.42], [0.6, 0.47], [0.645, 0.47], [0.645, 0.4], [0.6, 0.36], [0.6, -0.42], [0, -0.42]]);
     round(3, a => { const c = [y + Math.cos(a) * r * 0.185, z + Math.sin(a) * r * 0.185]; out.push(cylX(r * 0.047, 0.008, F(0.3), ...c, PAINT, 16), cylX(r * 0.036, 0.012, F(0.3), ...c, DARK, 14)); });
     round(12, a => out.push(cylX(0.007, 0.012, F(0.24), y + Math.cos(a) * r * 0.45, z + Math.sin(a) * r * 0.45, PAINT, 6))); out.push(cylX(0.006, 0.05, F(0.4), y - r * 0.52, z, METAL, 6)); return merge(out); }
+  if (rm === 'lock') { // a combat wheel: the clamping ring with its bolts, a deep well, the disc with eight openings, hub cap, wheel studs and the hose of the tyre inflation
+    const q = [[0, 0.2], [0.15, 0.2], [0.19, 0.14], [0.31, 0.11], [0.35, 0.16], [0.46, 0.15], [0.5, 0.02], [0.54, 0], [0.555, 0.34], [0.572, 0.43], [0.572, 0.5], [0.585, 0.515], [0.645, 0.515], [0.658, 0.495], [0.658, 0.42], [0.6, 0.36], [0.6, -0.42], [0, -0.42]].map(([a, b]) => [a * r, -side * b * w]); lathe(side > 0 ? q : q.reverse(), PAINT, 40);
+    bolts(24, 0.615, 0.01, 0.515, METAL); bolts(10, 0.25, 0.017, 0.135, METAL); round(8, a => out.push(cylX(r * 0.045, 0.012, F(0.158), y + Math.cos(a) * r * 0.405, z + Math.sin(a) * r * 0.405, DARK, 14)));
+    out.push(cylX(r * 0.145, w * 0.2, F(0.24), y, z, PAINT, 22), cylX(r * 0.1, 0.02, F(0.35), y, z, METAL, 18)); bolts(8, 0.122, 0.007, 0.345, DARK); { const g = new THREE.CylinderGeometry(0.009, 0.009, r * 0.44, 7); g.translate(side * w * 0.33, r * 0.33, 0); g.rotateX(0.7); g.translate(x, y, z); out.push(paint(g, DARK)); } out.push(cylX(0.012, 0.05, F(0.44), y + Math.cos(0.7) * r * 0.555, z + Math.sin(0.7) * r * 0.555, METAL, 8)); return merge(out); }
   if (rm === 'oval' || rm === 'ringb') { const L = (p, c = PAINT, n = 40) => { const q = p.map(([a, b]) => [a * r, -side * b * w]); lathe(side > 0 ? q : q.reverse(), c, n); };
     if (rm === 'oval') { // a dished disc with six oval openings near the well, a big ring of nuts round the hub's cap
       L([[0, 0.34], [0.1, 0.34], [0.12, 0.3], [0.13, 0.24], [0.27, 0.22], [0.33, 0.3], [0.42, 0.27], [0.5, 0.17], [0.55, 0.16], [0.56, 0.42], [0.6, 0.47], [0.645, 0.47], [0.645, 0.4], [0.6, 0.36], [0.6, -0.42], [0, -0.42]]);
@@ -1166,7 +1186,7 @@ function solidTris(faces) { // a convex solid's faces as outward triangles
 const RAIL_Y = 0.42, RAIL_Z0 = -1.55, RAIL_L = 4.85, RAIL_DX = 0.262, RAIL_SPARS = [-0.8, 0.86, 1.7];
 // nr: rails (or cells) side by side (rkCols), RL: length of the rails
 function railGeo(gy, pz, g, nr0 = 0, RL = RAIL_L, nt = TIERS[g.rk.lay]) {
-  if (g.rk.lay === 'twin') return twinGeo(gy, pz, g, nr0 || 12, nt); if (g.rk.lay === 'cell') return cellGeo(gy, pz, g, nr0 || 6, nt);
+  if (g.rk.lay === 'tube') return tubeGeo(gy, pz, g, nr0 || 18, nt); if (g.rk.lay === 'twin') return twinGeo(gy, pz, g, nr0 || 12, nt); if (g.rk.lay === 'cell') return cellGeo(gy, pz, g, nr0 || 6, nt);
   const two = g.rocket > 8, PT = two ? 0.5 : 0.4, o = [], yo = gy + RAIL_Y, z = pz + RAIL_Z0 + RL / 2, nr = nr0 || 8, pos = [], x = i => (i - (nr - 1) / 2) * RAIL_DX;
   for (let j = 0; j < nt; j++) { const y = yo + j * PT;
   for (let i = 0; i < nr; i++) {
@@ -1191,6 +1211,17 @@ function twinGeo(gy, pz, g, nr, nt) {
   for (let j = 0; j + 1 < nt; j++) for (const s of [1, -1]) { const q = boxM(0.03, 0.03, 0.95, 0, 0, 0, PAINT); q.rotateX(-0.46 * s); q.translate(s * (w + 0.07), low + (j + 0.5) * 0.42, z0 + 0.62); o.push(q); }
   return { geo: toModel(merge(o)), rOut: 0.1 * K, muzzleZ: (z0 + Lr) * K, pos, x: w + 0.1, z0, y: (top + low) / 2, lo: low - 0.14, hi: top + 0.14, post: 0.32, zl: 0.9 };
 }
+// the T34 Calliope's launcher: tubes side by side, two tiers over the whole width, below them two blocks with room between for the hatches
+const tubeN = (nr, nt) => Math.ceil(nt / 2) * nr + Math.floor(nt / 2) * 2 * Math.round(nr / 3); // how many tubes
+function tubeGeo(gy, pz, g, nr, nt) {
+  const o = [], R = 0.062, P = 0.134, Lr = 2.29, z0 = pz - 0.95, z = z0 + Lr / 2, x = i => (i - (nr - 1) / 2) * P, up = Math.ceil(nt / 2), blk = Math.round(nr / 3), pos = [], y0 = gy + 0.16, yy = j => y0 + (nt - 1 - j) * P + (j < up ? 0.06 : 0), w = x(nr - 1) + R;
+  for (let j = 0; j < nt; j++) for (let i = 0; i < nr; i++) { if (j >= up && i >= blk && i < nr - blk) continue; const q = new THREE.CylinderGeometry(R, R, Lr, 12, 1, true); q.rotateX(Math.PI / 2); q.translate(x(i), yy(j), z); o.push(paint(q, PAINT)); const b = new THREE.CylinderGeometry(R - 0.006, R - 0.006, Lr, 10, 1, true); b.scale(-1, 1, 1); b.rotateX(Math.PI / 2); b.translate(x(i), yy(j), z); o.push(paint(b, DARK)); }
+  for (let j = 0; j < nt; j++) for (let i = 0; i < nr; i++) if (!(j >= up && i >= blk && i < nr - blk)) pos.push(V(x(i) * K, yy(j) * K, (z0 + 0.12) * K));
+  const hi = yy(0) + R, mid = yy(up - 1) - R, lo = y0 - R;
+  for (const dz of [0.3, 1.15, 2.0]) { o.push(boxM(2 * w + 0.06, 0.03, 0.06, 0, hi + 0.012, z0 + dz, PAINT), boxM(2 * w + 0.06, 0.03, 0.06, 0, mid - 0.012, z0 + dz, PAINT)); for (const s of [1, -1]) { o.push(boxM(0.03, hi - mid + 0.05, 0.06, s * (w + 0.016), (hi + mid) / 2, z0 + dz, PAINT)); if (nt > 1) { const bw = blk * P; o.push(boxM(bw + 0.05, 0.03, 0.06, s * (w - bw / 2 + 0.004), lo - 0.012, z0 + dz, PAINT)); for (const q of [w + 0.016, w - bw - 0.012]) o.push(boxM(0.03, mid - lo + 0.03, 0.06, s * q, (mid + lo) / 2, z0 + dz, PAINT)); } } } // bands and frames
+  for (const s of [1, -1]) o.push(boxM(0.05, 0.07, Lr * 0.9, s * (w * 0.42), hi + 0.045, z, PAINT)); o.push(boxM(0.3, 0.12, 0.2, w * 0.55, hi + 0.08, z0 + 0.3, PAINT)); for (let i = 0; i < nr; i += 2) o.push(cylZ(0.009, 0.12, x(i), hi - 0.02, z0 - 0.05, DARK, 6));
+  return { geo: toModel(merge(o)), rOut: 0.1 * K, muzzleZ: (z0 + Lr) * K, pos, x: w + 0.04, z0, y: (hi + lo) / 2, lo: lo - 0.03, hi: hi + 0.08, post: 0.12, zl: 1.0 };
+}
 // the BM-31-12's launcher: a welded frame of two tiers of six cells, a big rocket lying in each
 function cellGeo(gy, pz, g, nc, nt) {
   const o = [], C = 0.365, Lr = 2.7, z0 = pz - 1.15, z = z0 + Lr / 2, y0 = gy + 0.16, gx = i => (i - nc / 2) * C, pos = [], w = nc * C;
@@ -1203,13 +1234,13 @@ function cellGeo(gy, pz, g, nc, nt) {
 }
 // how many rockets a launcher holds, chosen in the workshop: rockets on each tier (bp.add.rkN: the launcher's width) times tiers (bp.add.rkT, 1..10).
 // Not chosen: a lorry's (or bare hull's) own launcher, or a middle-sized one on a tank
-const ADD_N = { rail: [4, 6, 8], twin: [6, 8, 12], cell: [3, 4, 6] }, COLS = { rail: [2, 16], twin: [2, 20], cell: [2, 11] }, TIERS = { rail: 1, twin: 2, cell: 2 }, perCol = g => g.rk.lay === 'twin' ? 2 : g.rk.lay === 'cell' ? 1 : g.rocket > 8 ? 2 : 1;
+const ADD_N = { rail: [4, 6, 8], twin: [6, 8, 12], cell: [3, 4, 6], tube: [12, 18, 24] }, COLS = { rail: [2, 16], twin: [2, 20], cell: [2, 11], tube: [6, 28] }, TIERS = { rail: 1, twin: 2, cell: 2, tube: 4 }, perCol = g => g.rk.lay === 'twin' ? 2 : g.rk.lay === 'cell' || g.rk.lay === 'tube' ? 1 : g.rocket > 8 ? 2 : 1;
 export const rkTiers = (g, bp) => { const n = +(bp.add || {}).rkT; return n > 0 ? Math.min(10, Math.max(1, Math.round(n))) : TIERS[g.rk.lay]; };
 export const PVP_TIERS = 5; // the most tiers in a battle between players
 export const pvpDesign = bp => { const g = bp && (bp.tur.type === 'open' ? gunOf(bp.gun.id) : bp.add && GUNS[bp.add.rk]); return g && g.rocket && rkTiers(g, bp) > PVP_TIERS ? { ...bp, add: { ...bp.add, rkT: PVP_TIERS } } : bp; };
-const rkCols = (g, bp) => { const A = bp.add || {}, [a, b] = COLS[g.rk.lay], n = +A.rkN; return n > 0 ? Math.min(b, Math.max(a, Math.round(n / perCol(g)))) : bp.tur.type === 'open' ? g.rocket / perCol(g) / TIERS[g.rk.lay] : ADD_N[g.rk.lay][A.rkS === undefined ? 1 : +A.rkS]; };
-export const rkWidth = (g, bp) => rkCols(g, bp) * { rail: RAIL_DX, twin: 0.196, cell: 0.365 }[g.rk.lay] + 0.1; // metres
-export const rkPerTier = (g, bp) => rkCols(g, bp) * perCol(g), addCount = (g, bp) => rkPerTier(g, bp) * rkTiers(g, bp), addRange = g => [...COLS[g.rk.lay].map(n => n * perCol(g)), perCol(g)];
+const rkCols = (g, bp) => { const A = bp.add || {}, [a, b] = COLS[g.rk.lay], n = +A.rkN; return n > 0 ? Math.min(b, Math.max(a, Math.round(n / perCol(g)))) : bp.tur.type === 'open' ? g.rk.lay === 'tube' ? 18 : g.rocket / perCol(g) / TIERS[g.rk.lay] : ADD_N[g.rk.lay][A.rkS === undefined ? 1 : +A.rkS]; };
+export const rkWidth = (g, bp) => rkCols(g, bp) * { rail: RAIL_DX, twin: 0.196, cell: 0.365, tube: 0.134 }[g.rk.lay] + 0.1; // metres
+export const rkPerTier = (g, bp) => rkCols(g, bp) * perCol(g), addCount = (g, bp) => g.rk.lay === 'tube' ? tubeN(rkCols(g, bp), rkTiers(g, bp)) : rkPerTier(g, bp) * rkTiers(g, bp), addRange = g => [...COLS[g.rk.lay].map(n => n * perCol(g)), perCol(g)];
 // a big launcher is fired and loaded quicker per rocket, so that a salvo and a refill still end
 const rkPace = (g, n) => ({ reload: Math.min(1, Math.max(24, g.rocket * 1.5) / n), ripple: g.rk.ripple * Math.max(0.35, Math.min(1, Math.max(24, g.rocket) / n)) });
 const HULL_NAMES = { floor: 'Lantai lambung', lf: 'Pelat depan bawah', uf: 'Glacis (depan atas)', roof: 'Atap lambung', deck: 'Atap lambung', ur: 'Pelat belakang atas', lr: 'Pelat belakang bawah', side: 'Samping lambung', sfloor: 'Lantai sponson' };
@@ -1254,7 +1285,7 @@ export function buildVehicle(bp0, opts = {}) {
       if (quad) { if (tx === trackX) hullG.push(cylX(ro.r * 0.3, quad.dx, s * beamX, ro.y, ro.z, METAL, 10)); continue; } const xi = W / 2 - 0.06, xo = trackX + tw * 0.27; hullG.push(cylX(ro.r * 0.3, xo - xi, s * (xi + xo) / 2, ro.y, ro.z, METAL, 10), cylX(ro.r * 0.62, 0.05, s * (W / 2 + 0.01), ro.y, ro.z, METAL, 12)); }
     for (const [j, zc] of bogies.entries()) for (const s of [1, -1]) { // its head stays under the belt's top run and its own roller
       const under = Math.min(...ends.map(q => q.y + q.r)) - 0.1, top = rollers.reduce((v, q) => Math.abs(q.z - zc) < q.r + pair * 0.3 ? Math.min(v, q.y - q.r - 0.015) : v, under);
-      bogieGeo(hullG, armG, j, s, trackX, tw, W / 2, trackT + wheelR, zc, pair, r.D, Math.min(top, trackT + r.D + 0.3 * r.bsz), r.bsz); }
+      bogieGeo(hullG, armG, j, s, trackX, tw, W / 2, trackT + wheelR, zc, pair, r.D, Math.min(top, trackT + r.D + (r.bk === 'hv' ? 0.1 : 0.3) * r.bsz), r.bsz, r.bk); }
     const bL = beltGeo(belt.circ, trackX, tw, trackT, 0.17); runTop = bL.top; beltLen = bL.len;
     if (quad) hullG.push(...beamGeo({ cylX, paint, PAINT, METAL }, { x: beamX, beam: quad.beam, y0: trackT + wheelR * 0.55, y1: h.clr, yb: h.clr, zR, zF, road: roadZ, wy: trackT + wheelR, rs: ends[0].r, rr: ends[1].r }));
     mass.tracks = 2 * beltLen * tw * 0.3; mass.wheels = 2 * (r.n * (0.06 + 0.25 * r.D * r.D) + 0.2 + 0.6 * r.D * r.D);
@@ -1649,7 +1680,7 @@ export function buildVehicle(bp0, opts = {}) {
   }
   const tyres = stations.filter(q => q.kind === 'tyre');
   // a tyre stops short of its fender, or without one of the hull over it (3 cm: tread blocks and a gap)
-  for (const st of tyres) st.bump = Math.max(0.05, Math.min(SU.bump, r.fender !== 'none' ? FC - 0.03 : bonnet ? 0.13 : h.spon && !freeH ? ys - st.y - st.r - 0.03 : SU.bump));
+  for (const st of tyres) st.bump = Math.max(0.05, Math.min(SU.bump, r.fender !== 'none' ? FC - 0.03 : bonnet ? 0.13 : pk && pk.bump ? pk.bump : h.spon && !freeH ? ys - st.y - st.r - 0.03 : SU.bump));
   // steered wheels turn into the hull side: a well is cut there, as deep as the tyre reaches at full lock, and lined with plate
   const wells = []; for (const st of tyres) { const a = Math.abs(st.steer || 0) * 0.6; if (!a) continue; const xw = (st.x || trackX) - st.r * Math.sin(a) - (st.w || tw) / 2 * Math.cos(a) - 0.045;
     wells.push({ xw: Math.max(0.2, xw), xo: W / 2 + 0.03, z0: st.z - st.r - 0.04, z1: st.z + st.r + 0.04, yt: Math.min(h.spon && !freeH ? ys : 99, st.y + st.r + 0.02 > yt - 0.1 ? st.y + st.r + 0.05 : Math.min(yt - 0.1, st.y + st.r + st.bump + 0.025)), st: [st] });
@@ -1798,7 +1829,7 @@ export function buildVehicle(bp0, opts = {}) {
   } else {
     const secs = sortedSecs(freeT).map(q => ({ z: q.z + tz, p: q.p.map(([x, y]) => [x, y + ty0]) })), tris = freeTris(secs);
     for (const t of tris) { t.cat = turCat(t.n); if (oT && oT.pack && casemate && t.cat === 'u' && t.n.y < 0.9) t.cat = t.n.z > 0.25 ? 'f' : t.n.z < -0.25 ? 'r' : t.cat; if (oT && oT.walk && oT.cast && t.cat === 'u' && t.n.y < 0.94) t.cat = t.n.z > 0.12 ? 'f' : t.n.z < -0.2 ? 'r' : 's'; /* (a low dome: its shoulders are wall, not roof) */ t.th = freeT.ft[t.key] !== undefined ? freeT.ft[t.key] : m1T && /^3_/.test(t.key) && t.cat === 's' ? tf.r : tth(t.cat); } // (the M1's bustle has thin walls)
-    const shut = oT && oT.open ? tris.filter(t => t.cat !== 'u' && !(pk && pk.pit && t.cat === 'd')) : tris; // (open above: walls with an inner face)
+    const shut = oT && oT.open ? tris.filter(t => t.cat !== 'u' && !(oT.back && t.cat === 'r') && !(pk && pk.pit && t.cat === 'd')) : tris; // (open above, some also behind: walls with an inner face)
     if (oT && oT.open) { const P = [], N = new Map(), key = v => `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`; for (const t of shut) if (t.cat !== 'd') for (const v of [t.a, t.b, t.c]) { const k = key(v); if (!N.has(k)) N.set(k, V(0, 0, 0)); N.get(k).add(t.n); } // (corners go in together: no cracks between the plates)
       for (const t of shut) if (t.cat !== 'd') { const q = v => { const n = N.get(key(v)).clone().normalize(); return V(v.x, v.y, v.z).addScaledVector(n, -0.016 / Math.max(0.45, n.dot(t.n))); }; P.push(q(t.a), q(t.c), q(t.b)); } const g = new THREE.BufferGeometry().setFromPoints(P); g.computeVertexNormals(); (casemate ? hullG : turG).push(paint(g, PAINT)); }
     (casemate ? hullG : turG).push(oT && (oT.cast || oT.pack) ? soften(trisGeo(shut, PAINT), oT.cast ? 44 : 24) : trisGeo(shut, PAINT));
@@ -1869,7 +1900,7 @@ export function buildVehicle(bp0, opts = {}) {
   const sgt0 = m1T ? place('sgt', at1(-0.72, 0)[0], at1(0, 0.93)[1], 0.05, 0.28) : oT ? place('sgt', ...pO('sgt'), 0.28) : place('sgt', cx0 * 0.9, Math.min(frontAt(roofY - 0.02) - 0.3, tz + tu.Lf - 0.4), 0.22, 0.28), sgt = mgun ? { x: mgP.x, y: mgP.y + 0.04, z: MG.gz - 0.32 } : rkt ? { x: 0.98, y: ty0 + 0.66, z: tz - 0.02 } : open ? { x: 0.78 + Math.max(0, Wt / 2 - 0.55), y: ty0 + H + 0.12, z: tz + 0.3 } : sgt0, sightZ = sgt.z; // (open mount: over the gunner's console)
   if (open && !rkt && !mgun) eqG.push(cylY(0.03, H - 0.7, sgt.x, ty0 + (H + 0.85) / 2, sightZ, METAL, 8));
   if (rkt) eqG.push(cylY(0.035, 0.34, sgt.x, sgt.y + 0.05, sightZ, DARK, 12), boxM(0.1, 0.1, 0.14, sgt.x, sgt.y + 0.23, sightZ + 0.02, DARK), boxM(0.07, 0.06, 0.02, sgt.x, sgt.y + 0.23, sightZ + 0.095, GLASS)); // panoramic sight
-  else if (oT) turG.push(...turretKit(Q, TU0, { ty0, tz, hat, sgt, cup, roof: roofAt, wall: wallT, era: bp.add.era, rk: bp.add.rk !== 'none', smoke: bp.add.smoke, mg: oT.petals && bp.add.mg && { y: cup.y + 0.35, z: cup.z + (bp.crew.out ? 0.5 : 0) }, plain: bp.add.era !== 'none' || bp.add.slat || bp.add.app > 0 }));
+  else if (oT) for (const q of turretKit(Q, TU0, { ty0, tz, hat, sgt, cup, roof: roofAt, wall: wallT, era: bp.add.era, rk: bp.add.rk !== 'none', smoke: bp.add.smoke, mg: oT.petals && bp.add.mg && { y: cup.y + 0.35, z: cup.z + (bp.crew.out ? 0.5 : 0) }, plain: bp.add.era !== 'none' || bp.add.slat || bp.add.app > 0 })) (casemate && !q.userData.turn ? hullG : turG).push(q); // (on a casemate only the mounting turns with the gun)
   else if (!mgun) eqG.push(boxM(0.3, 0.24, 0.38, sgt.x, sgt.y + 0.1, sightZ, PAINT), boxM(0.22, 0.12, 0.02, sgt.x, sgt.y + 0.13, sightZ + 0.2, GLASS));
   // the aim camera: in the sight head, or anywhere over the turret roof (and down to the gun) when moved with bp.off.cam;
   // away from the sight it gets its own small head on a mast
@@ -1916,7 +1947,7 @@ export function buildVehicle(bp0, opts = {}) {
     for (const [P1, P2] of [[A, B], [B, C]]) for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; faces.push({ pts: [P1[i], P1[j], P2[j], P2[i]], lab: 's' }); }
     if (!rkt && !noGun && !drum && !mgun && !mnt && !strv) mant.push(...oT ? mantKit(Q, TU0.type, { gx: gX, gy, z: fz + gZ, z1: mz1, mw, mh, k: mO }) : m1T && hasStock() ? [shieldSkin(mk, gX, gy, pivZ)] : [ solidGeo(faces, PAINT)]); }
   if (m1T) delete mv.gun;
-  const elevR = strv ? [-9, 11] : rkt ? [-6, 45] : mgun && !g.elev ? [-15, 60] : g.elev ? g.elev : [drum ? -6 : g.era === 'ww2' ? -8 : -10, casemate || drum ? 15 : g.howitzer ? 70 : 20];
+  const elevR = strv ? [-9, 11] : rkt ? [-6, 45] : mgun && !g.elev ? [pk && pk.nt && pk.nt.dep || -15, 60] : g.elev ? g.elev : [drum ? -6 : g.era === 'ww2' ? -8 : -10, casemate || drum ? 15 : g.howitzer ? 70 : 20];
   // the rams that raise an open gun, pinned to its mount and its cradle: they follow the gun (rams.js)
   let rams = null; if (open && !mgun && !karl && !flak) {
     const L = rkt ? [{ b: [0.3, ty0 + 0.3, tz + 0.42], e: [0.3, gy - 0.1, pivZ + 0.86], r: 0.05 }] : mnt ? spgRams(mnt, { y0: ty0, H, xc: Math.max(0.5, 0.36 + cal * 1.15), tz, rb: cal * 1.22 })
@@ -2219,7 +2250,7 @@ export function buildVehicle(bp0, opts = {}) {
     fr.push(toModel(merge(bm)));
     parts.lnT = { geos: [{ geo: toModel(merge(tw0)), mat, mi: 0 }] }; parts.lnF = { geos: fr.map(geo => ({ geo, mat, mi: 0 })) };
     { const q = rocketGeo(ag.rk); q.scale(K, K, K); parts.lnR = { geos: [{ geo: q, mat, mi: 0 }] }; }
-    const n = LA.pos.length, x = LA.x * K, m = 0.22 + nr * nt * (ag.rk.lay === 'cell' ? 0.06 : ag.rk.lay === 'twin' ? 0.015 : 0.05) + n * ag.rk.kg / 1000; mass.launcher = m;
+    const n = LA.pos.length, x = LA.x * K, m = 0.22 + nr * nt * (ag.rk.lay === 'cell' ? 0.06 : ag.rk.lay === 'twin' ? 0.015 : ag.rk.lay === 'tube' ? 0.004 : 0.05) + n * ag.rk.kg / 1000; mass.launcher = m;
     plates.push({ id: 'launcher', part: 'launcher', min: [-x, LA.lo * K, LA.z0 * K], max: [x, LA.hi * K, LA.muzzleZ], t: { f: 6, b: 6, s: 6, u: 6, d: 6 }, type: 'ext', module: 'launcher', zone: 'Peluncur roket' });
     addRk = { id: ad.rk, short: ag.short, n, rk: ag.rk, blastMul: ag.heP, reload: ag.reload * 1.5 * rkPace(ag, n).reload, ripple: rkPace(ag, n).ripple, pos: LA.pos, y: LA.y * K, z0: LA.z0 * K, muzzleZ: LA.muzzleZ, pivot: V(0, py * K, zp * K), own, onHull, link, rod, top: LA.hi, m, z: zp, py };
     // standing on the hull it is in the turret's way: how far round the turret gets before its body or the gun touches it (null: all the way)
@@ -2277,6 +2308,13 @@ export function buildVehicle(bp0, opts = {}) {
   const ctl = Q.ctl || Q.cab && Q.cab.ctl; if (ctl) for (const k in ctl.geos) parts[k] = { geos: [{ geo: toModel(merge(ctl.geos[k])), mat, mi: 0, plain: true, noShadow: true }] }; // (what the driver moves)
   if ((karl || strv) && drive !== 'wheel') for (const [g0, j, s, f] of (karl ? karlArms : strvArms)(Q, { trackX, tw, road: roadZ, wheelY: trackT + wheelR, top: Math.min(ys, trackT + wheelR + 0.72), W })) { const g = g0.index ? g0.toNonIndexed() : g0, P = g.attributes.position, w = new Float32Array(P.count * 2); for (let k = 0; k < P.count; k++) { w[k * 2] = 2 * j + (s > 0 ? 0 : 1); w[k * 2 + 1] = f(P.getY(k), P.getZ(k)); } g.setAttribute('aArm', new THREE.BufferAttribute(w, 2)); armG.push(g); }
   if (armG.length) parts.arms = { geos: [{ geo: toModel(merge(armG)), mat, mi: 0 }] };
+  // a gun open to the rear with its rounds in racks along the walls: the layer on his seat beside it, the loader behind it on the platform
+  const shelf = casemate && pk && pk.tur.shelf && casing0 && TU0.type === pk.id ? pk.tur.shelf : null;
+  if (shelf) { const f = packMap(TU0, { ty0, tz }), at = q => f(...q), Sg = at(shelf.gunner), Sl = at(shelf.loader), W2 = layingGear(Q, Sg, Sg[1] - 0.42).wheels;
+    const put = (id, pose, part, q, hi) => { const m = modules.find(v => v.id === id); if (!m || !m.crew) return; m.part = part; m.min = [q[0] - 0.22, q[1], q[2] - 0.2].map(v => v * K); m.max = [q[0] + 0.22, q[1] + hi, q[2] + 0.25].map(v => v * K); if (pose) crewAt[id] = { pose, part, p: q, yaw: 0 }; };
+    put('gunner', 'gunner', 'turret', Sg, 0.95); put('loader', 'loader', 'hull', Sl, 1.65); delete crewAt.commander; put('commander', null, 'hull', [shelf.commander[0], yb + 0.3, shelf.commander[1]], 0.9);
+    laying = W2.map(({ geo, ...w }, i) => { parts['lw' + i] = { geos: [{ geo: toModel(merge(geo)), mat, mi: 0 }] }; return { ...w, p: at(shelf.wheels[i]) }; });
+    loadAt = { kind: 'shelf', hull: true, S: shelf.S.map(at), C: [], step: [...at(shelf.step), shelf.stepW], rear: at([0, 0, shelf.rear])[2] - pivZ }; }
   // the spent cases' way out: a port in the turret's wall as wide as the gun needs, or the howitzer's open breech
   let port = null; const casing = rkt || noGun || mgun || bp.gun.id === 'rw61' ? null : casingOf(g);
   if (casing && open) { const q = howitzerGeo(cal, PAINT, METAL, cal * 1.22), mv3 = l => { const o = merge(l); o.translate(0, gy, pivZ + (flak ? FLAK_BZ : 0)); return toModel(o); }; parts.hring = mv3(q.ring); if (drum) { q.tray = drumGeo('tray', cal, PAINT, METAL); q.drum = drumGeo('drum', cal, PAINT, METAL); parts.hslide = { geos: [{ geo: toModel(merge(drumGeo('slide', cal, PAINT, METAL))), mat, mi: 0 }] }; } for (const k of drum ? ['block', 'tray', 'drum'] : karl ? [] : flak ? ['block'] : ['block', 'tray']) parts['h' + k] = { geos: [{ geo: mv3(q[k]), mat, mi: 0 }] }; }
@@ -2387,7 +2425,7 @@ export function buildVehicle(bp0, opts = {}) {
     massKg: total * 1000, cgZ: cgZ * K, cgY, Ip, Ir, gunH: gy, susp: { name: SU.name, f: SU.f, z: SU.z, bump: strv ? 0.46 : SU.bump, droop: strv ? 0.52 : SU.droop }, groundY: 0,
     hl: Math.max(L / 2, zN, -zR0, FW ? FW.z + FW.r - 0.1 : 0) * K, hw: Math.max(trackX + tw / 2, FW ? FW.x + FW.w / 2 : 0) * K, hh: (yt + H + 0.3) * K,
     trav, hullAim: strv, inWall: !!casemate, travLim: strv ? 1 * D2R : casemate ? 12 * D2R : karl ? 1 * D2R : mnt ? g.lim * D2R : rkt ? 110 * D2R : addRk && addRk.lim || null, elev: elevR, rams, howitzer: !!g.howitzer, rocket: rkt ? LN.pos.length : 0, rk: rkt ? g.rk : null, ripple: rkt ? rkPace(g, LN.pos.length).ripple : 0, rails: rkt ? br.pos : null, addRk, noGun: noGun || held, mgun: held, rap, mis, boom: g.boom || null, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
-    steering: steerGeo, casing, port, portHull: casemate, hbr: casing && open ? { cal, drum: drum ? drumDims(cal) : null, rack: rackAt, bz: flak ? FLAK_BZ : 0, karl } : null, laying, loadAt, helpers, hullTurn: strv || karl,
+    steering: steerGeo, casing, port, portHull: casemate, hbr: casing && open ? { cal, drum: drum ? drumDims(cal) : null, rack: rackAt, bz: flak ? FLAK_BZ : 0, karl } : casing && shelf ? { cal, shelf: true, bz: loadAt.rear + 0.3 } : null, laying, loadAt, helpers, hullTurn: strv || karl,
     wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.fr), fixed = st.filter(q => !q.fr); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr) * K; })(),
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan', ...(rkt ? { barrel: 'Rel roket', optics: 'Panorama bidik' } : {}) } : null,
     rollers: rollerZ.map(q => q.map(v => v * K)), slack: drive === 'half' ? 0.005 : g.era === 'ww2' ? 0.01 : 0.007, // spare length of the tracks

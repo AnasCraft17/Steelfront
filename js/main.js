@@ -60,6 +60,7 @@ import { N as TN, CELL } from './terrain.js';
 import { cmdOut, cmdAlive, NEAR0, CMD_NEAR, FAR0, CMD_FAR } from './hatch.js';
 import { CHANGES, unseen } from './changelog.js';
 import { LANGS, setLang } from './i18n.js';
+import { pickLang } from './langpick.js';
 import { readNotes } from './relnotes.js';
 setLang(CFG.lang); // before anything is shown
 import { attachBushes, MAX_BUSHES, onBarrel, barrelProfile, netSize } from './bush.js';
@@ -79,6 +80,7 @@ import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
 import { ContactShadows } from './contact.js';
+const engOf = t => t.M.design && t.M.design.bp ? t.M.design.bp.eng : 'mb873'; // whose sound its engine makes
 
 const $ = id => document.getElementById(id);
 const bootBar = $('bootBar'), bootMsg = $('bootMsg');
@@ -206,7 +208,7 @@ class Game {
     this.menuScene(); this.last = performance.now() - 50; try { this.frame(performance.now()); } catch (e) { console.warn('first frame', e); }
     progress(1, 'Siap'); if (window.__intro) { window.__introReady(); await window.__intro; } // the opening video still plays over the loading screen
     $('boot').classList.add('hidden');
-    this.showScreen('scrMain'); this.audio.bgm('menu');
+    this.showScreen('scrMain'); this.audio.bgm('menu'); pickLang(l => { $('selLang').value = $('mainLang').value = l; this.showNotes && this.showNotes(); });
     for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => this.audio.resume(), { once: true }); // browsers start audio on the first touch
     this.last = performance.now();
     this.renderer.setAnimationLoop(t => this.frame(t)); this.resumeOnMap();
@@ -329,7 +331,7 @@ class Game {
     bindRange('sVol', 'vol', () => this.audio.setVolumes()); bindRange('sMus', 'music', () => this.audio.setVolumes());
     $('chkInvert').checked = CFG.invert; $('chkInvert').onchange = e => { CFG.invert = e.target.checked; save(); };
     $('selGear').value = CFG.gearMode; $('selGear').onchange = e => { CFG.gearMode = e.target.value; save(); if (this.player) this.player.manual = CFG.gearMode === 'manual'; this.input.setGearButtons(CFG.gearMode === 'manual'); };
-    for (const id of ['selLang', 'mainLang']) { const el = $(id); el.innerHTML = LANGS.map(([k, n]) => `<option value="${k}">${n}</option>`).join(''); el.value = CFG.lang; el.onchange = () => { setLang(el.value, true); $('selLang').value = $('mainLang').value = CFG.lang; this.showNotes && this.showNotes(); }; }
+    for (const id of ['selLang', 'mainLang']) { const el = $(id); el.setAttribute('translate', 'no'); el.innerHTML = LANGS.map(([k, n]) => `<option value="${k}">${n}</option>`).join(''); el.value = CFG.lang; el.onchange = () => { setLang(el.value, true); $('selLang').value = $('mainLang').value = CFG.lang; this.showNotes && this.showNotes(); }; }
     $('selVoice').value = String(CFG.voice ?? 1); $('selVoice').onchange = e => { CFG.voice = +e.target.value; save(); this.audio.resume(); this.audio.voice('ack'); };
     $('selReal').value = CFG.realistic === 1 ? '1' : '0'; $('selReal').onchange = e => { CFG.realistic = +e.target.value; if (CFG.realistic) CFG.cmdDir = 1; $('selCmdDir').value = '1'; save(); };
     $('selRadio').value = CFG.radio === 0 ? '0' : '1'; $('selRadio').onchange = e => { CFG.radio = +e.target.value; save(); this.audio.setRadio(CFG.radio !== 0); };
@@ -741,7 +743,8 @@ class Game {
     // mode name: shown at the start, then fades out by itself
     const tb = $('tbMode'); tb.classList.remove('gone', 'hide'); clearTimeout(this._tbT); clearTimeout(this._tbT2);
     this._tbT = setTimeout(() => tb.classList.add('gone'), 4000); this._tbT2 = setTimeout(() => tb.classList.add('hide'), 5300);
-    this.audio.loop('own-engine', 'engine'); this.audio.loop('own-track', 'track'); this.audio.loop('own-motor', 'motor');
+    clearInterval(this.audio.tryT); this.audio.stopLoop('own-try');
+    this.audio.loop('own-track', 'track'); this.audio.loop('own-motor', 'motor');
   }
   // ---------------------------------------------------------------- co-op menu
   bindCoopUI() {
@@ -1088,7 +1091,7 @@ class Game {
     const inv = CFG.invert ? -1 : 1;
     this.camYaw -= (a.dx * k + I.aimRate.x * dt * 1.6 * CFG.sens * zf);
     this.camPitch -= (a.dy * k + I.aimRate.y * dt * 1.0 * CFG.sens * zf) * inv;
-    const minP = this.view === 'third' ? -1.45 : -0.45; // third person: down until the camera looks almost straight down; sight: past the gun's lowest depression
+    const minP = this.view === 'third' ? -1.45 : -0.6; // third person: down until the camera looks almost straight down; sight: past the gun's lowest depression
     this.camPitch = THREE.MathUtils.clamp(this.camPitch, minP, this.view === 'third' ? 0.7 : 0.5);
     if (this.support.lock) this.support.follow(dt, Math.hypot(a.dx, a.dy) + Math.hypot(I.aimRate.x, I.aimRate.y) * dt * 120);
   }
@@ -1347,6 +1350,7 @@ class Game {
     const P = this.player;
     if (P && this.running) {
       const inside = A.interior; this.audF = !this.audF;
+      { const L = A.loops.get('own-engine'), k = engOf(P); if (L && L.kind !== k) A.stopLoop('own-engine'); if (!A.loops.has('own-engine')) A.loop('own-engine', 'engine', null, k); } // (its kind of engine, once the recordings are there)
       if (this.audF) A.setEngine('own-engine', P.engineOn || P.startT > 0 ? (0.3 + P.rpm * 0.4) * (inside ? 1.3 : 1) : 0, P.rpm);
       if (!this.audF) A.setTrack('own-track', Math.abs(P.v), Math.abs(P.input.throttle || 0), hardOf(P.surfIdx), Math.min(1, Math.abs(P.yawRate) * 1.5 + P.slip), inside ? 0.75 : 0.6);
       A.setMotor('own-motor', Math.min(1, Math.abs(P.turretRate) * 2.5 + Math.abs(P.elevRate) * 3));
@@ -1359,7 +1363,7 @@ class Game {
     for (const { t, d } of near) {
       const ide = 'eng' + t.id, idt = 'trk' + t.id;
       if (this.running && d < 260 && (t.engineOn || Math.abs(t.v) > 0.3) && left-- > 0) { // battle only: the menu / garage tank stays quiet
-        if (!A.loops.has(ide)) { A.loop(ide, 'engine', t.root.position); A.loop(idt, 'track', t.root.position); }
+        if (!A.loops.has(ide)) { A.loop(ide, 'engine', t.root.position, engOf(t)); A.loop(idt, 'track', t.root.position); }
         A.setEngine(ide, 0.6 + t.rpm * 0.5, t.rpm, t.root.position);
         A.setTrack(idt, Math.abs(t.v), Math.abs(t.input.throttle || 0), hardOf(t.surfIdx), Math.min(1, Math.abs(t.yawRate) * 1.5 + t.slip), 0.9, t.root.position);
       } else if (A.loops.has(ide)) { A.stopLoop(ide); A.stopLoop(idt); }

@@ -7,6 +7,8 @@ import { GERMAN } from './pack-de.js';
 import { GERMAN2 } from './pack-de2.js';
 import { ALLIED } from './pack-al.js';
 import { ALLIED2 } from './pack-al2.js';
+import { ALLIED3 } from './pack-al3.js';
+import { SHERMANS } from './pack-us.js';
 import { RECOVERY } from './pack-rec.js';
 import { WHEELED } from './pack-whl.js';
 export { PACK_WHEELS, packDisc, packEnd } from './packkit.js';
@@ -28,12 +30,12 @@ export function surface(sec) {
 function gearOf(p, G) {
   const { Z, Y } = conv(p.px), L = p.L, sf = G.sf === undefined ? 1 : G.sf, F = { z: Z(G.F[0]), y: Y(G.F[1]), r: G.F[2] }, B = { z: Z(G.R[0]), y: Y(G.R[1]), r: G.R[2] }, w = G.w.map(Z), rs = sf ? F.r : B.r, ri = sf ? B.r : F.r;
   const zF0 = L / 2 - 0.12 - rs * 0.4, zR0 = -(L / 2 - 0.12 - ri * 0.4); // (rollerLayout's own places, from which tl and tz count)
-  return { n: G.n, D: G.D, tw: G.tw, susp: G.susp || 'torsion', steerAx: 1, halfLen: 0.6, lay: G.lay || 'single', wm: G.wm, rn: G.rn === undefined ? 0 : G.rn, ...(G.ro ? { ro: G.ro } : {}), ...(G.rgap ? { rgap: G.rgap } : {}), ...(G.bpair ? { bpair: G.bpair } : {}), ...(G.bgap ? { bgap: G.bgap } : {}), ...(G.bsz ? { bsz: G.bsz } : {}), kit: 'none', fender: 'none', pl: { k: 'none', bx: 0 }, tl: R3(F.z - B.z), tz: R3((F.z + B.z) / 2 - (zF0 + zR0) / 2),
+  return { n: G.n, D: G.D, tw: G.tw, susp: G.susp || 'torsion', steerAx: 1, halfLen: 0.6, lay: G.lay || 'single', wm: G.wm, rn: G.rn === undefined ? 0 : G.rn, ...(G.ro ? { ro: G.ro } : {}), ...(G.rgap ? { rgap: G.rgap } : {}), ...(G.bpair ? { bpair: G.bpair } : {}), ...(G.bgap ? { bgap: G.bgap } : {}), ...(G.bsz ? { bsz: G.bsz } : {}), ...(G.bk ? { bk: G.bk } : {}), ...(G.g1 ? { g1: G.g1 } : {}), kit: 'none', fender: 'none', pl: { k: 'none', bx: 0 }, tl: R3(F.z - B.z), tz: R3((F.z + B.z) / 2 - (zF0 + zR0) / 2),
     se: { rs, ri, ys: R3(sf ? F.y : B.y), yi: R3(sf ? B.y : F.y), sf, f: R3(F.z - w[0]), r: R3(w[1] - B.z) } };
 }
 const hullOf = (id, p, wheel) => ({ L: p.L, W: p.w, H: R3(p.yt - p.yb), clr: R3(p.yb), nose: 0.5, rnose: 0.5, ufA: 30, lfA: 30, urA: 10, lrA: 30, sideA: 0, spon: !wheel && !!p.spon, mat: 'rha', t: p.arm.hull, skirt: p.sk ? p.sk.t : 0, engFront: false, cab: id });
 export const PACK = {}, PACK_T = {}, PACK_PRESETS = {};
-for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...ALLIED, ...ALLIED2, ...RECOVERY, ...WHEELED })) {
+for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...ALLIED, ...ALLIED2, ...SHERMANS, ...ALLIED3, ...RECOVERY, ...WHEELED })) {
   p.id = id; const px = p.px, { Z, Y } = conv(px), S = hullSec(px, p.sec), wheel = p.drive === 'wheel'; p.hs = S; p.surf = surface(S);
   const ys = S.flatMap(q => q.p.map(v => v[1])); p.yb = Math.min(...ys); p.yt = Math.max(...ys); p.W = p.w; p.E = p.w / 2 + 0.04 + (wheel ? p.run.tw : p.gear.tw);
   if (wheel && p.run.ax) { p.run = { kit: 'none', fender: 'none', ...p.run, az: p.run.ax.map(a => Math.round(Z(a) / p.L * 1e4) / 1e4) }; delete p.run.ax; } const run = wheel ? p.run : gearOf(p, p.gear);
@@ -41,12 +43,12 @@ for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...ALLIED, ...ALLI
     gun: { id: p.nt.gun, L: p.nt.L || 79, brake: 'none', evac: 'none', sleeve: false, mrs: false }, crew: p.crew, add: { mg: false, spare: false, det: false, smoke: false } }; continue; } // (no turret of its own: only a machine gun on the roof)
   const t = p.tur, tz = Z(t.z), ty = topOf(S)(tz), TS = t.sec.map(([z, ...q]) => [Z(z) - tz, ...[0, 1, 2].map(i => [q[i * 2], Y(q[i * 2 + 1]) - ty])]).sort((a, b) => b[0] - a[0]), W = 2 * Math.max(...TS.flatMap(q => q.slice(1).map(v => v[0]))), H = Math.max(...TS.map(q => q[3][1]));
   const at = v => [v[0], Z(v[1]) - tz, v[2] === undefined ? 0.3 : v[2]], gy = Y(t.gun);
-  PACK_T[id] = { W: R3(W), Lf: R3(TS[0][0]), Lr: R3(-TS[TS.length - 1][0]), H: R3(H), gun: (gy - ty) / H, mw: t.mw, mh: t.mh, out: t.out, ...(t.ballZ ? { ballZ: t.ballZ } : {}), cast: !!t.cast, walk: true, cas: !!t.cas, open: !!t.open, pack: id, ...(p.rounds ? { rounds: p.rounds } : {}), rim: t.rim || [0.31, 0.26, 0.09], cup: at(t.cup), hat: at(t.hat || t.cup), sgt: at(t.sgt || t.cup), sec: TS };
+  PACK_T[id] = { W: R3(W), Lf: R3(TS[0][0]), Lr: R3(-TS[TS.length - 1][0]), H: R3(H), gun: (gy - ty) / H, mw: t.mw, mh: t.mh, out: t.out, ...(t.ballZ ? { ballZ: t.ballZ } : {}), cast: !!t.cast, walk: true, cas: !!t.cas, open: !!t.open, ...(t.back ? { back: true } : {}), pack: id, ...(p.rounds ? { rounds: p.rounds } : {}), rim: t.rim || [0.31, 0.26, 0.09], cup: at(t.cup), hat: at(t.hat || t.cup), sgt: at(t.sgt || t.cup), sec: TS };
   p.tz = tz; p.ty = ty; p.gy = gy; p.tsurf = surface(TS.map(([z, ...q]) => ({ z: z + tz, p: q.map(([x, y]) => [x, y + ty]) })));
   const O = PACK_T[id], a = p.arm;
   PACK_PRESETS[id] = { name: p.name, drive: p.drive || 'track', hull: hullOf(id, p, wheel), run, eng: p.eng, trans: p.trans, vmax: p.vmax,
     tur: { type: id, ring: t.ring || Math.min(2.2, R3(W * 0.76)), W: O.W, Lf: O.Lf, Lr: O.Lr, H: O.H, fA: 10, sA: 5, rA: 5, z: R3(tz), bustle: 0, mat: 'rha', t: a.tur },
-    gun: { id: p.gun, L: p.gunL, brake: p.brk || 'none', evac: 'none', sleeve: false, mrs: false }, crew: p.crew || { auto: false, radio: false }, add: { mg: false, spare: false, det: false, smoke: false }, ...(t.gx ? { off: { gun: [t.gx, 0, 0] } } : {}) };
+    gun: { id: p.gun, L: p.gunL, brake: p.brk || 'none', evac: 'none', sleeve: false, mrs: false }, crew: p.crew || { auto: false, radio: false }, add: { mg: false, spare: false, det: false, smoke: false, ...(p.add || {}) }, ...(t.gx ? { off: { gun: [t.gx, 0, 0] } } : {}) };
   PACK[id] = p;
 }
 export const isPack = id => Object.hasOwn(PACK, id);

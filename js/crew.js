@@ -11,7 +11,7 @@ import { stepFeet } from './feet.js';
 import { GRIP, IN } from './grip.js';
 import { kitGeo, kitOf, setKitModel } from './crewkit.js';
 import { sinkAt, lidOpen, grasp, stepHatch, HANDLE } from './hatch.js';
-import { roundAt, trayAt, gunPoint, gripOf, karlRound, crankGrip, PICKS, LAID, PUSHED } from './breech.js';
+import { roundAt, trayAt, gunPoint, gripOf, karlRound, crankGrip, PICKS, LAID, PUSHED, HOME, turnQ, gunFromHull } from './breech.js';
 
 const K = 1 / 0.92, H = { sit: 0.97, stand: 1.82, load: 1.72 }; // height of the helmet over the origin
 const SEATED = new Set(['driver', 'gunner', 'sit']);
@@ -271,6 +271,15 @@ export class CrewView {
       if (v >= 0 && f < PUSHED + 0.05) R0 = [B.cs, p, r]; G = this.grips(p, r, T.M.casing.r, [[-0.3, 0.12], [-0.3, 0.12]], 1, yaw); const palm = p.clone().addScaledVector(ax, -h2 - 0.02), d = V(0, 1, 0.15).normalize(), e = ramp(v, 0.6, 0.68);
       G[0].w.lerp(palm.addScaledVector(d, -0.08), e); G[0].d.lerp(d, e); G[0].n.lerp(ax, e); G[0].g = lerpG(GRIP.cup, GRIP.flat, e); hw = [ramp(f, a - 0.06, a) * (1 - ramp(f, PUSHED + 0.01, PUSHED + 0.06)), ramp(f, a - 0.06, a) * (1 - ramp(v, 0.7, 0.85))];
       { const l = ramp(f, a - 0.05, a) * (1 - ramp(v, 0.5, 0.65)); st = { w: 0.07 * l + 0.1 * push * (1 - ramp(f, PUSHED, PUSHED + 0.05)), f: 0, hz: 0, dy: -0.04 * l, hx: 0.06 * push * (1 - ramp(f, PUSHED, PUSHED + 0.05)) }; } // legs apart with the round's weight; his weight goes with the push
+    } else if (busy && A.kind === 'shelf') { // a gun open behind: he draws the round out of its rack on this side or that, turns to it, steps sideways with it to the breech and pushes it home
+      const a = PICKS.shelf[0], v = (f - a) / (HOME - a), [p0, q0] = roundAt(T, 'S', B.slot || 0), m = p0.x < 0 ? -1 : 1, h2 = B.halfC, zb = p0.z - h2, pull = ramp(v, 0, 0.34), over = ramp(v, 0.36, 0.72), push = ramp(v, 0.76, 1), g = turnQ(T).multiply(T.gun.quaternion);
+      const b1 = gunFromHull(T, V(0, 0, A.rear - T.M.casing.len / 2 - T.M.casing.cal * 3.3 - 0.03 + push * (T.M.casing.len + T.M.casing.cal * 3.3 + 0.02))), p = V(p0.x, p0.y, p0.z - (h2 * 2 + T.M.casing.cal * 3.24 + 0.06) * pull), r = q0.clone().slerp(g, over), ax = V(0, 0, 1).applyQuaternion(r);
+      p.lerp(b1, over); p.y += 0.06 * Math.sin(over * Math.PI) + 0.012 * ramp(v, 0, 0.06) * (1 - over); // (lifted out of its cradles)
+      const go = ramp(f, 0.02, a - 0.03), back = ramp(f, HOME + 0.04, 0.95), rack = V(m * (Math.abs(p0.x) - 0.17 - 0.24 * pull), y0, zb - 0.36 - 0.5 * pull), gunAt = V(-m * 0.47, y0, gunFromHull(T, V(0, 0, A.rear)).z - 0.3), way = (s, e, u) => { const o = s.clone().lerp(e, u); if (s.x * e.x < 0) o.z = Math.min(o.z, Math.max(s.z, e.z) + (gunAt.z - 0.12 - Math.max(s.z, e.z)) * Math.min(1, Math.sin(u * Math.PI) * 1.7)); return o; }; // (round the end of the gun, never through it)
+      at.copy(back > 0 ? way(gunAt, home, back) : over > 0 ? rack.lerp(gunAt, over) : way(home, rack, go)); const face = ramp(v, 0.16, 0.5); yaw += m * Math.PI / 2 * face * (1 - back); const off = m > 0 ? [-0.2, 0.08] : [0.08, -0.2], ready = [-h2 + 0.1, -h2 + 0.1], o1 = [0, 1].map(i => ready[i] + (off[i] - ready[i]) * ramp(v, 0.12, 0.4));
+      if (v >= 0 && f < HOME + 0.03) R0 = [B.cs, p, r]; G = this.grips(p, r, T.M.casing.r, [o1, o1], 1, yaw, 1 - face); const palm = p.clone().addScaledVector(ax, -h2 - 0.02), d = V(0, 1, 0.15).normalize(), e = ramp(v, 0.74, 0.82), i = m > 0 ? 0 : 1; // (the hand that is further back pushes)
+      G[i].w.lerp(palm.addScaledVector(d, -0.08), e); G[i].d.lerp(d, e); G[i].n.lerp(ax, e); G[i].g = lerpG(GRIP.cup, GRIP.flat, e); const on = ramp(f, a - 0.05, a); hw = [0, 0]; hw[i] = on * (1 - ramp(f, HOME + 0.01, HOME + 0.06)); hw[1 - i] = on * (1 - ramp(v, 0.78, 0.9));
+      { const l = on * (1 - ramp(v, 0.7, 0.85)); st = { w: 0.06 * l + 0.09 * push * (1 - back), f: 0.12 * on * (1 - face), hz: 0.05 * on * (1 - pull), dy: -0.04 * l }; }
     } else if (A && A.kind === 'karl' && q.role === 'crane') { // at the crane's winch: both hands on the crank
       const d = V(1, -0.1, 0).normalize(), n = V(0, -1, 0), l = [0, 1].map(i => crankGrip(T, i)); if (l[0].z > l[1].z) l.reverse(); hw = busy && f < 0.76 ? [1, 1].map(() => ramp(f, 0, 0.02) * (1 - ramp(f, 0.73, 0.76))) : hw;
       G = l.map(p => ({ w: p.addScaledVector(d, -IN.rod[0]).addScaledVector(n, -IN.rod[1]), d: d.clone(), n: n.clone(), g: GRIP.rod }));
@@ -290,9 +299,9 @@ export class CrewView {
     return [P, yaw - q.yaw];
   }
   // both hands on a round at p, turned by r, radius rad: standing (flat 0) held at its sides, lying (1) carried from below; off: [left, right] along its axis, standing and lying
-  grips(p, r, rad, off, flat, yaw, end = false) {
+  grips(p, r, rad, off, flat, yaw, end = 0) { // end 0..1: he stands at its end, a hand on either side
     const ax = V(0, 0, 1).applyQuaternion(r), left = V(Math.cos(yaw), 0, -Math.sin(yaw)), fwd = V(Math.sin(yaw), 0, Math.cos(yaw));
-    return [1, -1].map((m, i) => { const o = V().addScaledVector(left, m * (1 - flat + (end ? 0.75 * flat : 0))).addScaledVector(Y, -flat).addScaledVector(fwd, end ? 0 : -0.15 * flat); o.addScaledVector(ax, -o.dot(ax)).normalize(); const d = fwd.clone().addScaledVector(Y, 0.1); d.addScaledVector(o, -d.dot(o)).normalize();
+    return [1, -1].map((m, i) => { const o = V().addScaledVector(left, m * (1 - flat + 0.75 * flat * end)).addScaledVector(Y, -flat).addScaledVector(fwd, -0.15 * flat * (1 - end)); o.addScaledVector(ax, -o.dot(ax)).normalize(); const d = fwd.clone().addScaledVector(Y, 0.1); d.addScaledVector(o, -d.dot(o)).normalize();
       return { w: p.clone().addScaledVector(ax, off[0][i] + (off[1][i] - off[0][i]) * flat).addScaledVector(o, rad + 0.022).addScaledVector(d, -0.07), d, n: o.multiplyScalar(-1), g: GRIP.cup }; });
   }
 }

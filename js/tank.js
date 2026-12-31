@@ -827,12 +827,18 @@ vec3 camoCol(vec3 p){
 if (uCamoMode > 0.5) { float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)); float detail = clamp(0.85 + (lum - 0.2) * 0.6, 0.85, 1.12);
   vec3 pc = camoCol(vCamoP), pe = camoCol(vCamoP + vec3(0.035, 0.02, 0.03)); pc = mix(pc, pe, 0.35);
   float mott = 0.94 + 0.1 * cN(vCamoP * 9.0); float fade = 1.0 + 0.06 * smoothstep(1.6, 2.6, vCamoP.y);
-  vec3 painted = pc * detail * mott * fade; diffuseColor.rgb = mix(diffuseColor.rgb, painted, smoothstep(0.03, 0.07, lum)); }
+  float cover = smoothstep(0.03, 0.07, lum);
+#ifdef USE_COLOR
+  // glass, lamps, number plates and white figures, red and orange lights, wood, leather, rust, canvas and cans are no painted steel: told by their hue
+  if (uGrime > 0.5) { float mx = max(max(vColor.r, vColor.g), vColor.b) + 1e-4; vec3 h = vColor.rgb / mx; cover *= 1.0 - max(max(smoothstep(0.03, 0.12, h.b - h.r), smoothstep(0.02, 0.06, h.g - h.r)), max(smoothstep(0.69, 0.62, h.g), max(smoothstep(0.35, 0.45, mx) * smoothstep(0.7, 0.8, h.b), smoothstep(0.88, 0.92, h.g) * smoothstep(0.7, 0.62, h.b)))); }
+#endif
+  vec3 painted = pc * detail * mott * fade; diffuseColor.rgb = mix(diffuseColor.rgb, painted, cover); }
 // untextured model ('b'): weathering in model space: blotchy wear, fine speckle, dust rising from the ground
 // a wheel turns, so its dirt depends only on the distance from the axle: the same all the way round
 if (uGrime > 0.5) { bool whl = uWheel.z > 0.0; float wr = whl ? length(vCamoP.yz - uWheel.xy) : 0.0; vec3 gp = whl ? vec3(vCamoP.x, wr, 0.0) : vCamoP; float gn = cF(gp * 2.6), gm = cN(gp * 13.0);
   diffuseColor.rgb *= 0.86 + 0.22 * gn + 0.08 * gm;
   float dust = (whl ? 0.35 + 0.3 * smoothstep(0.55, 1.0, wr / uWheel.z) : 1.0 - smoothstep(0.1, 1.3, vCamoP.y)) * (0.5 + 0.5 * gn);
+  if (whl) dust *= mix(0.4, 1.0, smoothstep(0.02, 0.09, dot(diffuseColor.rgb, vec3(0.333)))); // (rubber stays dark)
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.30, 0.22), dust * 0.4); gRough = dust * 0.25 + (gm - 0.5) * 0.08 + (0.5 - gn) * 0.12;
   if (uLux > 0.0 && length(vViewPosition) < 22.0) gH = (cN(gp * 46.0) * 0.6 + cN(gp * 110.0) * 0.4) * 0.0008 * (1.0 - smoothstep(10.0, 22.0, length(vViewPosition))); } // cast / anti-slip texture of the armour
 // camouflage bushes (uBush: place, size; negative = on the turret): the plate under them lies in their shade and carries fallen
@@ -853,7 +859,7 @@ if (uLux > 0.0 && vFogWorld.y < ${WATER_LEVEL.toFixed(2)}) diffuseColor.rgb *= 0
 if (uLux > 0.0) { vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx); float det = dot(sx, R1) * faceDirection; vec3 gr = sign(det) * (dFdx(gH) * R1 + dFdy(gH) * R2); normal = normalize(abs(det) * normal + gr); }`)
       .replace('#include <lights_fragment_end>', RIM);
   };
-  mat.customProgramCacheKey = () => 'tankcamo2';
+  mat.customProgramCacheKey = () => 'tankcamo3';
 }
 const CAMOS = {
   desert: { base: [1, 1, 1], name: 'Gurun (asli)' },
@@ -1206,18 +1212,26 @@ export class Tank {
     if (skid < 1 && !brokenL && !brokenR) {
       // as in a car: the stick is the steering wheel. Reversing with it held right, the front wheels still point
       // right and the tail goes right, so the nose swings left (a tank's nose follows the stick instead)
-      const vm = (this.vL + this.vR) * 0.5, lock = 0.6 / (1 + Math.abs(vm) / 9), ang = steer * lock;
-      this.steerAng = ang;
-      const SG = this.M.steering, yr = Math.abs(vm) > 0.05 ? vm * Math.tan(ang) * (SG ? SG.turn : 1 / ((this.M.wb || 3) * S)) * turnMul(this) : 0; // (steering: axles set in the workshop)
+      let vm = (this.vL + this.vR) * 0.5; const av = Math.abs(vm), SG = this.M.steering, wb = (this.M.wb || 3) * S;
+      // what the tyres hold sideways: less on soft ground, and less while they brake or pull hard (one grip for both)
+      const hold = (dv0 === 'wheel' ? 0.52 * mu0 : 0.42 * surf.mu) * G, used = Math.min(0.8, Math.abs(this.accel || 0) / (surf.mu * G * 0.85)), gl = this.airborne ? 0 : hold * Math.sqrt(1 - used * used);
+      // the steering wheel is turned, it does not jump: slower on a heavy vehicle, and it comes back by itself as it rolls.
+      // At speed the driver turns no further than a little past what the tyres can hold
+      const lock = Math.min(0.6, Math.atan(1.25 * hold * wb * (1 + (av / 26) ** 2) / (vm * vm + 0.01))), want = steer * lock, a0 = this.steerAng || 0, rate = THREE.MathUtils.clamp(1.3 - m / 60000, 0.6, 1.2) * (Math.abs(want) < Math.abs(a0) || want * a0 < 0 ? 1.3 + Math.min(0.7, av * 0.06) : 1);
+      const ang = this.steerAng = a0 + THREE.MathUtils.clamp(want - a0, -rate * dt, rate * dt);
+      let yr = av > 0.05 ? vm * Math.tan(ang) * (SG ? SG.turn : 1 / wb) * turnMul(this) / (1 + (av / 26) ** 2) : 0; // (steering: axles set in the workshop; the tyres' slip angles widen a fast bend)
+      const over = Math.abs(yr * vm) / Math.max(0.3, gl) - 1; this.over = Math.max(0, Math.min(1.5, over));
+      if (over > 0) { yr /= 1 + over; this.slip = Math.max(this.slip, Math.min(1, over)); this.vs -= Math.sign(yr * vm) * Math.min(1, over) * hold * 0.55 * dt; } // past the grip: it runs wide and slides outward
+      { const ay = Math.abs(yr * vm), drag = (0.13 * ay * ay / Math.max(0.5, hold) + this.over * 1.2) * dt; vm -= Math.sign(vm) * Math.min(av, drag); } // the front tyres scrub speed off in a bend
       this.crab = SG && !this.airborne ? vm * Math.tan(ang) * SG.side : 0;
-      const dvW = yr * B, cur = this.vL - this.vR, k = Math.min(1, dt * 6);
+      const dvW = yr * B, cur = this.vL - this.vR, k = Math.min(1, dt / (0.1 + Math.min(0.22, av * 0.011))); // (the hull follows the wheels a moment later, the faster the later)
       const nd = cur + (dvW + (skid ? Math.sign(vm) * steer * (SG ? SG.aid : 1) * 0.15 * Math.min(1, Math.abs(vm) / 2) : 0) - cur) * k; this.vL = vm + nd / 2; this.vR = vm - nd / 2;
     } else if (skid < 1) { this.steerAng = steer * 0.5; this.crab = 0; }
     const prevV = this.v;
     this.v = (this.vL + this.vR) * 0.5;
     this.accel = (this.v - prevV) / dt;
     this.yawRate = (this.vL - this.vR) / B;
-    const ac = this.v * this.yawRate, grip = surf.mu * G * 0.42; this.drift = 0;
+    const ac = this.v * this.yawRate, grip = skid < 1 ? 1e9 : surf.mu * G * 0.42; this.drift = skid < 1 && !this.airborne ? Math.min(1, this.over || 0) : 0; // (tyres: above)
     if (!this.airborne && Math.abs(ac) > grip) { // understeer + sideways slide, more on mud / grass
       const ex = Math.abs(ac) - grip; this.drift = ex / grip;
       this.vs -= Math.sign(ac) * ex * 0.9 * dt; this.yawRate *= 1 - Math.min(0.5, this.drift * 0.35);
@@ -1379,7 +1393,7 @@ export class Tank {
         this.airborne = false;
         this.yv += (Fy - G) * h;
         this.pv += (Mp / Ip - (this.pitch * 0.5) + acc * hcg / Ip * 0.55 - this.pv * 0.6) * h; // squat / dive
-        this.rv += (Mr / Ir - lat * hcg / Ir * 0.45 - this.rv * 0.6) * h;                  // lean out of the turn
+        this.rv += (Mr / Ir - lat * hcg / Ir * (this.M.drive === 'wheel' ? 0.8 : 0.45) - this.rv * 0.6) * h;                  // lean out of the turn
         this.pv += (this.recoilKick || 0) * 70 * h;
       } else { this.airborne = true; this.yv -= G * h; }
       this.y += this.yv * h; this.pitch += this.pv * h; this.roll += this.rv * h;
@@ -1565,7 +1579,7 @@ export class Tank {
   // level gun, or just as high as it must be to stay clear of the vehicle (spawn, garage, pictures)
   restGun() { this.gunElev = Math.max(0, this.depressionAt(this.turretYaw)); }
   buildDepression() {
-    const MECH = THREE.MathUtils.degToRad(-15), CLEAR = 0.05, G = 0.12, NA = 144;
+    const MECH = THREE.MathUtils.degToRad(Math.min(-15, this.M.elev ? this.M.elev[0] : 0)), CLEAR = 0.05, G = 0.12, NA = 144;
     // hull height map in hull-local metres: highest triangle point per 15 cm cell, turret and gun excluded
     this.root.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(this.hull.matrixWorld).invert(), hm = new Map(), A = new THREE.Vector3(), B = new THREE.Vector3(), Cv = new THREE.Vector3(), P = new THREE.Vector3();

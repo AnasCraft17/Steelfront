@@ -69,7 +69,7 @@ export const S = defaults();
 let oldAmmo = false; // a saved loadout from before the bigger racks
 try {
   const raw = localStorage.getItem(KEY);
-  if (!raw) { const l = String(navigator.language || 'id').slice(0, 2).toLowerCase(); S.lang = l === 'ru' ? 'ru' : l === 'id' || l === 'in' || l === 'ms' ? 'id' : 'en'; } // first start: the phone's language
+  if (!raw) { const l = String(navigator.language || 'id').slice(0, 2).toLowerCase(); S.lang = l === 'ru' ? 'ru' : l === 'id' || l === 'in' || l === 'ms' ? 'id' : 'en'; S.langAsk = 1; } // first start: the phone's language, until the player has chosen (langpick.js)
   if (raw) {
     const o = JSON.parse(raw);
     oldAmmo = o.ammoV !== 2 && !!o.load;

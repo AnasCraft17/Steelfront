@@ -2,7 +2,7 @@
 import { setup } from './harness.js';
 const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; } else console.log('ok', m); };
 const { game } = await setup(), B = await import('../js/builder.js'), { GUNS } = await import('../js/design.js'), { Tank, BOOM, BOOMS, bigShell } = await import('../js/tank.js');
-const base = { m13: 'katyusha', m13uk: 'katyusha', m20: 'katyusha', m8: 'bm8', m31: 'bm31' }, ids = Object.keys(GUNS).filter(k => GUNS[k].rocket);
+const base = { m13: 'katyusha', m13uk: 'katyusha', m20: 'katyusha', m8: 'bm8', m31: 'bm31' }, ids = Object.keys(GUNS).filter(k => GUNS[k].rocket && k !== 'm8us'); // (the Calliope's is no lorry's: t24_tankrockets.mjs)
 ok(ids.sort().join() === Object.keys(base).sort().join(), 'five kinds of rocket');
 for (const id of ids) {
   const bp = B.newBlueprint(base[id]); bp.gun.id = id; const g = GUNS[id], M = B.builderModel(B.sanitizeBP(bp)), pos = M.parts.rocket.pos, D = 2 * g.rk.geo[1];

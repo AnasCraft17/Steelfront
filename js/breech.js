@@ -180,22 +180,41 @@ export function setupReload(t, model, mk) {
   poseReload(t, 1);
 }
 // ---- rounds the loader handles by hand: standing in their crate (or lying in their rack), one of each in his hands
-const roundGeo = c => geo('r' + c.cal, () => { const r = c.cal / 2, h = c.len / 2, P = [[r, h - 0.03], [r, h + c.cal * 0.9]]; for (let i = 1; i <= 7; i++) { const t = i / 7; P.push([r * (1 - 0.86 * Math.pow(t, 1.8)), h + c.cal * (0.9 + 2.3 * t)]); } P.push([0.001, h + c.cal * 3.24]);
-  return mergeGeometries([caseGeo(c), turn(P, OLIVE, 18), turn([[r * 1.01, h + c.cal * 0.1], [r * 1.03, h + c.cal * 0.13], [r * 1.03, h + c.cal * 0.25], [r * 1.01, h + c.cal * 0.28]], BRASS, 18)], false); }); // a fixed round, its case about the middle
+const roundGeo = c => geo('r' + c.cal, () => { const r = c.cal / 2, h = c.len / 2, k = c.cal, P = [[r, h - 0.03], [r, h + k * 0.9]]; for (let i = 1; i <= 7; i++) { const t = i / 7; P.push([r * (1 - 0.66 * Math.pow(t, 1.9)), h + k * (0.9 + 1.75 * t)]); }
+  const b = r * 0.34, z = h + k * 2.65; return mergeGeometries([caseGeo(c), turn(P, OLIVE, 18), turn([[r * 1.01, h + k * 0.1], [r * 1.03, h + k * 0.13], [r * 1.03, h + k * 0.25], [r * 1.01, h + k * 0.28]], BRASS, 18), turn([[r * 1.004, h + k * 0.78], [r * 1.006, h + k * 0.79], [r * 1.006, h + k * 0.92], [r, h + k * 0.93]], [0.5, 0.36, 0.03], 18), turn([[b * 1.06, z - 0.002], [b * 1.06, z + k * 0.08], [b * 0.96, z + k * 0.1], [b * 0.6, z + k * 0.45], [b * 0.42, z + k * 0.58], [0.001, z + k * 0.59]], [0.35, 0.33, 0.28], 14)], false); }); // a fixed round, its case about the middle: driving band, painted ring, fuse
 const UP = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 function setupBox(t, mk) {
-  const A = t.M.loadAt, H = t.M.hbr, c = t.M.casing, K = 1 / S, h = t.hbr = { K, A, took: 0, f0: 1, pkS: false, pkC: false, key: -1 }, free = g => { const m = new THREE.Mesh(g, FREE); m.scale.setScalar(K); m.castShadow = m.receiveShadow = true; m.userData.extra = true; m.visible = false; t.turretMesh.add(m); return m; };
-  const gS = A.kind === 'hand' ? roundGeo(c) : shellGeo(H.cal), gC = caseGeo(c); h.cs = free(gS); h.cc = free(gC); h.halfC = c.len / 2;
+  const F = t.M.loadAt.hull ? t.body : t.turretMesh, A = t.M.loadAt, H = t.M.hbr, c = t.M.casing, K = 1 / S, h = t.hbr = { K, A, took: 0, f0: 1, pkS: false, pkC: false, key: -1 }, free = g => { const m = new THREE.Mesh(g, FREE); m.scale.setScalar(K); m.castShadow = m.receiveShadow = true; m.userData.extra = true; m.visible = false; F.add(m); return m; };
+  const gS = A.kind === 'hand' || A.kind === 'shelf' ? roundGeo(c) : shellGeo(H.cal), gC = caseGeo(c); h.cs = free(gS); h.cc = free(gC); h.halfC = c.len / 2;
   if (A.kind === 'karl') { setupCrane(t, h, mk); h.cs.scale.set(K, K, K * 2); h.cc.scale.set(K * 0.76, K * 0.76, K * 0.42); const rod = new THREE.CylinderGeometry(0.05, 0.05, 1, 10); rod.rotateX(Math.PI / 2); rod.translate(0, 0, -0.5); h.rod = free(tint(rod, STEEL)); const hd = new THREE.CylinderGeometry(0.24, 0.24, 0.07, 20); hd.rotateX(Math.PI / 2); h.head = free(tint(hd, DARK)); return; }
-  h.n = A.S.length; const inst = (g, L) => { if (!L.length) return null; const I = new THREE.InstancedMesh(g, FREE_IN, L.length); I.scale.setScalar(K); I.frustumCulled = false; I.castShadow = I.receiveShadow = true; I.userData.extra = true; t.turretMesh.add(I); return I; };
+  h.n = A.S.length; const inst = (g, L) => { if (!L.length) return null; const I = new THREE.InstancedMesh(g, FREE_IN, L.length); I.scale.setScalar(K); I.frustumCulled = false; I.castShadow = I.receiveShadow = true; I.userData.extra = true; F.add(I); return I; };
+  if (A.kind === 'shelf') setupShelf(t, h);
   h.boxS = inst(gS, A.S); h.boxC = inst(gC, A.C);
 }
+// a gun served from behind: the wedge that closes its breech, and the step that comes out from under the platform for the loader
+function setupShelf(t, h) {
+  const A = h.A, K = h.K, [sx, sy, sz, w] = A.step, l = 0.95, o = t.M.gunPivot, B = (a, b, c, x, y, z, q = STEEL) => { const g = new THREE.BoxGeometry(a, b, c); g.translate(x, y, z); return tint(g, q); }, mesh = L => { const m = new THREE.Mesh(mergeGeometries(L, false), FREE); m.scale.setScalar(K); m.castShadow = m.receiveShadow = true; m.userData.extra = true; return m; };
+  const ribs = [B(w, 0.014, l, 0, 0, 0)]; for (let i = 0; i < 9; i++) ribs.push(B(w - 0.04, 0.006, 0.018, 0, 0.009, -l / 2 + 0.06 + i * 0.104, [0.12, 0.115, 0.1])); for (const s of [1, -1]) ribs.push(B(0.035, 0.05, l, s * (w / 2 - 0.02), -0.028, 0), B(0.035, 0.05, l, s * 0.3, -0.03, 0));
+  h.step = mesh(ribs); h.step.position.set(sx, sy, sz).multiplyScalar(K); h.stepZ = sz * K; h.stepL = l - 0.03; t.body.add(h.step);
+  h.wedge = mesh([B(0.17, 0.22, 0.05, 0, 0, 0), B(0.03, 0.05, 0.02, 0.05, 0.03, -0.03, DARK), B(0.05, 0.012, 0.03, -0.06, -0.06, -0.03, DARK)]); h.wedge.position.set(o.x, o.y, o.z + (A.rear - 0.02) * K); t.barrelRecoil.add(h.wedge);
+}
+// the racks hold what the tank still has: a round is gone from its place as soon as the loader has drawn it, and stays gone
+function poseShelf(t, f) {
+  const h = t.hbr, A = h.A, load = t.puppet ? f < 1 : !!t.loading, all = t.puppet || !t.ammo ? 99 : stock(t, 99) + (t.loading ? 1 : 0);
+  if (h.pkS && (f >= 1 || f < h.f0 - 1e-6 && h.f0 > 0.8)) h.took++; if (h.all < h.n && all > h.all) h.took = Math.max(0, h.n - all); h.all = all; if (h.took >= h.n) h.took = 0; // (filled up again from outside; with more on board than fit the racks they are refilled when they are empty)
+  const pk = h.pkS = load && f < 1 && f >= PICKS.shelf[0], left = Math.min(h.n - h.took, all); h.f0 = f; h.slot = Math.min(h.n - 1, h.n - left); h.cs.visible &&= pk && f < HOME + 0.03; h.cc.visible = false;
+  h.step.position.z = h.stepZ - h.stepL * h.K * (load ? sm(f, 0, 0.09) * (1 - sm(f, 0.95, 1)) : 0); h.wedge.position.x = t.M.gunPivot.x - 0.17 * h.K * sm(f, 0.04, 0.09) * (1 - sm(f, HOME + 0.01, HOME + 0.05));
+  const key = left * 2 + (pk ? 1 : 0); if (key === h.key) return; h.key = key;
+  for (let i = 0; i < h.n; i++) { const [p, q] = roundAt(t, 'S', i); h.boxS.setMatrixAt(i, _m.compose(p, q, _a.setScalar(i >= h.n - left + (pk ? 1 : 0) ? 1 : 0))); } h.boxS.instanceMatrix.needsUpdate = true;
+}
 // where round i rests (metres, the middle of its mesh) -> [place, turn]
-export const roundAt = (t, k, i) => { const A = t.hbr.A, p = (k === 'C' ? A.C : A.S)[i]; return A.kind === 'hand' ? [V(...p), new THREE.Quaternion()] : [V(p[0], p[1] + (k === 'C' ? t.hbr.halfC : 0.39), p[2]), UP]; };
+export const roundAt = (t, k, i) => { const A = t.hbr.A, p = (k === 'C' ? A.C : A.S)[i]; return A.kind === 'hand' || A.kind === 'shelf' ? [V(...p), new THREE.Quaternion()] : [V(p[0], p[1] + (k === 'C' ? t.hbr.halfC : 0.39), p[2]), UP]; };
 // when (part of the loading time) the loader's hands close on a round and let go of it: [shell, charge]
-export const PICKS = { tray: [0.13, 0.435], hand: [0.12, 9], karl: [9, 9] }, LAID = [0.28, 0.585], PUSHED = 0.55; // (PUSHED: a fixed round is home in the breech)
+export const PICKS = { tray: [0.13, 0.435], hand: [0.12, 9], karl: [9, 9], shelf: [0.2, 9] }, LAID = [0.28, 0.585], PUSHED = 0.55, HOME = 0.62; // (PUSHED, HOME: a fixed round is home in the breech, taken from a crate or from a rack)
 // a point of the gun (metres from the trunnions) in the turret's frame, and where the tray holds a round now -> [place, turn]
 export const gunPoint = (t, v) => v.applyQuaternion(t.gun.quaternion).addScaledVector(t.M.gunPivot, S);
+export const turnQ = t => new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), t.turretYaw || 0); // (seen from the hull: with the mounting's traverse)
+export const gunFromHull = (t, v) => { const c = t.M.turretPivot.clone().multiplyScalar(S); return gunPoint(t, v).sub(c).applyQuaternion(turnQ(t)).add(c); };
 export const trayAt = (t, k) => { const m = k === 'C' ? t.hbr.charge : t.hbr.shell; return [gunPoint(t, m.position.clone().sub(t.M.gunPivot).multiplyScalar(S)), t.gun.quaternion.clone().multiply(m.quaternion)]; };
 // the layer's handwheels follow the gun; gripOf: where the handle of one is (metres, turret's frame)
 export function layWheels(t) { if (t.hw) for (const { w, s } of t.hw) s.rotation.z = (w.by === 'yaw' ? t.turretYaw || 0 : t.gunElev || 0) * w.k; }
@@ -319,7 +338,7 @@ function poseDrum(t, f) {
 // f: 0 the gun has just fired .. 1 loaded
 function poseReload(t, f) {
   if (t.portFlap) { const P = t.M.port, a = sm(f, 0.1, 0.16) * (1 - sm(f, 0.3, 0.38)); t.portFlap.quaternion.setFromAxisAngle(P.axis, P.sign * a * 1.95); }
-  const h = t.hbr; if (!h) return; if (h.D) return poseDrum(t, f); if (h.A) { if (h.A.kind === 'karl') return poseKarl(t, f); poseBox(t, f); if (h.A.kind === 'hand') { const g = warp(HAND, f); h.block.position.x = 0.3 * h.K * sm(g, 0.05, 0.1) * (1 - sm(g, 0.71, 0.75)); return; } }
+  const h = t.hbr; if (!h) return; if (h.D) return poseDrum(t, f); if (h.A) { if (h.A.kind === 'karl') return poseKarl(t, f); if (h.A.kind === 'shelf') return poseShelf(t, f); poseBox(t, f); if (h.A.kind === 'hand') { const g = warp(HAND, f); h.block.position.x = 0.3 * h.K * sm(g, 0.05, 0.1) * (1 - sm(g, 0.71, 0.75)); return; } }
   const u = f; f = warp(TIMES, f); const K = h.K, fed = t.puppet || !!t.loading || !!t.loaded;
   h.block.position.x = 0.3 * K * sm(f, 0.05, 0.1) * (1 - sm(f, 0.71, 0.75));
   // the tray: back along the gun, then over to the bore; half out again to take the charge; away once the rammer is back
@@ -339,7 +358,7 @@ export const startCycle = t => { t.rl = { t: 0, out: false }; t.rlF = 0; };
 const _p = new THREE.Vector3(), _n = new THREE.Vector3(), _q = new THREE.Quaternion();
 export function updateReload(t, dt) {
   if (!t.portFlap && !t.hbr && !t.st) return; if (!t.alive) { if (t.st && t.rlF < 1) { t.rlF = 1; poseST(t, 1, dt); } return; }
-  const R = t.rl, load = !t.puppet && t.loading; if (!R && !load) { if (t.rlF !== 1) { t.rlF = 1; poseReload(t, 1); poseST(t, 1, dt); } return; }
+  const R = t.rl, load = !t.puppet && t.loading; if (!R && !load) { if (t.rlF !== 1) { t.rlF = 1; poseReload(t, 1); poseST(t, 1, dt); } else if (t.hbr && t.hbr.wedge) poseShelf(t, 1); return; }
   const T = t.puppet ? t.M.reload || 6 : t.reloadDuration(); if (R) R.t += dt;
   const f = t.rlF = load ? Math.max(0, Math.min(1, 1 - t.reloadT / T)) : R ? Math.min(1, R.t / T) : 1;
   const cam = t.game.camera; if (!cam || cam.position.distanceToSquared(t.root.position) < 160 * 160 || f >= 1) { poseReload(t, f); poseST(t, f, dt); }

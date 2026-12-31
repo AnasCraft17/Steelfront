@@ -377,7 +377,7 @@ export class Workshop {
       el.onchange = () => { save(); if (/^run\.(ro\.|fw\.|pl\.|bm\.|t[lz]$|b(gap|z|pair|sz)$)/.test(el.dataset.k) || ['run.n', 'run.D', 'run.halfLen', 'run.rn', 'run.rgap', 'run.rz', 'run.rh', 'run.gap', 'run.side', 'gun.L'].includes(el.dataset.k)) this.changed(true); };
     });
     B.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
-      const k = b.dataset.c; let v = b.dataset.v; if (!isNaN(+v) && k !== 'gun.id' && k !== 'eng' && k !== 'trans') v = +v;
+      const k = b.dataset.c; let v = b.dataset.v; if (!isNaN(+v) && k !== 'gun.id' && k !== 'eng' && k !== 'trans') v = +v; if (k === 'eng' && this.g && this.g.audio) this.g.audio.tryEngine(v); // (hear it: revved up once)
       setK(CFG.bp, k, v);
       if (k === 'gun.id') CFG.bp.gun.L = gunOf(v).L;
       if (k === 'drive') { if (v === 'wheel') { CFG.bp.run.susp = 'coil'; CFG.bp.run.n = Math.min(CFG.bp.run.n, 4); CFG.bp.run.D = Math.max(CFG.bp.run.D, 1.0); CFG.bp.trans = 'auto6'; } else if (CFG.bp.run.susp === 'coil') CFG.bp.run.susp = 'torsion'; }

@@ -66,9 +66,11 @@ function text(n) {
 function attrs(el) {
   for (const a of ATTR) { const d = el.getAttribute(a); if (!d) continue; let q = was.get(el); const e = q && q[a], o = e && e.n === d ? e.o : d, v = t(o); if (v === d && !e) continue; if (!q) was.set(el, q = {}); q[a] = { o, n: v }; if (v !== d) el.setAttribute(a, v); }
 }
+const own = n => n.nodeType === 1 && n.getAttribute && n.getAttribute('translate') === 'no'; // stays as it is written (names of languages)
 function walk(root) {
+  for (let p = root; p; p = p.parentNode) if (own(p)) return;
   if (root.nodeType === 3) { if (!/^(SCRIPT|STYLE)$/.test(root.parentNode?.nodeName || '')) text(root); return; } if (root.nodeType !== 1 || /^(SCRIPT|STYLE)$/.test(root.nodeName)) return;
-  attrs(root); const w = document.createTreeWalker(root, 5, { acceptNode: n => /^(SCRIPT|STYLE)$/.test(n.nodeName) ? 2 : 1 });
+  attrs(root); const w = document.createTreeWalker(root, 5, { acceptNode: n => /^(SCRIPT|STYLE)$/.test(n.nodeName) || own(n) ? 2 : 1 });
   for (let n = w.nextNode(); n; n = w.nextNode()) n.nodeType === 3 ? text(n) : attrs(n);
 }
 let obs = null;

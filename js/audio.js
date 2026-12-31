@@ -3,6 +3,7 @@
 import { SLOW } from './relief.js';
 import * as THREE from 'three';
 import { S } from './config.js';
+import { soundOf, filesOf, mixOf, gainOf } from './enginesnd.js';
 
 // engine & tracks: real recordings of a Leopard 2A4 (Freesound, JoniHeinonen, CC-BY 3.0, see README):
 // idle and running engine crossfaded by RPM, crawler rattle for the tracks
@@ -431,7 +432,13 @@ export class Audio {
     this.sfx('metal_fall', null, { vol: 0.8, rate: 0.6, own: true });
   }
   // ---------- loops (engine / tracks / turret motor / ambience) ----------
-  loop(id, name, pos) {
+  // the recordings of one kind of engine, loaded when a vehicle with it is first heard: null while loading, [] when they cannot be had
+  engBuf(k) {
+    const E = this.engB || (this.engB = {}); if (k in E) return E[k]; E[k] = null;
+    Promise.all(filesOf(k).map(async f => { const r = await fetch(f); if (!r.ok) throw new Error('missing ' + f); const ab = await r.arrayBuffer(); return new Promise((res, rej) => this.ctx.decodeAudioData(ab, res, rej)); })).then(b => { E[k] = b; }, e => { console.warn('engine', k, e); E[k] = []; });
+    return null;
+  }
+  loop(id, name, pos, kind) {
     if (!this.ready) return null;
     let L = this.loops.get(id); if (L) return L;
     const c = this.ctx; const g = c.createGain(); g.gain.value = 0;
@@ -449,17 +456,19 @@ export class Audio {
       g.gain.value = 0; src.parts = { rec, syn };
     }
     else if (name === 'engine' && this.buf.engine) {
-      // two real recordings: idle and running, crossfaded and pitched with RPM (see setEngine)
-      const mk = b => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; const gg = c.createGain(); gg.gain.value = 0; s.connect(gg); gg.connect(g); s.start(0, Math.random() * 6); return { src: s, g: gg }; };
-      const lo = mk(this.buf.engine), hi = this.buf.engineHi ? mk(this.buf.engineHi) : null;
-      src = { stop: () => { lo.src.stop(); hi && hi.src.stop(); }, parts: { lo, hi } };
+      // two real recordings of that kind of engine: idle and running, crossfaded and pitched with RPM (see setEngine), then the engine's own bass and tone
+      const S = soundOf(kind); let [bl, bh] = [this.buf.engine, this.buf.engineHi]; if (S.k !== 'leo') { const q = this.engBuf(S.k); if (!q) return null; if (q.length) [bl, bh] = q; } // (null: still loading, asked for again next time)
+      const sh = c.createBiquadFilter(), pk = c.createBiquadFilter(); sh.type = 'lowshelf'; sh.frequency.value = 170; sh.gain.value = S.b; pk.type = 'peaking'; pk.frequency.value = S.hz; pk.Q.value = 0.9; pk.gain.value = S.t; const lv = c.createGain(); lv.gain.value = Math.pow(10, -(Math.max(0, S.b) * 0.35 + S.t * 0.4) / 20); sh.connect(pk); pk.connect(lv); lv.connect(g);
+      const mk = b => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; const gg = c.createGain(); gg.gain.value = 0; s.connect(gg); gg.connect(sh); s.start(0, Math.random() * b.duration); return { src: s, g: gg }; };
+      const lo = mk(bl), hi = bh ? mk(bh) : null;
+      src = { stop: () => { lo.src.stop(); hi && hi.src.stop(); }, parts: { lo, hi }, S: bl === this.buf.engine ? { ...S, k: 'leo' } : S }; src.G = gainOf(src.S.k);
     }
     else { src = c.createBufferSource(); src.buffer = this.buf[name]; src.loop = true; src.connect(g); if (!this.buf[name]) return null; }
     let p = null;
     if (pos) { p = this.panner(pos, 25); g.connect(p); p.connect(this.world); }
     else g.connect(id.startsWith('own') ? this.own : this.master);
     if (src.start) src.start(0, name === 'engine' || name === 'track' ? Math.random() * 3 : 0);
-    L = { src, g, p, name, synth: src.parameters ? src : src.parts && src.parts.syn ? src.parts.syn : null, parts: src.parts || null }; this.loops.set(id, L); return L;
+    L = { src, g, p, name, kind, S: src.S, G: src.G, synth: src.parameters ? src : src.parts && src.parts.syn ? src.parts.syn : null, parts: src.parts || null }; this.loops.set(id, L); return L;
   }
   setLoop(id, vol, rate, pos) {
     const L = this.loops.get(id); if (!L) return; const t = this.ctx.currentTime;
@@ -473,9 +482,9 @@ export class Audio {
     const L = this.loops.get(id); if (!L) return;
     if (!L.parts) { this.setLoop(id, vol, 0.72 + rpm * 0.55, pos); return; }
     const t = this.ctx.currentTime, { lo, hi } = L.parts;
-    const x = hi ? Math.min(1, Math.max(0, (rpm - 0.32) / 0.5)) : 0, a = x * Math.PI / 2;
-    lo.g.gain.setTargetAtTime(Math.cos(a), t, 0.08); lo.src.playbackRate.setTargetAtTime(1 + (rpm - 0.3) * 0.7, t, 0.06);
-    if (hi) { hi.g.gain.setTargetAtTime(Math.sin(a) * 1.05, t, 0.08); hi.src.playbackRate.setTargetAtTime(0.74 + rpm * 0.45, t, 0.06); }
+    const [x, rl, rh] = mixOf(L.S, rpm), a = hi ? x * Math.PI / 2 : 0;
+    lo.g.gain.setTargetAtTime(Math.cos(a) * L.G[0], t, 0.08); lo.src.playbackRate.setTargetAtTime(rl, t, 0.06);
+    if (hi) { hi.g.gain.setTargetAtTime(Math.sin(a) * 1.05 * L.G[1], t, 0.08); hi.src.playbackRate.setTargetAtTime(rh, t, 0.06); }
     this.setLoop(id, vol, null, pos);
   }
   // turret traverse / elevation drive: recorded loop (fallback: filtered saw). s = drive effort 0..1
@@ -497,6 +506,14 @@ export class Audio {
     L.g.gain.setTargetAtTime(gv, t, on ? 0.09 : 0.12); // gentle fade in/out, no clicks
     L.src.playbackRate.setTargetAtTime(on ? 0.88 + s * 0.2 : 0.7, t, tc);
     if (pos && L.p) this.setLoop(id, gv, null, pos);
+  }
+  // the workshop: the chosen engine started, revved up and let down again
+  tryEngine(kind) {
+    if (!this.ready) return; this.resume(); clearInterval(this.tryT); this.stopLoop('own-try'); let u = 0, w = 0; const at = [[0, 0.3], [0.7, 0.32], [2, 0.98], [2.9, 0.98], [4, 0.3], [4.8, 0.3]];
+    const step = () => { if (!this.loops.has('own-try')) { if (!this.loop('own-try', 'engine', null, kind)) { if ((w += 0.05) > 6) clearInterval(this.tryT); return; } }
+      u += 0.05; let i = 1; while (i < at.length - 1 && u > at[i][0]) i++; const [a, b] = [at[i - 1], at[i]], r = a[1] + (b[1] - a[1]) * Math.min(1, Math.max(0, (u - a[0]) / (b[0] - a[0]))); this.setEngine('own-try', u > 4.4 ? 0 : 0.4 + r * 0.4, r);
+      if (u > 5 || this.bg) { clearInterval(this.tryT); this.stopLoop('own-try'); } };
+    this.tryT = setInterval(step, 50); step();
   }
   stopLoop(id) { const L = this.loops.get(id); if (!L) return; try { L.src.stop ? L.src.stop() : L.src.disconnect(); } catch (e) { /* already stopped */ } L.g.disconnect(); this.loops.delete(id); }
   // track loop: synth parameters (speed m/s, load 0-1, surface hardness 0-1, skid 0-1) or mp3 fallback (rate)
