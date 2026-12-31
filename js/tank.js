@@ -995,7 +995,7 @@ export class Tank {
     if (this.M.rocket) { this.rails = this.M.rocket; this.ammo.HE = Math.max(0, this.ammo.HE - this.rails); } this.ripple = false; // starts with full rails
     this.swap = freshCrew(); this.sub = {}; this.reliefT = 0; this._loadK = 0;
     this.selAmmo = this.M.mgun ? 'MG' : this.M.mis ? 'HEAT' : this.M.howitzer ? 'HE' : 'APFSDS'; this.loaded = null; this.reloadT = 0; this.reloadTime = (this.M.reload || 6.0) * (1 - this.upg.reload * 0.075); this.reloadStage = 0;
-    this.startReload();
+    this.startReload(); if (this.M.mis && this.M.mis.one && this.loading) { this.loaded = this.loading; this.loading = null; this.reloadT = 0; } // (its one big rocket lies ready on the ramp)
     this.recoil = 0; this.mgCd = 0; this.mgHeat = 0;
      this.repairT = 0;
     this.decals = [];
