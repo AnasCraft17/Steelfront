@@ -8,3 +8,4 @@ android/keystore.properties
 node_modules/
 tools/windows/www/
 tools/windows/dist/
+__pycache__/
