@@ -13,6 +13,7 @@
 //
 // Component data (power, mass, gears) from public references (manufacturer pages, Wikipedia, Army Guide);
 // values that are not published are estimates.
+import { share } from './diet.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { casingOf, findPort, portGeo, howitzerGeo, drumGeo, drumDims, rackDims, pickDims } from './breech.js';
@@ -2449,7 +2450,8 @@ const cache = new Map();
 export function builderModel(bp, mat) {
   const key = JSON.stringify(sanitizeBP(bp));
   if (cache.has(key)) return cache.get(key);
-  const M = buildVehicle(bp, { mat });
+  const M = buildVehicle(bp, { mat }); share(M.parts);
   if (cache.size > 6) cache.delete(cache.keys().next().value);
   cache.set(key, M); return M;
 }
+export function forgetModel(M) { for (const [k, m] of cache) if (m === M) cache.delete(k); }

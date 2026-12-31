@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 205, title: "Game jauh lebih ringan, gambar tetap sama", items: [
+    "Memori saat bertempur turun lebih dari separuh, jadi HP dengan RAM kecil lebih jarang menutup game.",
+    "Pertempuran besar mulai lebih cepat, dan sentakan di tengah pertempuran jauh berkurang.",
+    "Musuh dan sekutu AI diambil acak dari 12 sampai 20 jenis kendaraan per pertempuran, dan pilihannya berganti setiap kali.",
+    "Baterai lebih hemat saat jeda, dan warna kendaraan tidak lagi gelap setelah kembali dari aplikasi lain.",
+  ] },
   { id: 204, title: "Pelindung meriam kendaraan ringan diperbaiki", items: [
     "Pelindung meriam AML-60, Sd.Kfz. 221/222, Humber, EBR 90, Grille 17, G6, dan King Tiger kembali ke bentuk blueprint; di versi 0.1.225 tingginya salah.",
   ] },

@@ -11,7 +11,7 @@ import { steelFrag } from './tank.js';
 export class Warm {
   constructor(g) { this.g = g; this.n = 0; this.keep = []; }
   start() { // at the start of a battle
-    this.stop(); const g = this.g, w = g.world, fx = g.fx, G = this.group = new THREE.Group(), seen = new Set(); G.name = 'warm'; G.scale.setScalar(1e-4);
+    this.stop(); for (const t of this.tex || []) t.dispose(); this.tex = []; const g = this.g, w = g.world, fx = g.fx, G = this.group = new THREE.Group(), seen = new Set(); G.name = 'warm'; G.scale.setScalar(1e-4);
     const add = (geo, mat, o = {}) => { const k = geo.uuid + mat.uuid + (o.col ? 'i' : ''); if (seen.has(k)) return; seen.add(k);
       const m = o.col ? new THREE.InstancedMesh(geo, mat, 1) : new THREE.Mesh(geo, mat); if (o.col) { m.setMatrixAt(0, new THREE.Matrix4()); if (o.col !== 'plain') m.setColorAt(0, new THREE.Color(1, 1, 1)); }
       m.castShadow = o.cast !== false; m.receiveShadow = true; if (o.depth) m.customDepthMaterial = o.depth; G.add(m); };
@@ -32,10 +32,10 @@ export class Warm {
     const own = new Set(), done = new Set(g.tanks.map(t => t.root)); // (vehicles of one model share their geometry: sent to the phone's graphics memory now, too)
     for (const c of g.scene.children) if (!done.has(c)) from(c);
     for (const t of g.tanks) { from(t.root, own);
-      for (const s of ['L', 'R']) for (const m of chainSample(t, s, steelFrag) || []) add(m.geometry, m.material, { depth: m.customDepthMaterial }); // (a broken track)
+      for (const s of ['L', 'R']) { const l = chainSample(t, s, steelFrag); if (!l) continue; this.tex.push(l.tex); for (const m of l) add(m.geometry, m.material, { depth: m.customDepthMaterial }); } // (a broken track)
       for (const s of ['L', 'R']) { const q = t.tracks && t.tracks[s] && t.tracks[s].g; let m = null; if (q) q.traverse(o => { if (o.isMesh) m = m || o; }); if (m) (this.belts || (this.belts = new Map())).set(m.material.customProgramCacheKey(), m); } }
     // (vehicles that come with the later waves)
-    if (g.waveDefs || g.mode === 'survival' || g.mode === 'coop') for (const id of g.foeTypes()) g.readyModel(id, t => from(t.root, own));
+    if (g.waveDefs || g.mode === 'survival' || g.mode === 'coop') for (const id of g.roster || []) if (id !== 'b') g.readyModel(id, t => from(t.root, own));
     if (this.belts) for (const m of this.belts.values()) { add(m.geometry, m.material); }
     G.traverse(o => { o.frustumCulled = false; }); g.scene.add(G); this.n = 3;
   }

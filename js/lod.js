@@ -6,6 +6,7 @@
 // All three live in one index buffer over the same corners, chosen by drawRange, so changing the level costs nothing.
 import * as THREE from 'three';
 import { Governor } from './lite.js';
+import { upload } from './diet.js';
 
 export const CELLS = [0, 0.018, 0.045, 0.11, 0.22]; // size of the details left out per level (m)
 const CACHE = new WeakMap(), MIN = 600; // (corners: smaller meshes are not worth it)
@@ -14,11 +15,19 @@ const SOFT = new Set(['position', 'normal', 'uv', 'uv1', 'uv2', 'color', 'tangen
 function table(n) { let s = 16; while (s < n * 2) s *= 2; return new Int32Array(s).fill(-1); }
 
 // { g: geometry to draw, r: [[start, count] per level] } or null
+// (unit 0: only if it is there already)
 export function drawGeo(geo, unit = 1) {
-  let L = CACHE.get(geo); if (L !== undefined) return L; L = null;
+  let L = CACHE.get(geo); if (L !== undefined || !unit) return L; L = null;
   const A = geo.attributes, P = A.position, names = Object.keys(A);
-  if (P && P.count >= MIN && !geo.isInstancedBufferGeometry && !Object.keys(geo.morphAttributes).length && (geo.groups || []).length < 2 && names.every(k => A[k].isBufferAttribute && A[k].count === P.count)) L = build(geo, A, P, names, unit);
+  if (P && P.count >= MIN && !geo.isInstancedBufferGeometry && !Object.keys(geo.morphAttributes).length && (geo.groups || []).length < 2 && names.every(k => A[k].isBufferAttribute && A[k].count === P.count)) { L = build(geo, A, P, names, unit); upload(L.g, () => build(geo, geo.attributes, geo.attributes.position, names, unit).g); }
   CACHE.set(geo, L); return L;
+}
+// the same with its arrays at hand, for whoever wants to look at the corners (the upper one's go to the graphics card)
+export function freshGeo(geo) { const A = geo.attributes, P = A.position; return P.count >= MIN && Object.keys(A).every(k => A[k].isBufferAttribute && A[k].count === P.count) ? build(geo, A, P, Object.keys(A), 1) : null; }
+// a geometry made only to be drawn (partbatch.js): just the lighter one is kept; make() works the full one out again
+export function drawOnly(make) {
+  const geo = make(), A = geo.attributes, names = Object.keys(A); if (A.position.count < MIN || !names.every(k => A[k].count === A.position.count)) return geo;
+  const L = build(geo, A, A.position, names, 1); upload(L.g, () => { const q = make(); return build(q, q.attributes, q.attributes.position, names, 1).g; }); L.g.setDrawRange(...L.r[0]); CACHE.set(L.g, L); return L.g;
 }
 
 // how large the loose piece is that every corner belongs to (a bolt, a handle, a plate): pieces hang together where corners share a place

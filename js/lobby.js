@@ -25,7 +25,10 @@ function floorTex() {
     g.save(); g.translate(px(0), pz(10.6)); g.fillStyle = 'rgba(226,226,216,.5)'; g.font = `700 ${1.7 * k}px "Barlow Condensed", sans-serif`; g.textAlign = 'center'; g.fillText('BAY 17', 0, 0); g.restore();
     for (let i = 0; i < 26; i++) { const x = px((r() - 0.5) * 22), y = pz((r() - 0.5) * 40), q = 5 + r() * 26, a = g.createRadialGradient(x, y, 0, x, y, q); a.addColorStop(0, 'rgba(12,12,12,.24)'); a.addColorStop(0.5, 'rgba(12,12,12,.13)'); a.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = a; g.beginPath(); g.ellipse(x, y, q, q * (0.5 + r() * 0.5), r() * 3, 0, 6.3); g.fill(); }
     // the sun through the panes: slanted patches with the shadow of the glazing bars
-    g.globalCompositeOperation = 'overlay'; g.filter = 'blur(2px)'; for (let b = 0; b < BAYS; b++) for (const q of [0, 1]) { const x = px(q ? 6 : -8), y = pz(-Z + (b + 0.5) * BAY - 1), pw = 5.4 * k / 5, ph = 5.6 * k / 4; g.save(); g.transform(1, 0.28, 0.12, 1, x, y); for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) { g.fillStyle = 'rgba(255,240,205,.72)'; g.fillRect(i * pw + 2, (j - 2) * ph + 2, pw - 4, ph - 4); } g.restore(); } g.filter = 'none'; g.globalCompositeOperation = 'source-over';
+    // (all patches on a sheet of their own that is blurred and laid over once: blurring each of the 240 took seconds)
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const o = c.getContext('2d'); o.fillStyle = 'rgba(255,240,205,.72)';
+    for (let b = 0; b < BAYS; b++) for (const q of [0, 1]) { const x = px(q ? 6 : -8), y = pz(-Z + (b + 0.5) * BAY - 1), pw = 5.4 * k / 5, ph = 5.6 * k / 4; o.save(); o.transform(1, 0.28, 0.12, 1, x, y); for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) o.fillRect(i * pw + 2, (j - 2) * ph + 2, pw - 4, ph - 4); o.restore(); }
+    g.globalCompositeOperation = 'overlay'; g.filter = 'blur(2px)'; g.drawImage(c, 0, 0); g.filter = 'none'; g.globalCompositeOperation = 'source-over';
     // darker along the walls
     for (const [x0, y0, x1, y1] of [[0, 0, 60, 0], [w, 0, w - 60, 0], [0, 0, 0, 60], [0, h, 0, h - 60]]) { const a = g.createLinearGradient(x0, y0, x1, y1); a.addColorStop(0, 'rgba(8,9,10,.6)'); a.addColorStop(1, 'rgba(8,9,10,0)'); g.fillStyle = a; g.fillRect(0, 0, w, h); }
   });

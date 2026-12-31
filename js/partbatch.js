@@ -5,6 +5,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
+import { drawOnly } from './lod.js';
+
 const MAX = 48, OFF = 7; // parts per tank; the layer of the parts drawn by their batch
 const PARS = `attribute vec4 aWh; attribute float aPi; uniform vec4 uPp[${MAX}];
 vec2 ptRot(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }\n`; // (y, z) about x by a
@@ -15,7 +17,8 @@ const POS = `
   r.yz = ptRot(r.yz, q.z); if (q.w != 0.0) r.zx = ptRot(r.zx, q.w); transformed = c + r; transformed.yz += q.xy; } }`;
 
 // the merged geometry of a model's parts, per material: [{ geo, mat, mi, shadow }]
-function build(model, keys) {
+function build(model, keys) { return group(model, keys).map((e, i) => ({ geo: drawOnly(() => mergeGeometries(group(model, keys)[i].gs)), mat: e.mat, mi: e.mi, shadow: e.shadow })); }
+function group(model, keys) {
   const by = new Map();
   keys.forEach((key, pi) => {
     const P = model.parts[key], wh = key.startsWith('wheel') && P.pivot ? [P.pivot.y, P.pivot.z, P.rad || 0.4, P.pivot.x] : [0, 0, 0, 0];
@@ -27,7 +30,7 @@ function build(model, keys) {
       g.setAttribute('aWh', new THREE.BufferAttribute(w, 4)); g.setAttribute('aPi', new THREE.BufferAttribute(id, 1)); e.gs.push(g);
     }
   });
-  return [...by.values()].map(e => ({ geo: mergeGeometries(e.gs), mat: e.mat, mi: e.mi, shadow: e.shadow }));
+  return [...by.values()];
 }
 const DEPTH = new WeakMap(); // uniform array -> its shadow material
 

@@ -4,7 +4,7 @@
 // The chain is worked out on the processor (a hundred points or so); the phone's graphics chip places the links from a small
 // texture with every point's position, direction and sideways axis, so the thousands of corners never have to be moved here.
 import * as THREE from 'three';
-import { drawGeo } from './lod.js';
+import { freshGeo } from './lod.js';
 
 const BEND = [0, 0, 1.7, 2.2, 2.4]; // least distance of points 2, 3, 4 links apart, in links
 const G = 9.81, BIND = new WeakMap(); // model -> { L, R }
@@ -48,7 +48,7 @@ export function bindTrack(tank, side) {
     const N = l.length; B.N = N; const nx = M.get(l[0].nx); B.flow = nx ? (nx.i === N - 1 ? -1 : 1) : 0;
     B.loop = l.map((q, i) => { const p = l[(i + N - 1) % N]; return [(q.z + p.z) / 2, (q.y + p.y) / 2]; });
     for (const { geo } of P.geos) {
-      const D = drawGeo(geo), g = D ? D.g : geo, A = g.attributes, n = A.position.count, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), aC = new Float32Array(n * 2);
+      const D = freshGeo(geo), g = D ? D.g : geo, A = g.attributes, n = A.position.count, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), aC = new Float32Array(n * 2);
       for (let i = 0; i < n; i++) { const q = M.get(key(A._lc0, i)), tz = Math.cos(q.a) * q.d, ty = Math.sin(q.a) * q.d, z = A.position.getZ(i) - q.z, y = A.position.getY(i) - q.y, nz = A.normal.getZ(i), ny = A.normal.getY(i), d = -z * ty + y * tz;
         pos.set([(A.position.getX(i) - xc) * S, d * S, (z * tz + y * ty) * S], i * 3); nor.set([A.normal.getX(i), -nz * ty + ny * tz, nz * tz + ny * ty], i * 3); aC[i * 2] = q.i + 0.5; B.out = Math.max(B.out, -d * S); B.inn = Math.max(B.inn, d * S); }
       const q = geoOf(g, pos, nor, aC, A); if (D) q.setDrawRange(...D.r[0]); parts.push(q);
@@ -97,10 +97,12 @@ function chainMeshes(B, group, steel) {
     const o = new THREE.Mesh(g, m); o.castShadow = o.receiveShadow = true; o.frustumCulled = false; o.customDepthMaterial = depth; o.userData.extra = true; obj.add(o); });
   return { obj, U, data, tex, dispose() { tex.dispose(); depth.dispose(); obj.traverse(o => { if (o.isMesh) o.material.dispose(); }); } };
 }
+// the model is let go (main.js dropModels): so are its links
+export function dropTrack(model) { const C = BIND.get(model); if (!C) return; for (const s in C) if (C[s] && C[s].parts) for (const g of C[s].parts) g.dispose(); BIND.delete(model); }
 // one for the shader warm-up (warm.js): lying straight
 export function chainSample(tank, side, steel) {
   const g = tank.tracks[side] && tank.tracks[side].g, B = g && bindTrack(tank, side); if (!B) return null; const c = chainMeshes(B, g, steel);
-  for (let i = 0; i <= B.N; i++) { c.data.set([0, 0, i * B.h, 0], i * 4); c.data.set([0, 0, 1, 0], (B.N + 1 + i) * 4); c.data.set([1, 0, 0, 0], ((B.N + 1) * 2 + i) * 4); } return c.obj.children;
+  for (let i = 0; i <= B.N; i++) { c.data.set([0, 0, i * B.h, 0], i * 4); c.data.set([0, 0, 1, 0], (B.N + 1 + i) * 4); c.data.set([1, 0, 0, 0], ((B.N + 1) * 2 + i) * 4); } c.obj.children.tex = c.tex; return c.obj.children;
 }
 
 const _m = new THREE.Matrix4(), _n = new THREE.Vector3(), _c = new THREE.Vector3();

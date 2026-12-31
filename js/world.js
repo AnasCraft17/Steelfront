@@ -786,7 +786,7 @@ export class World {
   raycast(p0, p1, ignoreSmall = false, noTrees = false) {
     const d = tmpD.subVectors(p1, p0); const L = d.length(); if (L < 1e-6) return null; d.divideScalar(L);
     let best = null, bt = L;
-    const seen = new Set();
+    const seen = SEEN; seen.clear();
     const steps = Math.ceil(L / (HC * 0.5));
     for (let s = 0; s <= steps; s++) {
       const t = Math.min(L, s * HC * 0.5); const x = p0.x + d.x * t, z = p0.z + d.z * t;
@@ -1189,12 +1189,14 @@ const CAR_CAB = new THREE.BoxGeometry(1.6, 0.6, 2.2); CAR_CAB.translate(0, 1.35,
 const CAR_WHEEL = new THREE.CylinderGeometry(0.33, 0.33, 0.25, 10); CAR_WHEEL.rotateZ(Math.PI / 2);
 const WHEEL_MAT = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.9 });
 
+const SEEN = new Set(); // the cells a ray has looked at
+// (asked for thousands of times a second: nothing is allocated unless the box is hit)
 export function rayAABB(o, d, x0, y0, z0, x1, y1, z1, tmax) {
   let tmin = 0, t1 = tmax, nAxis = -1, nSign = 0;
-  const lo = [x0, y0, z0], hi = [x1, y1, z1], oo = [o.x, o.y, o.z], dd = [d.x, d.y, d.z];
   for (let a = 0; a < 3; a++) {
-    if (Math.abs(dd[a]) < 1e-9) { if (oo[a] < lo[a] || oo[a] > hi[a]) return null; continue; }
-    let ta = (lo[a] - oo[a]) / dd[a], tb = (hi[a] - oo[a]) / dd[a], s = -1;
+    const p = a === 0 ? o.x : a === 1 ? o.y : o.z, v = a === 0 ? d.x : a === 1 ? d.y : d.z, lo = a === 0 ? x0 : a === 1 ? y0 : z0, hi = a === 0 ? x1 : a === 1 ? y1 : z1;
+    if (Math.abs(v) < 1e-9) { if (p < lo || p > hi) return null; continue; }
+    let ta = (lo - p) / v, tb = (hi - p) / v, s = -1;
     if (ta > tb) { const t = ta; ta = tb; tb = t; s = 1; }
     if (ta > tmin) { tmin = ta; nAxis = a; nSign = s; }
     if (tb < t1) t1 = tb;

@@ -55,7 +55,8 @@ import { crewInner, setCrewModels, setCrewTex } from './crew.js';
 import { DroneLook, Grass, PostFX, terrainDataTexture, clearGrass } from './gfx.js';
 import { ViewCull } from './cull.js';
 import { Warm } from './warm.js';
-import { TankLod } from './lod.js';
+import { TankLod, drawGeo } from './lod.js';
+import { dropTrack } from './trackstrip.js';
 import { CullViz } from './cullviz.js';
 import { N as TN, CELL } from './terrain.js';
 import { cmdOut, cmdAlive, NEAR0, CMD_NEAR, FAR0, CMD_FAR } from './hatch.js';
@@ -76,7 +77,9 @@ import { CLASSES, classOf, classOfBp, classTabs, foesOf } from './classes.js';
 import { PACK } from './pack.js';
 import { toggleLift } from './liftwheels.js';
 import { riding, steerMis, misCamera, toggleMisCam } from './misview.js';
-import { builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, OWNED, bpSlot, plainM1, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
+import { roster, rest, lost, upload } from './diet.js';
+import { detect, rosterSize } from './device.js';
+import { forgetModel, builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, OWNED, bpSlot, plainM1, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
 import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
@@ -136,7 +139,7 @@ class Game {
     progress(0.05, 'Menyiapkan renderer…');
     const canvas = $('gl');
     installLux(); installLite(); setLite(!CFG.gfx.post); installAtmosphere(); // soft shadows, height fog, sun in-scatter, colour grade (shader chunks, before any material compiles)
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !!CFG.gfx.aa, powerPreference: 'high-performance' });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !!CFG.gfx.aa, powerPreference: 'high-performance' }); this.device = detect(this.renderer);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.55;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -155,7 +158,8 @@ class Game {
     await nextFrame();
     progress(0.12, LAYOUT ? (LAYOUT.WILD ? 'Membangun medan Danau pinus…' : 'Membangun medan Kota mati…') : 'Membangun medan 3,2 km…'); await nextFrame();
     this.terrain = new Terrain();
-    this.terrainMesh = this.terrain.buildMesh(CFG.gfx.terrainStep, CFG.gfx.texture); this.scene.add(this.terrainMesh); still(this.terrainMesh);
+    { const st = CFG.gfx.terrainStep, m = this.terrainMesh = this.terrain.buildMesh(st, CFG.gfx.texture), again = { m: null }; m.children.forEach((o, i) => upload(o.geometry, () => { if (!again.m) { again.m = this.terrain.buildMesh(st, CFG.gfx.texture); setTimeout(() => { again.m = null; }); } return again.m.children[i].geometry; })); } this.scene.add(this.terrainMesh);
+    canvas.addEventListener('webglcontextrestored', () => { lost(); this.envDirty = true; if (this.running) this.setPaused(true); }); still(this.terrainMesh);
     this.roads = buildRoads(this.terrain, this.scene, CFG.gfx.terrainStep);
     this.water = makeWater(); this.scene.add(this.water); still(this.scene.children.find(o => o.name === 'roads'));
     this.terrainData = terrainDataTexture(this.terrain, TN, 0); this.water.material.userData.u.uData.value = this.terrainData; this.mirror = new PlanarReflection(WATER_Y);
@@ -181,7 +185,7 @@ class Game {
     try { const r = await fetch('assets/models/buildings.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.world.addModelBuildings(gl); }
     catch (e) { console.warn('model buildings', e); }
     try { const r = await fetch('assets/models/crew.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); setCrewModels(gl);
-      const T = await Promise.all(['c', 'n', 'r'].map(k => new THREE.TextureLoader().loadAsync(`assets/models/crew_${k}.webp`))), big = CFG.preset !== 'Low'; T.forEach((t, i) => { t.flipY = false; t.colorSpace = i ? THREE.NoColorSpace : THREE.SRGBColorSpace; if (!big && t.image.width > 1024) { const c = document.createElement('canvas'); c.width = c.height = 1024; c.getContext('2d').drawImage(t.image, 0, 0, 1024, 1024); t.image = c; } t.anisotropy = 4; t.needsUpdate = true; }); setCrewTex(...T); } catch (e) { console.warn('crew model', e); }
+      const T = await Promise.all(['c', 'n', 'r'].map(k => new THREE.TextureLoader().loadAsync(`assets/models/crew_${k}.webp`))), big = CFG.gfx.texture > 1 || CFG.preset !== 'Low' && CFG.preset !== 'Very Low'; T.forEach((t, i) => { t.flipY = false; t.colorSpace = i ? THREE.NoColorSpace : THREE.SRGBColorSpace; if (!big && t.image.width > 1024) { const c = document.createElement('canvas'); c.width = c.height = 1024; c.getContext('2d').drawImage(t.image, 0, 0, 1024, 1024); t.image = c; } t.anisotropy = 4; t.needsUpdate = true; }); setCrewTex(...T); } catch (e) { console.warn('crew model', e); }
     try { const r = await fetch('assets/models/cars.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.world.setCarModels(gl); }
     catch (e) { console.warn('car models', e); }
     try { const r = await fetch('assets/models/uaz.glb'); const buf = await r.arrayBuffer(); const gl = await new Promise((res, rej) => new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parse(buf, '', res, rej)); this.vehicles.setJeepModel(gl); }
@@ -624,7 +628,7 @@ class Game {
   foeTypes() { return Object.keys(BP_PRESETS).filter(k => !NO_AI.includes(k)); }
   hasWaves(mode, idx = 0) { return mode === 'survival' || mode === 'rescue' || mode === 'coop' || mode === 'b10' || mode === 'pvp10' || (mode === 'campaign' && !!(MISSIONS[idx] && MISSIONS[idx].waves)); }
   async prepare(mode, idx) {
-    const l = this.hasWaves(mode, idx) ? [...(mode === 'rescue' ? ['bergepz4', 'sdkfz9'] : []), ...this.foeTypes()].filter(id => !this.readyTypes.has(id)) : []; if (!l.length) return;
+    const l = this.hasWaves(mode, idx) ? [...(mode === 'rescue' ? ['bergepz4', 'sdkfz9'] : []), ...this.newRoster()].filter(id => id !== 'b' && !this.readyTypes.has(id)) : (this.newRoster(), []); if (!l.length) return;
     const el = $('boot'); el.classList.remove('hidden');
     for (let i = 0; i < l.length; i++) { progress((i + 0.5) / l.length * 0.99, 'Menyiapkan kendaraan tempur…'); await nextFrame(); this.readyModel(l[i]); }
     el.classList.add('hidden');
@@ -643,6 +647,18 @@ class Game {
     else if (g.do === 'join') { this.showScreen('scrMP'); if (!g.lan && !g.online) $('mpRoom').value = g.args[1] || ''; this.joinCoop(g.lan ? new AndroidLan() : g.online ? new Online() : new WsRelay(), ...g.args); }
   }
   drawMaps() { for (const id of ['selMap', 'mpMap']) { const el = $(id); if (!el.options.length) el.innerHTML = MAPS.map(m => `<option value="${m.id}">${m.name}</option>`).join(''); el.value = wanted(); el.onchange = () => { choose(el.value); this.drawMaps(); }; } $('mapNote').textContent = MAPS.find(m => m.id === wanted()).desc; }
+  // the types the AI drives in this battle: a random part of all of its class (another one every time), so that a phone holds a dozen or two models
+  // instead of all of them; the models no battle needs any more are let go
+  newRoster() {
+    const cls = classOfBp(CFG.useBp ? CFG.bp : null), of = c => foesOf(c, ['m1', ...this.foeTypes()]).map(k => k === 'm1' ? 'b' : k);
+    this.roster = roster(of(cls), rosterSize()); for (const c in CLASSES) if (c !== cls) this.roster.push(...roster(of(c), 4)); // (should the player change to a vehicle of another class during the battle)
+    this.dropModels(this.roster); return this.roster;
+  }
+  dropModels(keep) {
+    const C = this._presetMdl || {}; for (const id in C) { const M = C[id].mdl; if (keep.includes(id) || [...this.tanks, this.menuTank, this.gTank].some(t => t && t.model === M)) continue;
+      if (this.warm) this.warm.keep = []; forgetModel(M); this.readyTypes.delete(id); delete C[id];
+      const off = g => { const L = drawGeo(g, 0); if (L) L.g.dispose(); g.dispose(); }; for (const k in M.parts) for (const { geo } of M.parts[k].geos) off(geo); if (M._batch) for (const l of M._batch.values()) for (const { geo } of l) off(geo); dropTrack(M); }
+  }
   // builds a type with all that is worked out on first use (how far its gun can dip); each: is given the vehicle before it goes again
   readyModel(id, each) {
     const at = this.player || this.menuTank, p = at ? at.pos : { x: 60, z: 40 }, t = this.spawnTank({ team: 1, x: p.x, z: p.z, yaw: 0, camo: 'enemy', model: 'c', preset: id, puppet: true, load: { APFSDS: 1 } });
@@ -665,7 +681,8 @@ class Game {
   // the AI's vehicles: every type of that class the workshop offers (its preset designs), the standard tank being a modern one
   enemyType() {
     const ids = foesOf(this.battleClass(), ['m1', ...this.foeTypes()]).map(k => k === 'm1' ? 'b' : k); // (the AI fights in the line of sight: no artillery)
-    return ids[Math.floor(Math.random() * ids.length)];
+    let l = this.roster ? ids.filter(k => this.roster.includes(k)) : []; if (!l.length) { l = roster(ids, 4); this.roster = [...(this.roster || []), ...l]; } // (the player has changed to a vehicle of the other class)
+    return l[Math.floor(Math.random() * l.length)];
   }
   addEnemy(x, z, yaw, opts = {}) {
     const kind = opts.preset || this.enemyType(), pre = kind !== 'b' && BP_PRESETS[kind] ? kind : null;
@@ -692,7 +709,7 @@ class Game {
     if (CI) { hour = CI.hour; weather = CI.weather; this.diff = CI.diff; this.cycle = false; }
     this.briefed = false; this.waveDefs = null; this.pvpState = null;
     this.setWeather(weather); this.setTime(hour);
-    this.clearTanks();
+    this.clearTanks(); if (this.gScene) rest(this.gScene); // (the hall is not seen during a battle)
     this.stats = { shots: 0, hits: 0, pens: 0, kills: 0 }; this.wave = 0; this.waveT = 0; this.ended = false; this.respawnT = 0; this.lasedRange = 0;
     let ps = LAYOUT ? [...LAYOUT.START.free, -Math.PI / 2] : [60, 40, 0];
     if (mode === 'training') ps = [330, 520, -Math.PI / 2];
@@ -738,7 +755,7 @@ class Game {
     this.hideScreens(); $('hud').classList.remove('hidden'); $('ctl').classList.remove('hidden'); $('garageUI').classList.add('hidden');
     this.input.setTouchVisible(this.coarse); this.input.enabled = true;
     this.running = true; this.paused = false; this.inGarage = false;
-    (this.warm || (this.warm = new Warm(this))).start(); // everything that turns up during the battle is prepared now (see warm.js)
+    (this.warm || (this.warm = new Warm(this))).start(); if (this.roster) this.dropModels(this.roster); // everything that turns up during the battle is prepared now (see warm.js)
     if (this.hitCam) this.hitCam.warm(this.renderer); // pre-compile its shaders: no freeze on the first hit
     if (mode === 'training') this.msg('Sight · Bidik · Tembak (jarak diukur otomatis)', 3);
     // mode name: shown at the start, then fades out by itself
@@ -1747,6 +1764,7 @@ class Game {
   frame(now) {
     const lim = CFG.gfx.fps; const el = (now - this.last) / 1000;
     if (lim && el < 1 / lim - 0.002) return;
+    if (this.paused && this.running && !this.inGarage && !this.coop.active && el < 0.08) return; // nothing moves behind the pause menu: a dozen pictures a second save the battery
     this.last = now;
     const dt = Math.min(0.05, el); this.dtLast = dt;
     if (this.tankLod) this.tankLod.gov.tick(el, this.running && !this.paused && !this.inGarage);

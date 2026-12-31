@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { AI } from './ai.js';
 import { riverSide } from './terrain.js';
 import { NO_AI, PRESETS } from './builder.js';
-import { foesOf } from './classes.js';
 const WRECKS = ['pz4j', 'tiger1', 'stug3g', 'panther', 'pz3n'], WAVES = [[0.05, 2], [0.32, 2], [0.62, 3]], TOUGH = 4, V = (x, z) => new THREE.Vector3(x, 0, z);
 export class Rescue {
   constructor(g, bases) {
@@ -25,7 +24,7 @@ export class Rescue {
     if (own) this.tug = P; else { const f = V(this.dir.x, this.dir.z), p = { x: w.pos.x + f.x * 13, z: w.pos.z + f.z * 13 }, t = this.tug = this.friend(kinds[0], p, 'Derek'); t.tough = TOUGH; const ai = this.ai = new AI(g, t, { passive: true, home: V(this.h.x, this.h.z) }); ai.hold = true; ai.vmax = 5; t.ai = ai; g.ais.push(ai); }
     // the other one waits at the base, its crane up beside an engine
     const q = this.spot(this.D + 16, -16), b = this.second = this.friend(kinds[1], q, 'Derek markas'); b.tough = TOUGH; b.rc.want = true; const A = b.rc.A, side = 1, z = A.kind === 'sdkfz9' ? -0.2 : 0.4, pt = b.body.localToWorld(new THREE.Vector3(side * 3.4, 0, z).multiplyScalar(1 / 0.92)); this.engine = R.addLoad('engine', pt.x, pt.z, b.yaw);
-    const pal = foesOf(g.battleClass(), ['m1', ...g.foeTypes()].filter(k => !NO_AI.includes(k) || k === 'm1')); for (let i = 0; i < (own ? 2 : 1); i++) { const k = pal[Math.floor(Math.random() * pal.length)], t = this.friend(k === 'm1' ? null : k, this.spot(10, i ? 26 : -22), 'Sekutu'), ai = new AI(g, t, { skill: 1 }); ai.help = { t: this.tug, left: 1e9 }; t.ai = ai; g.ais.push(ai); }
+    const pal = (g.roster || ['b']).map(k => k === 'b' ? 'm1' : k); for (let i = 0; i < (own ? 2 : 1); i++) { const k = pal[Math.floor(Math.random() * pal.length)], t = this.friend(k === 'm1' ? null : k, this.spot(10, i ? 26 : -22), 'Sekutu'), ai = new AI(g, t, { skill: 1 }); ai.help = { t: this.tug, left: 1e9 }; t.ai = ai; g.ais.push(ai); }
     R.onHome = (t, o) => { if (o === this.wreck && t === this.tug) this.home(); };
     if (own) g.msg('Mundurkan ekor kendaraan ke tank rusak, lalu Kaitkan kabel dan tarik ke markas', 6); else { R.hitch(this.tug, w, 1); g.msg('Lindungi kendaraan derek sampai ke markas', 5); }
   }
