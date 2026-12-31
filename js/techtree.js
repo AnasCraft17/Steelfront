@@ -33,14 +33,9 @@ export class TechTree {
     }
     map.replaceChildren(box); this.pics(pics); this.side();
   }
-  // the pictures: the ones made before at once, the others one at a time so that the page opens without a wait
-  pics(L) {
-    const C = this.g._pics, id = this.run = {}, late = [];
-    for (const [v, e] of L) { const o = C && C.get(v.id); if (o) e.replaceChildren(copy(o.cv)); late.push([v, e]); }
-    const next = () => { const q = late.shift(); if (!q || this.run !== id || !this.open) return; try { q[1].replaceChildren(copy(this.g.tankPic(q[0]))); } catch (e) { console.warn('picture of ' + q[0].id, e); } if (this.sel === q[0].id) this.sidePic(); setTimeout(next, 30); };
-    setTimeout(next, 60);
-  }
-  sidePic() { const o = this.g._pics && this.g._pics.get(this.sel), e = $('techSide').querySelector('.pic'); if (o && e) e.replaceChildren(copy(o.cv)); }
+  // the pictures: all at once, those in the player's own paint follow one at a time where they are not there yet (tankpics.js)
+  pics(L) { const id = this.run = {}, w = v => v.id === this.sel ? 0 : v.on ? 1 : stateOf(CFG, v.id) === 'own' ? 2 : 3; L.sort((a, b) => w(a[0]) - w(b[0])); /* (the player's own first) */ this.g.pics.fill(L, () => this.run === id && this.open, k => { if (k === this.sel) this.sidePic(); }); }
+  sidePic() { this.g.pics.put(this.V[this.sel], $('techSide').querySelector('.pic')); }
   // the figures of the vehicle as it comes, from its blueprint
   fact(id) {
     if (this.facts.has(id)) return this.facts.get(id); let l = [];
@@ -52,7 +47,7 @@ export class TechTree {
   }
   side() {
     const n = NODES[this.sel], v = this.V[n.id], st = stateOf(CFG, n.id), S = $('techSide'), tb = el('div', 'facts'), act = el('div', 'act');
-    for (const [k, t] of this.fact(n.id)) tb.append(el('span', '', k), el('b', '', t));
+    const fill = () => { for (const [k, t] of this.fact(n.id)) tb.append(el('span', '', k), el('b', '', t)); }; if (this.facts.has(n.id)) fill(); else setTimeout(() => { if (this.open && tb.isConnected) fill(); }, 40); // (worked out from its blueprint: after the page stands)
     const btn = (t, fn, pri) => { const b = el('button', 'mbtn' + (pri ? ' pri' : ''), t); if (fn) b.onclick = fn; else b.disabled = true; act.append(b); };
     if (st === 'own') { if (v.on) btn('Sedang dipakai'); else btn('Pakai kendaraan ini', () => this.use(n.id), true); btn('Buka garasi', () => { if (!v.on) this.use(n.id); this.g.openGarage(); }); }
     else {
@@ -68,5 +63,3 @@ export class TechTree {
   }
   use(id) { this.g.pickVehicle(id); save(); this.g.audio.click(); this.V = Object.fromEntries(this.g.allTanks().map(v => [v.id, v])); this.draw(); }
 }
-// (a canvas can only hang in one place, and the garage has these too)
-function copy(cv) { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); return c; }

@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 206, title: "Gambar kendaraan langsung muncul", items: [
+    "Tech tree, garasi, dan pilihan ganti kendaraan: semua gambar langsung ada saat dibuka.",
+    "Gambar dengan cat Anda sendiri dibuat menyusul satu per satu, lalu disimpan di HP untuk lain kali.",
+    "Gambar kendaraan kini lebih besar dan roketnya tidak terpotong.",
+  ] },
   { id: 205, title: "Game jauh lebih ringan, gambar tetap sama", items: [
     "Memori saat bertempur turun lebih dari separuh, jadi HP dengan RAM kecil lebih jarang menutup game.",
     "Pertempuran besar mulai lebih cepat, dan sentakan di tengah pertempuran jauh berkurang.",

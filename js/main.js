@@ -61,6 +61,7 @@ import { CullViz } from './cullviz.js';
 import { N as TN, CELL } from './terrain.js';
 import { cmdOut, cmdAlive, NEAR0, CMD_NEAR, FAR0, CMD_FAR } from './hatch.js';
 import { CHANGES, unseen } from './changelog.js';
+import { TankPics } from './tankpics.js';
 import { LANGS, setLang } from './i18n.js';
 import { pickLang } from './langpick.js';
 import { readNotes } from './relnotes.js';
@@ -135,7 +136,7 @@ class Game {
     this.hour = 13; this.cycle = false; this.weather = 'clear'; this.diff = 1; this.dtLast = 1 / 60;
   }
   async boot() {
-    this.readyTypes = new Set();
+    this.readyTypes = new Set(); this.pics = new TankPics(this);
     progress(0.05, 'Menyiapkan renderer…');
     const canvas = $('gl');
     installLux(); installLite(); setLite(!CFG.gfx.post); installAtmosphere(); // soft shadows, height fog, sun in-scatter, colour grade (shader chunks, before any material compiles)
@@ -214,6 +215,7 @@ class Game {
     progress(1, 'Siap'); if (window.__intro) { window.__introReady(); await window.__intro; } // the opening video still plays over the loading screen
     $('boot').classList.add('hidden');
     this.showScreen('scrMain'); this.audio.bgm('menu'); pickLang(l => { $('selLang').value = $('mainLang').value = l; this.showNotes && this.showNotes(); });
+    setTimeout(() => this.pics.load(this.allTanks().map(v => v.id)), 200);
     for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => this.audio.resume(), { once: true }); // browsers start audio on the first touch
     this.last = performance.now();
     this.renderer.setAnimationLoop(t => this.frame(t)); this.resumeOnMap();
@@ -1475,12 +1477,15 @@ class Game {
     const t = new Tank({ ...this, scene: S, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, mdl, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, rack: CFG.rack });
     t.yaw = 0; t.restGun(); t.sync(); S.add(t.root); t.root.updateMatrixWorld(true);
     // from the front left, as close as the whole vehicle still fits
-    const w = Math.min(400, src.width, Math.floor(src.height / 0.52)), h = Math.floor(w * 0.52), bb = new THREE.Box3().setFromObject(t.root), c = bb.getCenter(new THREE.Vector3()), cam = new THREE.PerspectiveCamera(24, w / h, 0.5, 200), q = new THREE.Vector3();
+    const w = Math.min(this.picW || 400, src.width, Math.floor(src.height / 0.52)), h = Math.floor(w * 0.52), bb = new THREE.Box3().setFromObject(t.root), c = bb.getCenter(new THREE.Vector3()), cam = new THREE.PerspectiveCamera(24, w / h, 0.5, 200), q = new THREE.Vector3();
     const pts = []; t.root.traverse(o => { const P = o.isMesh && !o.isInstancedMesh && o.visible && o.geometry.attributes.position; if (P) for (let i = 0, n = Math.max(1, P.count / 400 | 0); i < P.count; i += n) pts.push(new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld)); });
-    let d = 30; const tan = Math.tan(cam.fov * Math.PI / 360);
+    if (t.rocketMesh) { const I = t.rocketMesh, P = I.geometry.attributes.position, X = new THREE.Matrix4(); for (let k = 0; k < I.instanceMatrix.count; k++) { I.getMatrixAt(k, X); X.premultiply(I.matrixWorld); for (let i = 0, n = Math.max(1, P.count / 100 | 0); i < P.count; i += n) pts.push(new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(X)); } } // (rockets on their rails)
+    const ys = new Float32Array(pts.length); let d = 30; const tan = Math.tan(cam.fov * Math.PI / 360);
     for (let k = 0; k < 6; k++) { // centre on what is seen of it and come closer
-      cam.position.set(c.x + d * 0.72, c.y + d * 0.24, c.z + d * 0.65); cam.lookAt(c); cam.updateMatrixWorld(); let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
-      for (const v of pts) { q.copy(v).project(cam); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+      cam.position.set(c.x + d * 0.72, c.y + d * 0.24, c.z + d * 0.65); cam.lookAt(c); cam.updateMatrixWorld(); let x0 = 9, x1 = -9, y0 = 9, y1 = -9, j = 0;
+      for (const v of pts) { q.copy(v).project(cam); x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); ys[j++] = q.y; }
+      y1 = ys.reduce((a, b) => Math.max(a, b), -9); const top = Float32Array.from(ys).sort()[Math.floor(j * 0.993)]; const bins = new Set(); j = 0; for (const v of pts) if (ys[j++] > top) bins.add(Math.floor((q.copy(v).project(cam).x - x0) / (x1 - x0) * 40));
+      if (bins.size <= 6) y1 = top; // (the tips of whip aerials, a few columns of forty, may stick out of the picture; a rack of rockets not)
       c.addScaledVector(q.setFromMatrixColumn(cam.matrixWorld, 0), (x0 + x1) / 2 * d * tan * cam.aspect).addScaledVector(q.setFromMatrixColumn(cam.matrixWorld, 1), (y0 + y1) / 2 * d * tan);
       d *= Math.max(x1 - x0, y1 - y0) / 2 / 0.93;
     }
@@ -1496,8 +1501,7 @@ class Game {
   }
   // the pictures on the garage's vehicle buttons: the last ones at once, new ones (one a frame) once the paint has been left alone for a moment
   garagePics() {
-    this.gPicL = this.ownTanks().map(v => [v, document.querySelector(`#modelChips [data-m="${v.id}"] .pic`)]).filter(q => q[1]); this.gPicT = 0;
-    for (const [v, e] of this.gPicL) { const o = this._pics && this._pics.get(v.id); if (o) { if (o.cv.parentNode !== e) e.replaceChildren(o.cv); this.gPicT = 0.6; } }
+    this.gPicL = this.ownTanks().map(v => [v, document.querySelector(`#modelChips [data-m="${v.id}"] .pic`)]).filter(q => q[1] && !this.pics.put(...q)); this.gPicT = 0.6;
   }
   m1Design() { const b = CFG.bp && CFG.bp.base === 'm1' ? CFG.bp : CFG.bp_m1; return b && !plainM1(b) ? b : null; } // the player's changed M1; null: the tank as it is
   pickVehicle(k) {
@@ -1562,7 +1566,7 @@ class Game {
     const L = this.ownTanks().map(v => { const b = btn(() => v.on ? this.closeSwitch() : this.switchTo(v.id), v.on), pic = el('span', ''), k = this.parked[v.id], n = v.on ? P.refills || 0 : k ? k.refills || 0 : 0; pic.className = 'pic';
       b.append(pic, el('b', v.name), el('small', v.on ? 'sedang dipakai' : k ? 'pernah dipakai: kondisi terakhir' : 'baru')); if (!this.sandboxMode) b.append(el('small', `isi ulang ${n}/${REFILLS}`)); pics.push([v, pic]); b.dataset.cls = v.cls; return b; }), cur = this.ownTanks().find(v => v.on);
     $('pick10X').onclick = () => this.closeSwitch(); $('pick10X').classList.remove('hidden'); $('pick10B').previousElementSibling._sel = null; classTabs($('pick10B'), L, cur ? cur.id : 'm1', cur ? cur.cls : 'modern'); p.classList.remove('spec', 'hidden'); this.swOpen = true; { const c = $('pick10B').querySelector('.pri'); c && c.scrollIntoView({ inline: 'center', block: 'nearest' }); }
-    const next = () => { const q = pics.shift(); if (!q || !this.swOpen) return; try { q[1].replaceChildren(this.tankPic(q[0])); } catch (e) { console.warn('picture of ' + q[0].id, e); } setTimeout(next, 30); }; setTimeout(next, 30);
+    this.pics.fill(pics, () => this.swOpen);
   }
   closeSwitch() { if (!this.swOpen) return; this.swOpen = false; $('pick10X').classList.add('hidden'); $('pick10').classList.add('hidden'); this.setPaused(false); this.last = performance.now(); }
   switchTo(id) {
@@ -1745,7 +1749,7 @@ class Game {
   // lobby: the main menu, the camera going slowly round the vehicle
   renderGarage(dt, lobby = false) {
     if (lobby) { this.garageScene(); if (this.gStale) { this.gStale = false; this.makeGTank(); this.gTank.applyCamo(CFG.camo); this.bushRebuild(); } this.menuT += dt * 0.08; }
-    if (!lobby && this.gPicL && this.gPicL.length && !this.wsOpen && (this.gPicT -= dt) <= 0) { const [v, e] = this.gPicL.shift(); try { const cv = this.tankPic(v); if (cv.parentNode !== e) e.replaceChildren(cv); } catch (x) { console.warn('picture of ' + v.id, x); } }
+    if (!lobby && this.gPicL && this.gPicL.length && !this.wsOpen && (this.gPicT -= dt) <= 0) { const [v, e] = this.gPicL.shift(); try { this.pics.draw(v, e); } catch (x) { console.warn('picture of ' + v.id, x); } }
     const c = lobby ? { yaw: this.menuT + 0.7, pitch: 0.17, dist: 12.4, pan: { x: 0, y: 0.2, z: 0 } } : this.gCam, cam = this.camera; this.gTank.turretYaw = this.gBushMode || this.wsOpen ? 0 : Math.sin(performance.now() / 3000) * Math.min(0.4, this.gTank.M.travLim || 9); this.gTank.steerAng = this.wsOpen && this.workshop.steerShow > performance.now() ? Math.sin((this.workshop.steerShow - performance.now()) / 7000 * Math.PI * 4) * 0.6 : 0; /* the steering just set is shown moving */ this.gTank.restGun(); this.gTank.sync();
     const tx = c.pan.x, ty = 1.4 + c.pan.y, tz = c.pan.z;
     cam.position.set(tx + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, ty + 0.2 + Math.sin(c.pitch) * c.dist, tz + Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist);

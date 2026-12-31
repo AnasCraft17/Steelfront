@@ -1,5 +1,9 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Gambar kendaraan langsung muncul", "Vehicle pictures appear at once", "Изображения машин появляются сразу"],
+  ["Tech tree, garasi, dan pilihan ganti kendaraan: semua gambar langsung ada saat dibuka.", "Tech tree, garage and vehicle change: all pictures are there as soon as you open them.", "Дерево техники, гараж и смена машины: все изображения есть сразу при открытии."],
+  ["Gambar dengan cat Anda sendiri dibuat menyusul satu per satu, lalu disimpan di HP untuk lain kali.", "Pictures in your own paint follow one by one and are kept on the phone for next time.", "Изображения в вашей окраске появляются по одной и сохраняются на телефоне."],
+  ["Gambar kendaraan kini lebih besar dan roketnya tidak terpotong.", "Vehicles fill their pictures better, and rockets are no longer cut off.", "Машины на изображениях крупнее, ракеты больше не обрезаются."],
   ["Game jauh lebih ringan, gambar tetap sama", "Much lighter game, same picture", "Игра намного легче, картинка та же"],
   ["Memori saat bertempur turun lebih dari separuh, jadi HP dengan RAM kecil lebih jarang menutup game.", "Battles need less than half the memory, so phones with little RAM close the game less often.", "В бою нужно менее половины прежней памяти: телефоны с малым объёмом ОЗУ реже закрывают игру."],
   ["Pertempuran besar mulai lebih cepat, dan sentakan di tengah pertempuran jauh berkurang.", "Big battles start sooner, with far fewer hitches during the fight.", "Большие бои начинаются быстрее, рывков в бою гораздо меньше."],

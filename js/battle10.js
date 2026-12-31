@@ -68,7 +68,7 @@ export class Battle10 {
       $('pick10T').textContent = `Pilih tank berikutnya · kesempatan tersisa ${this.lives}`;
       this.pics = [];
       const own = g.ownTanks(), cur = own.find(v => v.on) || own[0]; $('pick10B').previousElementSibling._sel = null; classTabs($('pick10B'), own.map(v => { const b = btn('', () => { g.pickVehicle(v.id); save(); this.pickT = 0; this.hide(); g.respawnT = Math.max(0.05, this.downT); }, v.on), el = (tag, txt) => { const e = document.createElement(tag); e.textContent = txt; return e; }, pic = el('span', '');
-        pic.className = 'pic'; b.append(pic, el('b', v.name), el('small', v.far ? 'mulai paling belakang' : '')); this.pics.push([v, pic]); b.dataset.cls = v.cls; return b; }), cur.id, cur.cls);
+        pic.className = 'pic'; b.append(pic, el('b', v.name), el('small', v.far ? 'mulai paling belakang' : '')); if (!g.pics.put(v, pic)) this.pics.push([v, pic]); b.dataset.cls = v.cls; return b; }), cur.id, cur.cls);
     } else {
       this.nextSpec(); noTabs($('pick10B')); $('pick10B').replaceChildren(btn('Tank berikutnya ▸', () => this.nextSpec()), btn('Menu utama', () => { this.hide(); g.endGame(); }));
     }
@@ -80,7 +80,7 @@ export class Battle10 {
   }
   update(dt) {
     const g = this.g; if (g.ended) return;
-    if (this.pics && this.pics.length) { const [v, e] = this.pics.shift(); try { e.replaceChildren(g.tankPic(v)); } catch (x) { console.warn('picture of ' + v.id, x); } } // one picture a frame
+    if (this.pics && this.pics.length) { const [v, e] = this.pics.shift(); try { g.pics.draw(v, e); } catch (x) { console.warn('picture of ' + v.id, x); } } // one picture a frame
     if (this.showIn > 0 && (this.showIn -= dt) <= 0) this.show();
     this.downT = Math.max(0, this.downT - dt);
     if (this.pickT > 0) { this.pickT -= dt; $('pick10N').textContent = `Otomatis dalam ${Math.max(0, Math.ceil(this.pickT))} detik`; if (this.pickT <= 0) { this.hide(); g.respawnT = 0.05; } } else $('pick10N').textContent = '';
