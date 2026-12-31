@@ -62,6 +62,7 @@ export const ENGINES = {
   midr: { name: 'Renault MIDR 06.20.45 (diesel, 320 hp)', kW: 239, rpm: 2500, t: 0.75, type: 'diesel', note: 'Diesel turbo 6 silinder Pindad Anoa.' },
   bf12: { name: 'Deutz BF12L513FC (diesel, 525 hp)', kW: 391, rpm: 2300, t: 1.15, type: 'diesel', note: 'Diesel V12 berpendingin udara G6 Rhino.' },
   white160: { name: 'White 160AX (bensin, 147 hp)', kW: 110, rpm: 3000, t: 0.5, type: 'petrol', note: 'Mesin 6 silinder half-track M3.' },
+  yamz238: { name: 'YaMZ-238V V8 (diesel, 240 hp)', kW: 176, rpm: 2100, t: 1.08, type: 'diesel', note: 'Diesel V8 pengangkut lapis baja MT-LB.' },
   c7: { name: 'Caterpillar C7 (diesel, 350 hp)', kW: 261, rpm: 2400, t: 0.6, type: 'diesel', note: 'Diesel 6 silinder kendaraan roda 8x8 ringan (Stryker).' },
   r975: { name: 'Continental R-975 radial (bensin, 400 hp)', kW: 298, rpm: 2400, t: 0.52, type: 'petrol', note: 'Mesin radial 9 silinder pesawat, di M4 dan M4A1 Sherman.' },
   gm6046: { name: 'GM 6046 (2x diesel 6-71, 410 hp)', kW: 306, rpm: 2100, t: 1.6, type: 'diesel', note: 'Dua mesin diesel truk digabung, di M4A2 Sherman.' },

@@ -22,6 +22,7 @@ import { IFVS } from './pack-ifv.js';
 import { TRACKED } from './pack-mbt.js';
 import { CARS } from './pack-car.js';
 import { LIGHT } from './pack-hmv.js';
+import { AIRDEF } from './pack-strela.js';
 export { PACK_WHEELS, packDisc, packEnd } from './packkit.js';
 const lerp = (a, b, u) => a + (b - a) * u, R3 = v => Math.round(v * 1000) / 1000;
 
@@ -47,7 +48,7 @@ function gearOf(p, G) {
 }
 const hullOf = (id, p, wheel) => ({ L: p.L, W: p.w, H: R3(p.yt - p.yb), clr: R3(p.yb), nose: 0.5, rnose: 0.5, ufA: 30, lfA: 30, urA: 10, lrA: 30, sideA: 0, spon: !wheel && !!p.spon, mat: 'rha', t: p.arm.hull, skirt: p.sk ? p.sk.t : 0, engFront: false, cab: id });
 export const PACK = {}, PACK_T = {}, PACK_PRESETS = {};
-for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...GERMAN3, ...GERMAN4, ...ALLIED, ...ALLIED2, ...SHERMANS, ...ALLIED3, ...RECOVERY, ...WHEELED, ...HALFTRACKS, ...GUNCARRIERS, ...RADIO, ...COLDWAR, ...IFVS, ...TRACKED, ...CARS, ...LIGHT, ...TANDEM })) {
+for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...GERMAN3, ...GERMAN4, ...ALLIED, ...ALLIED2, ...SHERMANS, ...ALLIED3, ...RECOVERY, ...WHEELED, ...HALFTRACKS, ...GUNCARRIERS, ...RADIO, ...COLDWAR, ...IFVS, ...TRACKED, ...CARS, ...LIGHT, ...AIRDEF, ...TANDEM })) {
   p.id = id; const px = p.px, { Z, Y } = conv(px), S = hullSec(px, p.sec), wheel = p.drive === 'wheel', sh = p.sq ? p.sq[0] : v => v, st = p.sq ? p.sq[1] : v => v; p.hs = S; p.surf = surface(S); p.hq = p.sq ? S.map(q => ({ ...q, p: q.p.map(([x, y]) => [x, sh(y)]) })) : S; // (sq: heights as drawn, for the hull and the turret, where the fittings are given in the real ones)
   const ys = p.hq.flatMap(q => q.p.map(v => v[1])); p.yb = Math.min(...ys); p.yt = Math.max(...ys); p.W = p.w; p.E = p.w / 2 + 0.04 + (wheel ? p.run.tw : p.gear.tw);
   if (wheel && p.run.ax) { p.run = { kit: 'none', fender: 'none', ...p.run, az: p.run.ax.map(a => Math.round(Z(a) / p.L * 1e4) / 1e4) }; delete p.run.ax; } const run = wheel ? p.run : gearOf(p, p.gear);

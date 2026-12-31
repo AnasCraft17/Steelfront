@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 217, title: "Strela-10 dengan empat rudal", items: [
+    "Strela-10: kendaraan rantai Soviet dengan empat wadah rudal di peluncur yang bisa berputar penuh. Tahan bidikan di sasaran sampai rudal mengenai.",
+    "Rudal keluar bergantian dari keempat wadah. Isi ulang cepat, tetapi daya tembusnya kecil (80 mm): pakai untuk kendaraan ringan dan sisi tank.",
+    "Pilihan roda jalan baru di Bengkel: \"Tipis berusuk silang (MT-LB)\".",
+  ] },
   { id: 216, title: "Humvee M1025 dengan pelontar granat", items: [
     "Humvee M1025: mobil 4x4 Amerika yang ringan dan cepat, dengan pelontar granat otomatis Mk 19 di atap. Tahan TEMBAK untuk menembak beruntun.",
     "Granat 40 mm lambat, melengkung, dan meledak saat kena. Kuat melawan kendaraan ringan dan pasukan, lemah melawan armor tebal.",

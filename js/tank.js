@@ -880,6 +880,7 @@ export { CAMOS };
 function frameChain(o) {
   const w = o.matrixWorld; for (const c of o.children) { if (c.isMesh || c.userData.still) continue; if (c.matrixAutoUpdate) c.updateMatrix(); c.matrixWorld.multiplyMatrices(w, c.matrix); if (c.children.length) frameChain(c); }
 }
+const OX = new THREE.Vector3();
 const _xp = new THREE.Vector3(), _xd = new THREE.Vector3();
 // the M1's turbine blows out through the grille across its tail
 const EXH_M1 = [-0.55, 0, 0.55].map(x => ({ p: new THREE.Vector3(x, 1.18, -4.02), d: new THREE.Vector3(0, 0.15, -1).normalize(), r: 0.16 }));
@@ -1919,6 +1920,7 @@ export class Tank {
       const gs = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2, right = new THREE.Vector3(dir.z, 0, -dir.x).normalize();
       vel.copy(this.gunDirWorld()).addScaledVector(right, gs() * ARTY_SIG.az * Math.hypot(dir.x, dir.z)).normalize().multiplyScalar(IS.v * (1 + gs() * ARTY_SIG.v));
     }
+    if (this.M.mis && this.M.mis.tubes) { const L = this.M.mis.tubes, x = L[this.tubeI = ((this.tubeI === undefined ? -1 : this.tubeI) + 1) % L.length]; mz.addScaledVector(OX.set(1, 0, 0).transformDirection(this.gunFrame.matrixWorld), x); } // (several containers side by side: each missile leaves from the next one)
     const pr = this.game.ballistics.spawn(this, type, mz, vel);
     if (IS && pr) { pr.tof = IS.tof; pr.aim = IS.at; } // (the gun's own velocity, penetration and blast factors: Ballistics.spawn)
     this.lastShotT = performance.now() / 1000; // muzzle flash gives the position away

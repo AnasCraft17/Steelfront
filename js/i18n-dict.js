@@ -1984,4 +1984,9 @@ export const DICT = [
   ["GM V8 6,2 L (diesel, 150 hp)", "GM 6.2 L V8 (diesel, 150 hp)", "GM V8 6,2 л (дизель, 150 л.с.)"],
   ["Mesin V8 diesel Humvee M1025.", "The diesel V8 of the Humvee M1025.", "Дизельный V8 машины Humvee M1025."],
   ["Kecil, dinding ban tinggi", "Small, tall tyre wall", "Малый, высокая боковина шины"],
+  ["120 mm Strela-10 (rudal berpemandu)", "120 mm Strela-10 (guided missile)", "120-мм Стрела-10 (управляемая ракета)"],
+  ["Empat rudal siap tembak di wadah, empat lagi di dalam badan. Dipandu lewat bidikan. Rudal aslinya untuk menembak pesawat, jadi daya tembusnya kecil: 80 mm (angka permainan). Cocok untuk kendaraan ringan dan sisi tank.", "Four missiles ready in their containers, four more inside the hull. Guided through the sight. The real missile is made to shoot at aircraft, so it pierces little: 80 mm (a figure of the game). Good against light vehicles and the sides of tanks.", "Четыре ракеты готовы в контейнерах, ещё четыре в корпусе. Наводятся через прицел. Настоящая ракета создана для стрельбы по самолётам, поэтому пробитие мало: 80 мм (игровая цифра). Хороша против лёгкой техники и бортов танков."],
+  ["YaMZ-238V V8 (diesel, 240 hp)", "YaMZ-238V V8 (diesel, 240 hp)", "ЯМЗ-238В V8 (дизель, 240 л.с.)"],
+  ["Diesel V8 pengangkut lapis baja MT-LB.", "The diesel V8 of the MT-LB armoured carrier.", "Дизель V8 бронетранспортёра МТ-ЛБ."],
+  ["Tipis berusuk silang (MT-LB)", "Thin, crossed ribs (MT-LB)", "Тонкий, с перекрёстными рёбрами (МТ-ЛБ)"],
 ];

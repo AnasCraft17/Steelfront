@@ -35,6 +35,7 @@ export const STOW = {
   eland90: { marks: [], num: [1026, 500, 0.18], deck: 9 },
   laffly80: { marks: [], num: [848, 420, 0.24], deck: 9 },
   lvk181: { marks: [], num: [1268, 345, 0.24], deck: 9 },
+  strela10: { marks: [], num: [600, 521, 0.24, 1.432], deck: 9 },
   m1025: { marks: [], num: [1290, 425, 0.2], deck: 9 },
   lav25: { marks: [], num: [1220, 390, 0.26], deck: 9 },
   ac100: { marks: [], num: [780, 330, 0.26], deck: 9 },

@@ -1,4 +1,4 @@
-// Guided missiles (Wiesel TOW, Kalajengking): they fly at one speed without dropping and steer themselves back to the line the launcher
+// Guided missiles (Wiesel TOW, Kalajengking, Strela-10): they fly at one speed without dropping and steer themselves back to the line the launcher
 // points along, so whoever fired one keeps the sight on the target until it hits, or the player steers it himself (misview.js: Tank.misDir). Dead gunner or wrecked launcher: it flies straight on
 import * as THREE from 'three';
 export const MIS_VM = 0.17; // of the HEAT round's 1,140 m/s: 194 m/s. The gun is laid straight at the target for it (Ballistics.superelevation)
