@@ -1,7 +1,7 @@
 // Why Play Games sign-in failed, in words the player or the owner can act on. r: what MainActivity.playGamesCode reports
-// ({ step, code, err, pkg, sha1, app }); sha: the signature registered with Google. Returns { text, detail }
+// ({ step, code, err, pkg, sha1, app }); sha: the signatures registered with Google. Returns { text, detail }
 export function playGamesFail(r, sha) {
-  r = r || {}; const other = sha && r.sha1 && r.sha1 !== sha;
+  r = r || {}; const other = sha && r.sha1 && ![].concat(sha).includes(r.sha1);
   const text = r.step === 'gms' ? 'Layanan Google Play di HP ini belum siap. Perbarui Layanan Google Play, lalu coba lagi.'
     : r.code === 7 || r.code === 26506 ? 'Tidak ada koneksi internet ke Google. Periksa jaringan, lalu coba lagi.'
       : other ? 'Tanda tangan aplikasi ini belum didaftarkan di Google. Kirim gambar layar ini ke pembuat game.'
