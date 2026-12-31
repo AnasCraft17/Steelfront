@@ -1989,4 +1989,7 @@ export const DICT = [
   ["YaMZ-238V V8 (diesel, 240 hp)", "YaMZ-238V V8 (diesel, 240 hp)", "ЯМЗ-238В V8 (дизель, 240 л.с.)"],
   ["Diesel V8 pengangkut lapis baja MT-LB.", "The diesel V8 of the MT-LB armoured carrier.", "Дизель V8 бронетранспортёра МТ-ЛБ."],
   ["Tipis berusuk silang (MT-LB)", "Thin, crossed ribs (MT-LB)", "Тонкий, с перекрёстными рёбрами (МТ-ЛБ)"],
+  ["Jagdpanzer E-100 (kabin depan)", "Jagdpanzer E-100 (casemate in front)", "Jagdpanzer E-100 (рубка спереди)"],
+  ["Jagdpanzer E-100 (kabin tengah)", "Jagdpanzer E-100 (casemate amidships)", "Jagdpanzer E-100 (рубка посередине)"],
+  ["Meriam 17 cm Jagdpanzer E-100 (rancangan di atas kertas). Peluru sekitar 70 kg: menembus hampir semua tank Perang Dunia II dari jauh, tetapi isi ulangnya 26 detik.", "The 17 cm gun of the Jagdpanzer E-100 (a paper project). Shells of about 70 kg: goes through nearly every Second World War tank from afar, but takes 26 seconds to reload.", "17-см орудие Jagdpanzer E-100 (бумажный проект). Снаряды около 70 кг: издали пробивает почти любой танк Второй мировой, но перезаряжается 26 секунд."],
 ];

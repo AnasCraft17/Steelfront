@@ -15,6 +15,7 @@ const N = {
   bufla: [1, 8, 'm3ht', 400, 2000, 'Jerman'], strv103: [2, 8, 'bufla', 1000, 5000, 'Swedia'], leo2: [3, 8, 'strv103', 1600, 8000, 'Jerman Barat'], m1: [4, 8, 'leo2', 2500, 12000, 'Amerika Serikat'],
   sdkfz9: [2, 9, 'bufla', 400, 2000, 'Jerman'], bergepz4: [3, 9, 'sdkfz9', 500, 2500, 'Jerman'], karl: [4, 9, 'bergepz4', 2000, 10000, 'Jerman'],
   laffly80: [1, 31, 'm3ht', 200, 1000, 'Prancis'], lvk181: [2, 31, 'laffly80', 350, 1800, 'Swedia'], eland90: [3, 31, 'lvk181', 800, 4000, 'Afrika Selatan'],
+  jgpze100a: [5, 33, 'jagdtiger', 2300, 11500, 'Jerman'], jgpze100b: [6, 33, 'jgpze100a', 2300, 11500, 'Jerman'], jgpze100: [7, 33, 'jgpze100b', 2600, 13000, 'Jerman'],
   strela10: [2, 32, 'brdm2', 1000, 5000, 'Uni Soviet'],
   m1025: [4, 16, 'lav25', 600, 3000, 'Amerika Serikat'],
   charb1: [1, 29, 'm3ht', 450, 2300, 'Prancis'], type74: [3, 30, 'm4a1', 1400, 7000, 'Jepang'], lav25: [3, 16, 'staghound', 900, 4500, 'Amerika Serikat'], ac100: [3, 28, 'saladin', 700, 3500, 'Modern'],

@@ -2166,6 +2166,11 @@ export class Tank {
         report.result = 'MG'; report.mgTrack = was > 0 && (Math.floor(was / 25) !== Math.floor(m.hp / 25) || m.hp <= 0); // report every 25%
         return { stop: true, point, report, silent: !report.mgTrack };
       }
+      // on the gun's barrel: each round scars and dents it (~90 of the coax or a roof gun wreck it, a heavy machine gun needs fewer); the mantlet still covers the breech
+      if (A.kind === 'MG' && pl.type === 'ext' && pl.module === 'barrel') {
+        const m = this.modules.barrel, was = m.hp; this.game.fx.sparks(point, 5, h.nW); this.damageModule('barrel', hmg ? 1.7 * rapK : 0.9 + Math.random() * 0.4, report);
+        report.result = 'MG'; report.mgTrack = was > 0 && (Math.floor(was / 25) !== Math.floor(m.hp / 25) || m.hp <= 0); return { stop: true, point, report, silent: !report.mgTrack };
+      }
       if (hmg && pl.type !== 'ext') { // (a skirt or a plate that it pierces: on to what is behind)
         if (proj.pen > eff) { if (pl.type === 'main') { this.game.fx.sparks(point, 5, h.nW); this.pierceMG(point, dir, proj.pen - eff, report, rapK); report.result = 'Tembus'; const T = this.game.clock || performance.now() / 1000; report.mgTrack = T - (this._mgPen || -9) > 0.8; if (report.mgTrack) this._mgPen = T; return { stop: true, point, report, silent: !report.mgTrack }; }
           proj.pen -= eff; t0 = h.t + 0.05; continue; } }

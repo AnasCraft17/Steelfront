@@ -347,7 +347,7 @@ export const LIMITS = {
   'hull.t.uf': [5, 700, 1], 'hull.t.lf': [5, 600, 1], 'hull.t.side': [5, 300, 1], 'hull.t.roof': [5, 120, 1], 'hull.t.floor': [5, 120, 1], 'hull.t.rear': [5, 200, 1], 'hull.skirt': [0, 120, 1], 'hull.engZ': [-7, 7, 0.01],
   'run.n': [2, 12, 1], 'run.D': [0.25, 1.5, 0.01], 'run.tw': [0.2, 1.15, 0.01], 'run.steerAx': [1, 2, 1], 'run.gap': [0, 4, 0.01], 'run.side': [0, 0.6, 0.01], 'run.halfLen': [0.4, 0.75, 0.01],
   vmax: [15, 120, 1],
-  'tur.ring': [1.0, 2.6, 0.01], 'tur.W': [1.3, 4.0, 0.05], 'tur.Lf': [0.5, 2.4, 0.05], 'tur.Lr': [0.5, 3.2, 0.05], 'tur.H': [0.2, 1.9, 0.01],
+  'tur.ring': [1.0, 2.6, 0.01], 'tur.W': [1.3, 4.0, 0.05], 'tur.Lf': [0.5, 2.65, 0.05], 'tur.Lr': [0.5, 3.2, 0.05], 'tur.H': [0.2, 1.9, 0.01],
   'tur.fA': [0, 80, 1], 'tur.sA': [0, 45, 1], 'tur.rA': [0, 45, 1], 'tur.z': [-6, 6, 0.01], 'tur.bustle': [0, 1.6, 0.05],
   'tur.t.f': [5, 900, 1], 'tur.t.s': [5, 600, 1], 'tur.t.r': [5, 200, 1], 'tur.t.u': [5, 150, 1],
 };
@@ -2362,7 +2362,7 @@ export function buildVehicle(bp0, opts = {}) {
   if (casing && open) { const q = howitzerGeo(cal, PAINT, METAL, cal * 1.22), mv3 = l => { const o = merge(l); o.translate(0, gy, pivZ + (f88 ? f88.bz : flak ? FLAK_BZ : 0)); return toModel(o); }; parts.hring = mv3(q.ring); if (drum) { q.tray = drumGeo('tray', cal, PAINT, METAL); q.drum = drumGeo('drum', cal, PAINT, METAL); parts.hslide = { geos: [{ geo: toModel(merge(drumGeo('slide', cal, PAINT, METAL))), mat, mi: 0 }] }; } for (const k of drum ? ['block', 'tray', 'drum'] : karl ? [] : flak ? ['block'] : ['block', 'tray']) parts['h' + k] = { geos: [{ geo: mv3(q[k]), mat, mi: 0 }] }; }
   else if (casing) {
     const pos = l => l.filter(Boolean).map(q => (q.index ? q.toNonIndexed() : q).attributes.position.array), wall = [Float32Array.from(turTris.flatMap(t => [t.a, t.b, t.c].flatMap(p => [p.x, p.y, p.z])))];
-    const P = oT && oT.open ? null : findPort([...pos(casemate ? [...hullG, ...turG] : turG), ...(oT && oT.pack ? pos([cylY(rmO + 0.06, 0.2, cup.x, cup.y + 0.12, cup.z, PAINT, 16)]) : []), ...wall], wall, casing.cal, { y: ty0 + H * 0.56, z: Math.max(pivZ - 0.75 - cal * 4, zMid - 0.45) });
+    const P = oT && oT.open ? null : findPort([...pos(casemate ? [...hullG, ...turG] : turG), ...(oT && oT.pack ? pos([cylY(rmO + 0.06, 0.2, cup.x, cup.y + 0.12, cup.z, PAINT, 16)]) : []), ...wall], wall, casing.cal, { y: ty0 + H * 0.56, z: pk && pk.portZ ? tz + (pk.px.c - pk.portZ) / pk.px.s - pk.tz : Math.max(pivZ - 0.75 - cal * 4, zMid - 0.45) });
     if (P) { const q = portGeo(P, PAINT, METAL); (casemate ? hullG : turG).push(...q.fix); parts.port = { geos: [{ geo: toModel(merge(q.flap)), mat, mi: 0 }] }; port = { p: P.p.multiplyScalar(K), n: P.n, r: P.r, roof: P.roof, hinge: q.hinge.multiplyScalar(K), axis: q.axis, sign: q.sign }; }
     if (casemate && P) parts.hull = { geos: [{ geo: toModel(pitted(holed(merge(hullG), true))), mat, mi: 0 }] };
   }

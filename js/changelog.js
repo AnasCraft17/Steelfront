@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 218, title: "E-100 dan senapan mesin perusak meriam", items: [
+    "Jagdpanzer E-100 dalam tiga bentuk: kabin belakang, tengah, dan depan. Pemburu tank Jerman 120 ton lebih yang hanya sampai di atas kertas.",
+    "Meriam 17 cm di kabin: menembus hampir semua tank Perang Dunia II dari jauh. Arahnya terbatas dan isi ulangnya 26 detik.",
+    "Senapan mesin kini merusak laras meriam. Sekitar 90 peluru kena membuat meriam lawan tidak bisa menembak sampai diperbaiki. Berlaku juga untuk meriam Anda.",
+  ] },
   { id: 217, title: "Strela-10 dengan empat rudal", items: [
     "Strela-10: kendaraan rantai Soviet dengan empat wadah rudal di peluncur yang bisa berputar penuh. Tahan bidikan di sasaran sampai rudal mengenai.",
     "Rudal keluar bergantian dari keempat wadah. Isi ulang cepat, tetapi daya tembusnya kecil (80 mm): pakai untuk kendaraan ringan dan sisi tank.",

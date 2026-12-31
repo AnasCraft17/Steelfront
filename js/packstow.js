@@ -11,6 +11,7 @@ export const STOW = {
     onTurret(k) { k.roll(0, k.Y(56) + 0.03, k.Z(560), 1.25, 0.11); k.helmet(0.72, k.Y(56) + 0.02, k.Z(572)); } },
   hetzer: { marks: [['tur', 'cross', 448, 134, 0.28]], onTurret(k) { lay(k, 0.42, 478, () => k.bag(0, 0, 0, Math.PI)); lay(k, 0.1, 484, () => k.helmet(0, 0, 0)); } },
   sturmtiger: { marks: [['tur', 'cross', 172, 78, 0.3]], onHull(k) { for (const s of [1, -1]) for (const q of [0, 0.19]) lay(k, s * (1.12 + q), 211, () => k.jerry(0, 0, 0)); }, onTurret(k) { lay(k, 0.8, 194, () => k.roll(0, 0, 0, 0.66, 0.09)); } },
+  jgpze100: { marks: [['tur', 'cross', 1351, 180, 0.34]] }, jgpze100a: { marks: [['tur', 'cross', 1090, 240, 0.34]] }, jgpze100b: { marks: [['tur', 'cross', 1140, 210, 0.34]] },
   jagdtiger: { marks: [['tur', 'cross', 325, 54, 0.22]], onHull(k) { nose(k, 118, 9, 0.24); lay(k, 0.1, 402, () => k.roll(0, 0, 0, 1.5, 0.12)); lay(k, -1.0, 401, () => k.pail(0, 0, 0)); }, onTurret(k) { lay(k, 0.75, 376, () => k.helmet(0, 0, 0)); } },
   brummbar: { marks: [['tur', 'cross', 262, 128, 0.26]], onHull(k) { for (const x of [0.1, 0.27, 0.44]) lay(k, x, 400, () => k.jerry(0, 0, 0)); lay(k, -0.3, 402, () => k.crate(0, 0, 0, 0.42, 0.26, 0.3)); lay(k, 0, 418, () => k.roll(0, 0, 0, 1.3, 0.09)); } },
   maus: { marks: [['tur', 'cross', 350, 58, 0.42]], onHull(k) { lay(k, 1.62, 262, () => k.crate(0, 0, 0, 0.34, 0.2, 0.7)); lay(k, -1.62, 262, () => k.crate(0, 0, 0, 0.34, 0.2, 0.7)); }, onTurret(k) { lay(k, 0, 396, () => k.roll(0, 0, 0, 1.6, 0.12)); } },
