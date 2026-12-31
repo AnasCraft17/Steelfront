@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 215, title: "Eland-90, Laffly 80 AM, dan Landsverk L181", items: [
+    "Eland-90: mobil lapis baja 4x4 Afrika Selatan yang ringan dan cepat, dengan meriam 90 mm. Lawan tank dengan HEAT.",
+    "Laffly 80 AM: mobil lapis baja Prancis tahun 1930-an dengan senapan mesin berat 13,2 mm. Tahan TEMBAK untuk menembak beruntun.",
+    "Landsverk L181 (6x4): mobil lapis baja Swedia dengan meriam otomatis 20 mm. Tahan TEMBAK untuk menembak beruntun.",
+  ] },
   { id: 214, title: "LAV-25, AC 100, Type 74, dan Char B1 bis", items: [
     "LAV-25: kendaraan tempur 8x8 Amerika dengan meriam otomatis 25 mm. Tahan TEMBAK untuk menembak beruntun.",
     "AC 100 (6x6): proyek kendaraan tempur infanteri amfibi dengan meriam otomatis 20 mm.",
