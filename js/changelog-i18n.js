@@ -1,5 +1,7 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Plat nomor K17 PROJECT", "K17 PROJECT number plates", "Номерные знаки K17 PROJECT"],
+  ["Sd.Kfz. 222 memakai plat nomor K17 PROJECT dari pelat baja: huruf timbul, bingkai hitam, empat baut, dan karat.", "The Sd.Kfz. 222 has K17 PROJECT number plates of pressed steel: raised letters, a black rim, four screws and rust.", "У Sd.Kfz. 222 стальные номера K17 PROJECT: выпуклые буквы, чёрная рамка, четыре винта и ржавчина."],
   ["King Tiger, Grille 17/21, dan Sd.Kfz. 222", "King Tiger, Grille 17/21 and Sd.Kfz. 222", "King Tiger, Grille 17/21 и Sd.Kfz. 222"],
   ["King Tiger dengan turret Porsche: moncong 8,8 cm KwK 43, rok samping lima panel, kabel derek, dan nomor 313 seperti di gambar.", "King Tiger with the Porsche turret: 8.8 cm KwK 43, five-panel side skirts, tow cables and number 313 as in the drawing.", "King Tiger с башней Porsche: пушка 8,8 см KwK 43, бортовые экраны из пяти секций, буксирные тросы и номер 313, как на чертеже."],
   ["Grille 17/21: meriam artileri 17 cm di kasemat terbuka, elevasi sampai 65 derajat. Mortir 21 cm bisa dipilih di bengkel.", "Grille 17/21: 17 cm artillery gun in an open casemate, elevation up to 65 degrees. The 21 cm mortar can be chosen in the workshop.", "Grille 17/21: артиллерийская 17-см пушка в открытой рубке, возвышение до 65 градусов. 21-см мортиру можно выбрать в мастерской."],

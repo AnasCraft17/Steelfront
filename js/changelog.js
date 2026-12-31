@@ -3,6 +3,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 198, title: "Plat nomor K17 PROJECT", items: [
+    "Sd.Kfz. 222 memakai plat nomor K17 PROJECT dari pelat baja: huruf timbul, bingkai hitam, empat baut, dan karat.",
+  ] },
   { id: 197, title: "King Tiger, Grille 17/21, dan Sd.Kfz. 222", items: [
     "King Tiger dengan turret Porsche: moncong 8,8 cm KwK 43, rok samping lima panel, kabel derek, dan nomor 313 seperti di gambar.",
     "Grille 17/21: meriam artileri 17 cm di kasemat terbuka, elevasi sampai 65 derajat. Mortir 21 cm bisa dipilih di bengkel.",
