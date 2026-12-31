@@ -73,6 +73,7 @@ export const AMMO = {
   HEAT:   { name: 'HEAT', full: 'HEAT-MP M830A1 (muatan berbentuk)', v0: 1140, drag: 1.2e-4, pen: () => 600, ric: 72, ricT: [66, 80], kind: 'CE', spall: 14, cone: 0.3, blast: 3, bpow: 220, col: 0xffb070 },
   HE:     { name: 'HE', full: 'HE-FRAG (ledak tinggi)', v0: 900, drag: 1.5e-4, pen: () => 75, ric: 89, ricT: [89, 90], kind: 'HE', spall: 20, cone: 0.9, blast: 7, bpow: 480, col: 0xff9a60 },
   RKT:    { name: 'ROKET', full: 'Roket', v0: 100, drag: 1.5e-4, pen: () => 75, ric: 89, ricT: [89, 90], kind: 'HE', spall: 20, cone: 0.9, blast: 7, bpow: 480, col: 0xff9a60 }, // from a launcher added to a tank (Tank.ln)
+  GREN:   { name: 'GRANAT', full: 'Granat 40 mm HEDP', v0: 241, drag: 4e-4, pen: () => 50, ric: 80, ricT: [76, 86], kind: 'CE', spall: 5, cone: 0.35, blast: 1.6, bpow: 40, soft: 0.2, col: 0xffc070 }, // of an automatic grenade launcher (gun.rap.gren): it flies as an 'MG' round and becomes this where it strikes. soft: harm to what stands outside, against a tank gun's shaped charge
   SMOKE:  { name: 'SMOKE', full: 'Asap (penghalang pandang)', v0: 420, drag: 2e-4, pen: () => 0, ric: 89, kind: 'SM', spall: 0, cone: 0, blast: 0, bpow: 0, col: 0xdddddd },
   MG:     { name: 'MG', full: 'Coax 7,62 mm', v0: 850, drag: 4e-4, pen: (d, v = 850 * Math.exp(-4e-4 * d)) => 14 * Math.pow(Math.min(1, v / 850), 1.43), // AP-ball: ~14 mm RHA at short range
             ric: 55, ricT: [45, 65], kind: 'MG', spall: 0, cone: 0, blast: 0, bpow: 6, col: 0xffe066 },
@@ -95,11 +96,12 @@ Object.assign(BOOM, { h170: { ...HW, fx: 3.7, area: 2.05, pow: 2.5, near: 34, re
   h175: { ...HW, fx: 3.8, area: 2.1, pow: 2.6, near: 35, reach: 27, shock: 18.5, crew: 210, ex: 16, exP: 1480, snd: 2.05 },
   h203: { ...HW, fx: 4.4, area: 2.35, pow: 3.1, near: 40, reach: 31, shock: 21, crew: 240, ex: 18.5, exP: 1800, snd: 2.2 } });
 BOOM.h600 = { ...HW, fx: 6.5, area: 3.4, pow: 5, near: 62, reach: 48, shock: 32, crew: 420, ex: 28, exP: 3600, snd: 2.8 }; // Karl-Gerät: 2.2 t
+BOOM.g40 = { fx: 0.3, area: 1, pow: 1, near: 5, reach: 1.6, shock: 0, crew: 0, ex: 1.2, exP: 40, snd: 0.35 }; // a 40 mm grenade
 export const HMG = 1.6; // the half-tracks' .50 cal against the coaxial 7.62 mm: ~22 mm of plate at short range
-export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31, BOOM.h170, BOOM.h175, BOOM.h203, BOOM.h600]; // as sent over the network (number + 1)
+export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31, BOOM.h170, BOOM.h175, BOOM.h203, BOOM.h600, BOOM.g40]; // as sent over the network (number + 1)
 export const rocketSig = M => M.rk ? M.rk.sig : ROCKET_SIG;
 export const bigShell = t => t && t.M.rocket ? (t.M.rk && BOOM[t.M.rk.boom]) || HR : t && t.M.howitzer ? BOOM[t.M.boom] || HW : null; // which of the two a vehicle fires
-export const warhead = (t, type) => type === 'RKT' ? (t && t.M.addRk && BOOM[t.M.addRk.rk.boom]) || HR : type === 'MG' ? null : t && t.M.mis ? BOOM[t.M.mis.boom] || null : bigShell(t);
+export const warhead = (t, type) => type === 'GREN' ? BOOM.g40 : type === 'RKT' ? (t && t.M.addRk && BOOM[t.M.addRk.rk.boom]) || HR : type === 'MG' ? null : t && t.M.mis ? BOOM[t.M.mis.boom] || null : bigShell(t);
 export const RIPPLE = 0.42; // seconds between two rockets of a salvo
 // War Thunder-like ricochet: none below ricT[0], certain above ricT[1], linear chance in between; a plate much
 // thinner than the round (overmatch) cannot deflect a long-rod penetrator
@@ -1648,7 +1650,7 @@ export class Tank {
     return raw.map((v, i) => Math.max(v, raw[(i + 1) % NA], raw[(i + NA - 1) % NA])); // (the edges of the cab between two bearings)
   }
   // a workshop gun's muzzle velocity multiplier for a round (the fire control / sight / AI lead must use it)
-  vMul(type) { const DS = this.M.design && this.M.design.stats; return (DS && type && DS.vMul[type]) || 1; }
+  vMul(type) { if (type === 'MG' && this.M.rap && this.M.rap.gren) return this.M.rap.gren / AMMO.MG.v0; const DS = this.M.design && this.M.design.stats; return (DS && type && DS.vMul[type]) || 1; }
   // The travel lock: holds the barrel straight ahead until the gun is to move or fire, folds down, and comes up again on the
   // road once the gun has looked ahead for 5 s. Returns 1: the barrel is held, 2: the lock is just letting go, 0: free.
   lockUpdate(dt, yaw) {
@@ -2014,9 +2016,10 @@ export class Tank {
       if (rap && rap.twin) { this.barrelN = this.barrelN ? 0 : 1; const up = this.gunFrame.localToWorld(this._up2 = (this._up2 || new THREE.Vector3()).copy(this.M.muzzle).setY(this.M.muzzle.y + (this.barrelN ? 0.5 : -0.5) * rap.twin / S)); mz.copy(up); } // (two barrels, one above the other, fire in turn)
       const dir = this.gunDirWorld();
       dir.x += (Math.random() - .5) * 0.006; dir.y += (Math.random() - .5) * 0.006; dir.z += (Math.random() - .5) * 0.006; dir.normalize();
-      this.game.ballistics.spawn(this, 'MG', mz, dir.multiplyScalar(AMMO.MG.v0), !!rap || this.mgAmmo % 3 === 0);
+      this.game.ballistics.spawn(this, 'MG', mz, dir.multiplyScalar(AMMO.MG.v0 * this.vMul('MG')), !!rap || this.mgAmmo % 3 === 0);
       if (rap) { this.game.audio.autoCannon(mz, this.isPlayer && this.game.isOwnView()); if (this.isPlayer) this.shake(0.07); } else this.game.audio.mg(mz, this.isPlayer && this.game.isOwnView()); this.lastShotT = performance.now() / 1000;
-      if (rap || Math.random() < 0.5) this.game.fx.muzzle(mz, this.gunDirWorld(), false);
+      if (rap && rap.gren) { this.game.fx.flash(mz, 12, 0.05, 0xffd9a0); this.game.fx.wisp(mz, 0.8); } // (a low-pressure round: a thump and a wisp, hardly a flash)
+      else if (rap || Math.random() < 0.5) this.game.fx.muzzle(mz, this.gunDirWorld(), false);
     }
     if (this.input.fire) { this.input.fire = false; this.fireMain(); }
   }
@@ -2120,7 +2123,7 @@ export class Tank {
   // Called by ballistics when a projectile reaches this tank. Returns {stop, ricochet, report}
   shellHit(proj, p0, dir, firstHit) {
     if (proj.type !== 'MG' && proj.owner && proj.owner.team !== this.team) this.hurt = true;
-    const A = AMMO[proj.type];
+    const A = AMMO[proj.type], sf = A.soft || 1;
     const report = { target: this, type: proj.type, zone: firstHit.plate.zone, result: '', eff: 0, pen: proj.pen, angle: 0, modules: [], shot: proj.type === 'MG' ? undefined : shotOf(proj) };
     let hits = this.raycastPlates(p0, dir, 80);
     let t0 = 0, manHit = null;
@@ -2170,16 +2173,16 @@ export class Tank {
       }
       if (pl.type === 'ext') {
         const trk = pl.module === 'trackL' || pl.module === 'trackR';
-        const dmg = trk ? (A.kind === 'KE' ? 55 + Math.random() * 30 : A.kind === 'CE' ? 100 : 80) : A.kind === 'KE' ? 45 : A.kind === 'CE' ? 80 : 60;
+        const dmg = trk ? (A.kind === 'KE' ? 55 + Math.random() * 30 : A.kind === 'CE' ? 100 * sf : 80) : A.kind === 'KE' ? 45 : A.kind === 'CE' ? 80 * sf : 60;
         this.damageModule(pl.module, dmg, report);
         if (A.kind === 'KE') { proj.pen -= eff + 20; t0 = h.t + 0.05; this.game.fx.sparks(point, 10, h.nW); if (proj.pen <= 0) { report.result = 'Tertahan ' + pl.zone; return { stop: true, point, report }; } continue; }
-        if (A.kind === 'CE') { proj.pen *= 0.6; t0 = h.t + 0.05; this.game.fx.explosion(point, 0.5); this.game.audio.impact(point, false); continue; }
+        if (A.kind === 'CE') { proj.pen *= 0.6; t0 = h.t + 0.05; this.game.fx.explosion(point, 0.5 * (sf < 1 ? 0.6 : 1)); this.game.audio.impact(point, false); continue; }
         this.detonateOutside(proj, point, A, report); report.result = 'Kena ' + pl.zone; return { stop: true, point, report };
       }
       if (pl.type === 'spaced') {
-        if (pl.skirt) this.damageSkirt(pl.id, A.kind === 'CE' ? 100 : A.kind === 'KE' ? 30 + Math.random() * 40 : 50, report, dir);
+        if (pl.skirt) this.damageSkirt(pl.id, A.kind === 'CE' ? 100 * sf : A.kind === 'KE' ? 30 + Math.random() * 40 : 50, report, dir);
         if (A.kind === 'CE' && pl.bolt) proj.pen -= eff; // bolted on: no stand-off for the jet
-        else if (A.kind === 'CE') { proj.pen = proj.pen * (pl.era ? 1 : 0.55) - eff; this.game.fx.explosion(point, pl.era ? 1.0 : 0.6); this.game.audio.explosion(point, pl.era ? 0.8 : 0.5); proj.type === 'HEAT' && (proj.jet = true); }
+        else if (A.kind === 'CE') { proj.pen = proj.pen * (pl.era ? 1 : 0.55) - eff; this.game.fx.explosion(point, (pl.era ? 1.0 : 0.6) * (sf < 1 ? 0.5 : 1)); this.game.audio.explosion(point, pl.era ? 0.8 : 0.5); proj.type === 'HEAT' && (proj.jet = true); }
         else proj.pen -= eff;
         if (proj.pen <= 0) { report.result = 'Tertahan ' + pl.zone; this.game.audio.impact(point, false); return { stop: true, point, report }; }
         t0 = h.t + 0.05; continue;
@@ -2190,7 +2193,7 @@ export class Tank {
       let effM = eff;
       if (tile && tile.gone) { effM = Math.max(15, thick * 0.2) / cos; report.eff = effM; report.zone += ' (armor lepas)'; }
       if (tile && !tile.gone) {
-        tile.hp -= A.kind === 'KE' ? 40 + Math.random() * 35 : A.kind === 'CE' ? 60 + Math.random() * 40 : A.kind === 'HE' ? 30 + Math.random() * 20 : 0;
+        tile.hp -= A.kind === 'KE' ? 40 + Math.random() * 35 : A.kind === 'CE' ? (60 + Math.random() * 40) * sf : A.kind === 'HE' ? 30 + Math.random() * 20 : 0;
         if (tile.hp <= 0) this.loseTile(tile, point, dir, h.nW, report);
       }
       if (proj.pen >= effM) {
@@ -2199,7 +2202,7 @@ export class Tank {
         if (A.kind !== 'HE') this.addDecal(point, dir, A.kind === 'CE' ? 0.55 : 0.45, 'pen', true, 0.8);
         this.penetrate(proj, A, point, dir, proj.pen - effM, report, h.face === 'b' || h.back || pl.id === 'grille' || pl.weak);
         if (A.kind === 'HE') this.detonateOutside(proj, point, A, null);
-        if (A.kind === 'CE') this.game.fx.explosion(point, 0.6);
+        if (A.kind === 'CE') this.game.fx.explosion(point, sf < 1 ? 0.3 : 0.6);
         return { stop: true, point, report };
       }
       report.result = 'Tidak tembus';
@@ -2253,7 +2256,7 @@ export class Tank {
     this.game.fx.explosion(point, proj.hw ? proj.hw.fx : A.kind === 'HE' ? 1.2 : 0.6); this.game.audio.explosion(point, proj.hw ? proj.hw.snd : A.kind === 'HE' ? 1 : 0.6);
     // blast damages external modules near the impact. A 155 mm shell (about 7 kg of explosive, twice the 120 mm's) breaks
     // tracks from 13 m away, and its shock reaches the crew: game values, set by feel
-    const hw = A.kind === 'HE' && proj.hw; let near = 99;
+    const hw = A.kind === 'HE' && proj.hw, sf = A.soft || 1; let near = 99;
     for (const pl of this.M.plates) {
       if (pl.type !== 'ext' && !pl.skirt) continue;
       if (pl.skirt && this.skirts[pl.id].gone) continue;
@@ -2263,15 +2266,15 @@ export class Tank {
       fr.localToWorld(c);
       const d = c.distanceTo(point), r = hw ? hw.reach : A.kind === 'HE' ? 3.5 : 2; near = Math.min(near, d); if (d >= r) continue;
       const k = hw ? Math.min(1.7, 2.3 * (1 - d / r)) : 1 - d / r, trk = pl.module === 'trackL' || pl.module === 'trackR';
-      if (pl.skirt) this.damageSkirt(pl.id, (A.kind === 'HE' ? 130 : 60) * k, report, null, point);
-      else this.damageModule(pl.module, (A.kind === 'HE' ? (trk ? 110 : 70) : (trk ? 60 : 35)) * k, report);
+      if (pl.skirt) this.damageSkirt(pl.id, (A.kind === 'HE' ? 130 : 60 * sf) * k, report, null, point);
+      else this.damageModule(pl.module, (A.kind === 'HE' ? (trk ? 110 : 70) : (trk ? 60 : 35) * sf) * k, report);
     }
     if (hw) { const q = Math.max(0, 1 - near / hw.shock), thin = this.mass < 32000 ? 1.6 : 1; for (const id of this.crewIds()) this.damageModule(id, hw.crew * q * q * thin * (0.4 + Math.random()), report);
       if (near < 4) for (const id of ['engine', 'trans']) this.damageModule(id, 70 * (1 - near / 4) * thin * (0.5 + Math.random()), report); }
     else if (A.kind === 'HE') { // concussion of crew through thin roof/rear armour
       for (const id of this.crewIds()) if (Math.random() < 0.25) this.damageModule(id, 8, report);
     }
-    this.game.world.explode(point, hw ? hw.ex : A.kind === 'HE' ? 5 : 2, hw ? hw.exP : A.kind === 'HE' ? 300 : 120);
+    this.game.world.explode(point, hw ? hw.ex : A.kind === 'HE' ? 5 : sf < 1 ? 1.2 : 2, hw ? hw.exP : A.kind === 'HE' ? 300 : sf < 1 ? 40 : 120);
   }
   // a heavy machine gun's bullet inside: it goes through the first two things in its way
   pierceMG(point, dir, left, report, rapK = 1) {
@@ -2287,7 +2290,7 @@ export class Tank {
     // through thin rear armour or a gap the penetrator loses little: it goes deeper and the spall spreads wider
     const wk = weak ? 1 : 0;
     // War Thunder-like: the penetrator / jet itself kills every crew member and wrecks every module along its path
-    frags.push({ d: dir.clone(), range: 3.2 + residual / 60 + wk * 2, dmg: (A.kind === 'KE' ? 170 : A.kind === 'CE' ? 130 : 60) * (1 + wk * 0.25), pierce: 6 });
+    frags.push({ d: dir.clone(), range: 3.2 + residual / 60 + wk * 2, dmg: (A.kind === 'KE' ? 170 : A.soft ? 45 : A.kind === 'CE' ? 130 : 60) * (1 + wk * 0.25), pierce: A.soft ? 2 : 6 });
     // ...and throws a cone of spall: a hit or two from it puts a crewman out
     for (let i = 0; i < n; i++) {
       const d = dir.clone(); const u = new THREE.Vector3(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize();

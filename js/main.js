@@ -1006,6 +1006,7 @@ class Game {
   hitReport(r) {
     if (!r || !r.result) return;
     if (this.test && this.mode === 'range') this.test.onShot(r);
+    if (r.type === 'GREN' && !(r.men && r.men.length || r.killed)) { if (this.clock - (this._grenT ?? -9) < 1) return; this._grenT = this.clock; } // (five a second: one report of them is enough)
     if (r.target && r.type !== 'MG') { this.stats.hits++; if (r.result === 'Tembus') { this.stats.pens++; }
       // the commander calls every cannon hit ("Target hit!", then what came of it); a kill has its own line
       if (r.type !== 'SMOKE') { const P = this.player, res = r.result === 'Tembus' ? null : r.result.startsWith('Ricochet') ? 'ric' : 'nopen';
@@ -1355,7 +1356,7 @@ class Game {
       this.mgRangeT = 0.12; const mz = P.coaxWorld(), md = P.gunDirWorld();
       const hit = this.raycastAll(mz, md, 1200, P); this.mgRange = hit ? Math.max(15, hit.t) : 800;
     }
-    { const mz = P.coaxWorld(), md = P.gunDirWorld(), D = this.mgRange || 800, tf = D / (AMMO.MG.v0 * 0.8); // mean speed with drag ~80% of v0
+    { const mz = P.coaxWorld(), md = P.gunDirWorld(), D = this.mgRange || 800, tf = D / (AMMO.MG.v0 * P.vMul('MG') * 0.8); // mean speed with drag ~80% of v0
       const w = mz.addScaledVector(md, D); w.y -= 0.5 * 9.81 * tf * tf;
       this.mgPointScreen = P.mgAmmo > 0 ? toScreen(w) : null; this.mgPointRange = D; }
     // thermal sight at night

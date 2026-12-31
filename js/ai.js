@@ -164,7 +164,7 @@ export class AI {
     const dist = from.distanceTo(to);
     // choose ammunition
     let want = 'APFSDS'; if (!t.ammo.APFSDS && !(t.loaded === 'APFSDS')) want = t.ammo.HEAT ? 'HEAT' : 'HE';
-    t.selAmmo = want;
+    if (t.M.rap && t.M.rap.gren) want = 'MG'; t.selAmmo = want;
     const vm = t.vMul(t.loaded || want); // a workshop gun: its own muzzle velocity
     const tof = g.ballistics.timeOfFlight(t.loaded || want, dist, vm);
     const vel = tgt.forward.multiplyScalar(blind ? 0 : tgt.v);

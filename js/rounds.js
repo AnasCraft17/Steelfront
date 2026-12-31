@@ -17,6 +17,7 @@ export function roundInfo(s) {
   const g = gun((s && s.g) || 'rh120'), c = g.cal || 120, n = NATION[s && s.g] || (g.era === 'ww2' ? 'de' : 'nato'), sm = c === 115 || c === 120 || c === 125 || !!g.keP; let k, w;
   if (g.rk) { k = 'rocket'; w = 'Roket'; } else if (s && s.g === 'rw61') { k = 'rw61'; w = 'Roket HE'; }
   else if (s && s.t === 'APFSDS') { k = g.v && g.v[0] > 1300 ? 'dart' : 'ap'; w = k === 'dart' ? 'APFSDS' : c < 40 ? 'AP' : 'APCBC'; }
+  else if (s && s.t === 'GREN') { k = 'heat'; w = 'HEDP'; }
   else if (s && s.t === 'HEAT') { k = sm || g.cal >= 90 && g.era === 'cold' ? 'heatfs' : 'heat'; w = k === 'heatfs' ? 'HEAT-FS' : 'HEAT'; }
   else { k = s && s.g === 'l4_183' ? 'hesh' : s && s.g === 'a46' || s && s.g === 'u5ts' ? 'hefs' : g.howitzer ? 'how' : 'he'; w = k === 'hesh' ? 'HESH' : k === 'hefs' ? 'HE-FS' : 'HE'; }
   return { k, c, n, name: `${w} ${String(c).replace('.', ',')} mm`, rk: g.rk };

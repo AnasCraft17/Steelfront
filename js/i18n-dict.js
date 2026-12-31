@@ -1977,4 +1977,11 @@ export const DICT = [
   ["Mesin truk Laffly 80 AM. Massa perkiraan.", "The lorry engine of the Laffly 80 AM. Mass estimated.", "Грузовой двигатель Laffly 80 AM. Масса приблизительная."],
   ["Landsverk 6 silinder (bensin, 80 hp)", "Landsverk 6-cylinder (petrol, 80 hp)", "Landsverk, 6 цилиндров (бензин, 80 л.с.)"],
   ["Mesin truk Landsverk L181. Tenaga dan massa perkiraan.", "The lorry engine of the Landsverk L181. Power and mass estimated.", "Грузовой двигатель Landsverk L181. Мощность и масса приблизительные."],
+  ["40 mm Mk 19 (pelontar granat)", "40 mm Mk 19 (grenade launcher)", "40-мм Mk 19 (гранатомёт)"],
+  ["Pelontar granat otomatis Humvee M1025. Tahan TEMBAK untuk menembak beruntun. Granatnya lambat dan melengkung: bidik lebih tinggi untuk sasaran jauh. Menembus 50 mm.", "The automatic grenade launcher of the Humvee M1025. Hold FIRE to fire in bursts. Its grenades are slow and fly in an arc: aim higher at far targets. Pierces 50 mm.", "Автоматический гранатомёт Humvee M1025. Удерживайте ОГОНЬ для стрельбы очередями. Гранаты медленные и летят по дуге: по дальним целям цельтесь выше. Пробивает 50 мм."],
+  ["Granat 40 mm HEDP", "40 mm HEDP grenade", "40-мм граната HEDP"],
+  ["GRANAT", "GRENADE", "ГРАНАТА"],
+  ["GM V8 6,2 L (diesel, 150 hp)", "GM 6.2 L V8 (diesel, 150 hp)", "GM V8 6,2 л (дизель, 150 л.с.)"],
+  ["Mesin V8 diesel Humvee M1025.", "The diesel V8 of the Humvee M1025.", "Дизельный V8 машины Humvee M1025."],
+  ["Kecil, dinding ban tinggi", "Small, tall tyre wall", "Малый, высокая боковина шины"],
 ];

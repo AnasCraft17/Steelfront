@@ -1,7 +1,7 @@
 // Ballistic projectiles: gravity + quadratic drag, travel time, terrain / water / structure / tank
 // impacts, ricochet, over-penetration and a fire-control solver for superelevation.
 import * as THREE from 'three';
-import { AMMO, HMG, bigShell, warhead } from './tank.js';
+import { AMMO, BOOM, HMG, bigShell, warhead } from './tank.js';
 import { MIS_VM, guide, guided } from './missile.js';
 import { baseKind, statsOf } from './gun2.js';
 import { SURF, WATER_Y, HALF, OPEN } from './terrain.js';
@@ -23,7 +23,7 @@ export class Ballistics {
     const p = { owner, type, pos: pos.clone(), vel: vel.clone(), start: pos.clone(), life: 0, traveled: 0, pen: 0, alive: true, hitTanks: new Set(), ricochets: 0 };
     const RK = type === 'RKT' && owner && owner.M.addRk, DS = type !== 'MG' && type !== 'RKT' && owner && owner.M && owner.M.design && (two && statsOf(owner.M) || owner.M.design.stats); if (two) p.gun2 = true; // a workshop gun: its own muzzle velocity / penetration / HE blast
     if (DS) { p.vMul = DS.vMul[type] || 1; p.penMul = DS.penMul[type] || 1; p.blastMul = DS.blastMul || 1; }
-    if (RK) p.blastMul = RK.blastMul; if (type === 'MG' && owner && owner.M && owner.M.mgun) p.penMul = owner.M.rap ? owner.M.rap.pen / 14 : HMG; p.mis = guided(owner, type);
+    if (RK) p.blastMul = RK.blastMul; if (type === 'MG' && owner && owner.M && owner.M.mgun) p.penMul = owner.M.rap ? owner.M.rap.pen / 14 : HMG; p.mis = guided(owner, type); if (type === 'MG' && owner && owner.M && owner.M.rap && owner.M.rap.gren) { p.gren = true; p.vMul = owner.M.rap.gren / AMMO.MG.v0; }
     p.hw = p.mis ? warhead(owner, type) : DS ? bigShell(owner) : type === 'RKT' ? warhead(owner, type) : null; p.rocket = type === 'RKT' || !!(p.hw && owner.M.rocket); p.arty = p.rocket || !p.mis && !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
     if (p.mis) p.tracer = this.game.fx.rocket(owner.M.mis.rk); else if (p.rocket) p.tracer = this.game.fx.rocket(RK ? RK.rk : owner && owner.M.rk);
     else if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? (owner && owner.M && owner.M.rap ? 10 : 6) : p.arty ? 2 : 16, type === 'MG' ? (owner && owner.M && owner.M.rap ? 1.1 : 0.6) : p.arty ? 0.7 : 1.6);
@@ -41,7 +41,7 @@ export class Ballistics {
     const A = AMMO[p.type];
     p.life += dt;
     const Z = this.game.world.T.zone, inZ = Z && p.pos.x > Z.x0 - 300 && p.pos.x < Z.x1 + 300 && p.pos.z > Z.z0 - 300 && p.pos.z < Z.z1 + 300; // a test map lies outside the main map
-    if (p.life > (p.arty ? 60 : p.mis ? 20 : OPEN ? 12 : 7) || (!inZ && (Math.abs(p.pos.x) > HALF + 200 || Math.abs(p.pos.z) > HALF + 200)) || p.pos.y < -60) {
+    if (p.life > (p.arty ? 60 : p.mis ? 20 : OPEN || p.gren ? 12 : 7) || (!inZ && (Math.abs(p.pos.x) > HALF + 200 || Math.abs(p.pos.z) > HALF + 200)) || p.pos.y < -60) {
       p.alive = false; return;
     }
     // integrate (semi-implicit) with drag
@@ -125,6 +125,7 @@ export class Ballistics {
   }
   impact(p, hit, d) {
     if (p.mis && p.hw) { p.type = 'HE'; p.penMul = 2.5; } // (a big rocket's warhead works by its blast)
+    if (p.gren && p.type === 'MG' && hit.kind !== 'water') { p.type = 'GREN'; p.vMul = p.penMul = 1; p.hw = BOOM.g40; } // (it goes off where it strikes)
     const g = this.game, A = AMMO[p.type], pt = hit.point;
     p.pen = A.pen(p.start.distanceTo(pt), p.vel.length() / (p.vMul || 1)) * (p.penMul || 1) - (p.penLoss || 0); // striking speed, after drag (a workshop gun: scaled to its own muzzle velocity and penetration)
     const shooterIsPlayer = p.owner && p.owner.isPlayer;
@@ -197,7 +198,7 @@ export class Ballistics {
       case 'tree': case 'fence': case 'car': case 'fuel': case 'pole': {
         const o = hit.obj;
         if (hit.kind === 'pole') { if (p.type === 'MG') { g.fx.sparks(pt, 3, hit.normal); p.alive = false; return null; } o.knock(d.clone()); }
-        if (hit.kind === 'tree') { if (p.type !== 'MG') g.world.fellTree(o, d.clone()); else { p.alive = false; return null; } }
+        if (hit.kind === 'tree') { if (p.type === 'GREN') ; else if (p.type !== 'MG') g.world.fellTree(o, d.clone()); else { p.alive = false; return null; } }
         if (hit.kind === 'fence') g.world.breakFence(o, d.clone());
         if (hit.kind === 'car' || hit.kind === 'fuel') { if (p.type !== 'MG' || Math.random() < 0.08) g.world.blowCar(o); else { g.fx.sparks(pt, 3, hit.normal); p.alive = false; return null; } }
         if (A.kind === 'KE' || hit.kind === 'pole' && A.kind !== 'HE' || (p.type === 'MG' && hit.kind === 'fence')) { p.penLoss = (p.penLoss || 0) + 30; return { continueFrom: pt.clone().addScaledVector(d, 0.1) }; }

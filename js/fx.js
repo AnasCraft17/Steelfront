@@ -241,7 +241,7 @@ export class FX {
     for (let i = 0; i < this.n(34 * p); i++) {
       const th = Math.random() * Math.PI * 2, sp = Math.random() * 9 * Math.sqrt(p);
       const dark = Math.random() < 0.5; const c = dark ? [0.16, 0.15, 0.14] : dustCol;
-      this.smoke.emit(pos.x, pos.y + Math.random(), pos.z, Math.cos(th) * sp, 2 + Math.random() * 7 * Math.sqrt(p), Math.sin(th) * sp, (2 + Math.random() * 3) * Math.sqrt(p), c[0], c[1], c[2], 0.7, 3 + Math.random() * 4 * p, 2.2, 1.1, -0.15);
+      this.smoke.emit(pos.x, pos.y + Math.random(), pos.z, Math.cos(th) * sp, 2 + Math.random() * 7 * Math.sqrt(p), Math.sin(th) * sp, (2 + Math.random() * 3) * Math.sqrt(p), c[0], c[1], c[2], 0.7, (3 + Math.random() * 4 * p) * (p < 0.35 ? 0.4 : 1), 2.2, 1.1, -0.15); // (a grenade's puff is soon gone)
     }
     this.flash(pos, 80 * p, 0.25);
   }

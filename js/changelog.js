@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 216, title: "Humvee M1025 dengan pelontar granat", items: [
+    "Humvee M1025: mobil 4x4 Amerika yang ringan dan cepat, dengan pelontar granat otomatis Mk 19 di atap. Tahan TEMBAK untuk menembak beruntun.",
+    "Granat 40 mm lambat, melengkung, dan meledak saat kena. Kuat melawan kendaraan ringan dan pasukan, lemah melawan armor tebal.",
+    "Pilihan velg baru di Bengkel: \"Kecil, dinding ban tinggi\".",
+  ] },
   { id: 215, title: "Eland-90, Laffly 80 AM, dan Landsverk L181", items: [
     "Eland-90: mobil lapis baja 4x4 Afrika Selatan yang ringan dan cepat, dengan meriam 90 mm. Lawan tank dengan HEAT.",
     "Laffly 80 AM: mobil lapis baja Prancis tahun 1930-an dengan senapan mesin berat 13,2 mm. Tahan TEMBAK untuk menembak beruntun.",
