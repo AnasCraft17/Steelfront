@@ -1,4 +1,5 @@
 // Steel Front — game bootstrap, render loop, cameras, modes, menus and garage.
+import { fire2 } from './gun2.js';
 import { buildRoads } from './roads.js';
 import { Vehicles } from './vehicles.js';
 import { TrackMarks } from './trackmarks.js';
@@ -923,7 +924,7 @@ class Game {
         }
       }
     }
-    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') { if (P.ln) P.ln.res = P.M.addRk.n; if (!P.M.noGun) for (const k of AMMO_ORDER) if (P.M.mis ? k === 'HEAT' : !P.M.howitzer || k === 'HE' || (k === 'SMOKE' && !P.M.rocket)) P.ammo[k] = Math.max(P.ammo[k], P.M.rocket || 5); }
+    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') { if (P.ln) P.ln.res = P.M.addRk.n; if (P.g2) for (const k of ['APFSDS', 'HE']) P.g2.ammo[k] = Math.max(P.g2.ammo[k], 5); if (!P.M.noGun) for (const k of AMMO_ORDER) if (P.M.mis ? k === 'HEAT' : !P.M.howitzer || k === 'HE' || (k === 'SMOKE' && !P.M.rocket)) P.ammo[k] = Math.max(P.ammo[k], P.M.rocket || 5); }
   }
   finish(win, draw = false) {
     if (this.hitCam) this.hitCam.hide();
@@ -1054,7 +1055,7 @@ class Game {
         case 'lift': { const up = toggleLift(P); if (up === null) break; this.audio.sfx('metal_fall', null, { vol: 0.12, rate: 0.8, own: true }); this.msg(up ? 'Roda tengah naik · cepat di jalan' : 'Roda tengah turun · cengkeraman kuat di tanah lunak', 2.2); break; }
         case 'swap': this.openSwitch(); return;
         case 'smk': { const r = this.smokes.use(P), m = { ok: 'Granat asap!', wait: 'Pelontar asap belum siap', empty: 'Granat asap habis · isi ulang di markas', none: 'Tank ini tidak punya pelontar asap' }[r]; if (m) this.msg(m, 1.6); if (r === 'empty') this.audio.click(); break; }
-        case 'rkt': if (P.ln) P.lnFire(P.ln.aim || this.aimPoint); break;
+        case 'rkt': if (P.g2) { fire2(P); break; } if (P.ln) P.lnFire(P.ln.aim || this.aimPoint); break;
         case 'reload': if (P.M.noGun) break; P.manualReload(); this.msg('Isi ulang: ' + AMMO[P.selAmmo].name, 1.5); break;
         case 'engine': P.toggleEngine(); break;
         case 'tow': this.recovery.towKey(P); break; case 'grab': this.recovery.hookKey(P); break;
@@ -1303,6 +1304,7 @@ class Game {
       cam.position.copy(this.freePos); cam.lookAt(cam.position.clone().add(dir));
     }
     // a rocket launcher is always laid where the camera looks, before FIRE too; one with its own turntable also while the gun rests in free camera
+    if (P.g2) P.g2.aim = this.aimPoint;
     if (P.ln) { let T = this.aimPoint; if (this.look && P.M.addRk.own && v === 'third') { const d = new THREE.Vector3(0, 1 - 2 * this.aimScreenY, 0.5).unproject(cam).sub(cam.position).normalize(), h = this.raycastAll(cam.position, d, 3000, P, false); T = h ? h.point : cam.position.clone().addScaledVector(d, 2500); } if (T) P.ln.aim = T; }
     if (shake > 0) { cam.position.x += (Math.random() - .5) * shake * 0.25; cam.position.y += (Math.random() - .5) * shake * 0.25; cam.rotation.z += (Math.random() - .5) * shake * 0.02; }
     if (v === 'driver' || v === 'gunner' || v === 'commander') { cam.position.y += (Math.random() - .5) * Math.min(1, Math.abs(P.v) / 10) * 0.012; }
@@ -1548,7 +1550,7 @@ class Game {
   closeSwitch() { if (!this.swOpen) return; this.swOpen = false; $('pick10X').classList.add('hidden'); $('pick10').classList.add('hidden'); this.setPaused(false); this.last = performance.now(); }
   switchTo(id) {
     const P = this.player, was = this.ownTanks().find(v => v.on); this.closeSwitch(); if (!this.running || this.ended || !P || !P.alive) return;
-    const keep = { modules: Object.fromEntries(Object.entries(P.modules).map(([k, m]) => [k, { hp: m.hp, max: m.max }])), ammo: { ...P.ammo }, hullAmmo: { ...P.hullAmmo }, ln: P.ln ? { n: P.ln.n, res: P.ln.res } : null, M: { rocket: P.M.rocket }, rails: P.rails, engineOn: true, turretYaw: 0, hits: P.hits, lastHitBy: null, parked: true };
+    const keep = { modules: Object.fromEntries(Object.entries(P.modules).map(([k, m]) => [k, { hp: m.hp, max: m.max }])), ammo: { ...P.ammo }, hullAmmo: { ...P.hullAmmo }, ln: P.ln ? { n: P.ln.n, res: P.ln.res } : null, g2: P.g2 ? { ammo: { ...P.g2.ammo } } : null, M: { rocket: P.M.rocket }, rails: P.rails, engineOn: true, turretYaw: 0, hits: P.hits, lastHitBy: null, parked: true };
     for (const k of [...KEEP, 'refills', 'loaded']) keep[k] = P[k]; if (was) this.parked[was.id] = keep;
     this.pickVehicle(id); save(); const from = this.parked[id] || null; delete this.parked[id];
     this.respawnPlayer(false, this.sandboxMode ? null : from, true); this.msg('Kendaraan diganti · mulai dari base', 2.5);
@@ -1872,7 +1874,7 @@ class Game {
     const P = this.player, B = this.base = this.basePoint(); let s = null;
     if (P && P.alive && P.M.smokeL && P.smkN < SMK_SALVOS && (['training', 'test', 'range'].includes(this.mode) || B && Math.abs(P.v) < 2.5 && Math.hypot(P.pos.x - B.x, P.pos.z - B.z) < BASE_R)) { if ((this.smkT = (this.smkT || 0) + dt) > 10) { this.smkT = 0; P.smkN++; } } else this.smkT = 0; // smoke grenades: a salvo every 10 s at the base
     if (B && P && P.alive && !this.ended) {
-      const d = this.baseDist = Math.hypot(P.pos.x - B.x, P.pos.z - B.z), short = P.ammoShort(), full = AMMO_ORDER.reduce((a, k) => a + P.fullLoad[k], 0) + (P.ln ? P.M.addRk.n : 0);
+      const d = this.baseDist = Math.hypot(P.pos.x - B.x, P.pos.z - B.z), short = P.ammoShort(), full = AMMO_ORDER.reduce((a, k) => a + P.fullLoad[k], 0) + (P.ln ? P.M.addRk.n : 0) + (P.g2 ? P.g2.full.APFSDS + P.g2.full.HE : 0);
       // three refills in a round: one starts by itself once a good part is missing, and lasts until full or until the tank leaves
       const U = P.M.rap && !full ? P.M.rap.use : 0, part = n => U ? P.mgAmmo / 2400 : 1 - n / full; const lim = !this.sandboxMode, used = P.refills || 0, need = short >= full * 0.15 || P.mgAmmo < 1200; if (d >= BASE_R) P.refilling = false;
       if (lim && d < BASE_R && !P.refilling && (short > 0 || P.mgAmmo < 2400) && (used >= REFILLS || !need)) { this.supOn = false; s = used >= REFILLS ? { t: `Jatah isi ulang habis (${used}/${REFILLS})`, f: part(short), low: true } : null; }
@@ -2055,6 +2057,7 @@ class Game {
     if (from) { this.extra = bought;
       for (const [id, m] of Object.entries(np.modules)) { const o = from.modules[id]; if (o) m.hp = m.max * Math.max(0, o.hp / (o.max || 100)); }
       for (const k of AMMO_ORDER) { np.ammo[k] = Math.min(np.ammo[k], from.ammo[k]); np.hullAmmo[k] = Math.min(np.hullAmmo[k], from.hullAmmo[k]); }
+      if (np.g2 && from.g2) for (const k of ['APFSDS', 'HE']) np.g2.ammo[k] = Math.min(np.g2.ammo[k], from.g2.ammo[k]);
       if (np.ln && from.ln) { np.ln.n = Math.min(np.ln.n, from.ln.n); np.ln.res = Math.min(np.ln.res, from.ln.res); }
       if (np.M.rocket && from.M.rocket) { np.rails = from.rails; np.loaded = np.loading = null; np.reloadT = 0; np.startReload(); }
       if (from.parked && !from.loaded && !np.M.rocket && np.loaded) { np.loaded = null; np.startReload(); }

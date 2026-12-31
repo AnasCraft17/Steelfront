@@ -36,15 +36,15 @@ function gearOf(p, G) {
 const hullOf = (id, p, wheel) => ({ L: p.L, W: p.w, H: R3(p.yt - p.yb), clr: R3(p.yb), nose: 0.5, rnose: 0.5, ufA: 30, lfA: 30, urA: 10, lrA: 30, sideA: 0, spon: !wheel && !!p.spon, mat: 'rha', t: p.arm.hull, skirt: p.sk ? p.sk.t : 0, engFront: false, cab: id });
 export const PACK = {}, PACK_T = {}, PACK_PRESETS = {};
 for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...ALLIED, ...ALLIED2, ...SHERMANS, ...ALLIED3, ...RECOVERY, ...WHEELED })) {
-  p.id = id; const px = p.px, { Z, Y } = conv(px), S = hullSec(px, p.sec), wheel = p.drive === 'wheel'; p.hs = S; p.surf = surface(S);
-  const ys = S.flatMap(q => q.p.map(v => v[1])); p.yb = Math.min(...ys); p.yt = Math.max(...ys); p.W = p.w; p.E = p.w / 2 + 0.04 + (wheel ? p.run.tw : p.gear.tw);
+  p.id = id; const px = p.px, { Z, Y } = conv(px), S = hullSec(px, p.sec), wheel = p.drive === 'wheel', sh = p.sq ? p.sq[0] : v => v, st = p.sq ? p.sq[1] : v => v; p.hs = S; p.surf = surface(S); p.hq = p.sq ? S.map(q => ({ ...q, p: q.p.map(([x, y]) => [x, sh(y)]) })) : S; // (sq: heights as drawn, for the hull and the turret, where the fittings are given in the real ones)
+  const ys = p.hq.flatMap(q => q.p.map(v => v[1])); p.yb = Math.min(...ys); p.yt = Math.max(...ys); p.W = p.w; p.E = p.w / 2 + 0.04 + (wheel ? p.run.tw : p.gear.tw);
   if (wheel && p.run.ax) { p.run = { kit: 'none', fender: 'none', ...p.run, az: p.run.ax.map(a => Math.round(Z(a) / p.L * 1e4) / 1e4) }; delete p.run.ax; } const run = wheel ? p.run : gearOf(p, p.gear);
   if (p.nt) { p.tz = p.nt.z; PACK[id] = p; PACK_PRESETS[id] = { name: p.name, drive: p.drive || 'track', hull: hullOf(id, p, wheel), run, eng: p.eng, trans: p.trans, vmax: p.vmax, tur: { type: 'open', ring: 1, W: 1.3, Lf: 0.6, Lr: 0.7, H: 0.95, fA: 0, sA: 0, rA: 0, z: R3(p.tz), bustle: 0, mat: 'rha', t: { f: 6, s: 6, r: 6, u: 5 } },
     gun: { id: p.nt.gun, L: p.nt.L || 79, brake: 'none', evac: 'none', sleeve: false, mrs: false }, crew: p.crew, add: { mg: false, spare: false, det: false, smoke: false } }; continue; } // (no turret of its own: only a machine gun on the roof)
-  const t = p.tur, tz = Z(t.z), ty = topOf(S)(tz), TS = t.sec.map(([z, ...q]) => [Z(z) - tz, ...[0, 1, 2].map(i => [q[i * 2], Y(q[i * 2 + 1]) - ty])]).sort((a, b) => b[0] - a[0]), W = 2 * Math.max(...TS.flatMap(q => q.slice(1).map(v => v[0]))), H = Math.max(...TS.map(q => q[3][1]));
+  const t = p.tur, tz = Z(t.z), ty = topOf(p.hq)(tz), TS = t.sec.map(([z, ...q]) => [Z(z) - tz, ...[0, 1, 2].map(i => [q[i * 2], st(Y(q[i * 2 + 1])) - ty])]).sort((a, b) => b[0] - a[0]), W = 2 * Math.max(...TS.flatMap(q => q.slice(1).map(v => v[0]))), H = Math.max(...TS.map(q => q[3][1]));
   const at = v => [v[0], Z(v[1]) - tz, v[2] === undefined ? 0.3 : v[2]], gy = Y(t.gun);
-  PACK_T[id] = { W: R3(W), Lf: R3(TS[0][0]), Lr: R3(-TS[TS.length - 1][0]), H: R3(H), gun: (gy - ty) / H, mw: t.mw, mh: t.mh, out: t.out, ...(t.ballZ ? { ballZ: t.ballZ } : {}), cast: !!t.cast, walk: true, cas: !!t.cas, open: !!t.open, ...(t.back ? { back: true } : {}), pack: id, ...(p.rounds ? { rounds: p.rounds } : {}), rim: t.rim || [0.31, 0.26, 0.09], cup: at(t.cup), hat: at(t.hat || t.cup), sgt: at(t.sgt || t.cup), sec: TS };
-  p.tz = tz; p.ty = ty; p.gy = gy; p.tsurf = surface(TS.map(([z, ...q]) => ({ z: z + tz, p: q.map(([x, y]) => [x, y + ty]) })));
+  PACK_T[id] = { W: R3(W), Lf: R3(TS[0][0]), Lr: R3(-TS[TS.length - 1][0]), H: R3(H), gun: (st(gy) - ty) / H, mw: t.mw, mh: t.mh, out: t.out, ...(t.ballZ ? { ballZ: t.ballZ } : {}), cast: !!t.cast, walk: true, cas: !!t.cas, open: !!t.open, ...(t.back ? { back: true } : {}), pack: id, ...(p.rounds ? { rounds: p.rounds } : {}), rim: t.rim || [0.31, 0.26, 0.09], cup: at(t.cup), hat: at(t.hat || t.cup), sgt: at(t.sgt || t.cup), sec: TS };
+  p.tz = tz; p.ty = ty; p.gy = gy; p.tsurf = surface(t.sec.map(([z, ...q]) => ({ z: Z(z), p: [0, 1, 2].map(i => [q[i * 2], Y(q[i * 2 + 1])]) })).sort((a, b) => b.z - a.z));
   const O = PACK_T[id], a = p.arm;
   PACK_PRESETS[id] = { name: p.name, drive: p.drive || 'track', hull: hullOf(id, p, wheel), run, eng: p.eng, trans: p.trans, vmax: p.vmax,
     tur: { type: id, ring: t.ring || Math.min(2.2, R3(W * 0.76)), W: O.W, Lf: O.Lf, Lr: O.Lr, H: O.H, fA: 10, sA: 5, rA: 5, z: R3(tz), bustle: 0, mat: 'rha', t: a.tur },
@@ -55,7 +55,9 @@ export const isPack = id => Object.hasOwn(PACK, id);
 // what the workshop changed about the hull: factors from the drawn size to the present one
 const hullMap = (p, h, E) => ({ kx: E / p.E, ky: h.H / R3(p.yt - p.yb), kz: h.L / p.L, y0: R3(p.yb), dy: h.clr });
 export const packPlace = (id, h, E) => { const p = PACK[id], m = hullMap(p, h, E); return (x, y, z) => [x * m.kx, m.dy + (y - m.y0) * m.ky, z * m.kz]; }; // from the drawing's place to the present one
-export function packSecs(id, h, E) { const p = PACK[id], m = hullMap(p, h, E); return { sec: p.hs.map(q => ({ z: q.z * m.kz, p: q.p.map(([x, y]) => [x * m.kx, m.dy + (y - m.y0) * m.ky]) })), ft: {} }; }
+export function packSecs(id, h, E) { const p = PACK[id], m = hullMap(p, h, E); return { sec: p.hq.map(q => ({ z: q.z * m.kz, p: q.p.map(([x, y]) => [x * m.kx, m.dy + (y - m.y0) * m.ky]) })), ft: {} }; }
+// heights as drawn: a big or long flat part point by point, any other as a whole (wheels stay round)
+const squash = (G, sq) => { if (sq) for (const g of G) { const P = g.attributes.position; let a = 1e9, b = -1e9, z0 = 1e9, z1 = -1e9; for (let i = 0; i < P.count; i++) { const y = P.getY(i), z = P.getZ(i); a = Math.min(a, y); b = Math.max(b, y); z0 = Math.min(z0, z); z1 = Math.max(z1, z); } const c = (a + b) / 2, d = sq(c) - c, long = b - a > 0.6 || z1 - z0 > 0.3 && b - a < (z1 - z0) * 0.6; for (let i = 0; i < P.count; i++) { const y = P.getY(i); P.setY(i, long ? sq(y) : y + d); } } return G; };
 const mapGeo = (G, f) => { for (const g of G) { const P = g.attributes.position; for (let i = 0; i < P.count; i++) { const [x, y, z] = f(P.getX(i), P.getY(i), P.getZ(i)); P.setXYZ(i, x, y, z); } } return G; };
 const kitOf = (Q, p, S) => { const k = makeKit(Q, { px: p.px, top: S.top, wall: S.wall, on: S.on }); k.S = S; k.front = S.front; k.rear = S.rear; k.side = S.side; k.p = p; k.roof = S.roof; return k; };
 // the hull's fittings and exhausts; skirts are given back as boxes for their plates
@@ -63,16 +65,21 @@ export function packHull(Q, id, h, E, skirt) {
   const p = PACK[id], m = hullMap(p, h, E), k = kitOf(Q, p, p.surf), f = (x, y, z) => [x * m.kx, m.dy + (y - m.y0) * m.ky, z * m.kz]; p.hull(k, { skirt }); fineHull(k, p, { skirt }); const n = k.o.length, boxes = [];
   if (skirt && p.sk) { const { Z, Y } = k, x = p.sk.x, t = 0.012; for (const [a, b, y0, y1, c0 = 0, c1 = 0, xx = x] of p.sk.panels) { const za = Z(a), zb = Z(b), l = Y(y1), u = Y(y0), fr = za > zb; // panel from a to b, y0 upper; c0, c1: its upper edge drops at the front / rear end
         const pts = [[za, l + (p.sk.cut && p.sk.cut[boxes.length] ? p.sk.cut[boxes.length][0] : 0)], [za, u - c0], [zb, u - c1], [zb, l + (p.sk.cut && p.sk.cut[boxes.length] ? p.sk.cut[boxes.length][1] : 0)]]; for (const s of [1, -1]) k.slab(pts, s * xx, s * (xx + t), k.PAINT); boxes.push([l, u, Math.min(za, zb), Math.max(za, zb), xx]); } }
-  mapGeo(k.o, f); return { geo: k.o, outlets: k.outlets.map(o => ({ ...o, p: V(...f(o.p.x, o.p.y, o.p.z)) })), boxes: boxes.map(([a, b, c, d, x]) => ({ y0: f(0, a, 0)[1], y1: f(0, b, 0)[1], z0: c * m.kz, z1: d * m.kz, x: x * m.kx })), n };
+  const sq = p.sq ? p.sq[0] : v => v; mapGeo(squash(k.o, p.sq && p.sq[0]), f); return { geo: k.o, outlets: k.outlets.map(o => ({ ...o, p: V(...f(o.p.x, sq(o.p.y), o.p.z)) })), boxes: boxes.map(([a, b, c, d, x]) => ({ y0: f(0, a, 0)[1], y1: f(0, b, 0)[1], z0: c * m.kz, z1: d * m.kz, x: x * m.kx })), n };
+}
+// the gun in the hull that moves by itself (gun2.js): what turns, what tips with the barrel, what runs back; and its two axes, in the present place
+export function packGun2(Q, id, h, E) {
+  const p = PACK[id], m = hullMap(p, h, E), G = p.gun2, f = (x, y, z) => [x * m.kx, m.dy + (y - m.y0) * m.ky, z * m.kz], part = d => { const k = kitOf(Q, p, p.surf); d(k); return mapGeo(k.o, f); }, { Z, Y } = conv(p.px), at = (x, y, z) => V(...f(x, Y(y), Z(z)));
+  return { T: part(G.shield), E: part(G.rotor), B: part(G.tube), yawAt: at(G.x, G.y, G.zc), elAt: at(G.x, G.y, G.zt), muzzle: at(G.x, G.y, G.zm) };
 }
 export function packTurret(Q, tu, { ty0, tz }) {
   const p = PACK[tu.type], O = PACK_T[tu.type], k = kitOf(Q, p, p.tsurf); p.turret(k); fineTurret(k, p);
-  return mapGeo(k.o, packMap(tu, { ty0, tz }));
+  return mapGeo(squash(k.o, p.sq && p.sq[1]), packMap(tu, { ty0, tz }));
 }
 // from the drawing's place to the present one
 export function packMap(tu, { ty0, tz }) { const p = PACK[tu.type], O = PACK_T[tu.type], kx = tu.W / O.W, ky = tu.H / O.H, kf = tu.Lf / O.Lf, kr = tu.Lr / O.Lr; return (x, y, z) => [x * kx, ty0 + (y - p.ty) * ky, tz + (z - p.tz) * (z > p.tz ? kf : kr)]; }
 // the gun's own part: mantlet and what tips with it. (gx, gy, z) = the present place of the bore in the front plate
-export function packMant(Q, type, { gx, gy, z, k: s }) { const p = PACK[type], k = kitOf(Q, p, p.tsurf), z0 = p.tsurf.front(0, p.gy).c.z; k.zf = z0; k.gy = p.gy; p.mant(k); return mapGeo(k.o, (x, y, zz) => [gx + x * s, gy + (y - p.gy) * s, z + (zz - z0) * s]); }
+export function packMant(Q, type, { gx, gy, z, k: s }) { const p = PACK[type], k = kitOf(Q, p, p.tsurf), z0 = p.tsurf.front(0, p.gy).c.z; k.zf = z0; k.gy = p.gy; p.mant(k); return mapGeo(k.o, (x, y, zz) => [gx + x * s, gy + (y - p.gy) * s * (p.mk || 1), z + (zz - z0) * s]); }
 // the barrel, from the drawing's profile: stretched when a longer or shorter one is chosen. null: the workshop has fitted another gun
 export function packBarrel(Q, type, gunId, { gx, gy, z, from, cal, len }) {
   let p = PACK[type]; if (gunId !== p.gun) { if (!p.alt || !p.alt[gunId]) return null; p = { ...p, ...p.alt[gunId] }; } // (alt: the drawing's second gun)

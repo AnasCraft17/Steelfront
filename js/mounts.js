@@ -11,8 +11,20 @@ function m2(K, k, bar) {
   bar.add(bar.cylZ(0.036, 0.26, x, y, gz + 0.19, METAL, 14), bar.cylZ(0.017, 1.0, x, y, gz + 0.74, DARK, 12)); bar.lathe([[0.017, 0], [0.03, 0.02], [0.03, 0.07], [0.022, 0.12], [0.009, 0.12]], x, y, gz + 1.2, DARK, 'z', 12); for (let i = 0; i < 3; i++) for (let j = 0; j < 6; j++) { const a = j / 6 * Math.PI * 2 + i * 0.5; bar.add(bar.cylZ(0.009, 0.03, x + Math.cos(a) * 0.031, y + Math.sin(a) * 0.031, gz + 0.12 + i * 0.075, DARK, 6)); } bar.add(bar.box(0.008, 0.04, 0.015, x, y + 0.035, gz + 1.18, DARK));
   return 1.32;
 }
-// three smoke tubes on a bracket, pointing forward, up and outward
-const smoke = (k, x, y, z, s, n = 3) => { k.add(k.box(0.05, 0.07, 0.07 + n * 0.085, x, y, z, k.PAINT)); for (let i = 0; i < n; i++) { const a = V(x + s * 0.02, y + 0.02, z + (i - (n - 1) / 2) * 0.09), d = V(s * (0.35 + i * 0.12), 0.55, 0.7 - i * 0.12).normalize(), b = a.clone().addScaledVector(d, 0.24); k.rod(a, b, 0.043, k.PAINT, 14); k.cylN(b.clone().addScaledVector(d, 0.002), d, 0.036, 0.006, k.DARK, 14); k.cylN(a.clone().addScaledVector(d, 0.1), d, 0.049, 0.02, k.PAINT, 14); } };
+// a bank of smoke tubes at c, on side s: side by side across the way they point, close together, each turned out a little more than the one before,
+// so none runs into its neighbour; a base plate with its bolts, behind each tube its cap and lead, in front a rim round the rubber cover
+export const smokeBank = (k, c, s, { n = 3, az = 0.8, fan = 0.05, el = 0.7, r = 0.038, len = 0.22, col = k.PAINT, foot = null } = {}) => {
+  const { METAL, DARK } = k, gap = r * 2 + 0.017, /* (their clamps are 7 mm proud: 3 mm of air) */ dir = (a, e) => V(s * Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)), row = V(s * Math.cos(az), 0, -Math.sin(az)), m = dir(az, el), up = m.clone().cross(row).multiplyScalar(-s); if (up.y < 0) up.negate();
+  k.add(k.ob(n * gap + 0.02, r * 2 + 0.03, 0.018, c, m, col));
+  for (const a of S2) for (const b of S2) k.hex(c.clone().addScaledVector(row, a * n * gap / 2).addScaledVector(up, b * (r + 0.002)).addScaledVector(m, 0.009), m, 0.007);
+  for (let i = 0; i < n; i++) {
+    const q = i - (n - 1) / 2, a = c.clone().addScaledVector(row, q * gap), d = dir(az + q * fan, el), at = t => a.clone().addScaledVector(d, t);
+    k.rod(at(0), at(len), r, col, 16); k.cylN(at(0.035), d, r + 0.007, 0.03, METAL, 16); k.cylN(at(len - 0.012), d, r + 0.006, 0.024, col, 16); k.cylN(at(len + 0.001), d, r - 0.003, 0.006, DARK, 16);
+    k.cylN(at(-0.02), d, r * 0.62, 0.03, METAL, 12);
+    if (foot) k.rod(at(-0.03), foot.clone().addScaledVector(row, q * 0.02), 0.005, DARK, 5); // its firing lead
+  }
+  if (foot) k.rod(foot, c.clone().addScaledVector(m, -0.008), 0.02, col, 10);
+};
 // Pindad's remote weapon station: a slewing ring, a fork, the gun in the middle, ammunition box on one side and the sight on the other
 export function rcws(Q, P, D) {
   const K = kits(Q, P), { x, y, gz, fixed: f, turn: t, cradle: c } = K, { PAINT, DARK, METAL, GLASS } = t; const z = P.z, y0 = y - 0.2;
@@ -24,7 +36,7 @@ export function rcws(Q, P, D) {
   c.add(c.box(0.1, 0.035, 0.52, x, y - 0.105, gz - 0.1, PAINT), c.box(0.17, 0.05, 0.06, x, y - 0.1, gz + 0.12, PAINT)); const m = m2(K, c, K.barrel);
   // sight: day camera, thermal camera and range finder behind their windows, tipping with the gun
   c.add(c.cylX(0.03, 0.18, x - 0.25, y, gz, METAL, 10), c.box(0.2, 0.24, 0.3, x - 0.4, y + 0.02, gz + 0.02, PAINT), c.box(0.22, 0.02, 0.36, x - 0.4, y + 0.15, gz + 0.05, PAINT)); for (const [dx, dy, r] of [[-0.05, 0.05, 0.045], [0.05, 0.05, 0.034], [0, -0.055, 0.03]]) { c.lathe([[r + 0.014, 0], [r + 0.014, 0.022], [r, 0.022], [r, 0.004]], x - 0.4 + dx, y + 0.02 + dy, gz + 0.17, DARK, 'z', 18); c.add(c.cylZ(r, 0.004, x - 0.4 + dx, y + 0.02 + dy, gz + 0.176, GLASS, 18)); }
-  for (const s of S2) { smoke(t, x + s * 0.42, y0 - 0.1, z - 0.18, s); t.rod(V(x + s * 0.2, y0 - 0.06, z - 0.12), V(x + s * 0.42, y0 - 0.1, z - 0.18), 0.022, PAINT, 8); } t.antenna(x - 0.12, y0 - 0.03, z - 0.22, 0.5, 0.025);
+  for (const s of S2) smokeBank(t, V(x + s * 0.65, y0 - 0.02, z - 0.06), s, { foot: V(x + s * 0.23, y0 - 0.055, z - 0.1) }); t.antenna(x - 0.12, y0 - 0.03, z - 0.22, 0.5, 0.025);
   return { ...K.o, gz, muzzle: m };
 }
 // a heavy machine gun on the ring of an open hatch behind a small bent shield (VAB)
@@ -60,7 +72,7 @@ export function quad(Q, P, D) {
   t.rod(V(x, D + 0.34, z - 0.18), V(x, y - 0.2, gz - 0.28), 0.045, PAINT, 14); t.rod(V(x, y - 0.3, gz - 0.24), V(x, y - 0.16, gz - 0.3), 0.03, METAL, 12);
   { const px = x - 0.02, py = D + 0.24, pz = z + 0.42; t.add(t.box(0.34, 0.24, 0.24, px, py, pz, PAINT), t.box(0.36, 0.02, 0.3, px, py + 0.13, pz + 0.02, PAINT)); for (const [dx, dy, r] of [[-0.09, 0.02, 0.06], [0.07, 0.05, 0.04], [0.07, -0.05, 0.03]]) { t.lathe([[r + 0.014, 0], [r + 0.014, 0.024], [r, 0.024], [r, 0.004]], px + dx, py + dy, pz + 0.12, DARK, 'z', 20); t.add(t.cylZ(r, 0.004, px + dx, py + dy, pz + 0.127, GLASS, 20)); } }
   { const px = x, pz = z - 0.36; t.rod(V(px, D + 0.16, pz), V(px, y + 0.2, pz), 0.04, PAINT, 14); t.lathe([[0.001, 0], [0.13, 0], [0.15, 0.03], [0.15, 0.1], [0.12, 0.18], [0.06, 0.225], [0.001, 0.235]], px, y + 0.2, pz, PAINT, 'y', 28); }
-  for (const s of S2) smoke(t, x + s * 0.5, D + 0.22, z + 0.02, s, 4);
+  for (const s of S2) smokeBank(t, V(x + s * 0.66, D + 0.3, z + 0.02), s, { n: 4, foot: V(x + s * 0.4, D + 0.3, z - 0.02) });
   // frame and the four containers: end caps, bands, plugs, lettering strips
   const w = 0.2, L0 = -0.62, L1 = 0.88; for (const q of [-0.38, 0.1, 0.55]) { c.add(c.box(0.06, 0.06, 0.04, x, y, gz + q, PAINT)); for (const s of S2) c.add(c.box(0.76, 0.03, 0.06, x, y + s * 0.215, gz + q, PAINT), c.box(0.03, 0.43, 0.06, x + s * 0.375, y, gz + q, PAINT)); c.add(c.box(0.72, 0.018, 0.05, x, y, gz + q, PAINT)); } for (const s of S2) c.add(c.box(0.03, 0.05, 0.98, x + s * 0.385, y - 0.02, gz + 0.09, PAINT));
   { const a = gz + L0 + 0.03, e = gz + L1 - 0.1, m = (a + e) / 2, l = e - a; // the armoured box round them: bolted plates, ribs, a hinged side cover, lifting eyes, the mouths' frame with its dark ground

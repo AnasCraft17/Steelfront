@@ -1,5 +1,6 @@
 // Tank: model splitting (hull / turret / mantlet / barrel / wheels / tracks), vehicle physics,
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
+import { gun2Update, refill2, setupGun2, short2 } from './gun2.js';
 import { setupReco } from './recovery.js';
 import { S as CFG } from './config.js';
 import { setupLift, stepLift, riseOf, muMul, rrMul, turnMul } from './liftwheels.js';
@@ -962,6 +963,7 @@ export class Tank {
       L.G = new THREE.Group(); L.G.position.copy(A.pivot).sub(o); on.add(L.G); const tw = mk('lnT', L.G); tw.position.copy(A.pivot).negate(); L.E = new THREE.Group(); L.G.add(L.E); L.F = new THREE.Group(); L.F.position.copy(A.pivot).negate(); L.E.add(L.F); mk('lnF', L.F); if (A.link) { L.rod = new THREE.Group(); on.add(L.rod); L.rod0 = this.M.turretPivot.clone().negate(); mk('lnL', L.rod); }
       const q = model.parts.lnR.geos[0], m = q.mat.clone(), X = new THREE.Matrix4(); this.mats.push({ m, mi: 8, base: q.mat.color.clone(), track: true }); const I = L.mesh = new THREE.InstancedMesh(q.geo, m, A.n); A.pos.forEach((v, i) => I.setMatrixAt(A.n - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; L.F.add(I); this.frames.launcher = L.F; }
+    setupGun2(this, mk);
     this.applyCamo(this.camo);
     // ---- state ----
     this.pos = new THREE.Vector3(opts.x || 0, 0, opts.z || 0);
@@ -978,6 +980,7 @@ export class Tank {
     this.modules = {}; for (const m of this.M.modules) this.modules[m.id] = { ...m, hp: m.hp, max: m.hp };
     for (const m of this.M.helpers || []) this.modules[m.id] = { id: m.id, name: m.name, crew: true, helper: true, hp: 100, max: 100 }; // (more men at the gun: each one lost makes loading slower)
     for (const k of Object.keys(EXT_MODULES)) this.modules[k] = { id: k, name: (this.M.extNames && this.M.extNames[k]) || EXT_MODULES[k], hp: 100, max: 100, ext: true };
+    if (this.M.gun2) this.modules.gun2 = { id: 'gun2', name: this.M.gun2.name, hp: 100, max: 100, ext: true };
     if (this.M.addRk) this.modules.launcher = { id: 'launcher', name: 'Peluncur roket', hp: 100, max: 100, ext: true };
     this.fire = null; this.extinguishers = 2; this.autoHalon = true; this.repairKits = 2; this.repairing = 0;
     const L = this.M.noGun ? { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } : { ...(opts.load || { APFSDS: 30, HEAT: 14, HE: 10, SMOKE: 6 }) };
@@ -1944,7 +1947,7 @@ export class Tank {
   }
   // barrel run-out & counter-recoil and the lingering bore smoke; also used for network puppets
   gunFx(dt) {
-    this.lnUpdate(dt); updateReload(this, dt); if (this.tl) this.lockFx(dt);
+    this.lnUpdate(dt); gun2Update(this, dt); updateReload(this, dt); if (this.tl) this.lockFx(dt);
     if (this.puppet && this.rails < this.M.rocket) { this.railIdle = (this.railIdle || 0) + dt; if (this.railIdle > 6) { this.railIdle -= this.M.reload || 2.2; this.rails++; } } // another player's lorry: about when its rails fill again
     if (this.recoilT !== undefined && this.recoilT < 1.2) {
       this.recoilT += dt; const t = this.recoilT, L = this.hbr ? Math.min(0.8, Math.max(0.2, 0.85 / Math.max(0.1, Math.sin(this.gunElev)) - 0.7)) : this.M.howitzer ? 0.8 : 0.36; // model units (~0.33 m stroke; a raised howitzer's is shorter, clear of the bed)
@@ -2000,11 +2003,12 @@ export class Tank {
     if (this.input.fire) { this.input.fire = false; this.fireMain(); }
   }
   // resupply at the base: one round of what is missing from the load it set out with, null when full
-  ammoShort() { let n = 0; for (const k of AMMO_ORDER) n += Math.max(0, this.short(k)); return n + (this.ln ? this.M.addRk.n - this.ln.res : 0); }
+  ammoShort() { let n = 0; for (const k of AMMO_ORDER) n += Math.max(0, this.short(k)); return n + (this.ln ? this.M.addRk.n - this.ln.res : 0) + short2(this); }
   short(k) { return (this.fullLoad[k] || 0) - (this.ammo[k] || 0) - (this.hullAmmo[k] || 0) - (this.M.rocket ? k === 'HE' ? this.rails : 0 : this.loaded === k || this.loading === k ? 1 : 0); }
   resupply() {
     const k = this.short(this.selAmmo) > 0 ? this.selAmmo : AMMO_ORDER.reduce((a, b) => this.short(b) > (a ? this.short(a) : 0) ? b : a, null);
     if (this.mgAmmo < 2400) this.mgAmmo = Math.min(2400, this.mgAmmo + 120);
+    if (this.g2 && short2(this) > 0 && (!k || Math.random() < 0.3)) { refill2(this); return 'G2'; }
     if (!k || this.ln && this.ln.res < this.M.addRk.n && Math.random() < 0.5) { if (this.ln && this.ln.res < this.M.addRk.n) { this.ln.res++; return 'RKT'; } return null; }
     if (this.M.howitzer) this.ammo[k]++; else this.stowRound(k);
     this._lowSaid = false; if (!this.loaded && !this.loading) this.startReload();

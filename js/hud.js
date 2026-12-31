@@ -57,7 +57,7 @@ export class HUD {
     // round buttons
     show('mg', !hw && !P.M.mgun && !P.M.mis); n('mg', P.mgAmmo); on('mg', P.mgHeat > 0.7, 'hot');
     show('smk', P.M.smokeL && !arty); if (P.M.smokeL) { cool(B.smk, 'smk', 'cloud', 'ASAP', 'Asap', P.smkN > 0 ? P.smkCd : 0, 20); n('smk', P.smkN); }
-    show('rkt', P.ln && !arty); if (P.ln) { setIcon(B.rkt, P.ln.on ? 'stop' : 'rocket', P.ln.on ? 'STOP' : 'ROKET', P.ln.on ? 'Stop' : 'Roket'); n('rkt', P.ln.n + '+' + P.ln.res); on('rkt', P.ln.on); }
+    show('rkt', (P.ln || P.g2) && !arty); if (P.g2) { const q = P.g2, k = q.loaded || q.loading; cool(B.rkt, 'rkt', 'gun2', P.M.gun2.name.toUpperCase(), (k === 'HE' ? 'HE ' : 'AP ') + '75', q.loaded ? 0 : Math.max(0, q.reloadT), q.dur || 1); n('rkt', q.ammo.APFSDS + q.ammo.HE + (q.loaded ? 1 : 0)); on('rkt', q.loaded && q.laid && P.modules.gun2.hp > 0); } else if (P.ln) { setIcon(B.rkt, P.ln.on ? 'stop' : 'rocket', P.ln.on ? 'STOP' : 'ROKET', P.ln.on ? 'Stop' : 'Roket'); n('rkt', P.ln.n + '+' + P.ln.res); on('rkt', P.ln.on); }
     show('sight', hw); if (hw) setIcon(B.sight, arty ? 'back' : 'arty', arty ? 'KEMBALI' : 'BIDIK DARI ATAS', arty ? 'Kembali' : 'Bidik peta');
     setIcon(B.zoom, 'zoom', 'ZOOM', V === 'gunner' ? `Zoom ${g.zoom.toFixed(0)}×` : 'Zoom'); on('zoom', V === 'gunner'); show('lock', !arty && !P.M.noGun); on('lock', sup.lock);
     cool(B.art, 'art', 'strike', 'ARTILERI', 'Artileri'); cool(B.air, 'air', 'plane', 'SERANGAN UDARA', 'Udara'); cool(B.drone, 'drone', 'quad', 'DRONE PENGINTAI', 'Drone'); on('drone', sup.scoutT > 0);

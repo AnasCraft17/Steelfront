@@ -174,6 +174,9 @@ export class AI {
     t.aimYaw = Math.atan2(dx, dz) + this.err.x;
     t.aimPitch = Math.atan2(dy, hd) + se + this.err.y;
     if (blind && this.blindShots > 0 && !this.static && t.loaded && this.veilAge > 1 && dist < 1500 && Math.abs(wrap(t.yaw + t.turretYaw - t.aimYaw)) < 0.01 && !this.friendAhead(t.aimYaw, hd)) { this.blindShots--; t.input.fire = true; } // now and then a round into the smoke
+    if (t.g2 && this.los && !this.static) { // the hull's own gun: its gunner lays on the same target, and corrects after each shot
+      const s = t.g2; if (s.loading && !this.g2E) this.g2E = [gauss(), gauss(), gauss()].map(v => v * dist * 0.0032 / this.skill); if (!s.loading && this.g2W !== s.loaded) this.g2T = 0.6 + Math.random() * 1.4; this.g2W = s.loaded; this.g2T = (this.g2T || 0) - dt;
+      const e = this.g2E || [0, 0, 0]; s.aim = (s.aim || to.clone()).set(to.x + e[0], to.y + e[1] * 0.6, to.z + e[2]); if (s.laid && s.loaded && this.g2T <= 0 && dist < 1500 && !this.friendAhead(Math.atan2(dx, dz), hd)) { s.auto = true; this.g2E = null; } }
     if (this.los && !this.static) {
       this.reactT -= dt;
       const ty = t.yaw + t.turretYaw;

@@ -1895,4 +1895,11 @@ export const DICT = [
   ["Italia", "Italy", "Италия"],
   ["Militer bergurat", "Military, serrated", "Военная с насечкой"],
   ["Beadlock militer", "Military beadlock", "Военный бедлок"],
+  ["Meriam 75 mm", "75 mm gun", "75-мм пушка"],
+  ["MERIAM 75 MM", "75 MM GUN", "75-ММ ПУШКА"],
+  ["Meriam 75 mm rusak", "75 mm gun damaged", "75-мм пушка повреждена"],
+  ["Meriam 75 mm sedang diisi", "Loading the 75 mm gun", "75-мм пушка заряжается"],
+  ["Peluru Meriam 75 mm habis · isi ulang di markas", "75 mm gun is out of rounds · refill at the base", "Снаряды 75-мм пушки кончились · пополните на базе"],
+  ["Di luar busur tembak: putar badan tank ke sasaran", "Outside its arc of fire: turn the hull towards the target", "Вне сектора обстрела: поверните корпус к цели"],
+  ["Roket / meriam kedua", "Rockets / second gun", "Ракеты / вторая пушка"],
 ];

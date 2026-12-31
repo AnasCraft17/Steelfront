@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { AMMO, HMG, bigShell, warhead } from './tank.js';
 import { MIS_VM, guide, guided } from './missile.js';
+import { baseKind, statsOf } from './gun2.js';
 import { SURF, WATER_Y, HALF } from './terrain.js';
 
 const G = 9.81;
@@ -17,9 +18,10 @@ const tmp = new THREE.Vector3(), p1 = new THREE.Vector3(), dir = new THREE.Vecto
 export class Ballistics {
   constructor(game) { this.game = game; this.list = []; this.cache = {}; }
   spawn(owner, type, pos, vel, tracer = true) {
+    const sent = type, two = baseKind(type); if (two) type = two; // (the hull's own gun: gun2.js)
     const A = AMMO[type];
     const p = { owner, type, pos: pos.clone(), vel: vel.clone(), start: pos.clone(), life: 0, traveled: 0, pen: 0, alive: true, hitTanks: new Set(), ricochets: 0 };
-    const RK = type === 'RKT' && owner && owner.M.addRk, DS = type !== 'MG' && type !== 'RKT' && owner && owner.M && owner.M.design && owner.M.design.stats; // a workshop gun: its own muzzle velocity / penetration / HE blast
+    const RK = type === 'RKT' && owner && owner.M.addRk, DS = type !== 'MG' && type !== 'RKT' && owner && owner.M && owner.M.design && (two && statsOf(owner.M) || owner.M.design.stats); if (two) p.gun2 = true; // a workshop gun: its own muzzle velocity / penetration / HE blast
     if (DS) { p.vMul = DS.vMul[type] || 1; p.penMul = DS.penMul[type] || 1; p.blastMul = DS.blastMul || 1; }
     if (RK) p.blastMul = RK.blastMul; if (type === 'MG' && owner && owner.M && owner.M.mgun) p.penMul = owner.M.rap ? owner.M.rap.pen / 14 : HMG; p.mis = guided(owner, type);
     p.hw = p.mis ? null : DS ? bigShell(owner) : type === 'RKT' ? warhead(owner, type) : null; p.rocket = type === 'RKT' || !!(p.hw && owner.M.rocket); p.arty = p.rocket || !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
@@ -28,7 +30,7 @@ export class Ballistics {
     // main-gun rounds leave a glowing trail of where they have been: the arc of the drop is plain to see
     if (tracer && type !== 'MG' && !p.arty && !p.mis) p.trail = this.game.fx.trail(A.col);
     this.list.push(p);
-    const co = this.game.coop; if (co && co.active && !co._spawning) co.onSpawnProjectile(owner, type, pos, vel, tracer);
+    const co = this.game.coop; if (co && co.active && !co._spawning) co.onSpawnProjectile(owner, sent, pos, vel, tracer);
     return p;
   }
   update(dt) {

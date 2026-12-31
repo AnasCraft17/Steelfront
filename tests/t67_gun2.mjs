@@ -1,0 +1,27 @@
+// The M3 Grant's two guns: the 37 mm in the turret and the 75 mm in the sponson fire each by itself, hit where they are laid, and the 75 mm keeps to its arc,
+// loads again, is refilled at the base, can be knocked out and is used by the computer's crews. Run: node tests/t67_gun2.mjs
+import { setup } from './harness.js';
+const { game, AI, THREE } = await setup(), { Tank } = await import('../js/tank.js'), B = await import('../js/builder.js'), G = await import('../js/gun2.js'), { shotOf, roundInfo } = await import('../js/rounds.js');
+let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log(c ? 'ok ' : 'BAD', m); }, D = 57.2958;
+const mk = (id, o) => { const t = new Tank(game, B.builderModel(B.sanitizeBP(B.newBlueprint(id))), { yaw: 0, team: 0, ...o }); t.y = game.world.groundAt(o.x, o.z, 200); t.sync(); game.scene.add(t.root); game.tanks.push(t); return t; };
+const t = mk('grant', { x: 400, z: 300, player: true, load: { APFSDS: 60, HEAT: 0, HE: 20 } }), g = t.g2, list = [], sp = game.ballistics.spawn.bind(game.ballistics), sent = []; game.player = t;
+game.ballistics.spawn = (...a) => { const p = sp(...a); if (a[1] !== 'MG') { p.v0 = p.vel.length(); list.push(p); sent.push(a[1]); } return p; }; ok(g && t.M.gun2.lim === 14, 'a second gun, 14 degrees to each side');
+const at = (deg, R) => { const a = t.yaw + deg / D, p = new THREE.Vector3(t.pos.x + Math.sin(a) * R, 0, t.pos.z + Math.cos(a) * R); p.y = game.world.groundAt(p.x, p.z, 200) + 1; return p; }; game.step(1);
+// a place in clear view of the muzzle
+const clear = (deg, a, b) => { for (let R = a; R < b; R += 15) { const p = at(deg, R), o = g.E.getWorldPosition(new THREE.Vector3()); let free = true; for (let i = 1; i < 60 && free; i++) { const q = o.clone().lerp(p, i / 60); free = game.world.groundAt(q.x, q.z, 300) < q.y - 0.4 * Math.min(1, (60 - i) / 20); } if (free) return p; } return null; };
+// both triggers in the same moment
+t.aimPitch = 0; let T = null; for (let k = 0; k < 24 && !T; k++) { t.yaw = k * Math.PI / 12; game.step(0.3); T = clear(4, 160, 420); } ok(!!T, 'a clear line'); t.aimYaw = t.yaw; g.aim = T; game.step(2); const main = t.fireMain(), sec = G.fire2(t); game.step(0.1); ok(main && sec && list.length === 2 && list.some(p => p.gun2) && list.some(p => !p.gun2), 'both guns fire at once: ' + sent.join(' + '));
+const p = list.find(q => q.gun2), q = list.find(v => !v.gun2), r2 = roundInfo(shotOf(p)), r1 = roundInfo(shotOf(q)); ok(r2.c === 75 && r1.c === 37, `rounds: ${r1.name}, ${r2.name}`); ok(p.v0 > 520 && p.v0 < 620, `75 mm leaves at ${p.v0.toFixed(0)} m/s`); ok(p.type === 'APFSDS' && sent.includes('AP2'), 'goes over the network by its own name');
+let near = 1e9; for (let i = 0; i < 400 && p.alive; i++) { game.ballistics.update(1 / 240); near = Math.min(near, p.pos.distanceTo(T)); } ok(near < 2.5, `the 75 mm goes where it is laid (${near.toFixed(2)} m off at ${T.distanceTo(t.pos).toFixed(0)} m)`);
+ok(!g.loaded && g.loading, 'then it is loaded again'); game.step(t.M.gun2.reload + 0.3); ok(g.loaded === 'APFSDS', 'loaded');
+// its arc
+let mx = 0; for (const d of [40, -40, 13, -13, 100, 180]) { g.aim = at(d, 200); for (let i = 0; i < 150; i++) { game.step(1 / 60); mx = Math.max(mx, Math.abs(g.yaw) * D); } const inn = Math.abs(d) < 14, n = list.length, f = G.fire2(t); game.step(0.1); ok(inn === g.in && f === inn && (list.length > n) === inn, `target at ${d}: ${inn ? 'fires' : 'holds its fire'}`); if (inn) game.step(5.4); } ok(mx <= 14.01, `never further round than ${mx.toFixed(1)} deg`);
+// high explosive follows the chosen round; empty; refilled
+t.selAmmo = 'HE'; g.aim = at(0, 200); game.step(1.5); G.fire2(t); game.step(5.6); ok(g.loaded === 'HE', 'the chosen kind is loaded'); let n = 0; while ((g.loaded || g.loading) && n++ < 60) { if (g.loading) { g.reloadT = 0.01; game.step(0.05); } G.fire2(t); game.step(0.05); } ok(!g.loaded && !g.loading && !G.fire2(t) && G.short2(t) === 46, `empty after ${list.filter(v => v.gun2).length} rounds`); for (let k = 0; t.ammoShort() > 0 && k < 900; k++) t.resupply(); ok(G.short2(t) === 0, 'refilled at the base'); game.step(5.5); ok(!!g.loaded, 'and loaded');
+t.damageModule('gun2', 500); ok(t.modules.gun2.hp <= 0 && !G.fire2(t), 'knocked out it does not fire'); ok(t.loaded || t.loading, 'the turret gun still does'); t.finishRepair(); ok(t.modules.gun2.hp > 0, 'repaired');
+// a shell that strikes the barrel or its shield finds the module
+{ const o = g.E.localToWorld(new THREE.Vector3(0, 0, 3)), d = g.E.getWorldPosition(new THREE.Vector3()).sub(o).normalize(), h = t.raycastPlates(o, d, 20); ok(h.some(v => v.plate.module === 'gun2'), 'it can be hit'); }
+// the computer's crew uses both
+{ list.length = 0; game.tanks.splice(game.tanks.indexOf(t), 1); game.scene.remove(t.root); const v = mk('m1', { x: t.pos.x, z: t.pos.z, yaw: t.yaw, player: true }); game.player = v; // a target neither gun can knock out
+  const e = mk('grant', { x: T.x, z: T.z, yaw: t.yaw + Math.PI, team: 1, load: { APFSDS: 60, HEAT: 0, HE: 20 } }), a = new AI(game, e, 1); game.ais.push(a); let k2 = 0, k1 = 0; for (let i = 0; i < 60 * 150 && !(k1 && k2 > 1); i++) { if (!v.alive || !e.alive) break; game.step(1 / 60); k2 = list.filter(p => p.owner === e && p.gun2).length; k1 = list.filter(p => p.owner === e && !p.gun2).length; } console.log('AI shots: 37 mm', k1, ', 75 mm', k2); ok(k1 > 0 && k2 > 0, 'the computer fires both'); }
+if (!bad) console.log('ok two guns'); process.exit(bad ? 1 : 0);

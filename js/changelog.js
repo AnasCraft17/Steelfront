@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 202, title: "Dua meriam M3 Grant dan bentuk sesuai blueprint", items: [
+    "M3 Grant: meriam 75 mm di lambung kini menembak sendiri dengan tombolnya, bersama meriam 37 mm di turret. Busurnya 14° ke kiri dan kanan.",
+    "M3 Grant: rumah meriam 75 mm dibuat ulang, dan pintu mesin di belakang terbuka memperlihatkan mesinnya.",
+    "Easy Eight dan Sherman lain, Hetzer, dan T-54 dikoreksi mengikuti blueprint: tinggi turret, laras, roda, dan rumah meriam.",
+    "Pelontar asap Anoa/Kalajengking dan muatan Sherman tidak lagi menembus.",
+  ] },
   { id: 201, title: "Suara mesin berbeda dan 14 tank baru", items: [
     "Suara mesin mengikuti jenisnya: turbin, radial pesawat, V12, V8, 6 silinder, bokser, dan diesel dua langkah. Semua 43 mesin punya nada sendiri.",
     "Bengkel: ketuk sebuah mesin untuk mendengar suaranya.",

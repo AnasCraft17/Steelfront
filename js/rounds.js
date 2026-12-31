@@ -8,7 +8,7 @@ export const NATION = { m6_37: 'us', m3_75: 'us', m7_76: 'us', m1_76: 'us', m3_9
 const PAINT = { de: { shot: [0x33373b, 0xe9e7de, 0xb8713a], he: [0x5b6238, 0xc9a43a], hl: [0x6b716c, 0xd8d6c8] }, us: { shot: [0x2b2e30, 0x2b2e30, 0xb8713a], he: [0x59603a, 0xe2c23c], hl: [0x59603a, 0xe2c23c] }, uk: { shot: [0x2f3336, 0xd9d7cc, 0xb8713a], he: [0x8a7a45, 0xb03a2a], hl: [0x4a5a3c, 0xe2c23c] }, su: { shot: [0x4a4f53, 0x8b9094, 0xb8713a], he: [0x6c7174, 0xb8713a], hl: [0x5d6266, 0xb03a2a] }, nato: { shot: [0x8d959b, 0xc9ced2, 0x596066], he: [0x59603a, 0xe2c23c], hl: [0x23272a, 0xe2c23c] } };
 // what a round is: sent along with the report of a hit (small, as it also goes over the network)
 export function shotOf(p) {
-  const M = p.owner && p.owner.M, D = M && M.design, A = M && M.addRk; if (p.type === 'RKT') return { g: (A && A.id) || 'm13', t: 'RKT' };
+  const M = p.owner && p.owner.M, D = M && M.design, A = M && M.addRk; if (p.type === 'RKT') return { g: (A && A.id) || 'm13', t: 'RKT' }; if (p.gun2 && M && M.gun2) return { g: M.gun2.gun, t: p.type };
   const g = (D && D.bp && D.bp.gun && D.bp.gun.id) || (D && D.d && D.d.gun && D.d.gun.id) || 'rh120'; return { g, t: p.type };
 }
 const gun = id => { const G = GUNS[id] || GUNS.rh120; return G.base ? { ...GUNS[G.base], ...G } : G; };

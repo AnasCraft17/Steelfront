@@ -19,10 +19,10 @@ import { casingOf, findPort, portGeo, howitzerGeo, drumGeo, drumDims, rackDims, 
 import { GUNS, gunOf, gunStats, buildBarrel, rocketGeo, openOnly } from './design.js';
 import { KARL_X, karlMount, karlCradle, karlTube, karlHull, karlArms, strvArms, flakShield, flakMount, flakCradle, buflaBody, strvKit, strvTube, layingGear, ammoDeck, flakSlots, FLAK_BZ, KARL_RAIL, KARL_CRANE, karlCrane, karlGate } from './spg2.js';
 import { skirtKit } from './skirts.js';
-import { lidGeo, cutWell as cutHatch, wellGeo } from './hatch.js';
+import { lidGeo, cutPrism, cutWell as cutHatch, wellGeo } from './hatch.js';
 import { stKit } from './stkit.js';
 import { OWN_T, ownSecs, ownPlace, ownFront, turretKit, mantKit, hullKit, isMbt, mbtExhaust, mbtCage, hullBars, wedges } from './ww2.js';
-import { PACK, PACK_T, PACK_PRESETS, PACK_WHEELS, isPack, packBarrel, packDisc, packEnd, packHull, packMap, packPlace, packSecs } from './pack.js';
+import { PACK, PACK_T, PACK_PRESETS, PACK_WHEELS, isPack, packBarrel, packDisc, packEnd, packGun2, packHull, packMap, packPlace, packSecs } from './pack.js';
 import { HATCH } from './pack-rec.js';
 import { RECO, recoMass, recoOpt, bergKit, famoBody, famoKit, mg34Geo } from './recokit.js';
 import { quadOf, quadMaxTw, beamGeo, boatSecs, soften } from './o279.js';
@@ -1607,7 +1607,13 @@ export function buildVehicle(bp0, opts = {}) {
   const tailAt = d => y => { let best = null; for (const t of hullTris) { const h1 = hitTris(V(0.02, y, d * 20), V(0, 0, -d), [t]); if (h1 !== null && (best === null || h1 < best)) best = h1; } return best === null ? d * L / 2 : d * (20 - best); }; // the hull's front (1) or tail (-1) plate at this height
   const pr = 0.045 + 0.02 * Math.min(1.5, E.kW / 700), eq = bp.off.exh || [0, 0];
   if (h.cab === 'bergepz4') { rec = bergKit(Q, packPlace(h.cab, h, trackX + tw / 2), recoOpt(bp.reco)); hullG.push(...rec.fix); }
-  let PH = null; if (pk) { PH = packHull(Q, h.cab, h, trackX + tw / 2, h.skirt > 0); hullG.push(...PH.geo); outlets.push(...PH.outlets); mv.exh = null; delete mv.exh; } // (everything it carries, traced: pack-*.js)
+  let PH = null, gun2 = null; if (pk) { PH = packHull(Q, h.cab, h, trackX + tw / 2, h.skirt > 0);
+    for (const q of pk.bays || []) { const at = packPlace(h.cab, h, trackX + tw / 2), a = at(q[0], q[4], q[2]), b = at(q[1], q[5], q[3]); // a bay open to the sky in the hull's top: [x0, x1, z0, z1, y0, y1]
+      for (let i = 0; i < hullG.length; i++) if (hullG[i].attributes.color) hullG[i] = Object.assign(cutPrism(hullG[i], [[1, 0, b[0]], [-1, 0, -a[0]], [0, 1, b[2]], [0, -1, -a[2]]], a[1], b[1]), { userData: hullG[i].userData }); }
+    if (pk.gun2) { const q = packGun2(Q, h.cab, h, trackX + tw / 2), G = pk.gun2, one = L => ({ geos: [{ geo: toModel(merge(L)), mat, mi: 0 }] }); parts.g2T = one(q.T); parts.g2E = one(q.E); parts.g2B = one(q.B);
+      gun2 = { gun: G.gun, L: G.L, name: G.name, lim: G.lim, elev: G.elev, ap: G.ap, he: G.he, reload: G.reload, yawAt: q.yawAt.multiplyScalar(K), elAt: q.elAt.multiplyScalar(K), muzzle: q.muzzle.multiplyScalar(K) };
+      const e = gun2.elAt, z = gun2.muzzle.z; plates.push({ id: 'gun2', part: 'gun2', min: [e.x - 0.13 * K, e.y - 0.36 * K, e.z], max: [e.x + 0.13 * K, e.y + 0.36 * K, e.z + 0.36 * K], t: { f: 51, b: 51, s: 51, u: 51, d: 51 }, type: 'ext', module: 'gun2', zone: G.name }, { id: 'gun2b', part: 'gun2', min: [e.x - 0.06 * K, e.y - 0.06 * K, e.z + 0.36 * K], max: [e.x + 0.06 * K, e.y + 0.06 * K, z], t: { f: 20, b: 20, s: 20, u: 20, d: 20 }, type: 'ext', module: 'gun2', zone: G.name }); }
+    hullG.push(...PH.geo); outlets.push(...PH.outlets); mv.exh = null; delete mv.exh; } // (everything it carries, traced: pack-*.js)
   else if (strv) { // one big bent pipe over the tail's right corner
     const x = -(hw(yt) - 0.13), z = zrT, y = yt + 0.14; outlets.push(pipeGeo([V(x, y, z + 1.0), V(x, y, z + 0.1), V(x, y - 0.02, z - 0.3), V(x, y - 0.14, z - 0.52), V(x, y - 0.4, z - 0.6)], 0.085, hullG)); hullG.push(cylZ(0.13, 0.7, x, y - 0.02, z + 0.75, PAINT, 18)); mv.exh = { p: [x, y, z], v: [0, 0], x: null, z: null };
   } else if (boat) { // through the deck behind the louvres, under the stern drums' line
@@ -2187,8 +2193,8 @@ export function buildVehicle(bp0, opts = {}) {
   }
   if (ad.smoke && !open && !skT && TU0.type !== 'leo2' && !(oT && oT.petals)) for (const s of [1, -1]) for (let i = 0; i < 4; i++) { // smoke grenade launchers on the turret cheeks
     const gg = new THREE.CylinderGeometry(0.045, 0.045, 0.24, 10); gg.rotateX(Math.PI / 2 - 0.45); gg.rotateY(s * 0.5);
-    const zs = frontAt(roofY - 0.1) - 0.35 - Math.floor(i / 2) * 0.12, ys = roofY - 0.08 + (i % 2) * 0.1, far = V(s * 6, roofY - 0.14, zs), l = hitTris(far, V(-s, 0, 0), turTris), sx = l === null ? Wt / 2 - 0.05 : Math.max(0.3, 6 - l) + 0.03; // (against the wall, also of a round turret)
-    gg.translate(s * sx, ys, zs); tGA.push(paint(gg, DARK)); if (!i) tGA.push(boxM(0.1, 0.05, 0.3, s * (sx - 0.02), roofY - 0.12, zs - 0.06, METAL));
+    const zs = frontAt(roofY - 0.1) - 0.35 - Math.floor(i / 2) * 0.17, ys = roofY - 0.08 + (i % 2) * 0.11, /* (tubes 9 cm thick, turned out: closer than this they run into each other) */ far = V(s * 6, roofY - 0.14, zs), l = hitTris(far, V(-s, 0, 0), turTris), sx = l === null ? Wt / 2 - 0.05 : Math.max(0.3, 6 - l) + 0.03; // (against the wall, also of a round turret)
+    gg.translate(s * sx, ys, zs); tGA.push(paint(gg, DARK)); if (!i) tGA.push(boxM(0.1, 0.05, 0.36, s * (sx - 0.02), roofY - 0.12, zs - 0.085, METAL));
   }
   // ---------------- a rocket launcher besides (or instead of) the gun: over the turret's roof, or on the hull behind the turret on
   // its own turntable. It stands clear of everything the turret carries, is hinged near its tail and is raised to fire. Over a turret
@@ -2424,7 +2430,7 @@ export function buildVehicle(bp0, opts = {}) {
     gears, gearN: nR, gearNames, eng: { kW, type: E.type }, tcStall: TR.tc, eff: TR.eff, pivot: TR.pivot,
     massKg: total * 1000, cgZ: cgZ * K, cgY, Ip, Ir, gunH: gy, susp: { name: SU.name, f: SU.f, z: SU.z, bump: strv ? 0.46 : SU.bump, droop: strv ? 0.52 : SU.droop }, groundY: 0,
     hl: Math.max(L / 2, zN, -zR0, FW ? FW.z + FW.r - 0.1 : 0) * K, hw: Math.max(trackX + tw / 2, FW ? FW.x + FW.w / 2 : 0) * K, hh: (yt + H + 0.3) * K,
-    trav, hullAim: strv, inWall: !!casemate, travLim: strv ? 1 * D2R : casemate ? 12 * D2R : karl ? 1 * D2R : mnt ? g.lim * D2R : rkt ? 110 * D2R : addRk && addRk.lim || null, elev: elevR, rams, howitzer: !!g.howitzer, rocket: rkt ? LN.pos.length : 0, rk: rkt ? g.rk : null, ripple: rkt ? rkPace(g, LN.pos.length).ripple : 0, rails: rkt ? br.pos : null, addRk, noGun: noGun || held, mgun: held, rap, mis, boom: g.boom || null, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
+    trav, hullAim: strv, inWall: !!casemate, travLim: strv ? 1 * D2R : casemate ? 12 * D2R : karl ? 1 * D2R : mnt ? g.lim * D2R : rkt ? 110 * D2R : addRk && addRk.lim || null, elev: elevR, rams, howitzer: !!g.howitzer, rocket: rkt ? LN.pos.length : 0, rk: rkt ? g.rk : null, ripple: rkt ? rkPace(g, LN.pos.length).ripple : 0, rails: rkt ? br.pos : null, addRk, gun2, noGun: noGun || held, mgun: held, rap, mis, boom: g.boom || null, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
     steering: steerGeo, casing, port, portHull: casemate, hbr: casing && open ? { cal, drum: drum ? drumDims(cal) : null, rack: rackAt, bz: flak ? FLAK_BZ : 0, karl } : casing && shelf ? { cal, shelf: true, bz: loadAt.rear + 0.3 } : null, laying, loadAt, helpers, hullTurn: strv || karl,
     wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.fr), fixed = st.filter(q => !q.fr); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr) * K; })(),
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan', ...(rkt ? { barrel: 'Rel roket', optics: 'Panorama bidik' } : {}) } : null,
