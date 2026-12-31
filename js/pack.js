@@ -81,7 +81,8 @@ export function packTurret(Q, tu, { ty0, tz }) {
 // from the drawing's place to the present one
 export function packMap(tu, { ty0, tz }) { const p = PACK[tu.type], O = PACK_T[tu.type], kx = tu.W / O.W, ky = tu.H / O.H, kf = tu.Lf / O.Lf, kr = tu.Lr / O.Lr; return (x, y, z) => [x * kx, ty0 + (y - p.ty) * ky, tz + (z - p.tz) * (z > p.tz ? kf : kr)]; }
 // the gun's own part: mantlet and what tips with it. (gx, gy, z) = the present place of the bore in the front plate
-export function packMant(Q, type, { gx, gy, z, k: s }) { const p = PACK[type], k = kitOf(Q, p, p.tsurf), z0 = p.tsurf.front(0, p.gy).c.z; k.zf = z0; k.gy = p.gy; p.mant(k); return mapGeo(k.o, (x, y, zz) => [gx + x * s, gy + (y - p.gy) * s * (p.mk || 1), z + (zz - z0) * s]); }
+// (mky: the mantlet's height against the drawing. Not mk, that is the weight of the running gear)
+export function packMant(Q, type, { gx, gy, z, k: s }) { const p = PACK[type], k = kitOf(Q, p, p.tsurf), z0 = p.tsurf.front(0, p.gy).c.z; k.zf = z0; k.gy = p.gy; p.mant(k); return mapGeo(k.o, (x, y, zz) => [gx + x * s, gy + (y - p.gy) * s * (p.mky || 1), z + (zz - z0) * s]); }
 // the barrel, from the drawing's profile: stretched when a longer or shorter one is chosen. null: the workshop has fitted another gun
 export function packBarrel(Q, type, gunId, { gx, gy, z, from, cal, len }) {
   let p = PACK[type]; if (gunId !== p.gun) { if (!p.alt || !p.alt[gunId]) return null; p = { ...p, ...p.alt[gunId] }; } // (alt: the drawing's second gun)

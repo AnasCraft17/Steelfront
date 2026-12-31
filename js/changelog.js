@@ -3,6 +3,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 204, title: "Pelindung meriam kendaraan ringan diperbaiki", items: [
+    "Pelindung meriam AML-60, Sd.Kfz. 221/222, Humber, EBR 90, Grille 17, G6, dan King Tiger kembali ke bentuk blueprint; di versi 0.1.225 tingginya salah.",
+  ] },
   { id: 203, title: "Panther Rheintochter, T-34 1940, Panzer IV H", items: [
     "Panther Rheintochter R1: satu roket besar berpemandu di landasan miring, ledakannya sangat besar.",
     "T-34/76 model 1940: turret las dengan satu palka besar, meriam pendek L-11, dan peti panjang di sisi badan.",

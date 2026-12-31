@@ -94,7 +94,7 @@ const GUN = {
   '76b': { gun: 'm1_76', gunL: 52, muz: 360, brk: 'multi', brake: 'us', bs: [0.32, 0.098], barrel: [[126, 0.092], [150, 0.088], [151, 0.07], [359, 0.054]] },
 };
 function sherman(name, o) { const big = o.t === '76', w = o.wide, eng = { rad: 'r975', gm: 'gm6046', gaa: 'gaa' }[o.deck], fr = o.jumbo;
-  return { name, sq: SQ, mk: 0.8, rounds: o.rounds, px: { s: 100, c: 0, g: 300, d: -1 }, L: 5.6, w: 1.7, spon: true, eng, trans: 'sync5', vmax: o.vmax, ...(o.add ? { add: o.add } : {}),
+  return { name, sq: SQ, mky: 0.8, rounds: o.rounds, px: { s: 100, c: 0, g: 300, d: -1 }, L: 5.6, w: 1.7, spon: true, eng, trans: 'sync5', vmax: o.vmax, ...(o.add ? { add: o.add } : {}),
     gear: { F: w ? [244, 232, 0.33] : [232, 230, 0.33], R: w ? [-222, 234, 0.29] : [-240, 232, 0.3], w: w ? [197, -147] : [185, -185], n: 6, D: w ? 0.52 : 0.51, tw: w ? 0.58 : 0.42, wm: o.spoke ? 'spoke' : 'stamp', lay: 'bogie', susp: 'vvss', rn: w ? 5 : 3, bpair: w ? 0.75 : 0.86, bgap: w ? 1.33 : 1.45, bsz: 1, ...(w ? { bk: 'hv' } : {}) }, spr: { n: 13, hole: [6, 0.55, 0.1], hub: [0.3, 0.05] }, idl: { spk: 6, sw: 0.2 },
     arm: { hull: fr ? { uf: 102, lf: 114, side: 76, roof: 19, floor: 20, rear: 38 } : { uf: big || o.big ? 64 : 51, lf: 64, side: 38, roof: 19, floor: 18, rear: 38 }, tur: fr ? { f: 178, s: 152, r: 152, u: 25 } : big ? { f: 89, s: 64, r: 64, u: 25 } : { f: 82, s: 51, r: 51, u: 25 } },
     sec: o.cast ? cast : welded(o.gz),
