@@ -33,7 +33,7 @@ def main(pkg, aab, track, notes):
             data = b''
         q = urllib.request.Request(API + path, data, {'Authorization': 'Bearer ' + tok, 'Content-Type': 'application/octet-stream' if raw is not None else 'application/json'}, method=method)
         try:
-            with urllib.request.urlopen(q, timeout=600) as r:
+            with urllib.request.urlopen(q, timeout=300) as r:
                 return json.loads(r.read() or b'{}')
         except urllib.error.HTTPError as e:
             t = e.read().decode('utf8', 'replace')
@@ -44,10 +44,17 @@ def main(pkg, aab, track, notes):
             step = 'membuka aplikasi' if path == base else 'mengunggah bundle' if '/bundles' in path else 'mengatur jalur ' + track if '/tracks/' in path else 'mengirim rilis' if ':commit' in path else 'membaca listing'
             raise Refused(f'saat {step}, {e.code}: {t[:600]}') from None
 
-    eid = call('POST', base, {})['id']
-    E = f'{base}/{eid}'
     with open(aab, 'rb') as f:
-        code = call('POST', f'/upload{E}/bundles?uploadType=media', raw=f.read())['versionCode']
+        bundle = f.read()
+    for n in (1, 2, 3):  # a lost connection: once more from the start (an edit that was never committed leaves nothing behind)
+        try:
+            E = f"{base}/{call('POST', base, {})['id']}"
+            code = call('POST', f'/upload{E}/bundles?uploadType=media', raw=bundle)['versionCode']
+            break
+        except OSError as e:  # timeouts and broken connections; what Google itself refuses is a Refused
+            if n == 3:
+                raise Refused(f'koneksi terputus tiga kali: {e}') from None
+            print(f'Google Play: koneksi terputus ({e}), dicoba lagi.', flush=True)
     with open(notes, encoding='utf8') as f:
         N = json.load(f)
     langs = [l['language'] for l in call('GET', f'{E}/listings').get('listings', [])]  # Play refuses notes in other languages

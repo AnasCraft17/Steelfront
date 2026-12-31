@@ -272,8 +272,10 @@ export class Ballistics {
   // -> { v, charge, elev, tof } with the smallest charge that gets there, or { why } when it cannot
   // rockets: a flatter arc (20-30 degrees), the speed taken from a finer table so that every distance is covered
   // rocket: true, or the rocket's data (vmax: the fastest it flies)
-  indirect(R, dh, Lb = 6, rocket = false) {
-    const CH = rocket ? speeds(rocket) : ARTY_CHARGES, LO = rocket ? ROCKET_FAR : ARTY_LO, HI = rocket ? ROCKET_NEAR : ARTY_HI; // LO throws farthest, HI nearest
+  // maxE: how high the gun goes [rad]; one that does not reach the steep arcs throws on the low side of 45 degrees
+  indirect(R, dh, Lb = 6, rocket = false, maxE = 9) {
+    const shy = !rocket && maxE < 0.9;
+    const CH = rocket ? speeds(rocket) : ARTY_CHARGES, LO = rocket ? ROCKET_FAR : shy ? Math.min(maxE - 0.06, 0.76) : ARTY_LO, HI = rocket ? ROCKET_NEAR : shy ? 0.33 : ARTY_HI; // LO throws farthest, HI nearest
     const fly = (v, a) => { // horizontal distance and time where the round comes down through the height dh
       let x = Lb * Math.cos(a), y = Lb * Math.sin(a), vx = v * Math.cos(a), vy = v * Math.sin(a), t = 0; const dt = 0.05;
       for (let i = 0; i < 1200; i++) { const sp = Math.hypot(vx, vy), k = 1 - ARTY_DRAG * sp * dt, nx = vx * k, ny = vy * k - G * dt, y1 = y + (vy + ny) / 2 * dt, x1 = x + (vx + nx) / 2 * dt;

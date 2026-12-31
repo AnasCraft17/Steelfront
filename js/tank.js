@@ -1589,6 +1589,8 @@ export class Tank {
     const v = tab[i] + (tab[(i + 1) % tab.length] - tab[i]) * u; return this.bed && this.fold < 0.4 ? Math.max(0, v) : v; // (over the bed's walls and the barrel's rest, foldbed.js)
   }
   // the same for every bearing the gun passes on its way from yaw by dy (looks at most half a radian ahead)
+  // how high the gun goes at a bearing: less where the breech would come down on the vehicle's own roof (cut: from here on [deg], until here, no higher than)
+  maxElevAt(yaw) { const D = Math.PI / 180, E = this.M.elev ? this.M.elev[1] : 20, c = this.M.cut; if (!c) return E * D; const a = Math.abs(Math.atan2(Math.sin(yaw), Math.cos(yaw))) / D, u = Math.min(1, Math.max(0, (a - c[0]) / (c[1] - c[0]))); return (E + (c[2] - E) * u) * D; }
   depressionOver(yaw, dy) { dy = THREE.MathUtils.clamp(dy, -0.5, 0.5); let m = this.depressionAt(yaw); const n = Math.ceil(Math.abs(dy) / 0.05); for (let i = 1; i <= n; i++) m = Math.max(m, this.depressionAt(yaw + dy * i / n)); return m; }
   // level gun, or just as high as it must be to stay clear of the vehicle (spawn, garage, pictures)
   restGun() { this.gunElev = Math.max(0, this.depressionAt(this.turretYaw)); }
@@ -1733,7 +1735,7 @@ export class Tank {
     const hullPitchAlong = this.pitch * Math.cos(this.turretYaw) + this.roll * Math.sin(this.turretYaw);
     const LK = this.ln && this.ln.on && this.M.addRk.link && this.ln.we !== undefined; // the salvo lays the gun: the rockets are linked to it
     const low = loadElev(this); if (this.hbr && this.loading) erate *= 1.7; // (a howitzer is let down to load it)
-    const desiredElev = THREE.MathUtils.clamp(PK !== null ? PK : Math.min(low === null ? 9 : low, LO === 1 ? 0 : LK ? this.ln.we : AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong), Math.max(way, THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
+    const desiredElev = THREE.MathUtils.clamp(PK !== null ? PK : Math.min(low === null ? 9 : low, LO === 1 ? 0 : LK ? this.ln.we : AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong), Math.max(way, THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), this.M.cut ? Math.min(this.maxElevAt(this.turretYaw), this.maxElevAt(this.turretYaw + THREE.MathUtils.clamp(dy, -0.4, 0.4))) : THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
     let de = THREE.MathUtils.clamp(desiredElev - this.gunElev, -erate * dt, erate * dt);
     if (wall && Math.abs(de) > 1e-5) { const a = this.gunAt(this.turretYaw, this.gunElev), b = this.gunAt(this.turretYaw, this.gunElev + de); if (b && b.pen > (a ? a.pen : 0) + 0.002) de = 0; }
     const MB = this.game.world.mb; // under a roof the muzzle stays below it

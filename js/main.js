@@ -1196,7 +1196,7 @@ class Game {
   artySolve(dt, P, T = this.artyT, near = false) {
     if ((this.artySolT = (this.artySolT || 0) - dt) > 0) return; this.artySolT = 0.12;
     const o = P.gun.getWorldPosition(new THREE.Vector3()), dx = T.x - o.x, dz = T.z - o.z, R = Math.hypot(dx, dz), Lb = P.M.muzzle.clone().sub(P.M.gunPivot).length() * 0.92;
-    const B = this.ballistics, rk = P.M.rocket ? P.M.rk || true : false, high = () => B.indirect(R, T.y - o.y, Lb, rk), flat = () => B.flat(R, T.y - o.y, Lb, this.minLay(P, Math.atan2(dx, dz)), rk);
+    const B = this.ballistics, rk = P.M.rocket ? P.M.rk || true : false, high = () => B.indirect(R, T.y - o.y, Lb, rk, P.M.elev ? P.M.elev[1] * Math.PI / 180 : 9), flat = () => B.flat(R, T.y - o.y, Lb, this.minLay(P, Math.atan2(dx, dz)), rk);
     let s = near ? flat() : high(); if (near ? s.why === 'Di luar jangkauan' : s.why === 'Terlalu dekat') s = near ? high() : flat();
     this.artySol = s; this.artyR = R;
     if (s.why) { P.artyAim = null; P.artyWhy = s.why; return; }

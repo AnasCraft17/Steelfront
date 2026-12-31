@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 211, title: "Waffenträger 12,8 cm K 81 dan Semovente 149/40", items: [
+    "Mittlerer Waffenträger 12,8 cm K 81: penghancur tank Jerman dengan meriam 128 mm di dudukan yang berputar penuh. Tembus lapis baja tebal dari jauh.",
+    "Semovente 149/40: artileri Italia dengan peluru HE 149 mm. Meriamnya hanya berputar 15 derajat ke tiap sisi, jadi arahkan badannya dulu.",
+    "Kru keduanya bekerja di tempat terbuka. Pengisi mengambil peluru dari rak di samping meriam, dan isinya berkurang.",
+    "Cari keduanya di pohon riset: cabang Jerman dan Italia.",
+  ] },
   { id: 210, title: "Peta baru: Gurun luas", items: [
     "Gurun terbuka 6,4 × 6,4 km, empat kali lebih luas dari peta lain, untuk duel tank jarak jauh. Tidak ada bangunan, jalan, atau sungai.",
     "Berlindung di balik bukit pasir, lembah kering, bongkah batu, dan gunung meja.",
