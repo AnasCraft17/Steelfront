@@ -1,5 +1,7 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Login Play Games: penyebab gagal terlihat", "Play Games sign-in: the cause of a failure is shown", "Вход через Play Игры: видна причина ошибки"],
+  ["Login Google Play Games: pesan gagal sekarang menyebut penyebabnya dan cara memperbaikinya.", "Google Play Games sign-in: a failure now names its cause and what to do.", "Вход через Google Play Игры: при ошибке теперь указаны причина и решение."],
   ["Empat kendaraan baru dan plat K17 PROJECT", "Four new vehicles and K17 PROJECT plates", "Четыре новые машины и номера K17 PROJECT"],
   ["Sd.Kfz. 221: panser ringan dengan meriam 2,8 cm sPzB 41 dan dua perisai berlapis. Peluru tungsten kecilnya sangat cepat (1.400 m/s).", "Sd.Kfz. 221: light armoured car with the 2.8 cm sPzB 41 and two layered shields. Very fast small tungsten shot (1,400 m/s).", "Sd.Kfz. 221: лёгкий бронеавтомобиль с 2,8-см sPzB 41 и двумя щитами. Очень быстрый снаряд (1400 м/с)."],
   ["Humber Mk II: senapan mesin berat 15 mm Besa. Tahan TEMBAK untuk menembak beruntun.", "Humber Mk II: 15 mm Besa heavy machine gun. Hold FIRE for bursts.", "Humber Mk II: 15-мм пулемёт Besa. Удерживайте ОГОНЬ для очереди."],

@@ -5,6 +5,7 @@ import android.app.DownloadManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
@@ -31,7 +32,12 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import androidx.webkit.WebViewAssetLoader
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailability
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.games.GamesClientStatusCodes
 import com.google.android.gms.games.PlayGames
+import java.security.MessageDigest
 
 /**
  * Hosts the game (assets/www) in a full-screen WebView. Files are served from
@@ -89,26 +95,46 @@ class MainActivity : AppCompatActivity() {
 
         /**
          * Play Games sign-in for the cloud account: a one-time server code for the given web client id goes to JS as
-         * window.onPlayGames({ok, code, name}) or ({ok:false, err}); Firebase exchanges it for a session (js/cloud.js).
+         * window.onPlayGames({ok, code, name}) or ({ok:false, step, code, err, pkg, sha1, app}); Firebase exchanges it for a session (js/cloud.js).
          */
         @JavascriptInterface
         fun playGamesCode(clientId: String) = runOnUiThread {
-            fun fail(e: String) = js("window.onPlayGames && window.onPlayGames({ok:false,err:${q(e)}})")
-            if (!gamesReady) { fail(""); return@runOnUiThread }
+            // a failure says at which step it happened (signin / code), with Google's status and this app's own signature, so
+            // that the game can name the setting that is wrong
+            fun fail(step: String, e: Exception?) {
+                val n = (e as? ApiException)?.statusCode
+                val err = listOfNotNull(n?.let { "$it ${GamesClientStatusCodes.getStatusCodeString(it)}" }, e?.message).joinToString(" · ")
+                js("window.onPlayGames && window.onPlayGames({ok:false,step:${q(step)},code:${n ?: 0},err:${q(err)},pkg:${q(packageName)},sha1:${q(sha1())},app:${hasApp("com.google.android.play.games")}})")
+            }
+            if (!gamesReady) { fail("off", null); return@runOnUiThread }
+            val gms = GoogleApiAvailability.getInstance(); val have = gms.isGooglePlayServicesAvailable(this@MainActivity)
+            if (have != ConnectionResult.SUCCESS) { if (gms.isUserResolvableError(have)) gms.getErrorDialog(this@MainActivity, have, 9)?.show(); fail("gms", null); return@runOnUiThread }
             val c = PlayGames.getGamesSignInClient(this@MainActivity)
-            fun code(name: String) = c.requestServerSideAccess(clientId, false)
+            // right after signing in the first request may come too early: tried once more
+            fun code(name: String, again: Boolean): Unit { c.requestServerSideAccess(clientId, false)
                 .addOnSuccessListener { js("window.onPlayGames && window.onPlayGames({ok:true,code:${q(it)},name:${q(name)}})") }
-                .addOnFailureListener { fail(it.message ?: "") }
+                .addOnFailureListener { e -> if (again) web.postDelayed({ code(name, false) }, 1500) else fail("code", e) } }
             fun named() = PlayGames.getPlayersClient(this@MainActivity).currentPlayer.addOnCompleteListener { p ->
-                code(if (p.isSuccessful) p.result?.displayName ?: "" else "")
+                code(if (p.isSuccessful) p.result?.displayName ?: "" else "", true)
             }
             c.isAuthenticated.addOnCompleteListener { a ->
                 if (a.isSuccessful && a.result.isAuthenticated) named()
                 else c.signIn().addOnCompleteListener { t ->
-                    if (t.isSuccessful && t.result.isAuthenticated) named() else fail(t.exception?.message ?: "")
+                    if (t.isSuccessful && t.result.isAuthenticated) named() else fail("signin", t.exception)
                 }
             }
         }
+
+        private fun hasApp(id: String) = runCatching { packageManager.getPackageInfo(id, 0) }.isSuccess
+
+        /** SHA-1 of the certificate this installed copy is signed with, as Google Cloud and Play Console write it. */
+        private fun sha1(): String = runCatching {
+            @Suppress("DEPRECATION")
+            val s = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo!!.apkContentsSigners
+                    else packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures!!
+            MessageDigest.getInstance("SHA-1").digest(s[0].toByteArray()).joinToString(":") { "%02X".format(it) }
+        }.getOrDefault("")
+
         /**
          * Google account picker (Credential Manager). Returns a Google ID token for the given web client id
          * to JS as window.onGoogleIdToken({ok, idToken, name}) or ({ok:false, err}); the game exchanges it

@@ -3,6 +3,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 200, title: "Login Play Games: penyebab gagal terlihat", items: [
+    "Login Google Play Games: pesan gagal sekarang menyebut penyebabnya dan cara memperbaikinya.",
+  ] },
   { id: 199, title: "Empat kendaraan baru dan plat K17 PROJECT", items: [
     "Semua kendaraan berplat nomor sekarang memakai plat K17 PROJECT berkarat, juga mobil di jalan.",
     "Sd.Kfz. 221: panser ringan dengan meriam 2,8 cm sPzB 41 dan dua perisai berlapis. Peluru tungsten kecilnya sangat cepat (1.400 m/s).",

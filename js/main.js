@@ -11,6 +11,7 @@ import { SkyFX } from './skyfx.js';
 import { S as CFG, save, saveHooks, PRESETS, GFX_FIELDS, applyPreset } from './config.js';
 import { Cloud, SYNC_KEYS, browserGoogleButton } from './cloud.js';
 import { CLOUD } from './cloudcfg.js';
+import { playGamesFail } from './pgsfail.js';
 import { installLite, setLite } from './lite.js';
 import { LUX, installLux, setShadow, PlanarReflection, snapSun } from './lux.js';
 import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverDist, riverPoints, RIVER_CLEAR, LAYOUT, AREAS, SURF } from './terrain.js';
@@ -499,7 +500,7 @@ class Game {
       $('btnPlayGames').classList.remove('hidden');
       window.onPlayGames = r => {
         if (r && r.ok) return signed(C.playGames(r.code, r.name));
-        st(r && r.err ? 'Login Play Games gagal: ' + r.err.slice(0, 140) : 'Login Play Games dibatalkan atau belum tersedia untuk akun ini.');
+        const f = playGamesFail(r, CLOUD.playSha1); st(f.text); if (f.detail) { const d = document.createElement('div'); d.style.cssText = 'overflow-wrap:anywhere;opacity:.7;margin-top:6px'; d.translate = false; d.textContent = f.detail; $('cloudStatus').append(d); }
       };
       $('btnPlayGames').onclick = () => { st('Membuka Play Games…'); window.Android.playGamesCode(CLOUD.googleClientId); };
     }

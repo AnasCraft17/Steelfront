@@ -16,4 +16,10 @@ for (const id of ['', '123456789012']) {
   fs.rmSync(d, { recursive: true });
 }
 assert(fs.readFileSync(path.join(root, files[2]), 'utf8').includes('>000000000000<'), 'off in the GitHub version');
+// what a failed sign-in tells the player
+const { playGamesFail: F } = await import('../js/pgsfail.js'), { CLOUD } = await import('../js/cloudcfg.js'), { DICT } = await import('../js/i18n-dict.js'), S = CLOUD.playSha1, known = new Set(DICT.map(r => r[0]));
+assert(/^([0-9A-F]{2}:){19}[0-9A-F]{2}$/.test(S));
+const said = [[{ step: 'signin', app: true, sha1: S }, /penguji/], [{ step: 'signin', app: false, sha1: S }, /Pasang/], [{ step: 'signin', app: true, sha1: 'AA:BB' }, /Tanda tangan/], [{ step: 'code', code: 10, err: '10', app: true, sha1: S }, /Server game/], [{ step: 'gms' }, /Layanan/], [{ step: 'signin', code: 7 }, /internet/], [undefined, /./]];
+for (const [r, re] of said) { const f = F(r, S); assert.match(f.text, re); assert(known.has(f.text), 'translated: ' + f.text); }
+assert(F({ step: 'signin', sha1: 'AA:BB', pkg: 'x.y' }, S).detail.includes('AA:BB'));
 console.log('t54 ok');
