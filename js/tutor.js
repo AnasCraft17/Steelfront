@@ -24,7 +24,7 @@ export const STEPS = [
     begin: T => { T.n0 = T.g.stats.hits; }, at: T => +(T.g.stats.hits > T.n0 || T.g.stats.kills > T.k0) },
   { t: 'Kena! Bidik turretnya, di atas rantai, dan tembak terus sampai hancur. Meriam perlu beberapa detik untuk isi ulang.', k: 'Kena! Bidik turretnya, di atas rantai, dan tembak terus sampai hancur. Meriam perlu beberapa detik untuk isi ulang.', hi: ['fire'], mark: true,
     begin: T => { T.n0 = T.g.stats.hits; }, at: (T, P) => { if (T.g.stats.hits >= T.n0 + 3 && T.g.stats.kills === T.k0) { const t = T.near(P); if (t) t.cookOff(false); } return +(T.g.stats.kills > T.k0); } }, // (a round into the track does not get through: three more hits are enough for a learner)
-  { t: 'Ganti peluru: ketuk kartu lain di bawah. AP untuk lapis baja, HE untuk bangunan dan kendaraan ringan.', k: 'Ganti peluru dengan tombol 1 sampai 4. AP untuk lapis baja, HE untuk bangunan dan kendaraan ringan.', hi: ['#shells'],
+  { t: 'Ganti peluru: ketuk kartu lain di bawah. AP untuk lapis baja, HE untuk bangunan dan kendaraan ringan. Tahan kartu untuk memilih jenis lain.', k: 'Ganti peluru dengan tombol 1 sampai 4. AP untuk lapis baja, HE untuk bangunan dan kendaraan ringan.', hi: ['#shells'],
     begin: (T, P) => { T.sel = P.selAmmo; }, at: (T, P) => +(P.selAmmo !== T.sel) },
   { t: 'Ketuk tombol Tutup di atas Zoom untuk kembali ke belakang tank.', k: 'Klik kanan lagi untuk menutup bidikan.', hi: ['unzoom'],
     at: T => +(T.g.view === 'third') },

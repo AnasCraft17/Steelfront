@@ -29,6 +29,7 @@ import { Recovery } from './recovery.js';
 import { AutoGunner } from './autogun.js';
 import { RecoPanel } from './recopanel.js';
 import { Rescue } from './rescue.js';
+import { kindsFor, gunIdOf } from './shells.js';
 import { Tank, prepareModelB, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, S as MS, wrap, splitRack, RACK_READY, RACK_HULL, HULL_STAGE1, collideTanks } from './tank.js';
 // shop: equipment bought with credits; a battle takes up to `take` of each on top of the standard kit
 const SHOP = [
@@ -546,7 +547,7 @@ class Game {
   // the vehicle the player has chosen in the garage, in its paint and with its bushes
   menuScene() {
     this.clearTanks();
-    const o = { team: 0, ...(LAYOUT ? { x: LAYOUT.START.menu[0], z: LAYOUT.START.menu[1] } : { x: 14, z: 30 }), yaw: -2.4, camo: CFG.camo, paint: CFG.paint, bushes: true, upg: CFG.upg, load: CFG.load, rack: CFG.rack }; let t;
+    const o = { team: 0, ...(LAYOUT ? { x: LAYOUT.START.menu[0], z: LAYOUT.START.menu[1] } : { x: 14, z: 30 }), yaw: -2.4, camo: CFG.camo, paint: CFG.paint, bushes: true, upg: CFG.upg, load: CFG.load, rack: CFG.rack, kinds: CFG.kinds }; let t;
     try { t = this.spawnTank({ ...o, model: this.playerModel() }); } catch (e) { console.warn('menu vehicle', e); this.clearTanks(); t = this.spawnTank({ ...o, model: CFG.tankModel }); } // (a broken design must not keep the menu from opening)
     t.restGun(); t.sync(); t.engineOn = true; this.menuTank = t; this.menuKey = this.menuLook(); this.gStale = true;
     this.menuT = 0;
@@ -745,7 +746,7 @@ class Game {
     else if (!CI && mode !== 'pvp') { const p = this.spawnSpot(ps[0], ps[1]); ps = [p.x, p.z, ps[2]]; } // clear of water, slopes and buildings
     this.home = { x: ps[0], z: ps[1], yaw: ps[2] }; this.parked = {}; // parked: vehicles left at the base (switchTo)
     this.homes = null; this.supOn = false; // the base of the modes without teams: where the player started
-    const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: tut ? 'b' : this.playerModel(mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: tut ? (this.extra = {}) : this.takeExtra(), name: CFG.profile.name });
+    const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: tut ? 'b' : this.playerModel(mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, kinds: CFG.kinds, extra: tut ? (this.extra = {}) : this.takeExtra(), name: CFG.profile.name });
     P.manual = CFG.gearMode === 'manual' && !tut; this.player = P; this.stress = 0; this.audio.mood = 'c'; this.crewVoice('ready', 1200);
     this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1; this.look = null; this.support.reset();
     if (mode === 'training') {
@@ -897,10 +898,17 @@ class Game {
   netFeed(m) { const e = x => String(x).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]), c = i => m.q[i] === this.coop.myTeam ? 'a' : 'k'; this.hud.feed(m.k ? `<span class="${c(0)}">${e(m.k)}</span> <i>menghancurkan</i> <span class="${c(1)}">${e(m.v)}</span>` : `<span class="${c(1)}">${e(m.v)}</span> hancur`); }
   pvpEnd(w) { this.ended = true; this.coop.send(-1, { t: 'end', w }); this.msg(w < 0 ? 'Seri' : `Tim ${w === 0 ? 'Biru' : 'Merah'} menang`, 3); setTimeout(() => this.finish(w === 0, w < 0), 2500); }
   startCoopClient(m) { this._coopInit = m; this.startMode('coopc'); this._coopInit = null; this.open(); }
+  // the name of the round chosen in this group (shells.js)
+  roundName(P, k) { const id = (P.kinds && P.kinds[k]) || '', q = kindsFor(P.M, k).find(e => e.id === id); return q ? q.n : AMMO[k].full; }
+  // another kind of round for a group: kept for this gun; one already in the breech (or on its way) is changed for it
+  pickKind(k, id, P = this.player) {
+    const gun = gunIdOf(P.M), K = CFG.kinds || (CFG.kinds = {}), old = (P.kinds && P.kinds[k]) || ''; (K[gun] || (K[gun] = {}))[k] = id; save(); (P.kinds || (P.kinds = {}))[k] = id; this.audio.click();
+    if (P !== this.player) return; P.selAmmo = k; const now = P.loaded || P.loading; if (now === k && old !== id || now !== k && (P.ammo[k] > 0 || P.hullAmmo[k] > 0)) P.manualReload(); this.msg('Isi ulang: ' + this.roundName(P, k), 1.6);
+  }
   selectShell(k) {
     const P = this.player; if (!P || !this.running) return;
-    if (P.selAmmo === k) { P.manualReload(); this.msg('Isi ulang: ' + AMMO[k].name, 1.4); }
-    else if (P.ammo[k] > 0 || P.loaded === k) { P.selAmmo = k; this.msg('Peluru berikut: ' + AMMO[k].full, 1.4); this.crewVoice(k === 'APFSDS' && P.M.design && P.M.design.stats.keName === 'AP' ? 'sel_AP' : 'sel_' + k); }
+    if (P.selAmmo === k) { P.manualReload(); this.msg('Isi ulang: ' + this.roundName(P, k), 1.4); }
+    else if (P.ammo[k] > 0 || P.loaded === k) { P.selAmmo = k; this.msg('Peluru berikut: ' + this.roundName(P, k), 1.4); this.crewVoice(k === 'APFSDS' && P.M.design && P.M.design.stats.keName === 'AP' ? 'sel_AP' : 'sel_' + k); }
     this.audio.click();
   }
   reward(xp, cr) { CFG.profile.xp += xp; CFG.profile.cr = (CFG.profile.cr || 0) + cr; save(); }
@@ -1500,7 +1508,7 @@ class Game {
       for (const [x, y, z, i] of [[6, 9, 7, 2.6], [-7, 4, 3, 0.9]]) { const l = new THREE.DirectionalLight(0xfff2dd, i); l.position.set(x, y, z); s.add(l); }
     }
     const S = this.picScene, R = this.renderer, src = R.domElement, mdl = v.bp ? builderModel(sanitizeBP(v.bp), this.models.b.parts.hull.geos[0].mat) : this.models.b;
-    const t = new Tank({ ...this, scene: S, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, mdl, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, rack: CFG.rack });
+    const t = new Tank({ ...this, scene: S, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, mdl, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, rack: CFG.rack, kinds: CFG.kinds });
     t.yaw = 0; t.restGun(); t.sync(); S.add(t.root); t.root.updateMatrixWorld(true);
     // from the front left, as close as the whole vehicle still fits
     const w = Math.min(this.picW || 400, src.width, Math.floor(src.height / 0.52)), h = Math.floor(w * 0.52), bb = new THREE.Box3().setFromObject(t.root), c = bb.getCenter(new THREE.Vector3()), cam = new THREE.PerspectiveCamera(24, w / h, 0.5, 200), q = new THREE.Vector3();
@@ -1545,7 +1553,7 @@ class Game {
   // the garage's display tank (rebuilt when another tank model is chosen)
   makeGTank() {
     if (this.gTank) { this.gScene.remove(this.gTank.root); this.gTank.dispose && this.gTank.dispose(); (this.gOld || (this.gOld = [])).push(this.gTank.root); }
-    this.gTank = new Tank({ ...this, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, this.gKey() === 'c' ? customModel(this) : this.models[CFG.tankModel] || this.models.b, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, rack: CFG.rack });
+    this.gTank = new Tank({ ...this, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, this.gKey() === 'c' ? customModel(this) : this.models[CFG.tankModel] || this.models.b, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, rack: CFG.rack, kinds: CFG.kinds });
     this.gTank.root.position.set(0, 0, 0); this.gTank.yaw = 0; this.gTank.sync = this.gTank.sync.bind(this.gTank);
     this.gScene.add(this.gTank.root);
     this.gOverlay = new THREE.Group(); this.gTank.body.add(this.gOverlay); this.gShade = 3;
@@ -1643,7 +1651,9 @@ class Game {
     const rt = AMMO_ORDER.reduce((s, k) => s + R[k], 0), ht = AMMO_ORDER.reduce((s, k) => s + H[k], 0);
     $('rackInfo').innerHTML = `Bustle (siap pakai) <b>${rt}/${RACK_READY}</b> · Lambung <b>${ht}/${RACK_HULL}</b><br>Bustle: isi cepat, bila terkena meledak ke atas lewat panel blow-off (kru selamat, peluru bustle hilang). Lambung: isi ±2x lebih lama; peluru di lambung bisa meledakkan seluruh tank bila terkena. Saat diam, pengisi memindah peluru dari lambung ke bustle (1 per 5 s).<br><span style="color:${ht > HULL_STAGE1 ? '#ff8a6a' : 'var(--dim)'}">Seperti War Thunder: makin banyak peluru, makin besar rak yang bisa terkena dan makin mudah meledak. Lambung lebih dari ${HULL_STAGE1} peluru mengisi rak tambahan di sisi lambung${ht > HULL_STAGE1 ? ' — sekarang terisi ' + (ht - HULL_STAGE1) + ' peluru, rawan!' : ''}. Rak kosong tidak bisa terkena.</span>`;
     const ctl = (k, rack, n, full) => `<span style="display:flex;gap:4px;align-items:center"><small style="color:var(--dim);min-width:46px;text-align:right">${rack === 'r' ? 'Bustle' : 'Lambung'}</small><button data-k="${k}" data-r="${rack}" data-d="-1" ${n <= 0 ? 'disabled style="opacity:.5"' : ''}>−</button><b style="min-width:20px;text-align:center">${n}</b><button data-k="${k}" data-r="${rack}" data-d="1" ${full ? 'disabled style="opacity:.5"' : ''}>+</button></span>`;
-    $('loadRows').innerHTML = AMMO_ORDER.map(k => `<div class="upg" style="flex-wrap:wrap"><span style="flex:1 1 100%">${AMMO[k].full} <small style="color:var(--dim)">· ${R[k] + H[k]}</small></span>${ctl(k, 'r', R[k], rt >= RACK_READY)}${ctl(k, 'h', H[k], ht >= RACK_HULL)}</div>`).join('');
+    const GT = this.gTank, kinds = k => { const L = GT ? kindsFor(GT.M, k) : [], now = (GT && GT.kinds && GT.kinds[k]) || '', q = L.find(e => e.id === now); return L.length < 2 ? '' : `<span class="kinds" style="flex:1 1 100%">${L.map(e => `<button class="chip ${e.id === now ? 'on' : ''}" data-kind="${k}" data-id="${e.id}">${e.s}</button>`).join('')}<small>${q ? q.d : ''}</small></span>`; };
+    $('loadRows').innerHTML = AMMO_ORDER.map(k => `<div class="upg" style="flex-wrap:wrap"><span style="flex:1 1 100%">${GT ? this.roundName(GT, k) : AMMO[k].full} <small style="color:var(--dim)">· ${R[k] + H[k]}</small></span>${kinds(k)}${ctl(k, 'r', R[k], rt >= RACK_READY)}${ctl(k, 'h', H[k], ht >= RACK_HULL)}</div>`).join('');
+    $('loadRows').querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { this.pickKind(b.dataset.kind, b.dataset.id, GT); this.drawGarage(); });
     $('loadRows').querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
       const k = b.dataset.k, d = +b.dataset.d, r = b.dataset.r === 'r';
       if (r) { if (d > 0 && rt >= RACK_READY || d < 0 && R[k] <= 0) return; R[k] += d; } else { if (d > 0 && ht >= RACK_HULL || d < 0 && H[k] <= 0) return; H[k] += d; }
@@ -2127,7 +2137,7 @@ class Game {
     if (this.mode === 'pvp' || (this.mode === 'coopc' && this.coop.pvp)) { const b = this.teamBase(this.mode === 'pvp' ? 0 : this.coop.myTeam, this.b10 ? 0 : Math.floor(Math.random() * 6), this.artyChosen()); x = b.x; z = b.z; yaw = b.yaw; }
     else if (base && this.home) { const H = this.home; yaw = H.yaw; for (let k = 0; k < 24; k++) { const a = k * 2.4, r = 3.2 * Math.sqrt(k); x = H.x + Math.cos(a) * r * 2; z = H.z + Math.sin(a) * r * 2; if (!this.tanks.some(t => t !== P && !t.netHidden && Math.hypot(t.pos.x - x, t.pos.z - z) < 9)) break; } }
     P.dispose(); this.tanks.splice(this.tanks.indexOf(P), 1); const bought = this.extra;
-    const np = this.spawnTank({ team: 0, x, z, yaw, player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(this.mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
+    const np = this.spawnTank({ team: 0, x, z, yaw, player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(this.mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, kinds: CFG.kinds, extra: this.takeExtra(), name: CFG.profile.name });
     if (from) { this.extra = bought;
       for (const [id, m] of Object.entries(np.modules)) { const o = from.modules[id]; if (o) m.hp = m.max * Math.max(0, o.hp / (o.max || 100)); }
       for (const k of AMMO_ORDER) { np.ammo[k] = Math.min(np.ammo[k], from.ammo[k]); np.hullAmmo[k] = Math.min(np.hullAmmo[k], from.hullAmmo[k]); }

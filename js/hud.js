@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { ARTY_SIG, rocketSig, GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
 import { SURF, N, HALF, CELL, WORLD, OPEN, AREAS, DECKS } from './terrain.js';
 import { S as CFG_S } from './config.js';
+import { kindOf, kindsFor } from './shells.js';
 import { uiScale } from './input.js';
 import { COOL } from './support.js';
 const DIRS = { id: { 0: 'U', 45: 'TL', 90: 'T', 135: 'TG', 180: 'S', 225: 'BD', 270: 'B', 315: 'BL' }, en: { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' }, ru: { 0: 'С', 45: 'СВ', 90: 'В', 135: 'ЮВ', 180: 'Ю', 225: 'ЮЗ', 270: 'З', 315: 'СЗ' } };
@@ -36,7 +37,10 @@ export class HUD {
     for (const k of AMMO_ORDER) {
       const b = document.createElement('button'); b.className = 'shell';
       b.innerHTML = '<img alt=""><span><b></b><small></small></span><i></i>'; if (k === 'SMOKE') b.classList.add('smk');
-      b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); this.g.selectShell(k); });
+      // a tap chooses the group, holding it shows the kinds of rounds for it
+      let T = 0, held = false; const off = () => { clearTimeout(T); T = 0; };
+      b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); held = false; off(); try { b.setPointerCapture(e.pointerId); } catch (x) { /* a made-up pointer */ } T = setTimeout(() => { T = 0; held = this.kindMenu(k); if (!held) { this.g.selectShell(k); held = true; } }, 380); });
+      b.addEventListener('pointerup', e => { e.preventDefault(); const on = T; off(); if (on && !held) { this.kindMenu(null); this.g.selectShell(k); } }); b.addEventListener('pointercancel', off);
       box.appendChild(b); this.shellEls[k] = b;
       b.querySelector('b').textContent = { APFSDS: 'AP', HEAT: 'HEAT', HE: 'HE', SMOKE: 'ASAP' }[k];
     }
@@ -49,6 +53,13 @@ export class HUD {
   }
   drawSound() { const b = document.getElementById('sndBtn'); if (!b) return; setIcon(b, CFG_S.mute ? 'muted' : 'sound', 'Suara'); b.classList.toggle('on', !!CFG_S.mute); }
   // the picture of a round: long and slim for the modern sub-calibre ones
+  // the kinds of rounds of a group, over its button; false = this gun has only one
+  kindMenu(k) {
+    const old = this.kindEl; if (old) { old.remove(); this.kindEl = null; clearTimeout(this.kindT); } const P = this.g.player; if (!k || !P || !P.alive) return false; const L = kindsFor(P.M, k); if (L.length < 2) return false;
+    const now = (P.kinds && P.kinds[k]) || '', el = this.kindEl = document.createElement('div'); el.id = 'kindMenu';
+    for (const q of L) { const b = document.createElement('button'); b.className = q.id === now ? 'on' : ''; b.innerHTML = `<b>${q.s}</b><small>${q.d}</small>`; const go = e => { e.preventDefault(); e.stopPropagation(); this.kindMenu(null); this.g.pickKind(k, q.id); }; b.addEventListener('pointerdown', e => e.stopPropagation()); b.addEventListener('click', go); el.appendChild(b); }
+    (document.getElementById('bottomBar').closest('#hud') ? document.body : document.getElementById('bottomBar').parentElement).appendChild(el); this.kindT = setTimeout(() => this.kindMenu(null), 9000); return true;
+  }
   shellPic(k) { const P = this.g.player; return 'assets/ui/hud/' + (k === 'APFSDS' ? 1650 * P.vMul(k) > 1300 ? 'apcr' : 'ap' : k === 'HEAT' ? 'heat' : 'he') + '.webp'; }
   drawShells() {
     const g = this.g, P = g.player, B = g.input.btnEls || {}, V = g.view, sup = g.support, hw = !!P.M.howitzer, arty = V === 'arty';
@@ -86,7 +97,7 @@ export class HUD {
       const hk = P.hullAmmo ? P.hullAmmo[k] || 0 : 0;
       b.classList.toggle('empty', P.ammo[k] <= 0 && hk <= 0 && P.loaded !== k && P.loading !== k && !P.rails);
       const c = P.M.rocket ? P.rails + '+' + P.ammo[k] : P.ammo[k] + (P.loaded === k || P.loading === k ? '+1' : ''); if (q.c !== c) { q.s.textContent = q.c = c; q.s.classList.toggle('lg', c.length > 3); }
-      const nm = ({ APFSDS: 'AP', HEAT: 'HEAT', HE: P.M.rocket ? 'Roket' : 'HE', SMOKE: 'Asap' }[P.M.mis ? 0 : k] || 'Rudal') + (hk ? ' ·' + hk : ''); if (q.n !== nm) q.b.textContent = q.n = nm; // ·n = rounds in the hull rack
+      const kq = P.kinds && kindOf(k, P.kinds[k]), nm = (kq ? kq.s : { APFSDS: 'AP', HEAT: 'HEAT', HE: P.M.rocket ? 'Roket' : 'HE', SMOKE: 'Asap' }[P.M.mis ? 0 : k] || 'Rudal') + (hk ? ' ·' + hk : ''); if (q.n !== nm) { q.b.textContent = q.n = nm; q.b.classList.toggle('lg', nm.length > 7); } // ·n = rounds in the hull rack
       const w = P.loading === k && P.reloadT > 0 ? Math.round((1 - P.reloadT / P.reloadDuration()) * 100) + '%' : '0'; if (q.w !== w) q.i.style.width = q.w = w;
     }
     // tools: the dark curtain is what is still to be done
@@ -295,11 +306,11 @@ export class HUD {
     const g = this.g, P = g.player, now = performance.now(); if (this.ai && now - this.ai.at < 160) return this.ai; const I = this.ai = { at: now, tk: null, pen: null }; if (!P.alive || CFG_REAL() || !g.aimPoint) return I;
     const p0 = P.sightWorld(), d = g.aimPoint.clone().sub(p0), L = d.length(); if (L < 2 || L > (OPEN ? 4500 : 3000)) return I; d.multiplyScalar(1 / L);
     let bt = L + 4; for (const t of g.tanks) { if (t === P || t.netHidden || !t.boundsHit(p0, d, L + 6)) continue; const h = t.raycastPlates(p0, d, L + 6); if (h.length && h[0].t < bt && h[0].t > L - 4) { bt = h[0].t; I.tk = t; } }
-    if (!I.tk) return I; const k = P.loaded || P.loading || P.selAmmo, A = AMMO[k]; if (P.M.noGun || P.M.mgun || !A || !I.tk.alive || I.tk.team === P.team) return I;
-    const D = P.M.design && P.M.design.stats, pen = A.pen(bt) * (D && D.penMul && D.penMul[k] || 1); I.pen = I.tk.penChance(k, pen, p0.addScaledVector(d, Math.max(0, bt - 1.5)), d); return I;
+    if (!I.tk) return I; const k = P.loaded || P.loading || P.selAmmo, A = AMMO[k] && P.ammoNow(k); if (P.M.noGun || P.M.mgun || !A || !I.tk.alive || I.tk.team === P.team) return I;
+    const D = P.M.design && P.M.design.stats, pen = A.pen(bt) * (D && D.penMul && D.penMul[k] || 1); I.pen = I.tk.penChance(k, pen, p0.addScaledVector(d, Math.max(0, bt - 1.5)), d, A); return I;
   }
   penWord(n) { return n === 2 ? ['tinggi', '#a8d46a'] : n === 1 ? ['sedang', '#f5b045'] : ['rendah', '#ff8460']; }
-  ammoWord() { const P = this.g.player; return P.M.mgun || P.M.mis || P.M.rocket && P.M.design ? P.M.design.stats.g.short : P.M.noGun ? P.M.addRk.short : { APFSDS: 'AP', HEAT: 'HEAT', HE: 'HE', SMOKE: 'Asap' }[P.loaded || P.loading || P.selAmmo]; }
+  ammoWord() { const P = this.g.player; return P.M.mgun || P.M.mis || P.M.rocket && P.M.design ? P.M.design.stats.g.short : P.M.noGun ? P.M.addRk.short : (k => P.kindNow(k) ? P.ammoNow(k).name : { APFSDS: 'AP', HEAT: 'HEAT', HE: 'HE', SMOKE: 'Asap' }[k])(P.loaded || P.loading || P.selAmmo); }
   // state of the gun and the chance of going through, two lines
   gunState(c, x, y, r, ready) {
     const P = this.g.player, u = uiScale() * r, I = this.aimInfo(), left = Math.max(0, P.reloadT || 0), dead = P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0, lie = P.M.mis && P.M.mis.vert && P.loaded && P.deploy < 1; if (!P.alive) return; if (lie) ready = false;

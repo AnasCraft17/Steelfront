@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { AMMO, BOOM, mgPen, bigShell, warhead } from './tank.js';
 import { MIS_VM, guide, guided } from './missile.js';
 import { baseKind, statsOf } from './gun2.js';
+import { ammoOf, gunIdOf, kindOf } from './shells.js';
+import { gunOf } from './design.js';
 import { xgStats, xgType } from './xguns.js';
 import { SURF, WATER_Y, HALF, OPEN } from './terrain.js';
 
@@ -18,12 +20,13 @@ const tmp = new THREE.Vector3(), p1 = new THREE.Vector3(), dir = new THREE.Vecto
 
 export class Ballistics {
   constructor(game) { this.game = game; this.list = []; this.cache = {}; }
-  spawn(owner, type, pos, vel, tracer = true) {
+  spawn(owner, type, pos, vel, tracer = true, sh = '') {
     const sent = type, xg = xgType(type), two = xg ? xg.kind : baseKind(type); if (two) type = two; // (the hull's own gun: gun2.js)
     const A = AMMO[type];
     const p = { owner, type, pos: pos.clone(), vel: vel.clone(), start: pos.clone(), life: 0, traveled: 0, pen: 0, alive: true, hitTanks: new Set(), ricochets: 0 };
     const RK = type === 'RKT' && owner && owner.M.addRk, DS = type !== 'MG' && type !== 'RKT' && owner && owner.M && owner.M.design && (xg && xgStats(owner.M, xg.i) || two && statsOf(owner.M) || owner.M.design.stats); if (xg) p.xg = xg.i; else if (two) p.gun2 = true; // a workshop gun: its own muzzle velocity / penetration / HE blast
     if (DS) { p.vMul = DS.vMul[type] || 1; p.penMul = DS.penMul[type] || 1; p.blastMul = DS.blastMul || 1; }
+    const K = sh && !two && !xg && kindOf(type, sh); if (K) { p.sh = sh; p.cal = gunOf(gunIdOf(owner && owner.M)).cal; p.vMul = (p.vMul || 1) * (K.v || 1); if (K.prox) { p.prox = true; p.fuse = +String(sh).split(':')[1] || 0; } } // (shells.js)
     if (RK) p.blastMul = RK.blastMul; if (type === 'MG' && owner && owner.M) p.penMul = mgPen(owner.M) / 14; p.mis = guided(owner, type); if (type === 'MG' && owner && owner.M && owner.M.rap && owner.M.rap.gren) { p.gren = true; p.vMul = owner.M.rap.gren / AMMO.MG.v0; }
     p.hw = p.mis ? warhead(owner, type) : DS ? bigShell(owner) : type === 'RKT' ? warhead(owner, type) : null; p.rocket = type === 'RKT' || !!(p.hw && owner.M.rocket); p.arty = p.rocket || !p.mis && !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
     if (p.mis) p.tracer = this.game.fx.rocket(owner.M.mis.rk); else if (p.rocket) p.tracer = this.game.fx.rocket(RK ? RK.rk : owner && owner.M.rk);
@@ -31,7 +34,7 @@ export class Ballistics {
     // main-gun rounds leave a glowing trail of where they have been: the arc of the drop is plain to see
     if (tracer && type !== 'MG' && !p.arty && !p.mis) p.trail = this.game.fx.trail(A.col);
     this.list.push(p);
-    const co = this.game.coop; if (co && co.active && !co._spawning) co.onSpawnProjectile(owner, sent, pos, vel, tracer);
+    const co = this.game.coop; if (co && co.active && !co._spawning) co.onSpawnProjectile(owner, sent, pos, vel, tracer, p.sh || (sh === 'can' ? sh : ''));
     return p;
   }
   update(dt) {
@@ -39,7 +42,7 @@ export class Ballistics {
     for (let i = this.list.length - 1; i >= 0; i--) { const p = this.list[i]; if (!p.alive) { if (p.tracer) this.game.fx.removeTracer(p.tracer); if (p.trail) this.game.fx.endTrail(p.trail, p.pos); this.list.splice(i, 1); } }
   }
   step(p, dt) {
-    const A = AMMO[p.type];
+    const A = ammoOf(AMMO, p);
     p.life += dt;
     const Z = this.game.world.T.zone, inZ = Z && p.pos.x > Z.x0 - 300 && p.pos.x < Z.x1 + 300 && p.pos.z > Z.z0 - 300 && p.pos.z < Z.z1 + 300; // a test map lies outside the main map
     if (p.life > (p.arty ? 60 : p.mis ? 20 : OPEN || p.gren ? 12 : 7) || (!inZ && (Math.abs(p.pos.x) > HALF + 200 || Math.abs(p.pos.z) > HALF + 200)) || p.pos.y < -60) {
@@ -52,6 +55,7 @@ export class Ballistics {
     else { p.vel.multiplyScalar(Math.max(0, 1 - (p.arty ? ARTY_DRAG : A.drag) * sp * dt)); p.vel.y -= G * dt; }
     if (p.arty) p1.copy(p.pos).addScaledVector(tmp, dt / 2).addScaledVector(p.vel, dt / 2); // mean velocity over the step: the same arc at any frame rate, as in indirect()
     else p1.copy(p.pos).addScaledVector(p.vel, dt);
+    if (p.prox && this.airburst(p, A, p1)) return;
     let guard = 0;
     while (p.alive && guard++ < 4) {
       const segLen = p.pos.distanceTo(p1); if (segLen < 1e-4) break;
@@ -127,7 +131,7 @@ export class Ballistics {
   impact(p, hit, d) {
     if (p.mis && p.hw) { p.type = 'HE'; p.penMul = 2.5; } // (a big rocket's warhead works by its blast)
     if (p.gren && p.type === 'MG' && hit.kind !== 'water') { p.type = 'GREN'; p.vMul = p.penMul = 1; p.hw = BOOM.g40; } // (it goes off where it strikes)
-    const g = this.game, A = AMMO[p.type], pt = hit.point;
+    const g = this.game, A = ammoOf(AMMO, p), pt = hit.point;
     p.pen = A.pen(p.start.distanceTo(pt), p.vel.length() / (p.vMul || 1)) * (p.penMul || 1) - (p.penLoss || 0); // striking speed, after drag (a workshop gun: scaled to its own muzzle velocity and penetration)
     const shooterIsPlayer = p.owner && p.owner.isPlayer;
     if (hit.water !== undefined && hit.kind === 'tank') { // through the surface first: splash there, lose some penetration per metre of water
@@ -144,7 +148,7 @@ export class Ballistics {
         const nrm = g.world.T.normalAt(pt.x, pt.z, new THREE.Vector3());
         const graze = Math.asin(Math.min(1, -d.dot(nrm))) * 180 / Math.PI;
         if (p.type === 'MG') { g.fx.dust(pt, s.dust, 1, 0.6, 1, 0.3); p.alive = false; return null; }
-        if (p.type === 'SMOKE') { g.fx.smokeScreen(pt); g.audio.noise(pt, { dur: 1.2, f0: 900, f1: 300, vol: 0.5 }); p.alive = false; return null; }
+        if (p.type === 'SMOKE') { if (A.wp) this.phosphorus(pt, p); else g.fx.smokeScreen(pt); g.audio.noise(pt, { dur: 1.2, f0: 900, f1: 300, vol: 0.5 }); p.alive = false; return null; }
         if (A.kind === 'KE' && graze < 9 && p.ricochets < 2) { // skip off the ground
           g.fx.dust(pt, s.dust, g.fx.n(8), 2.5, 3, 2); g.audio.ricochet(pt, true);
           return { ricochet: { pos: pt.clone().addScaledVector(nrm, 0.2), dir: d.clone().reflect(nrm).normalize() } };
@@ -157,7 +161,7 @@ export class Ballistics {
       case 'block': {
         const b = hit.obj;
         if (p.type === 'MG') { if (b.mat === 'wood' || b.mat === 'sandbag') g.world.damageBlock(b, 3, d); g.fx.sparks(pt, 2, hit.normal); p.alive = false; g.world.flush(); return null; }
-        if (p.type === 'SMOKE') { g.fx.smokeScreen(pt.clone().addScaledVector(hit.normal, 2)); p.alive = false; return null; }
+        if (p.type === 'SMOKE') { if (A.wp) this.phosphorus(pt.clone().addScaledVector(hit.normal, 1), p); else g.fx.smokeScreen(pt.clone().addScaledVector(hit.normal, 2)); p.alive = false; return null; }
         if (A.kind === 'KE') {
           const thick = (Math.min(b.hx, b.hz) * 2) * (b.mat === 'steel' ? 400 : b.mat === 'concrete' || b.mat === 'bridge' ? 260 : 150);
           g.world.damageBlock(b, 400, d);
@@ -176,7 +180,7 @@ export class Ballistics {
       }
       case 'bld': { // model building: chunk takes the hit (KE punches, HE/HEAT blast it via explode)
         const o = hit.obj, mb = g.world.mb;
-        if (p.type === 'SMOKE') { g.fx.smokeScreen(pt.clone().addScaledVector(hit.normal, 2)); p.alive = false; return null; }
+        if (p.type === 'SMOKE') { if (A.wp) this.phosphorus(pt.clone().addScaledVector(hit.normal, 1), p); else g.fx.smokeScreen(pt.clone().addScaledVector(hit.normal, 2)); p.alive = false; return null; }
         if (p.type === 'MG') { mb.hit(o, hit.chunk, 2, d, pt); g.fx.sparks(pt, 2, hit.normal); p.alive = false; return null; }
         if (A.kind === 'KE') { mb.hit(o, hit.chunk, 320, d, pt); g.fx.dust(pt, [0.6, 0.6, 0.58], g.fx.n(10), 3, 3, 2); g.fx.sparks(pt, 6, hit.normal); g.audio.crumble(pt, 'concrete'); p.alive = false; if (shooterIsPlayer) g.hitReport({ result: 'Bangunan', type: p.type }); return null; }
         g.fx.explosion(pt, p.hw ? p.hw.fx : A.kind === 'HE' ? 1.4 : 0.8, [0.6, 0.6, 0.58]); g.audio.explosion(pt, p.hw ? p.hw.snd : A.kind === 'HE' ? 1 : 0.7);
@@ -203,13 +207,13 @@ export class Ballistics {
         if (hit.kind === 'fence') g.world.breakFence(o, d.clone());
         if (hit.kind === 'car' || hit.kind === 'fuel') { if (p.type !== 'MG' || Math.random() < 0.08) g.world.blowCar(o); else { g.fx.sparks(pt, 3, hit.normal); p.alive = false; return null; } }
         if (A.kind === 'KE' || hit.kind === 'pole' && A.kind !== 'HE' || (p.type === 'MG' && hit.kind === 'fence')) { p.penLoss = (p.penLoss || 0) + 30; return { continueFrom: pt.clone().addScaledVector(d, 0.1) }; }
-        if (p.type === 'SMOKE') { g.fx.smokeScreen(pt); p.alive = false; return null; }
+        if (p.type === 'SMOKE') { if (A.wp) this.phosphorus(pt, p); else g.fx.smokeScreen(pt); p.alive = false; return null; }
         g.fx.explosion(pt, p.hw ? p.hw.fx : A.kind === 'HE' ? 1.2 : 0.7); g.audio.explosion(pt, p.hw ? p.hw.snd : 0.8); g.world.explode(pt, A.blast * Math.sqrt(p.blastMul || 1) * (p.hw ? p.hw.area : 1), A.bpow * (p.blastMul || 1) * (p.hw ? p.hw.pow : 1)); this.blastTanks(pt, A, p);
         p.alive = false; return null;
       }
       case 'tank': {
         const tk = hit.obj; p.hitTanks.add(tk);
-        if (p.type === 'SMOKE') { g.fx.smokeScreen(pt); p.alive = false; return null; }
+        if (p.type === 'SMOKE') { if (A.wp) this.phosphorus(pt, p); else g.fx.smokeScreen(pt); p.alive = false; return null; }
         const co = g.coop;
         if (co && co.client) { g.fx.sparks(pt, p.type === 'MG' ? 2 : 6, d.clone().negate()); p.alive = false; return null; } // the host resolves hits
         if (co && co.friendly(p.owner, tk)) { g.fx.sparks(pt, 3, d.clone().negate()); p.alive = false; return null; }
@@ -230,6 +234,18 @@ export class Ballistics {
       }
     }
     p.alive = false; return null;
+  }
+  // a proximity or time fuze: it goes off beside a tank, over the ground it is coming down on, or at the lased range
+  airburst(p, A, to) {
+    const g = this.game, gone = p.start.distanceTo(to); if (gone < 25) return false; let at = null;
+    if (p.fuse && gone >= p.fuse) at = to.clone(); else { for (const t of g.tanks) { if (t === p.owner || !t.alive) continue; const c = t.root.position, dx = c.x - to.x, dy = c.y + 1.4 - to.y, dz = c.z - to.z; if (dx * dx + dy * dy + dz * dz < 30) { at = to.clone(); break; } }
+      if (!at && p.vel.y < 0 && p.arty && to.y - g.world.groundAt(to.x, to.z, to.y) < 5) at = to.clone(); }
+    if (!at) return false; p.alive = false; p.pos.copy(at); g.fx.explosion(at, p.hw ? p.hw.fx * 0.8 : 1.1); g.audio.explosion(at, p.hw ? p.hw.snd : 1); if (!(g.coop && g.coop.client)) g.world.explode(at, A.blast * (p.hw ? p.hw.area : 1) * 0.7, A.bpow * (p.blastMul || 1) * (p.hw ? p.hw.pow : 1)); this.blastTanks(at, A, p); return true;
+  }
+  // white phosphorus: a thick cloud at once; what stands in the burst is scorched
+  phosphorus(pt, p) {
+    const g = this.game, co = g.coop; for (let i = 0; i < 9; i++) g.fx.sparks(pt.clone().add(new THREE.Vector3((Math.random() - 0.5) * 4, 1 + Math.random() * 2, (Math.random() - 0.5) * 4)), 8); g.fx.smokeScreen(pt, 11, 15); if (co && co.client) return;
+    for (const t of g.tanks) { if (!t.alive || t.root.position.distanceTo(pt) > 7 || co && co.friendly(p.owner, t)) continue; if (co && co.host && t.remote) { co.forwardBlast(t, p, pt); continue; } t.scorch(p.owner); }
   }
   // HE / HEAT blast near tanks damages their external modules even without a direct hit
   blastTanks(pt, A, p, except) {

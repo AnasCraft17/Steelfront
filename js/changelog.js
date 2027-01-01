@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 231, title: "14 jenis peluru baru", items: [
+    "Untuk baja: AP, APHE, APCR, APDS, API, APFSDS uranium dan batang panjang, HEAT tandem dan serbaguna. Lainnya: HESH, HE sumbu tunda, HE ledak udara, kanister, fosfor putih.",
+    "Tahan kartu peluru saat bertempur, atau buka muatan amunisi di garasi, untuk memilih jenisnya. Pilihan disimpan untuk tiap meriam.",
+    "Tiap meriam hanya menawarkan peluru yang cocok dengan kaliber dan zamannya.",
+  ] },
   { id: 230, title: "Layar pertempuran lebih lega", items: [
     "Tombol Tutup baru di atas Zoom langsung keluar dari bidikan pada perbesaran berapa pun.",
     "Info di samping gambar tank kini ringkas: kecepatan, gigi, dan peringatan saat ada yang rusak. Kerusakan terlihat dari warna pada gambar tank. Tampilan lama: Pengaturan > Info kondisi tank > Lengkap.",

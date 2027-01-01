@@ -2,6 +2,7 @@
 // a dart with its fins, a shaped charge with a stand-off nose, squash head, howitzer shells, the Sturmtiger's and the Katyushas' rockets.
 import * as THREE from 'three';
 import { GUNS } from './design.js';
+import { kindOf } from './shells.js';
 export const SCALE = 1.6; // rounds and plates are drawn this much larger than life, both alike, so that they can be seen
 export const NATION = { m6_37: 'us', m3_75: 'us', m7_76: 'us', m1_76: 'us', m3_90: 'us', m4_105: 'us', t5e1: 'us', m113_175: 'us', qf75: 'uk', besa15: 'uk', h132: 'uk', lvk20: 'uk', sa35_47: 'uk', sa35_75: 'uk', l5a1: 'uk', kpvt: 'su', ml20s: 'su', bl8: 'su', l4_183: 'uk', d10s: 'su', d10t: 'su', f34: 'su', l11: 'su', rhein: 'de', m10t: 'su', zis53: 'su', u5ts: 'su', m65: 'su', d25t: 'su', a46: 'su', a44_203: 'su', koksan170: 'su' };
 // shot: body, tip, ring; he: body, ring; hl (shaped charge): body, ring
@@ -9,7 +10,7 @@ const PAINT = { de: { shot: [0x33373b, 0xe9e7de, 0xb8713a], he: [0x5b6238, 0xc9a
 // what a round is: sent along with the report of a hit (small, as it also goes over the network)
 export function shotOf(p) {
   const M = p.owner && p.owner.M, D = M && M.design, A = M && M.addRk; if (p.type === 'RKT') return { g: (A && A.id) || 'm13', t: 'RKT' }; if (p.xg !== undefined && M && M.xguns && M.xguns[p.xg]) return { g: M.xguns[p.xg].gun, t: p.type }; if (p.gun2 && M && M.gun2) return { g: M.gun2.gun, t: p.type };
-  const g = (D && D.bp && D.bp.gun && D.bp.gun.id) || (D && D.d && D.d.gun && D.d.gun.id) || 'rh120'; return { g, t: p.type };
+  const g = (D && D.bp && D.bp.gun && D.bp.gun.id) || (D && D.d && D.d.gun && D.d.gun.id) || 'rh120'; return p.sh ? { g, t: p.type, s: String(p.sh).split(':')[0] } : { g, t: p.type };
 }
 const gun = id => { const G = GUNS[id] || GUNS.rh120; return G.base ? { ...GUNS[G.base], ...G } : G; };
 // the kind of round, its calibre (mm) and name
@@ -20,6 +21,7 @@ export function roundInfo(s) {
   else if (s && s.t === 'GREN') { k = 'heat'; w = 'HEDP'; }
   else if (s && s.t === 'HEAT') { k = sm || g.cal >= 90 && g.era === 'cold' ? 'heatfs' : 'heat'; w = k === 'heatfs' ? 'HEAT-FS' : 'HEAT'; }
   else { k = s && s.g === 'l4_183' ? 'hesh' : s && s.g === 'a46' || s && s.g === 'u5ts' ? 'hefs' : g.howitzer ? 'how' : 'he'; w = k === 'hesh' ? 'HESH' : k === 'hefs' ? 'HE-FS' : 'HE'; }
+  if (s && s.s) { const q = kindOf(s.t, s.s); if (q) { w = q.s; k = { apcr: 'core', apds: 'core', du: 'dart', rod: 'dart', hesh: 'hesh', ap: 'ap', aphe: 'ap' }[s.s] || k; } }
   return { k, c, n, name: `${w} ${String(c).replace('.', ',')} mm`, rk: g.rk };
 }
 export function shade(g, col) { const q = g.index ? g.toNonIndexed() : g, n = q.attributes.normal, C = new Float32Array(n.count * 3), c = new THREE.Color(col); for (let i = 0; i < n.count; i++) { const s = 0.62 + 0.38 * Math.min(1, Math.max(-1, n.getX(i) * 0.5 + n.getZ(i) * 0.6 + 0.35)); C[i * 3] = c.r * s; C[i * 3 + 1] = c.g * s; C[i * 3 + 2] = c.b * s; } q.setAttribute('color', new THREE.BufferAttribute(C, 3)); return q; }
@@ -77,6 +79,9 @@ export function buildRound(s) {
     if (su) { for (const y of [-4.05, -4.5]) turn([[1.002, y - 0.17], [0.93, y - 0.14], [0.93, y - 0.03], [1.002, y]], 0x24282a, true); text(['БР', cal], '#d9d7cc', -6.5, -4.8); }
     const y = -L + 1.45; band(y, su || I.c < 80 ? 0.42 : 0.3); if (I.c >= 80) band(y - 0.45, 0.3); groove(-L + 0.62, 0.05, 0.985); turn([[0.12, -L + 0.12], [0.3, -L + 0.1], [0.34, -L - 0.03], [0.44, -L - 0.03], [0.44, -L + 0.1]], BRASS, true); turn([[0, -L + 0.02], [0.28, -L + 0.02]], 0xe8622e); return out(L, 1, 1.12, 0, 2.3);
   }
+  if (I.k === 'core') { // the heavy core of a sub-calibre shot: its light body or its sabot is left behind
+    const d = 0.46, L = s.s === 'apds' ? 4.6 : 3.6; turn([[d * 0.62, -1.1], ...ogive(d * 0.62, -1.1, 0, 0.02, 12)], ALU, true, cap); turn([[0, -L], [d * 0.82, -L], [d * 0.95, -L + 0.08], [d, -L + 0.25], [d, -1.75], ...ogive(d, -1.75, -0.95, d * 0.5, 12).slice(1)], 0x747c83, true); turn([[d * 1.015, -L + 0.55], [d * 1.05, -L + 0.58], [d * 1.05, -L + 0.72], [d * 1.015, -L + 0.75]], COPPER, true); if (s.s === 'apcr') turn([[d * 1.02, -2.05], [d * 1.35, -2.0], [d * 1.5, -2.25], [d * 1.48, -2.6], [d * 1.02, -2.7]], ALU, true, cap); turn([[0, -L - 0.01], [d * 0.4, -L - 0.01], [d * 0.4, -L + 0.06]], 0xd8542a); return out(L, d, d * 1.25, 0);
+  }
   if (I.k === 'heatfs') { // fin-stabilised: a stand-off spike, the body with its seal, a boom with fins
     if (su) { turn([[0.42, -2.1], ...ogive(0.42, -2.1, -0.35, 0.2, 8), [0.2, -0.28], [0.16, -0.05], [0, 0]], 0x8f9599, true, cap); turn([[1, -4], [0.98, -3.2], [0.86, -2.7], [0.6, -2.3], [0.42, -2.1]], P.hl[0]); } else { turn([[0.42, -2.45], [0.4, -2.3], [0.36, -0.5], [0.3, -0.42], [0.28, -0.1], [0.2, 0], [0, 0]], 0x9a9f9f, true, cap); turn([[0.38, -1.5], [0.385, -1.2]], 0x24282a, false, cap); turn([[1, -3.3], [0.985, -3.1], [0.9, -2.85], [0.6, -2.6], [0.42, -2.45]], P.hl[0]); }
     const B = su ? -7 : -6.9, T = su ? -11 : -11.6; turn([[0.42, B - 1.3], [0.55, B - 1], [0.86, B - 0.35], [0.97, B], [1, B + 0.2], [1, su ? -4 : -3.3]], P.hl[0]); turn([[1, B + 0.35], [1.05, B + 0.4], [1.05, B + 0.62], [1, B + 0.67]], su ? COPPER : 0x26292b, su); groove(B + 1, 0.06); ring(su ? -4.15 : -3.55, 0.24, P.hl[1]); text(su ? ['БК', cal] : [cal + ' MM', 'HEAT-MP-T'], su ? '#d9d7cc' : '#e2c23c', B + 1.2, su ? -4.5 : -4);
@@ -85,7 +90,7 @@ export function buildRound(s) {
   if (I.k === 'heat') { // spin-stabilised shaped charge: a thin nose over the hollow
     const L = 7.4; turn([[1, -3.6], ...ogive(1, -3.6, -0.85, 0.34, 14)], P.hl[0], false, cap); turn([[0.34, -0.85], [0.37, -0.8], [0.35, -0.5], [0.29, -0.46], [0.24, -0.12], [0.16, 0], [0, 0]], 0xa9aaa2, true, cap); turn([[0, -L], [0.84, -L], [0.93, -L + 0.14], [0.98, -L + 0.6], [1, -L + 0.8], [1, -3.6]], P.hl[0]); groove(-3.62, 0.05); ring(-3.85, 0.18, P.hl[1]); band(-L + 1.5, 0.5); text(I.n === 'de' ? [cal, 'Hl/B'] : su ? ['БП', cal] : [cal + ' G', 'HEAT-T'], I.n === 'de' ? '#1d1f20' : '#e2c23c', -5.6, -4.15); return out(L, 1, 0.34, 0.34, 1.6);
   }
-  if (I.k === 'hesh') { const L = 7.8, B = 0x20241f; turn([[0, -L], [0.86, -L], [0.95, -L + 0.18], [1, -L + 0.7], [1, -2.4], ...ogive(1, -2.4, -0.05, 0.42, 14), [0.3, -0.02], [0, 0]], B); band(-L + 1.6, 0.55); ring(-2.6, 0.32, 0xe2c23c); ring(-3.1, 0.12, 0xb03a2a); turn([[0, -L - 0.03], [0.5, -L - 0.03], [0.5, -L + 0.1]], BRASS, true); text(['183 MM', 'HESH'], '#e2c23c', -5.8, -3.5); return out(L, 1, 1.5, 0.8); }
+  if (I.k === 'hesh') { const L = 7.8, B = 0x20241f; turn([[0, -L], [0.86, -L], [0.95, -L + 0.18], [1, -L + 0.7], [1, -2.4], ...ogive(1, -2.4, -0.05, 0.42, 14), [0.3, -0.02], [0, 0]], B); band(-L + 1.6, 0.55); ring(-2.6, 0.32, 0xe2c23c); ring(-3.1, 0.12, 0xb03a2a); turn([[0, -L - 0.03], [0.5, -L - 0.03], [0.5, -L + 0.1]], BRASS, true); text([cal + ' MM', 'HESH'], '#e2c23c', -5.8, -3.5); return out(L, 1, 1.5, 0.8); }
   if (I.k === 'hefs') { // 115 / 125 mm: a long shell with fins that swing out
     const L = 10.8; turn([[0.4, -L + 1.9], [0.62, -L + 2.6], [0.88, -L + 3.6], [0.98, -L + 4.2], [1, -L + 4.6], [1, -4.2], ...ogive(1, -4.2, -0.75, 0.3)], P.he[0]); fuze(0.3, -0.75, 0.75); band(-L + 4.9, 0.24); groove(-4.25, 0.05); ring(-4.6, 0.12, 0x24282a); text(['ОФ', cal], '#15181a', -5.95, -4.75); turn([[0, -L], [0.36, -L], [0.42, -L + 0.12], [0.42, -L + 1.5], [0.4, -L + 1.9]], 0x7e858a, true); fins(4, 0.36, 1.5, -L + 1.35, -L + 0.45, 0.75, 0x8b9297, 0.085); for (let i = 0; i < 4; i++) { const h = new THREE.CylinderGeometry(0.11 * R, 0.11 * R, 0.24 * R, 14); h.rotateX(Math.PI / 2); h.translate(0.45 * R, (-L + 1.05) * R, 0); h.rotateY(i * Math.PI / 2); mesh(h, 0x5a6166, true); } return out(L, 1, 1.5, 0.62);
   }

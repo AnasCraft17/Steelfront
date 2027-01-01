@@ -57,6 +57,7 @@ const defaults = () => ({
   bushes: [], // bush camouflage: { p: 'hull'|'turret', x, y, z (model coords), nx, ny, nz (surface normal), s (size), r (turn), v (variant) }
   upg: { engine: 0, armor: 0, reload: 0, optics: 0 },
   load: { APFSDS: 30, HEAT: 14, HE: 10, SMOKE: 6 },
+  kinds: {}, // the kinds of rounds chosen for each gun: { gun id: { APFSDS: 'apcr', ... } } (shells.js)
   rack: { APFSDS: 18, HEAT: 9, HE: 6, SMOKE: 3 }, // rounds of each type in the turret bustle (rest in the hull)
   ammoV: 2, // 2: the bigger ammo racks (36 bustle + 24 hull)
   inv: { repair: 0, ext: 0, med: 0, halon: 0, belt: 0 }, // equipment bought in the shop
