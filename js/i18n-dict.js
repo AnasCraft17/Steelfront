@@ -1997,4 +1997,5 @@ export const DICT = [
   ["Otomatis X300 (4M/2R)", "Automatic X300 (4F/2R)", "Автомат X300 (4В/2Н)"],
   ["Transmisi otomatis lintas-kemudi untuk tank sedang, bisa berputar di tempat.", "Automatic cross-drive transmission for medium tanks; can turn on the spot.", "Автоматическая трансмиссия для средних танков, разворот на месте."],
   ["Meriam tank Harimau dengan pengisi otomatis di belakang turret. Bisa mendongak sampai 42 derajat.", "The Harimau's gun with its autoloader in the rear of the turret. Lifts to 42 degrees.", "Пушка «Харимау» с автоматом заряжания в корме башни. Поднимается до 42 градусов."],
+  ["Meriam 105 mm Löwe (rancangan di atas kertas), laras 7,35 m dengan rem moncong berlubang: sekitar 1.000 m/s.", "The Löwe's 105 mm gun (a paper design), 7.35 m barrel with a perforated muzzle brake: about 1,000 m/s.", "Пушка 105 мм танка Löwe (бумажный проект), ствол 7,35 м с дырчатым дульным тормозом: около 1000 м/с."],
 ];

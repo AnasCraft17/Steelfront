@@ -9,7 +9,7 @@ const N = {
   su100: [1, 2, 't34', 600, 3000, 'Uni Soviet'], is3: [2, 2, 'su100', 1300, 6500, 'Uni Soviet'],
   bm8: [1, 3, 't34', 250, 1200, 'Uni Soviet'], katyusha: [2, 3, 'bm8', 450, 2200, 'Uni Soviet'], bm31: [3, 3, 'katyusha', 800, 4000, 'Uni Soviet'], koksan: [4, 3, 'bm31', 1800, 9000, 'Korea Utara'], malka: [5, 3, 'koksan', 3000, 15000, 'Rusia'],
   pz3n: [1, 4, 'm3ht', 200, 1000, 'Jerman'], pz4j: [2, 4, 'pz3n', 400, 2000, 'Jerman'], tiger1: [3, 4, 'pz4j', 900, 4500, 'Jerman'], maus: [4, 4, 'tiger1', 2500, 12500, 'Jerman'],
-  stug3g: [2, 5, 'pz3n', 400, 2000, 'Jerman'], hetzer: [3, 5, 'stug3g', 500, 2500, 'Jerman'], jagdtiger: [4, 5, 'hetzer', 1800, 9000, 'Jerman'], tiger2p: [5, 5, 'jagdtiger', 2000, 10000, 'Jerman'],
+  stug3g: [2, 5, 'pz3n', 400, 2000, 'Jerman'], hetzer: [3, 5, 'stug3g', 500, 2500, 'Jerman'], jagdtiger: [4, 5, 'hetzer', 1800, 9000, 'Jerman'], tiger2p: [5, 5, 'jagdtiger', 2000, 10000, 'Jerman'], loewe: [6, 5, 'tiger2p', 2800, 14000, 'Jerman'],
   lefh39h: [2, 6, 'pz3n', 300, 1500, 'Jerman'], brummbar: [3, 6, 'lefh39h', 600, 3000, 'Jerman'], sturmtiger: [4, 6, 'brummbar', 1800, 9000, 'Jerman'], grille17: [5, 6, 'sturmtiger', 2200, 11000, 'Jerman'],
   sdkfz222: [1, 7, 'm3ht', 250, 1200, 'Jerman'], puma: [2, 7, 'pz3n', 300, 1500, 'Jerman'], sturer: [3, 7, 'puma', 1100, 5500, 'Jerman'], wt128: [4, 7, 'sturer', 1600, 8000, 'Jerman'], sdkfz221: [1, 6, 'm3ht', 200, 1000, 'Jerman'],
   bufla: [1, 8, 'm3ht', 400, 2000, 'Jerman'], strv103: [2, 8, 'bufla', 1000, 5000, 'Swedia'], leo2: [3, 8, 'strv103', 1600, 8000, 'Jerman Barat'], m1: [4, 8, 'leo2', 2500, 12000, 'Amerika Serikat'],

@@ -22,6 +22,7 @@ export const STOW = {
   t3440: { marks: [], tur: 'weld', onHull(k) { lay(k, 0, 575, () => k.roll(0, 0, 0, 0.8, 0.09)); } },
   sturer: { tur: 'rivet', marks: [['tur', 'cross', 520, 134, 0.36]], onHull(k) { nose(k, 212, 9, 0.24); const z = k.Z(690); k.roll(0, k.Y(212) + 0.06, z, 0.9, 0.11); }, onTurret(k) { hang(k, 600, 172, () => { k.bag(0, -0.1, 0.12, 0, 0.8); }); } },
   lefh39h: { tur: 'rivet', hull: 'rivet', marks: [['tur', 'cross', 470, 112, 0.3]], onTurret(k) { hang(k, 590, 130, () => k.bag(0, -0.1, 0.11, 0, 0.8)); for (const x of [0.28, -0.28]) { const f = k.rear(x, k.Y(135)); k.local(x, f.c.y - 0.15, f.c.z, Math.PI, () => k.jerry(0, 0, 0.2, J)); } } },
+  loewe: { marks: [] },
   tiger2p: { marks: [['tur', 'cross', 408, 67, 0.24]], onHull(k) { lay(k, 0, 645, () => k.pail(0, 0, 0)); }, onTurret(k) { lay(k, -0.25, 530, () => k.roll(0, 0, 0, 0.6, 0.09)); lay(k, 0.2, 536, () => k.helmet(0, 0, 0)); } },
   grille17: { hull: 'weld', marks: [['tur', 'cross', 500, 58, 0.4]], deck: 1.6, onHull(k) { nose(k, 141, 9, 0.24); }, onTurret(k) { for (const s of [1, -1]) for (const q of [0, 0.19]) k.jerry(s * (0.6 + q), k.Y(110) + 0.03, k.Z(640)); hang(k, 640, 88, () => k.bag(0, -0.2, 0.08, 0, 0.9)); k.roll(1.2, k.Y(110) + 0.43, k.Z(615), 0.5, 0.11, J); k.crate(-1.2, k.Y(110) + 0.43, k.Z(610), 0.36, 0.24, 0.6); } },
   wt128: { hull: 'weld', marks: [['hull', 'cross', 1010, 455, 0.24]], deck: -9 }, sm149: { hull: 'rivet', marks: [['hull', 'n149', 560, 606, 0.15]], deck: -9 },

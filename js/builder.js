@@ -740,6 +740,16 @@ function torsionArm(out, arms, i, s, xw, xh, y0, z0, damp) {
   const A = [y0 + dy * 0.42, z0 + dz * 0.42], B = [y0 + 0.5, z0 - 0.06], L = Math.hypot(B[0] - A[0], B[1] - A[1]), t = Math.atan2(B[1] - A[1], B[0] - A[0]), xd = x - s * 0.085, rod = (r, u, v, c) => { const k = (u + v) / 2; const h = cylY(r, L * (v - u), 0, 0, 0, c, 14); h.rotateX(t); h.translate(xd, A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k); return h; }, f = y => 0.58 * (1 - (y - A[0]) / (B[0] - A[0]));
   moving(rod(0.024, 0, 0.6, METAL), f); moving(rod(0.045, 0.45, 1, PAINT), f); moving(cylX(0.036, 0.15, x - s * 0.05, A[0], A[1], METAL, 12), 0.58); out.push(cylX(0.045, Math.abs(xd) + 0.06 - xh, s * (Math.abs(xd) + 0.06 + xh) / 2, B[0], B[1], PAINT, 12));
 }
+// overlapping wheels: a flat crank close along the hull side, its stub axle reaching out to the nearest disc of its wheel (inner = false: the second row)
+function flatArm(out, arms, i, s, xh, reach, y0, z0, r) {
+  const dz = Math.min(0.34, r * 0.85), dy = 0.13, a = 0.024, x = s * (xh + 0.006 + a / 2), l = Math.hypot(dz, dy), N = 20;
+  const moving = (g, f) => { const P = g.attributes.position, w = new Float32Array(P.count * 2); for (let k = 0; k < P.count; k++) { w[k * 2] = i; w[k * 2 + 1] = f ? Math.max(0, Math.min(1, (z0 + dz - P.getZ(k)) / dz)) : 1; } g.setAttribute('aArm', new THREE.BufferAttribute(w, 2)); arms.push(g); };
+  const q = n => Array.from({ length: n }, (_, j) => j / (n - 1) * Math.PI), sh = new THREE.Shape([...q(9).map(t => new THREE.Vector2(Math.sin(t) * 0.11, Math.cos(t) * 0.11)), ...q(9).map(t => new THREE.Vector2(-l - Math.sin(t) * 0.08, -Math.cos(t) * 0.08))]), g = new THREE.ExtrudeGeometry(sh, { depth: a, bevelEnabled: false, curveSegments: 1 });
+  g.translate(0, 0, -a / 2); g.rotateZ(Math.atan2(dy, dz)); g.rotateY(-Math.PI / 2); g.translate(x, y0 + dy, z0 + dz); moving(paint(g, PAINT), true);
+  moving(cylX(0.055, reach - xh - 0.01, s * (xh + 0.01 + reach) / 2, y0, z0, METAL, 16), false);
+  out.push(cylX(0.135, 0.014, s * (xh + 0.003), y0 + dy, z0 + dz, PAINT, N), cylX(0.06, 0.05, s * (xh + 0.016), y0 + dy, z0 + dz, METAL, N));
+  for (let k = 0; k < 6; k++) { const t = k / 6 * 2 * Math.PI; out.push(cylX(0.01, 0.012, s * (xh + 0.036), y0 + dy + Math.cos(t) * 0.085, z0 + dz + Math.sin(t) * 0.085, METAL, 6)); }
+}
 function bogieGeo(out, arms, j, s, trackX, tw, hullX, y, z, pair, D, top, sz = 1, kind = '') {
   const R = D / 2, hw = tw * 0.3, a0 = Math.max(0.02, Math.min(0.045, tw * 0.09)), a = sz === 1 ? a0 : Math.min(a0 * sz, Math.max(a0, (tw * 0.2 + 0.018) / 1.8)), y0 = y + R * 0.2, y1 = Math.max(y0 + 0.12, sz < 1 ? y0 + (top - y0) * (0.4 + 0.6 * sz) : top), h = y1 - y0;
   // pb = width of the frame (a wide pair gets longer arms, not a stretched frame); what lies between the wheels keeps clear of them
@@ -1313,7 +1323,7 @@ export function buildVehicle(bp0, opts = {}) {
   if (drive === 'track' || drive === 'half') {
     const { zF, zR, circ: ends, sprFront, road, rollers, stag, pitch, each, bogies, pair } = rollerLayout(bp);
     rollers.forEach((q, i) => { mvRol['rol' + i] = { p: [trackX + tw / 2 + 0.05, q.y, q.z], v: [0, each[i].v], x: null, z: [each[i].lo, each[i].hi] }; }); roadZ.push(...road);
-    if (stag && road.length > 1) planesOf = i => ({ p: r.lay === 'inter' ? [i % 2, i % 2 + 2] : i % 2 ? [1, 2] : [0, 3], gap: pitch - wheelR });
+    if (stag && road.length > 1) planesOf = i => ({ p: r.lay === 'inter' ? [i % 2, i % 2 + 2] : (i + (r.flip ? 1 : 0)) % 2 ? [1, 2] : [0, 3], gap: pitch - wheelR });
     const circ = [...ends]; for (const z of roadZ) circ.push({ z, y: trackT + wheelR, r: wheelR });
     rollerZ = rollers.map(q => [q.z, q.y + q.r]); belt = { circ: circ.concat(rollers), x: trackX };
     // stations (rear -> front): idler/sprocket, road wheels, front
@@ -1329,6 +1339,7 @@ export function buildVehicle(bp0, opts = {}) {
       const under = Math.min(...ends.map(q => q.y + q.r)) - 0.1, top = rollers.reduce((v, q) => Math.abs(q.z - zc) < q.r + pair * 0.3 ? Math.min(v, q.y - q.r - 0.015) : v, under);
       bogieGeo(hullG, armG, j, s, trackX, tw, W / 2, trackT + wheelR, zc, pair, r.D, Math.min(top, trackT + r.D + (r.bk === 'hv' ? 0.1 : 0.3) * r.bsz), r.bsz, r.bk); }
     if (r.arms && !quad && r.lay === 'single') for (const s of [1, -1]) for (const [j, z] of roadZ.entries()) torsionArm(hullG, armG, 2 * j + (s > 0 ? 0 : 1), s, trackX - tw * 0.3, W * 0.27, trackT + wheelR, z, j === 0 || j >= roadZ.length - 2);
+    if (r.arms && !quad && planesOf) for (const s of [1, -1]) for (const [j, z] of roadZ.entries()) flatArm(hullG, armG, 2 * j + (s > 0 ? 0 : 1), s, W / 2, trackX + tw / 2 - tw / 4 * (Math.max(...planesOf(j).p) + 0.5), trackT + wheelR, z, wheelR);
     const bL = beltGeo(belt.circ, trackX, tw, trackT, 0.17); runTop = bL.top; beltLen = bL.len;
     if (quad) hullG.push(...beamGeo({ cylX, paint, PAINT, METAL }, { x: beamX, beam: quad.beam, y0: trackT + wheelR * 0.55, y1: h.clr, yb: h.clr, zR, zF, road: roadZ, wy: trackT + wheelR, rs: ends[0].r, rr: ends[1].r }));
     mass.tracks = 2 * beltLen * tw * 0.3; mass.wheels = 2 * (r.n * (0.06 + 0.25 * r.D * r.D) + 0.2 + 0.6 * r.D * r.D);
@@ -1393,7 +1404,7 @@ export function buildVehicle(bp0, opts = {}) {
     hullTris = tris; if (m1H || boat) { shape.m1H = own1(secs); for (const t of tris) shape.m1H.ft[t.key] = Math.round(t.th); }
     // what the rest of the build needs from the hull: roof, nose and tail, the roof height along the hull
     yt = ys1; zN = zf; zR0 = zr; yn = (secs[0].p[0][1] + secs[0].p[3][1]) / 2; yr = (secs[secs.length - 1].p[0][1] + secs[secs.length - 1].p[3][1]) / 2;
-    const top = secs.filter(q => q.p[3][1] > ys1 - 0.08), bot = secs.filter(q => q.p[0][1] < ys0 + 0.06);
+    const top = secs.filter(q => q.p[3][1] > ys1 - (pk && pk.step || 0.08)), bot = secs.filter(q => q.p[0][1] < ys0 + 0.06);
     zfT = Math.max(...top.map(q => q.z)); zrT = Math.min(...top.map(q => q.z)); zfB = Math.max(...bot.map(q => q.z)); zrB = Math.min(...bot.map(q => q.z));
     topAt = z => { for (let i = 0; i + 1 < secs.length; i++) { const a = secs[i], b = secs[i + 1]; if (z <= a.z && z >= b.z) { const u = (a.z - z) / Math.max(1e-6, a.z - b.z); return a.p[3][1] + (b.p[3][1] - a.p[3][1]) * u; } } return yt; };
   }

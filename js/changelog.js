@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 220, title: "Panzer VII Löwe, sang singa", items: [
+    "Löwe: proyek tank berat Jerman sekitar 82 ton yang hanya sampai di atas kertas. Turret bundarnya ada di tengah lambung. Ada di pohon tank Jerman.",
+    "Meriam 105 mm dengan laras 7,35 m: cepat dan menembus jauh. Isi ulangnya 12 detik, jadi pilih bidikan dengan sabar.",
+    "Sembilan roda tumpuk di tiap sisi, dengan lengan suspensi yang ikut bergerak. Kecepatannya hanya sekitar 33 km/jam.",
+  ] },
   { id: 219, title: "Tank Harimau buatan Indonesia", items: [
     "Harimau: tank medium Pindad 32 ton, tiga awak, 70 km/jam, dengan rok baja tinggi di kedua sisi. Ada di pohon tank Indonesia setelah Kalajengking.",
     "Suspensinya digambar lengkap: lengan tiap roda ikut naik turun, dengan batang torsi dan peredam kejut.",
