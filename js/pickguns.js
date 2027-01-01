@@ -71,37 +71,7 @@ export function dshkMount(Q, P, D) {
   return { ...K.o, gz, muzzle: 1.24, rOut: 0.03 };
 }
 
-// a helicopter's pod of 32 tubes (57 mm): a fat red drum, the tubes' ends coming out of the tail cone row by row, the three inner ones long and red. It lies on a
-// rail; two toothed sectors under the rail (round the pod's axis) run between the cheeks of a home-made pivot
-export function podMount(Q, P, D) {
-  const K = kits(Q, P), { x, y, gz, fixed: f, turn: t, cradle: c, barrel: b } = K, { PAINT, DARK, METAL } = t, R = 0.235, L1 = 0.62, L0 = -0.23, CL = 0.48, yt = y - 0.56, rings = [[14, 0.2], [9, 0.14], [6, 0.083], [3, 0.036]], STEEL = [0.2, 0.195, 0.14], BORE = [0.006, 0.006, 0.006];
-  frame(f, x, D, gz, D + 0.2, 0.24, 0.3, 0.34); f.lathe([[0.1, 0.03], [0.1, 0.08], [0.062, 0.1], [0.062, yt - D - 0.3], [0.08, yt - D - 0.28], [0.08, yt - D - 0.22], [0, yt - D - 0.22]], x, D + 0.2, gz, PAINT, 'y', 24); for (let i = 0; i < 4; i++) { const a = i * PI / 2 + PI / 4, u = V(Math.sin(a), 0, Math.cos(a)); f.rod(V(x, D + 0.23, gz).addScaledVector(u, 0.2), V(x, D + 0.5, gz).addScaledVector(u, 0.055), 0.016, PAINT, 8); }
-  // the pivot's head: turntable, two cheeks with rollers, the beam with its bent-up end
-  t.lathe([[0, 0], [0.085, 0], [0.085, 0.05], [0.06, 0.06], [0, 0.06]], x, yt - 0.02, gz, METAL, 'y', 24); t.add(t.box(0.19, 0.03, 0.26, x, yt + 0.055, gz, STEEL));
-  for (const s of S2) { t.slab([[gz + 0.13, yt + 0.06], [gz + 0.15, yt + 0.2], [gz + 0.11, yt + 0.25], [gz + 0.05, yt + 0.19], [gz - 0.05, yt + 0.19], [gz - 0.11, yt + 0.25], [gz - 0.15, yt + 0.2], [gz - 0.13, yt + 0.06]], x + s * 0.072, x + s * 0.088, STEEL); for (const q of S2) { t.cylN(V(x + s * 0.092, yt + 0.205, gz + q * 0.115), V(s, 0, 0), 0.026, 0.014, METAL, 16); t.hex(V(x + s * 0.1, yt + 0.205, gz + q * 0.115), V(s, 0, 0), 0.009); } }
-  t.tube([V(x - 0.05, yt + 0.03, gz + 0.3), V(x - 0.05, yt + 0.03, gz - 0.2), V(x - 0.05, yt + 0.05, gz - 0.32), V(x - 0.05, yt + 0.13, gz - 0.41), V(x - 0.05, yt + 0.22, gz - 0.44)], 0.017, STEEL, 34, 10); t.cylN(V(x - 0.13, yt + 0.12, gz - 0.02), V(-1, 0, 0), 0.05, 0.09, DARK, 20); t.cylN(V(x - 0.18, yt + 0.12, gz - 0.02), V(-1, 0, 0), 0.03, 0.02, METAL, 16);
-  // the rail under the drum, its two clamps, the toothed sectors
-  c.add(c.box(0.13, 0.03, 0.66, x, y - R - 0.035, gz + 0.14, STEEL)); for (const q of [-0.1, 0.38]) { c.add(c.box(0.15, 0.05, 0.05, x, y - R - 0.012, gz + q, DARK)); c.lathe([[R + 0.001, -0.022], [R + 0.008, -0.02], [R + 0.008, 0.02], [R + 0.001, 0.022]], x, y, gz + q, STEEL, 'z', 48); }
-  for (const s of S2) { const A = [], n = 18, a0 = -0.95, a1 = 0.95, p = (a, r) => [gz + Math.sin(a) * r, y - Math.cos(a) * r]; for (let i = 0; i <= n; i++) A.push(p(a0 + (a1 - a0) * i / n, 0.4)); for (let i = n; i >= 0; i--) A.push(p(a0 + (a1 - a0) * i / n, 0.345)); c.slab(A, x + s * 0.038, x + s * 0.052, STEEL); for (const a of [-0.55, 0, 0.55]) { const u = p(a, 0.35), w = p(a * 0.9, 0.272); c.rod(V(x + s * 0.045, u[1], u[0]), V(x + s * 0.045, w[1], w[0]), 0.012, STEEL, 8); } for (let i = 0; i < 30; i++) { const a = a0 + (a1 - a0) * (i + 0.5) / 30, u = p(a, 0.402); c.add(c.box(0.014, 0.01, 0.01, x + s * 0.045, u[1], u[0], METAL)); } }
-  // the drum: seams, a row of screws at each end, the lugs it hung by, the dark lip round the front plate
-  c.lathe([[0.02, L0], [R - 0.012, L0], [R, L0 + 0.012], [R, L1 - 0.05], [R - 0.022, L1 - 0.012]], x, y, gz, RED, 'z', 56); c.lathe([[R - 0.02, L1 - 0.014], [R - 0.022, L1], [R - 0.034, L1], [R - 0.036, L1 - 0.02]], x, y, gz, DARK, 'z', 56); for (const q of [L0 + 0.05, L1 - 0.09]) { c.lathe([[R, -0.004], [R + 0.003, -0.003], [R + 0.003, 0.003], [R, 0.004]], x, y, gz + q, RED, 'z', 56); for (let i = 0; i < 20; i++) { const a = (i + 0.5) / 10 * PI, n = V(Math.cos(a), Math.sin(a), 0); c.cylN(V(x, y, gz + q + (q < 0 ? -0.02 : 0.02)).addScaledVector(n, R), n, 0.006, 0.006, METAL, 8, 0.004); } }
-  for (const q of [0, 0.25]) { c.add(c.box(0.045, 0.012, 0.09, x, y + R + 0.004, gz + q, METAL)); c.lathe([[0.012, -0.007], [0.022, -0.007], [0.022, 0.007], [0.012, 0.007], [0.012, -0.007]], x, y + R + 0.026, gz + q, METAL, 'x', 16); } c.add(c.box(0.05, 0.02, 0.07, x, y + R + 0.008, gz + 0.13, DARK));
-  // the front plate and the 32 mouths, a rocket's nose in each
-  b.add(b.cylZ(R - 0.03, 0.012, x, y, gz + L1 - 0.008, STEEL, 48)); 
-  // the tail: a cone, and every tube going straight on until the cone has passed under it
-  c.lathe([[0.05, -CL], [R - 0.014, 0]], x, y, gz + L0, STEEL, 'z', 48); c.lathe([[R - 0.03, -0.022], [R - 0.004, -0.02], [R - 0.004, 0.004], [R - 0.03, 0.004]], x, y, gz + L0, STEEL, 'z', 56);
-  for (const [n, r] of rings) for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * PI * 2 + (n === 3 ? PI / 6 : 0), px = x + Math.cos(a) * r, py = y + Math.sin(a) * r, F = gz + L1 + 0.012;
-    b.lathe([[0.0245, -0.01], [0.0285, -0.01], [0.0285, 0.008], [0.0245, 0.008], [0.0245, -0.01]], px, py, F - 0.008, METAL, 'z', 16); b.add(b.cylZ(0.0245, 0.003, px, py, F - 0.013, BORE, 14)); b.lathe([[0.019, -0.03], [0.012, 0], [0.004, 0.018], [0, 0.02]], px, py, F - 0.012, OLIVE, 'z', 12);
-    if (n > 3) { const e = CL * Math.min(1, (R - 0.014 - Math.max(0.05, r - 0.034)) / (R - 0.064)) + 0.012, l = e; c.lathe([[0.02, -l + 0.03], [0.021, -l], [0.0285, -l], [0.0285, 0.0]], px, py, gz + L0, STEEL, 'z', 14); c.add(c.cylZ(0.0215, 0.003, px, py, gz + L0 - l + 0.012, BORE, 12)); }
-    else { const u = V(px - x, py - y, 0), p = (q, z) => V(x + u.x * q, y + u.y * q, gz + L0 - z); c.rod(p(1.15, CL - 0.06), p(0.86, CL + 0.24), 0.028, RED, 14, 0.019); c.rod(p(0.86, CL + 0.24), p(0.84, CL + 0.262), 0.019, DARK, 12, 0.012); } }
-  c.lathe([[0.03, -0.012], [0.07, -0.012], [0.07, 0.022], [0.03, 0.022]], x, y, gz + L0 - CL, DARK, 'z', 28);
-  // the handles of the man beside it, his sight and the firing lead to the battery on the bed
-  c.tube([V(x + 0.05, y - 0.28, gz + 0.16), V(x + 0.24, y - 0.25, gz + 0.1), V(x + 0.32, y - 0.19, gz + 0.04), V(x + 0.32, y - 0.17, gz - 0.1)], 0.014, METAL, 26, 9); c.tube([V(x + 0.05, y - 0.28, gz + 0.22), V(x + 0.38, y - 0.25, gz + 0.16), V(x + 0.58, y - 0.19, gz + 0.06), V(x + 0.58, y - 0.17, gz - 0.1)], 0.014, METAL, 28, 9); c.rod(V(x + 0.322, y - 0.18, gz - 0.02), V(x + 0.58, y - 0.18, gz - 0.02), 0.012, METAL, 9);
-  for (const q of [0.32, 0.58]) c.rod(V(x + q, y - 0.225, gz - 0.11), V(x + q, y - 0.1, gz - 0.1), 0.018, DARK, 12); c.rod(V(x + 0.45, y - 0.18, gz - 0.02), V(x + 0.45, y + 0.06, gz + 0.1), 0.007, METAL, 7); ringSight(c, x + 0.45, y + 0.11, gz + 0.1, 0.05);
-  f.add(f.box(0.18, 0.17, 0.26, x + 0.52, D + 0.085, gz + 0.1, [0.03, 0.03, 0.035])); for (const q of S2) f.cylN(V(x + 0.52 + q * 0.05, D + 0.18, gz + 0.1), UP, 0.012, 0.03, METAL, 10); f.tube([V(x + 0.47, D + 0.19, gz + 0.1), V(x + 0.36, D + 0.33, gz + 0.08), V(x + 0.2, D + 0.32, gz + 0.04), V(x + 0.06, D + 0.42, gz)], 0.008, RUB, 30, 6);
-  return { ...K.o, gz, muzzle: L1 + 0.024, rOut: 0.06 };
-}
-
+// (the 57 mm rocket pod: pod.js)
 // ---- 106 mm M40 recoilless gun on its pedestal: an f88 gun of its own drawing (builder.js). box: the one with the steel box round its breech end mount
 const kitOf = Q => { const k = makeKit(Q, { o: [] }); k.paint = Q.paint; return k; };
 // what stands still under it: two skids, cross members, four struts, the post (drawn with the bed)

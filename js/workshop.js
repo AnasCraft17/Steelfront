@@ -3,13 +3,14 @@
 import { BASE_CAP, BASE_PULL, BLADES, RECO, RECO_LIM, recoOpt } from './recokit.js';
 import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
-import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, isCas, ARMOR_MATS, PRESETS, LIMITS, ownWings, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET, OWNED, bpSlot, plainM1, QUADS, quadFits } from './builder.js';
+import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, isCas, ARMOR_MATS, PRESETS, LIMITS, ownWings, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, canBare, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET, OWNED, bpSlot, plainM1, QUADS, quadFits, DUALS } from './builder.js';
 import { OWN_T } from './ww2.js';
 import { CLASSES, classOf, classOfBp, classTabs } from './classes.js';
 import { setIcon } from './icons.js';
 import { has as hasTank } from './tech.js';
 import { quadOf, quadMaxTw } from './o279.js';
 import { GUNS, gunOf, openOnly } from './design.js';
+import { PARTS as DONOR, setGun, take } from './donor.js';
 import { AMMO, mgPen } from './tank.js';
 import { XG_LIM, XG_MAX, roundsOf, xgKind } from './xguns-build.js';
 import { askConfirm } from './confirm.js';
@@ -17,7 +18,7 @@ import { askConfirm } from './confirm.js';
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const f1 = v => (Math.round(v * 10) / 10).toLocaleString('id-ID');
-const TABS = [['hull', 'Lambung'], ['shape', 'Bentuk'], ['pos', 'Posisi'], ['run', 'Gerak'], ['power', 'Mesin'], ['tur', 'Turret'], ['gun', 'Meriam'], ['arm', 'Armor'], ['add', 'Ekstra'], ['crew', 'Kru'], ['stat', 'Statistik']];
+const TABS = [['hull', 'Lambung'], ['shape', 'Bentuk'], ['pos', 'Posisi'], ['run', 'Gerak'], ['power', 'Mesin'], ['tur', 'Turret'], ['gun', 'Meriam'], ['arm', 'Armor'], ['add', 'Ekstra'], ['donor', 'Ambil bagian'], ['crew', 'Kru'], ['stat', 'Statistik']];
 const CREW = { driver: 'Pengemudi', radio: 'Operator radio', gunner: 'Penembak', commander: 'Komandan', loader: 'Pengisi' };
 // parts that can be moved over the vehicle (tab Posisi); their places and limits come from the build (design.mv)
 const PARTS = { tur: 'Turret + meriam', gun: 'Laras + mantlet', driver: 'Kabin pengemudi', engine: 'Mesin', trans: 'Transmisi', cup: 'Kubah komandan', hat: 'Palka pengisi', sgt: 'Optik penembak', cam: 'Kamera bidik', gunner: 'Kursi penembak', box: 'Kotak peralatan', exh: 'Knalpot' };
@@ -26,6 +27,9 @@ const EDGE_H = ['Sisi bawah', 'Sisi sponson (lantai)', 'Sisi atas', 'Atap'], EDG
 export function blueprint() { return CFG.bp ? sanitizeBP(CFG.bp) : newBlueprint('sov'); }
 export function customModel(game) { return builderModel(blueprint(), game.models.b.parts.hull.geos[0].mat); }
 
+// the kinds the weapons are listed under, and which vehicles carry each
+const GUN_KINDS = { roc: { name: 'Roket & rudal', is: g => !!(g.rocket || g.mis || g.rap && g.rap.rk) }, auto: { name: 'Senapan mesin & otomatis', is: g => !!(g.mg || g.rap) }, how: { name: 'Howitzer & mortir', is: g => !!g.howitzer }, gun: { name: 'Meriam', is: () => true } };
+let USERS = null; const gunUsers = () => { if (!USERS) { USERS = {}; for (const id of Object.keys(PRESETS)) { const b = newBlueprint(id); for (const k of new Set([b.gun.id, ...(b.guns || []).map(g => g.id)])) (USERS[k] = USERS[k] || []).push(id); } } return USERS; };
 const XN = { tur: 'Di turret', hull: 'Di badan' }, TURN = { 0: 'Depan', 90: 'Kiri', '-90': 'Kanan', 180: 'Belakang' };
 export class Workshop {
   constructor(game) { this.g = game; this.tab = 'hull'; this.open = false; this.t = 0; this.part = 'hull'; this.si = 0; this.pi = 1; this.crewSel = 'driver'; this.mvSel = 'tur'; this.rolSel = 0;
@@ -122,15 +126,15 @@ export class Workshop {
     const L = bp.guns || [], i = this.xgSel = Math.min(L.length - 1, Math.max(0, this.xgSel || 0)), g = L[i], k = a => `guns.${i}.${a}`, cas = isCas(bp.tur.type);
     const s = (a, l, u, n) => this.slider(k(a), l, u, n, XG_LIM[a]), head = `<div class="wsl">Meriam tambahan (${L.length}/${XG_MAX})</div><div class="chips wsc">${L.map((q, j) => `<button class="chip ${j === i ? 'on' : ''}" data-xg="${j}">${j + 1} · ${esc(gunOf(q.id).short)}</button>`).join('')}${L.length < XG_MAX ? '<button class="chip" id="xgAdd">+ Tambah meriam</button>' : ''}</div>`;
     if (!g) return head + '<p class="note">Pasang sampai enam meriam lagi, di mana saja pada turret atau badan kendaraan. Semuanya ikut membidik dan menembak dengan tombol tembak, dan masing-masing mengisi pelurunya sendiri.</p>';
-    const q = gunOf(g.id), list = Object.fromEntries(Object.keys(GUNS).filter(xgKind).map(n => [n, { name: `${gunOf(n).short} · ${gunOf(n).cal} mm`, note: GUNS[n].note || '' }])), [ap, he] = roundsOf(q.cal);
+    const q = gunOf(g.id), list = Object.keys(GUNS).filter(xgKind), [ap, he] = roundsOf(q.cal);
     return head + `<p class="note">Seret titik kuning di model, atau pakai slider. Meriam yang diletakkan di dalam badan otomatis maju sampai ke pelat; yang di luar diberi dudukan.</p>
       <div class="chips wsc"><button class="chip ${this.xgUp ? '' : 'on'}" data-xgup="0">Seret: maju & samping</button><button class="chip ${this.xgUp ? 'on' : ''}" data-xgup="1">Seret: naik & samping</button></div>
       ${s('x', 'Geser kiri (+) / kanan (−)', ' m')}${s('y', 'Naik (+) / turun (−)', ' m')}${s('z', 'Geser maju (+) / mundur (−)', ' m')}
       ${cas ? '' : this.chips(k('on'), XN, 'Terpasang')}${this.chips(k('r'), TURN, 'Arah hadap')}${s('r', 'Arah hadap', '°', 'kiri (+) / kanan (−)')}${s('lim', 'Busur putar', '°', 'ke tiap sisi; 0 = hanya naik turun')}
-      ${this.chips(k('id'), list, 'Jenis meriam tambahan')}<p class="note">${esc(q.note || '')}</p>${this.slider(k('L'), 'Panjang laras', ' kal.', `${f1(q.cal * g.L / 1000)} m · ${ap} AP + ${he} HE`, [q.Lmin, q.Lmax, 0.5])}
+      ${this.gunChips(k('id'), list, 'Jenis meriam tambahan')}<p class="note">${esc(q.note || '')}</p>${this.slider(k('L'), 'Panjang laras', ' kal.', `${f1(q.cal * g.L / 1000)} m · ${ap} AP + ${he} HE`, [q.Lmin, q.Lmax, 0.5])}
       ${this.chips(k('brake'), { none: 'Tanpa rem moncong', baffle: 'Rem moncong ganda', multi: 'Rem moncong multi-lubang' }, 'Rem moncong')}
       ${s('rp', 'Pelat rak amunisi', ' mm', 'melindungi peluru siap pakai dari depan, samping, dan atas')}
-      <div class="chips wsc"><button class="chip" id="xgDemo">Putar animasi isi ulang</button>${L.length < XG_MAX ? '<button class="chip" id="xgCopy">Salin ke sisi lain</button>' : ''}<button class="chip" id="xgDel">Hapus meriam ini</button></div>
+      <div class="chips wsc"><button class="chip" id="xgDemo">Putar animasi isi ulang</button>${L.length < XG_MAX ? '<button class="chip" id="xgCopy">Salin ke sisi lain</button>' : ''}<button class="chip" id="xgDel">✖ Hapus meriam ini</button>${L.length > 1 ? '<button class="chip" id="xgDelAll">✖ Hapus semua meriam tambahan</button>' : ''}</div>
       <div class="wsl">Cara menembak</div><div class="chips wsc"><button class="chip ${bp.gunsSeq ? '' : 'on'}" data-xgq="0">Semua bersamaan</button><button class="chip ${bp.gunsSeq ? 'on' : ''}" data-xgq="1">Bergantian</button></div>`;
   }
   wireXg(B) {
@@ -143,6 +147,7 @@ export class Workshop {
       const id = GUNS[bp.gun.id] && gunOf(bp.gun.id).era === 'ww2' ? 'm6_37' : xgKind('kwk39') ? 'kwk39' : Object.keys(GUNS).find(xgKind); L.push({ id, L: gunOf(id).L, on: cas ? 'hull' : 'tur', x: s * (cas ? 0.7 : Math.max(0.45, bp.tur.W * 0.3)), y: cas ? Math.max(0.6, ty0 - 0.25) : gy - ty0 + Math.floor(n / 2) * 0.3, z: 0, r: 0, lim: 15, brake: 'none' }); this.xgSel = n; done(); });
     c('xgCopy', () => { const g = bp.guns[this.xgSel]; bp.guns.push({ ...g, x: Math.abs(g.x) < 0.1 ? 0.5 : -g.x, r: Math.abs(g.r) === 180 ? g.r : -g.r }); this.xgSel = bp.guns.length - 1; done(); });
     c('xgDemo', () => { const T = this.g.gTank; if (!T || !T.xg) return; const G = T.xg[this.xgSel].G; if (!G.see && (this.g.gInspect || 'normal') === 'normal') { this.g.setInspect('interior'); const y = B.scrollTop; this.draw(); B.scrollTop = y; } T.xgDemo = 0; });
+    c('xgDelAll', () => { delete bp.guns; this.xgSel = 0; done(); });
     c('xgDel', () => { bp.guns.splice(this.xgSel, 1); this.xgSel = Math.max(0, this.xgSel - 1); done(); });
   }
   // dots on the movable parts (always on top, constant size on the screen)
@@ -205,7 +210,7 @@ export class Workshop {
     $('wsTabs').querySelectorAll('[data-t]').forEach(b => b.onclick = () => { this.tab = b.dataset.t; this.models(false); this.draw(); });
     $('wsBody').innerHTML = `<div class="wsT">${tabs.find(([k]) => k === this.tab)[1]}</div>` + this.body(bp); { const n = $('wsBody').querySelector('.note'); if (n) n.onclick = () => n.classList.toggle('all'); } // (a tap shows the whole note)
     this.wire();
-    if (this.tab === 'shape') this.wireShape(); if (this.tab === 'pos') this.wirePos();
+    if (this.tab === 'donor') this.wireDonor(); if (this.tab === 'shape') this.wireShape(); if (this.tab === 'pos') this.wirePos();
     this.highlight();
     this.drawStats();
   }
@@ -299,9 +304,9 @@ export class Workshop {
   countSlider(g, bp) { return this.slider('add.rkN', 'Lebar peluncur', ' roket', 'makin lebar makin banyak roket di tiap tingkat', addRange(g), rkPerTier(g, bp)) + this.slider('add.rkT', 'Jumlah tingkat', '', '', [1, 10, 1], rkTiers(g, bp)) + `<p class="note" id="wsRkSum">${this.rkSum(g, bp)}</p><p class="note">Makin banyak roket makin berat: kendaraan berjalan lebih pelan. Di PvP dan 10 vs 10 paling banyak 5 tingkat.</p>`; }
   // what the vehicle is armed with: a gun, a gun and rockets, rockets on a turret without a gun, or rockets on the bare hull
   rkOnly(bp) { return bp.tur.type === 'open' && !!gunOf(bp.gun.id).rocket; }
-  armsOf(bp) { return this.rkOnly(bp) ? 'only' : bp.add && bp.add.rk && bp.add.rk !== 'none' ? bp.add.noGun ? 'tur0' : 'both' : 'gun'; }
+  armsOf(bp) { return this.rkOnly(bp) && !(bp.add && bp.add.noGun) ? 'only' : bp.add && bp.add.rk && bp.add.rk !== 'none' ? bp.add.noGun ? 'tur0' : 'both' : bp.add && bp.add.noGun ? 'none' : 'gun'; }
   armsBody(bp) {
-    if (FLEET.includes(bp.base)) return ''; const now = this.armsOf(bp), A = bp.add || {}, opt = { gun: 'Meriam saja', both: 'Meriam + roket', tur0: 'Roket di turret, tanpa meriam', only: 'Roket di hull, tanpa turret' }; if (isCas(bp.tur.type)) delete opt.tur0; if (bp.tur.type === 'open' && now === 'gun') return '';
+    if (FLEET.includes(bp.base)) return ''; const now = this.armsOf(bp), A = bp.add || {}, opt = { gun: 'Meriam saja', both: 'Meriam + roket', tur0: 'Roket di turret, tanpa meriam', only: 'Roket di hull, tanpa turret' }; if (isCas(bp.tur.type)) delete opt.tur0; if (bp.tur.type === 'open' && (now === 'gun' || now === 'none')) return '';
     let o = `<div class="wsl">Susunan senjata</div><div class="chips wsc">${Object.entries(opt).map(([k, n]) => `<button class="chip ${k === now ? 'on' : ''}" data-arms="${k}">${n}</button>`).join('')}</div>`;
     if (now !== 'both' && now !== 'tur0') return o; const g = GUNS[A.rk];
     return o + this.chips('add.rk', Object.fromEntries(Object.keys(GUNS).filter(k => GUNS[k].rocket).map(k => [k, { name: `${GUNS[k].short} · ${addCount(GUNS[k], bp)} roket`, note: GUNS[k].note }])), 'Jenis roket') + `<p class="note">${esc(g.note)}</p>`
@@ -315,7 +320,35 @@ export class Workshop {
     if (k === 'gun') { A.rk = 'none'; A.noGun = false; }
     else if (k === 'only') { const id = A.rk && A.rk !== 'none' ? A.rk : 'm13', prev = JSON.parse(JSON.stringify({ tur: bp.tur, gun: bp.gun })), D = newBlueprint('katyusha'), z = bp.tur.z; A.rk = 'none'; A.noGun = false; A.prev = prev; bp.tur = { ...D.tur, z: Math.min(0, z), free: null }; bp.gun = { ...D.gun, id }; }
     else { if (!A.rk || A.rk === 'none') A.rk = was === 'only' ? 'm13' : 'm8'; if (A.rkS === undefined) A.rkS = 1; A.rkZ = A.rkZ || 0; A.rkH = A.rkH || 0; A.rkPos = A.rkPos || 'tur'; A.rkM = A.rkM || 'mid'; A.noGun = k === 'tur0'; }
-    save(); this.changed(true);
+    if (k === 'gun' && bp.tur.type !== 'open') delete A.prev; save(); this.changed(true);
+  }
+  // ---- every weapon of the game, by kind. The ones that stand in the open came with their vehicles: one that carries it must be unlocked
+  gunFree(k) { if (!openOnly(gunOf(k)) && !gunOf(k).rap) return true; const U = gunUsers()[k]; return !U || U.some(id => hasTank(CFG, id)); }
+  gunChips(key, ids, label) {
+    const cur = getK(CFG.bp, key), kinds = Object.entries(GUN_KINDS).filter(([, q]) => ids.some(k => q.is(gunOf(k)))), of = k => kinds.find(([, q]) => q.is(gunOf(k)))[0], G = this.gunKind || (this.gunKind = {}), slot = key === 'gun.id' ? 'main' : 'more';
+    if (G[slot + 'Of'] !== cur || !kinds.some(([k]) => k === G[slot])) { G[slot + 'Of'] = cur; G[slot] = of(ids.includes(cur) ? cur : ids[0]); }
+    const fr = k => k === cur || this.gunFree(k) ? 0 : 1, list = ids.filter(k => of(k) === G[slot]).sort((a, b) => fr(a) - fr(b)), era = g => g.era === 'ww2' ? 'PD II' : g.era === 'cold' ? 'Perang Dingin' : 'Modern';
+    return `<div class="wsl">${label}</div><div class="chips wsc">${kinds.map(([k, q]) => `<button class="chip ${k === G[slot] ? 'on' : ''}" data-gk="${slot}:${k}">${q.name}</button>`).join('')}</div><div class="chips wsc wsGuns">${list.map(k => { const g = gunOf(k), ok = k === cur || this.gunFree(k); return `<button class="chip ${k === cur ? 'on' : ''} ${ok ? '' : 'lock'}" ${ok ? `data-c="${key}" data-v="${k}"` : `data-glock="${k}"`} title="${esc(era(g) + ': ' + (g.note || ''))}">${ok ? '' : '🔒 '}${esc(g.short)} · ${g.cal} mm</button>`; }).join('')}</div>`;
+  }
+  bareBody(bp) {
+    if (!canBare(bp)) return ''; const off = !!bp.add.noGun, P = bp.add.prev;
+    return `<div class="chips wsc"><button class="chip ${off ? 'on' : 'del'}" id="wsBare">${off ? '+ Pasang lagi meriam utama' : '✖ Hapus meriam utama'}</button>${P && bp.tur.type === 'open' && !this.rkOnly(bp) ? '<button class="chip" id="wsPrev">↺ Kembalikan turret semula</button>' : ''}</div>`
+      + (off ? '<p class="note">Meriam utama dilepas. Kendaraan tetap bisa memakai meriam tambahan dan peluncur roket.</p>' : '');
+  }
+  // ---- parts of other vehicles (donor.js)
+  donorBody(bp) {
+    const rec = !!RECO[bp.hull.cab], id = this.dn && PRESETS[this.dn] && hasTank(CFG, this.dn) ? this.dn : '', R = id && RECO[newBlueprint(id).hull.cab], list = Object.entries(DONOR).filter(([k]) => !['gun', 'tur'].includes(k) || !rec && !R);
+    return `<p class="note">Pilih kendaraan yang sudah Anda buka, lalu ambil bagiannya untuk rancangan ini. Kendaraan bergembok harus dibuka dulu di tech tree.</p>
+      <div class="chips wsc" id="wsDn"></div>
+      ${id ? `<div class="wsl">Ambil dari ${esc(PRESETS[id].name)}</div><div class="chips wsc">${list.map(([k, n]) => `<button class="chip" data-take="${k}">${n}</button>`).join('')}</div><p class="note">Ukuran yang tidak cocok disesuaikan sendiri. Salah ambil? Tekan tombol urungkan di atas.</p>` : ''}`;
+  }
+  wireDonor() {
+    const W = $('wsDn'); if (!W) return; const tip = id => this.g.msg && this.g.msg(`Buka dulu ${PRESETS[id].name} di tech tree`, 2.2);
+    W.innerHTML = Object.entries(PRESETS).map(([k, p]) => { const ok = hasTank(CFG, k); return `<button class="chip ${this.dn === k ? 'on' : ''} ${ok ? '' : 'lock'}" data-dn="${k}" data-cls="${classOf(k)}">${ok ? '' : '🔒 '}${esc(p.name)}</button>`; }).join('');
+    const again = () => { const B = $('wsBody'), y = B.scrollTop; this.draw(); B.scrollTop = y; };
+    W.querySelectorAll('[data-dn]').forEach(b => b.onclick = () => { const id = b.dataset.dn; if (!hasTank(CFG, id)) { tip(id); return; } this.dn = id; again(); });
+    const c = this.dnCls || classOf(this.dn || CFG.bp.base); classTabs(W, [...W.children], this.dn || '', c, () => { this.dnCls = W.previousElementSibling._cls; });
+    $('wsBody').querySelectorAll('[data-take]').forEach(b => b.onclick = () => { const k = b.dataset.take; if (!hasTank(CFG, this.dn)) return; this.note(); CFG.bp = take(CFG.bp, this.dn, k); this.edge = null; this.si = this.pi = 0; save(); this.changed(true); this.g.msg && this.g.msg(`${DONOR[k]} dari ${PRESETS[this.dn].name} terpasang`, 1.8); });
   }
   quadBody(bp) {
     if (bp.drive !== 'track') return ''; if (!quadFits(bp)) return '<p class="note">Empat rantai tidak bisa dipasang pada bodi ini.</p>'; const q = quadOf(bp.hull.W, bp.run.tw);
@@ -335,7 +368,7 @@ export class Workshop {
         ${d === 'wheel' ? this.slider('run.n', 'Jumlah gandar', '', `${bp.run.n * 2}x${bp.run.n * 2} · semua roda penggerak`, [2, 6, 1]) : bp.run.lay === 'bogie' ? this.slider('run.n', 'Jumlah roda bogie per sisi', '', `${bp.run.n / 2} bogie × 2 roda · tiap langkah menambah atau mengurangi satu bogie · bila tidak muat, diameter roda mengecil sendiri`, [2, 10, 2]) : this.slider('run.n', 'Roda jalan per sisi', '', '', [2, 10, 1])}
         ${d !== 'wheel' ? this.chips('run.wm', WHEELS, 'Model roda jalan') + '<div class="chips wsc"><button class="chip" id="wsSherman">Pasang set Sherman (roda jari-jari + bogie)</button></div>' + this.quadBody(bp) + this.chips('run.lay', bp.run.quad ? Object.fromEntries(Object.entries(LAYS).filter(([k]) => k !== 'bogie')) : LAYS, 'Susunan roda jalan') + this.layNote(bp) : ''}
         ${d !== 'wheel' && bp.run.lay === 'bogie' ? this.bogieSize(bp) : this.slider('run.D', d === 'wheel' ? 'Diameter ban' : 'Diameter roda jalan', ' m')}${d === 'wheel' && bp.run.n >= 3 ? this.toggle('run.mid', 'Roda tengah baja (bisa diangkat)') : ''}${this.slider('run.tw', d === 'wheel' ? 'Lebar ban' : 'Lebar rantai', ' m', d === 'wheel' ? '' : 'lebih lebar = tekanan tanah lebih kecil')}
-        ${d === 'wheel' ? this.gapSlider(bp) + this.slider('run.side', 'Jarak samping (roda keluar)', ' m', `lebar jejak kiri–kanan ${(bp.hull.W + 0.08 + bp.run.tw + 2 * (bp.run.side || 0)).toFixed(2)} m · lebih lebar = lebih stabil, tidak mudah terguling`) : ''}${d === 'half' ? this.frontSliders(bp) : ''}${this.sideBody(bp)}${d !== 'track' ? this.steerBody(bp) : ''}${d !== 'wheel' ? this.trackSliders(bp) : ''}${d !== 'wheel' ? this.rollerSliders(bp) : ''}
+        ${d === 'wheel' ? this.gapSlider(bp) + this.chips('run.dual', DUALS, 'Ban ganda (dually)', bp.run.dual || 'none') + '<p class="note">Dua ban berdampingan di tiap ujung gandar. Pijakan lebih lebar dan stabil, sedikit lebih berat. Pada truk, ban kedua masuk ke bawah bak; pada kendaraan lain ban kedua dipasang di sisi luar.</p>' + this.slider('run.side', 'Jarak samping (roda keluar)', ' m', `lebar jejak kiri–kanan ${(bp.hull.W + 0.08 + bp.run.tw + 2 * (bp.run.side || 0)).toFixed(2)} m · lebih lebar = lebih stabil, tidak mudah terguling`) : ''}${d === 'half' ? this.frontSliders(bp) : ''}${this.sideBody(bp)}${d !== 'track' ? this.steerBody(bp) : ''}${d !== 'wheel' ? this.trackSliders(bp) : ''}${d !== 'wheel' ? this.rollerSliders(bp) : ''}
         ${d !== 'track' ? this.chips('run.tt', TREADS, 'Pola tapak ban', bp.run.tt || 'std') + this.chips('run.ts', SIDEWALLS, 'Dinding samping ban', bp.run.ts || 'std') + this.chips('run.tr', RIMS, 'Model velg', bp.run.tr || 'disc') + '<p class="note">Model ban dan velg hanya mengubah tampilan; cengkeraman dan berat tetap sama.</p>' : ''}
         ${d === 'track' ? '' : ownWings(bp) ? '<p class="note">Model fender roda: kendaraan ini memakai sepatbor bawaannya sendiri.</p>' : this.chips('run.fender', FENDERS, 'Model fender roda')}${d === 'wheel' ? this.chips('run.kit', SIDEKITS, 'Detail samping di sekitar roda (panel, pintu, kisi, lampu)') : ''}
         ${d === 'wheel' ? '<p class="note">Kendaraan roda memakai suspensi koil independen (atau hidropneumatik).</p>' + this.chips('run.susp', { coil: SUSP.coil, hydro: SUSP.hydro }, 'Suspensi') : this.chips('run.susp', Object.fromEntries(Object.entries(SUSP).filter(([k]) => k !== 'coil')), 'Suspensi')}
@@ -351,17 +384,16 @@ export class Workshop {
         ${tr === 'm1' || OWN_T[tr] ? '' : this.slider('tur.fA', 'Sudut depan', '°') + this.slider('tur.sA', 'Sudut samping', '°') + this.slider('tur.rA', 'Sudut belakang', '°')}
         ${this.slider('tur.z', 'Posisi maju/mundur', ' m')}${!isCas(tr) && !OWN_T[tr] ? this.slider('tur.bustle', 'Bustle (rak amunisi belakang)', ' m', '0 = tanpa bustle') : ''}`;
       case 'gun': {
-        const g = gunOf(bp.gun.id), era = (k) => GUNS[k].era === 'ww2' ? 'PD II' : GUNS[k].era === 'cold' ? 'Perang Dingin' : 'Modern';
-        const list = Object.fromEntries(Object.keys(GUNS).filter(k => bp.tur.type === 'open' ? this.rkOnly(bp) ? GUNS[k].rocket : true : !openOnly(GUNS[k])).map(k => [k, { name: `${gunOf(k).short} · ${gunOf(k).cal} mm`, note: era(k) + ': ' + (GUNS[k].note || '') }]));
-        const arm = this.armsOf(bp), head = this.armsBody(bp); if (arm === 'tur0') return head; if (arm === 'only') return `${head}${this.chips('gun.id', list, 'Jenis roket')}<p class="note">${esc(g.note || '')}</p>${this.countSlider(gunOf(bp.gun.id), bp)}${this.slider('tur.z', 'Posisi maju/mundur', ' m')}`;
+        const g = gunOf(bp.gun.id), bare = this.bareBody(bp), all = Object.keys(GUNS);
+        const arm = this.armsOf(bp), head = bare + this.armsBody(bp); if (arm === 'tur0' || arm === 'none') return head + this.xgBody(bp); if (arm === 'only') return `${head}${this.gunChips('gun.id', all, 'Jenis senjata')}<p class="note">${esc(g.note || '')}</p>${this.countSlider(gunOf(bp.gun.id), bp)}${this.slider('tur.z', 'Posisi maju/mundur', ' m')}`;
         const more = this.xgBody(bp);
-        if (g.mg) return `${more}${head}${this.chips('gun.id', list, 'Meriam')}<p class="note">${esc(g.note || '')}</p>${bp.hull.cab === 'm3a1' || bp.hull.cab === 'm2' ? '' : this.slider('tur.z', 'Posisi maju/mundur', ' m')}`;
-        return `${more}${head}${this.chips('gun.id', list, 'Meriam utama')}<p class="note">${esc(g.note || '')}</p>
+        if (g.mg) return `${head}${this.gunChips('gun.id', all, 'Senjata utama')}<p class="note">${esc(g.note || '')}</p>${bp.hull.cab === 'm3a1' || bp.hull.cab === 'm2' ? '' : this.slider('tur.z', 'Posisi maju/mundur', ' m')}${more}`;
+        return `${head}${this.gunChips('gun.id', all, 'Senjata utama')}<p class="note">${esc(g.note || '')} ${bp.tur.type === 'open' ? '' : 'Senjata terbuka (senapan mesin, roket, rudal) menggantikan turret; turret lama kembali saat Anda memilih meriam turret.'}</p>
           ${this.slider('gun.L', 'Panjang laras', ' kal.', `${f1(g.cal * bp.gun.L / 1000)} m · lebih panjang = lebih cepat & tembus, lebih berat`, [g.Lmin, g.Lmax, 0.5])}
           ${this.chips('gun.brake', { none: 'Tanpa rem moncong', baffle: 'Rem moncong ganda', multi: 'Rem moncong multi-lubang' }, 'Rem moncong (mengurangi rekoil)')}
           ${this.chips('gun.evac', { auto: 'Ekstraktor: bawaan', none: 'Tanpa', concentric: 'Konsentris', eccentric: 'Eksentrik' }, 'Ekstraktor asap (bore evacuator)')}
           ${this.toggle('gun.sleeve', 'Selubung termal')}${this.toggle('gun.mrs', 'Sensor referensi moncong (MRS)')}
-          ${this.toggle('crew.auto', 'Autoloader (tanpa kru pengisi)')}`;
+          ${this.toggle('crew.auto', 'Autoloader (tanpa kru pengisi)')}${more}`;
       }
       case 'arm': return `<p class="note">Tebal dalam mm (setara baja RHA terhadap peluru kinetik). Komposit: ±50% lebih ringan per mm dan 1,6x lebih kuat terhadap HEAT. Lihat warnanya di "Ketebalan armor".</p>
         ${this.chips('hull.mat', ARMOR_MATS, 'Material lambung')}
@@ -373,6 +405,7 @@ export class Workshop {
         return `<p class="note">Peralatan evakuasi. Lengan lebih panjang menjangkau lebih jauh, derek lebih kuat mengangkat turret yang lebih berat, winch lebih kuat menarik tank berat lebih cepat dan kabelnya lebih sulit putus. Semuanya menambah berat.</p>
         ${this.slider('reco.jib', 'Panjang lengan derek', '×', '', RECO_LIM.jib, o.jib)}${this.slider('reco.cap', 'Kekuatan derek', '×', `bawaan ${BASE_CAP[k]} ton`, RECO_LIM.cap, o.cap)}${this.slider('reco.winch', 'Kekuatan winch', '×', `bawaan ${BASE_PULL[k]} ton`, RECO_LIM.winch, o.winch)}
         ${k === 'bergepz4' ? this.chips('reco.blade', BLADES, 'Bilah depan') : ''}`; }
+      case 'donor': return this.donorBody(bp);
       case 'stat': return '<div id="wsStatFull"></div>';
       case 'shape': return this.shapeBody(bp);
       case 'pos': return this.posBody(bp);
@@ -414,8 +447,7 @@ export class Workshop {
     });
     B.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
       const k = b.dataset.c; let v = b.dataset.v; if (!isNaN(+v) && k !== 'gun.id' && k !== 'eng' && k !== 'trans') v = +v; if (k === 'eng' && this.g && this.g.audio) this.g.audio.tryEngine(v); // (hear it: revved up once)
-      setK(CFG.bp, k, v); if (/^guns\.\d\.id$/.test(k)) CFG.bp.guns[+k[5]].L = gunOf(v).L;
-      if (k === 'gun.id') CFG.bp.gun.L = gunOf(v).L;
+      if (k === 'gun.id') setGun(CFG.bp, v); else setK(CFG.bp, k, v); if (/^guns\.\d\.id$/.test(k)) CFG.bp.guns[+k[5]].L = gunOf(v).L;
       if (k === 'drive') { if (v === 'wheel') { CFG.bp.run.susp = 'coil'; CFG.bp.run.n = Math.min(CFG.bp.run.n, 4); CFG.bp.run.D = Math.max(CFG.bp.run.D, 1.0); CFG.bp.trans = 'auto6'; } else if (CFG.bp.run.susp === 'coil') CFG.bp.run.susp = 'torsion'; }
       if (k === 'run.lay') { // overlapping needs more axles; back in one row there is only room for wheels side by side
         const R = CFG.bp.run, w = rollerLayout(CFG.bp); if (v === 'bogie') R.n = Math.min(R.n, 2 * Math.max(1, Math.floor(((w.zB - w.zA) / (R.D + 0.04) + 1) / 2))); else R.n = v === 'single' ? Math.max(2, Math.min(R.n, Math.floor((w.zB - w.zA) / (R.D + 0.01)) + 1)) : Math.max(R.n, stagCount(CFG.bp)); }
@@ -424,6 +456,9 @@ export class Workshop {
     B.querySelectorAll('[data-sts]').forEach(b => b.onclick = () => this.setSteer(b.dataset.sts === 'auto' ? null : this.steerSets(steerOf(CFG.bp).length)[b.dataset.sts].f));
     B.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const [i, v] = b.dataset.st.split(':').map(Number), S = [...steerOf(CFG.bp)]; S[i] = v * (Math.abs(S[i]) || 1); this.setSteer(S); });
     B.querySelectorAll('[data-sta]').forEach(el => { el.oninput = () => { $('wsSt' + el.dataset.sta).textContent = Math.round(el.value * 34) + '°'; }; el.onchange = () => { const i = +el.dataset.sta, S = [...steerOf(CFG.bp)]; S[i] = Math.sign(S[i]) * +el.value; this.setSteer(S); }; });
+    B.querySelectorAll('[data-gk]').forEach(b => b.onclick = () => { const [s, k] = b.dataset.gk.split(':'); this.gunKind[s] = k; const y = B.scrollTop; this.draw(); B.scrollTop = y; });
+    B.querySelectorAll('[data-glock]').forEach(b => b.onclick = () => { const k = b.dataset.glock, U = gunUsers()[k] || []; this.g.msg && U[0] && this.g.msg(`Buka dulu ${PRESETS[U[0]].name} di tech tree`, 2.2); });
+    { const q = $('wsBare'), p = $('wsPrev'), A = CFG.bp.add; if (q) q.onclick = () => { A.noGun = !A.noGun; save(); this.changed(true); }; if (p) p.onclick = () => { const P = A.prev; CFG.bp.tur = P.tur; CFG.bp.gun = P.gun; A.noGun = false; delete A.prev; save(); this.changed(true); }; }
     B.querySelectorAll('[data-arms]').forEach(b => b.onclick = () => this.setArms(b.dataset.arms));
     B.querySelectorAll('[data-quad]').forEach(b => b.onclick = () => { if (b.dataset.quad === 'four') CFG.bp.run.quad = true; else delete CFG.bp.run.quad; save(); this.changed(true); });
     B.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { const k = b.dataset.tg; setK(CFG.bp, k, !getK(CFG.bp, k)); save(); this.changed(true); });
@@ -596,7 +631,7 @@ export class Workshop {
     const ap = Math.round(AMMO.APFSDS.pen(0, 1650) * st.penMul.APFSDS), ap1k = Math.round(AMMO.APFSDS.pen(1000) * st.penMul.APFSDS * Math.pow(Math.min(1, 1 - 0.0), 1));
     const ke = g.era === 'ww2' ? 'AP' : g.ap ? 'AP' : 'APFSDS';
     const top = Math.max(...T.GEARS) * 3.6;
-    $('wsSum').innerHTML = `<div class="wsstat"><span><b>${f1(st.massT)} t</b>massa</span><span><b>${Math.round(top)}</b>km/j</span><span><b>${st.losHull}</b>mm depan</span><span><b>${ap}</b>mm tembus</span></div>` +
+    $('wsSum').innerHTML = `<div class="wsstat"><span><b>${f1(st.massT)} t</b>massa</span><span><b>${Math.round(top)}</b>km/j</span><span><b>${st.losHull}</b>mm depan</span><span><b>${bp.add.noGun ? '–' : ap}</b>mm tembus</span></div>` +
       (st.warn.length ? `<div class="wswarn">${st.warn.map(w => `⚠ <span>${esc(w)}</span>`).join('<br>')}</div>` : '');
     const full = $('wsStatFull'); if (!full) return;
     const M = st.mass, rows = [['Armor', M.armour], ['Struktur & peralatan', M.structure + M.misc], ['Mesin', M.engine], ['Transmisi', M.trans], ['Suspensi', M.susp], ['Rantai', M.tracks], ['Roda', M.wheels], ['Meriam', M.gun], ['Meriam tambahan', M.xg || 0], ['Peluncur roket', M.launcher || 0], ['Cincin & penggerak turret', M.turret], ['Amunisi (60)', M.ammo], ['BBM', M.fuel], ['Kru', M.crew]].filter(r => r[1] > 0.005);
@@ -604,7 +639,7 @@ export class Workshop {
       ['Massa total', f1(st.massT) + ' t'], ['Tenaga', `${Math.round(st.kW * 1.36)} hp (${Math.round(st.kW)} kW) · ${f1(st.hpT)} hp/t`],
       ['Kecepatan maks', `${Math.round(top)} km/j maju · ${Math.round(-Math.min(...T.GEARS) * 3.6)} km/j mundur · ${T.GEARS.length - 1 - T.NI} gigi`],
       ['Tekanan tanah', bp.drive === 'wheel' ? '— (ban)' : `${Math.round(st.groundP)} kPa`],
-      ['Meriam', `${esc(st.gunName)} · ${ke} ${Math.round(st.v.APFSDS)} m/s`], ['Penetrasi ' + ke, `${ap} mm (moncong) · ${ap1k} mm (1 km)`],
+      ['Meriam', bp.add.noGun ? esc(st.gunName) : `${esc(st.gunName)} · ${ke} ${Math.round(st.v.APFSDS)} m/s`], ...(bp.add.noGun ? [] : [['Penetrasi ' + ke, `${ap} mm (moncong) · ${ap1k} mm (1 km)`]]),
       ['Penetrasi senapan mesin', `${mgPen({ mgun: gunOf(bp.gun.id).mg, rap: gunOf(bp.gun.id).rap, reco: bp.reco })} mm (moncong)`],
       ['HEAT / HE', `${Math.round(600 * st.penMul.HEAT)} mm / ledakan ${f1(st.blastMul)}x`],
       ['Isi ulang', `${f1(st.reload)} s${bp.crew.auto ? ' (autoloader)' : ''}`], ['Putar turret', isCas(bp.tur.type) ? '±12° (kasemat)' : `${st.addRk && st.addRk.lim ? `±${Math.round(st.addRk.lim * 180 / Math.PI)}° · ` : ''}${Math.round(st.trav)}°/s`],

@@ -69,10 +69,14 @@ const P = {
   stat: '<path d="M5 20v-6M12 20V5M19 20v-9"/>',
   mods: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9"/>',
   gun2: '<path d="M3 7.5h6.5a4.5 4.5 0 0 1 0 9H3z"/><path d="M13.6 10.6H22v2.8h-8.4"/><path d="M6.5 7.5v9"/>',
+  donor: '<path d="M12 3v11M8 10l4 4 4-4"/><path d="M4 14v6h16v-6"/>',
   swap: '<path d="M4 8h15l-4-4M20 16H5l4 4"/>',
+  shellUp: '<path d="M8 20V9.500l4-6.500 4 6.500V20zM8 16.500h8M8 10.500h8"/>',
   done: '<path d="M5 12.500l5 5 9.500-11"/>',
   sliders: '<path d="M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M8 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5"/>',
 };
+const PATHS = {};
+export const iconPath = k => PATHS[k] || (PATHS[k] = new Path2D([...P[k].matchAll(/ d="([^"]+)"/g)].map(m => m[1]).join(' '))); // for a canvas
 // puts icon k into a button; name is what it does, for screen readers (translated by i18n.js)
 export function setIcon(el, k, name, n = '') { // n: a count under it
   const t = k + '|' + n; if (el._t === t) return; el._t = t; el.classList.add('ic'); el.setAttribute('aria-label', name);

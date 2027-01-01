@@ -1,7 +1,7 @@
 // Ballistic projectiles: gravity + quadratic drag, travel time, terrain / water / structure / tank
 // impacts, ricochet, over-penetration and a fire-control solver for superelevation.
 import * as THREE from 'three';
-import { AMMO, BOOM, mgPen, bigShell, warhead } from './tank.js';
+import { AMMO, BOOM, HW, mgPen, bigShell, warhead } from './tank.js';
 import { MIS_VM, guide, guided } from './missile.js';
 import { baseKind, statsOf } from './gun2.js';
 import { ammoOf, gunIdOf, kindOf } from './shells.js';
@@ -13,6 +13,7 @@ const G = 9.81;
 // Indirect fire. A real 155 mm throws its shell 5 to 40 km; this map is 3.2 km across, so the propellant charges are scaled
 // down (58-204 m/s) to give true high arcs (46-70 degrees, 8 to 38 s in the air) over 250 m to the map's far corner.
 export const ARTY_CHARGES = [58, 67, 77, 88, 101, 116, 134, 154, 177, 204]; // each 15% faster than the last, so that their ranges overlap
+const xgShell = st => st && st.g && st.g.howitzer ? BOOM[st.g.boom] || HW : null; // an additional gun's own burst, not the main gun's
 const ARTY_VMAX = 240, ARTY_DRAG = 4e-5, ARTY_LO = 46 * Math.PI / 180, ARTY_HI = 69.5 * Math.PI / 180;
 const ROCKET_V = [48, 54, 60, 67, 75, 84, 94, 105, 118, 132, 148, 166, 186, 206], ROCKET_FAR = 30 * Math.PI / 180, ROCKET_NEAR = 20 * Math.PI / 180;
 const speeds = rk => rk.vmax ? ROCKET_V.filter(v => v <= rk.vmax) : ROCKET_V;
@@ -27,10 +28,10 @@ export class Ballistics {
     const RK = type === 'RKT' && owner && owner.M.addRk, DS = type !== 'MG' && type !== 'RKT' && owner && owner.M && owner.M.design && (xg && xgStats(owner.M, xg.i) || two && statsOf(owner.M) || owner.M.design.stats); if (xg) p.xg = xg.i; else if (two) p.gun2 = true; // a workshop gun: its own muzzle velocity / penetration / HE blast
     if (DS) { p.vMul = DS.vMul[type] || 1; p.penMul = DS.penMul[type] || 1; p.blastMul = DS.blastMul || 1; }
     const K = sh && !two && !xg && kindOf(type, sh); if (K) { p.sh = sh; p.cal = gunOf(gunIdOf(owner && owner.M)).cal; p.vMul = (p.vMul || 1) * (K.v || 1); if (K.prox) { p.prox = true; p.fuse = +String(sh).split(':')[1] || 0; } } // (shells.js)
-    if (RK) p.blastMul = RK.blastMul; if (type === 'MG' && owner && owner.M) p.penMul = mgPen(owner.M) / 14; p.mis = guided(owner, type); if (type === 'MG' && owner && owner.M && owner.M.rap && owner.M.rap.gren) { p.gren = true; p.vMul = owner.M.rap.gren / AMMO.MG.v0; p.boom = owner.M.rap.boom; }
-    p.hw = p.mis ? warhead(owner, type) : DS ? bigShell(owner) : type === 'RKT' ? warhead(owner, type) : null; p.rocket = type === 'RKT' || !!(p.hw && owner.M.rocket); p.arty = p.rocket || !p.mis && !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
-    if (p.gren && owner.M.rap.rk) { p.tracer = this.game.fx.rocket(owner.M.rap.rk); p.fly = true; } else if (p.mis) p.tracer = this.game.fx.rocket(owner.M.mis.rk); else if (p.rocket) p.tracer = this.game.fx.rocket(RK ? RK.rk : owner && owner.M.rk);
-    else if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? (owner && owner.M && owner.M.rap ? 10 : 6) : p.arty ? 2 : 16, type === 'MG' ? (owner && owner.M && owner.M.rap ? 1.1 : 0.6) : p.arty ? 0.7 : 1.6);
+    if (RK) p.blastMul = RK.blastMul; if (type === 'MG' && owner && owner.M) p.penMul = mgPen(owner.M) / 14; const XB = xg && type === 'MG' && owner && owner.M && owner.M.xguns && owner.M.xguns[xg.i] && owner.M.xguns[xg.i].burst, RP = XB ? XB.rap : owner && owner.M && owner.M.rap; if (XB) { p.xr = true; p.penMul = XB.pen / 14; } p.mis = guided(owner, type); if (type === 'MG' && RP && RP.gren) { p.gren = true; p.vMul = RP.gren / AMMO.MG.v0; p.boom = RP.boom; }
+    p.hw = p.mis ? warhead(owner, type) : DS ? p.xg !== undefined ? xgShell(owner.M.xguns[p.xg].stats) : bigShell(owner) : type === 'RKT' ? warhead(owner, type) : null; p.rocket = type === 'RKT' || !!(p.hw && owner.M.rocket); p.arty = p.rocket || !p.mis && !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
+    if (p.gren && RP.rk) { p.tracer = this.game.fx.rocket(RP.rk); p.fly = true; } else if (p.mis) p.tracer = this.game.fx.rocket(owner.M.mis.rk); else if (p.rocket) p.tracer = this.game.fx.rocket(RK ? RK.rk : owner && owner.M.rk);
+    else if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? (RP ? 10 : 6) : p.arty ? 2 : 16, type === 'MG' ? (RP ? 1.1 : 0.6) : p.arty ? 0.7 : 1.6);
     // main-gun rounds leave a glowing trail of where they have been: the arc of the drop is plain to see
     if (tracer && type !== 'MG' && !p.arty && !p.mis) p.trail = this.game.fx.trail(A.col);
     this.list.push(p);

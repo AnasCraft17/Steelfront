@@ -1,5 +1,6 @@
 // HUD: gunner primary sight, driver / commander / loader interior instrument panels,
 // module damage diagram, minimap, status readouts and hit reports.
+import { drawGroups } from './dmgtag.js';
 import { readyX } from './xguns.js';
 import { drawMis } from './misview.js';
 import { setIcon } from './icons.js';
@@ -67,7 +68,7 @@ export class HUD {
     const n = (k, v) => { const e = B[k], q = String(v); if (e && e._n !== q) e.dataset.n = e._n = q; }, bar = (e, f) => { const q = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%'; if (e && e._cd !== q) e.style.setProperty('--cd', e._cd = q); };
     const cool = (e, k, icon, name, text, left = sup.cd[k] || 0, all = COOL[k]) => { if (!e) return; if (icon) setIcon(e, icon, name, left > 0 ? Math.ceil(left) + ' dtk' : text); bar(e, left / all); };
     // round buttons
-    show('mg', !hw && !P.M.mgun && !P.M.mis); n('mg', P.mgAmmo); on('mg', P.mgHeat > 0.7, 'hot');
+    show('mg', !hw && !P.M.mgun && !P.M.mis && !P.M.bare); n('mg', P.mgAmmo); on('mg', P.mgHeat > 0.7, 'hot');
     show('smk', P.M.smokeL && !arty); if (P.M.smokeL) { cool(B.smk, 'smk', 'cloud', 'ASAP', 'Asap', P.smkN > 0 ? P.smkCd : 0, 20); n('smk', P.smkN); }
     show('rkt', (P.ln || P.g2 || P.xg) && !arty);
     if (P.xg && !P.g2 && !P.ln) { const q = readyX(P), w = P.xg.filter(s => !s.loaded).map(s => s.reloadT), l = q || !w.length ? 0 : Math.max(0, Math.min(...w)); cool(B.rkt, 'rkt', 'gun2', 'MERIAM TAMBAHAN', q + '/' + P.xg.length, l, l ? P.xg.find(s => !s.loaded && s.reloadT === l)?.dur || 1 : 1); n('rkt', P.xg.reduce((a, s) => a + s.ammo.APFSDS + s.ammo.HE + (s.loaded ? 1 : 0), 0)); on('rkt', q > 0); }
@@ -87,7 +88,7 @@ export class HUD {
     // the two triggers: the round in the breech, the time until the next one
     const mgun = !!P.M.mgun, ready = mgun ? P.mgAmmo > 0 && P.alive : !!P.loaded && P.canFire(), left = mgun || P.loaded ? 0 : Math.max(0, P.reloadT || 0), pic = this.shellPic(P.loaded || P.loading || P.selAmmo), f = mgun ? 1 - Math.min(1, P.mgHeat) : P.loaded ? 1 : left > 0 ? 1 - left / P.reloadDuration() : 0;
     for (const k of ['fire', 'fire2']) { const e = B[k]; if (!e) continue; const q = e._q || (e._q = { img: e.querySelector('img'), b: e.querySelector('b'), rl: e.querySelector('.rl') });
-      e.classList.toggle('rdy', ready); e.classList.toggle('hot', mgun && P.mgHeat > 0.7); e.classList.toggle('mgm', mgun); if (q.src !== pic) q.img.src = q.src = pic; const t = mgun ? String(P.M.rap ? Math.floor(P.mgAmmo / P.M.rap.use) : P.mgAmmo) : left > 0 ? left.toFixed(1) : ''; if (q.t !== t) q.b.textContent = q.t = t; const d = Math.round(f * 100) + ' 200'; if (q.d !== d) q.rl.setAttribute('stroke-dasharray', q.d = d); }
+      show(k, !(P.M.noGun && !mgun && !P.ln && !P.xg)); e.classList.toggle('rdy', ready); e.classList.toggle('hot', mgun && P.mgHeat > 0.7); e.classList.toggle('mgm', mgun); if (q.src !== pic) q.img.src = q.src = pic; const t = mgun ? String(P.M.rap ? Math.floor(P.mgAmmo / P.M.rap.use) : P.mgAmmo) : left > 0 ? left.toFixed(1) : ''; if (q.t !== t) q.b.textContent = q.t = t; const d = Math.round(f * 100) + ' 200'; if (q.d !== d) q.rl.setAttribute('stroke-dasharray', q.d = d); }
     // the rounds
     for (const k of AMMO_ORDER) {
       const b = this.shellEls[k]; if (P.M.noGun) { b.style.display = 'none'; continue; } b.style.display = P.M.mis && k !== 'HEAT' || hw && k !== 'HE' && (k !== 'SMOKE' || P.M.rocket) ? 'none' : '';
@@ -311,11 +312,11 @@ export class HUD {
     const D = P.M.design && P.M.design.stats, pen = A.pen(bt) * (D && D.penMul && D.penMul[k] || 1); I.pen = I.tk.penChance(k, pen, p0.addScaledVector(d, Math.max(0, bt - 1.5)), d, A); return I;
   }
   penWord(n) { return n === 2 ? ['tinggi', '#a8d46a'] : n === 1 ? ['sedang', '#f5b045'] : ['rendah', '#ff8460']; }
-  ammoWord() { const P = this.g.player; return P.M.mgun || P.M.mis || P.M.rocket && P.M.design ? P.M.design.stats.g.short : P.M.noGun ? P.M.addRk.short : (k => P.kindNow(k) ? P.ammoNow(k).name : { APFSDS: 'AP', HEAT: 'HEAT', HE: 'HE', SMOKE: 'Asap' }[k])(P.loaded || P.loading || P.selAmmo); }
+  ammoWord() { const P = this.g.player; return P.M.mgun || P.M.mis || P.M.rocket && P.M.design ? P.M.design.stats.g.short : P.M.noGun ? P.M.addRk ? P.M.addRk.short : P.xg ? 'Meriam tambahan' : 'Tanpa meriam' : (k => P.kindNow(k) ? P.ammoNow(k).name : { APFSDS: 'AP', HEAT: 'HEAT', HE: 'HE', SMOKE: 'Asap' }[k])(P.loaded || P.loading || P.selAmmo); }
   // state of the gun and the chance of going through, two lines
   gunState(c, x, y, r, ready) {
     const P = this.g.player, u = uiScale() * r, I = this.aimInfo(), left = Math.max(0, P.reloadT || 0), dead = P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0, lie = P.M.mis && P.M.mis.vert && P.loaded && P.deploy < 1; if (!P.alive) return; if (lie) ready = false;
-    const t = dead ? 'Meriam rusak' : lie ? P.deploy > 0 ? P.down ? 'Ditegakkan' : 'Direbahkan' : 'Rudal rebah' : ready ? 'Siap' : P.loaded || !P.loading ? P.loaded ? 'Tunggu' : 'Amunisi habis' : left.toFixed(1) + ' dtk'; if (!P.M.mgun && !P.M.noGun) this.say(c, t, x, y, Math.max(12 * r, 17 * u), dead ? '#ff6a4a' : ready ? '#c9e08a' : '#f2b84b', 'left', 700);
+    if (P.M.noGun && !P.M.mgun && !P.ln && !P.xg) return; const t = dead ? 'Meriam rusak' : lie ? P.deploy > 0 ? P.down ? 'Ditegakkan' : 'Direbahkan' : 'Rudal rebah' : ready ? 'Siap' : P.loaded || !P.loading ? P.loaded ? 'Tunggu' : 'Amunisi habis' : left.toFixed(1) + ' dtk'; if (!P.M.mgun && !P.M.noGun) this.say(c, t, x, y, Math.max(12 * r, 17 * u), dead ? '#ff6a4a' : ready ? '#c9e08a' : '#f2b84b', 'left', 700);
     if (I.pen !== null) { const [w, col] = this.penWord(I.pen), z = Math.max(10.5 * r, 14 * u), y2 = y + Math.max(14 * r, 19 * u); this.say(c, 'Tembus: ', x, y2, z); this.say(c, w, x + c.measureText(tr('Tembus: ')).width, y2, z, col); }
   }
   // name and state over the tank in the sight, or the one the gun is locked on
@@ -323,14 +324,14 @@ export class HUD {
     const g = this.g, P = g.player, L = g.support.lock, t = L ? L.t : this.aimInfo().tk; if (!t || !t.alive || CFG_REAL() && !L) return; const q = t.root.position.clone(); q.y += 3.4; q.project(g.camera); if (q.z > 1) return;
     const W = this.cv.width, H = this.cv.height, u = uiScale() * r, x = (q.x + 1) / 2 * W, own = t.team === P.team; let y = (1 - q.y) / 2 * H - 20 * u; if (g.view === 'gunner') y = Math.max(H / 2 - H * 0.33, y); else if (g.gunPointScreen && Math.abs(g.gunPointScreen.x * r - x) < 90 * u) y = Math.min(y, g.gunPointScreen.y * r - ((this.sp || 30) + 20) * u); // (clear of the aiming mark)
     const px = Math.max(10 * r, 13 * u), s = `${tr(own ? 'Sekutu' : 'Musuh')} · ${t.M.name || 'M1 Abrams'}`; c.font = `600 ${px}px "Saira Condensed","Barlow Condensed",sans-serif`; const w = c.measureText(s).width / 2 + 7 * u; c.fillStyle = 'rgba(10,12,10,.62)'; c.fillRect(x - w, y - px * 0.72, w * 2, px * 1.44); c.fillStyle = own ? '#9ccbec' : '#ffb49a'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(s, x, y);
-    if (!t.puppet) { const b = 42 * u, by = y + px * 0.72 + 3 * u; c.fillStyle = 'rgba(10,12,10,.8)'; c.fillRect(x - b - r, by - r, 2 * b + 2 * r, 4 * u + 2 * r); c.fillStyle = own ? '#7fb4db' : '#e0583a'; c.fillRect(x - b, by, 2 * b * t.condition() / 100, 4 * u); }
+    drawGroups(c, t, x, y + px * 0.72 + 2 * u, u); // which of its parts are damaged or out
     if (L) { const o = g.support.centre(t).project(g.camera), k = 26 * u, y0 = (1 - o.y) / 2 * H; c.strokeStyle = '#f2b84b'; c.lineWidth = 2 * r; c.beginPath(); for (const s of [1, -1]) for (const v of [1, -1]) { c.moveTo(x + s * k, y0 + v * (k * 0.8 - 9 * u)); c.lineTo(x + s * k, y0 + v * k * 0.8); c.lineTo(x + s * (k - 9 * u), y0 + v * k * 0.8); } c.stroke(); }
   }
   // marks and calls of the team, and where a strike comes down
   worldMarks(c, r) {
     const g = this.g, P = g.player, u = uiScale() * r, W = this.cv.width, H = this.cv.height, v = new THREE.Vector3();
     for (const m of this.mapMarks()) {
-      v.set(m.x, m.y + (m.zone ? 1 : m.t ? 4 : 2.5), m.z).project(g.camera); if (v.z > 1) continue; const x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H, col = m.zone ? '#ff8a4a' : m.k === 'help' ? '#9ccbec' : '#f2b84b', s = 8 * u; if (x < 0 || x > W) continue; if (g.view === 'gunner' && Math.hypot(x - W / 2, y - H / 2) > H * 0.36) continue;
+      v.set(m.x, m.y + (m.zone ? 1 : m.t ? 4 : 2.5), m.z).project(g.camera); let x = (v.x + 1) / 2 * W, y = (1 - v.y) / 2 * H; if (m.artm && g.view === 'arty') { /* (a target beside the picture: its mark waits at the edge, on the side it lies) */ const dx = m.x - g.artyT.x, dz = m.z - g.artyT.z, s0 = Math.sin(g.artyYaw), c0 = Math.cos(g.artyYaw), rt = dz * s0 - dx * c0, fw = dx * s0 + dz * c0; if (v.z > 1 || x < W * 0.24 || x > W * 0.76 || y < H * 0.24 || y > H * 0.8) { const k = Math.min(W * 0.26 / Math.max(1e-3, Math.abs(rt)), H * 0.28 / Math.max(1e-3, Math.abs(fw))); x = W / 2 + rt * k; y = H / 2 - fw * k; } } else if (v.z > 1) continue; const col = m.zone ? '#ff8a4a' : m.k === 'help' ? '#9ccbec' : '#f2b84b', s = 8 * u; if (x < 0 || x > W) continue; if (g.view === 'gunner' && Math.hypot(x - W / 2, y - H / 2) > H * 0.36) continue;
       c.beginPath(); c.moveTo(x, y); c.lineTo(x - s, y - s * 1.5); c.lineTo(x + s, y - s * 1.5); c.closePath(); c.fillStyle = col; c.fill(); c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineWidth = 1.2 * r; c.stroke();
       if (m.zone && Math.hypot(x - W / 2, y - H * (g.view === 'third' ? g.aimScreenY : 0.5)) < 90 * u) continue;
       this.say(c, (m.zone ? tr('Serangan') : m.k === 'help' ? tr('Bantuan') : m.t ? tr('Musuh') : tr('Tanda')) + ' ' + Math.round(Math.hypot(m.x - P.pos.x, m.z - P.pos.z)) + ' m', x, y - s * 2.4, Math.max(10 * r, 13 * u), col, 'center');

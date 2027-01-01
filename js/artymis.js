@@ -16,7 +16,7 @@ export const ARTM = [
 const DIST = 720, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), rnd = (a, b) => a + Math.random() * (b - a), any = l => l[Math.floor(Math.random() * l.length)];
 const SOFT = ['m3ht', 'sws', 'sdkfz250'], GUN = ['arty', 'koksan'];
 // can this design fight from far behind: a howitzer, rockets or the ballistic missile
-export const isGun = bp => { const g = bp && bp.gun && GUNS[bp.gun.id]; return !!g && (!!g.howitzer || !!(g.mis && bp.base === 'scud')); };
+export const isGun = bp => { const g = bp && bp.gun && GUNS[bp.gun.id]; return !!g && !(bp.add && bp.add.noGun) && (!!g.howitzer || !!(g.mis && bp.base === 'scud')); };
 export const loaner = bp => isGun(bp) ? null : newBlueprint('arty');
 // types that are built behind the loading screen
 export const artTypes = i => { const k = ARTM[i].id; return k === 'convoy' ? SOFT.filter(x => PRESETS[x]) : k === 'duel' ? GUN : null; };

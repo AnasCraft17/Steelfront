@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { S as CFG } from './config.js';
 import { buildControls, setupControls } from './controls.js';
 
-const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Y = V(0, 1, 0), NEAR = 42;
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Y = V(0, 1, 0), NEAR = 42, NEAR_LOW = 30, GLASSY = 120;
 const LINING = [0.13, 0.135, 0.11], FLOOR = [0.05, 0.048, 0.042], ROOF = [0.17, 0.17, 0.145], SEAT = [0.075, 0.045, 0.025], DASH = [0.06, 0.062, 0.055], DIAL = [0.55, 0.55, 0.47];
 // the axes of a flat place, the same as the builder's orientedBox uses
 const axes = n => { const z = n.clone().normalize(), x = Y.clone().cross(z); if (x.lengthSq() < 1e-4) x.set(1, 0, 0).cross(z); x.normalize(); return [x, z.clone().cross(x), z]; };
@@ -59,13 +59,14 @@ export const pane = () => PANE || (PANE = new THREE.MeshStandardMaterial({ color
 
 // ---------------------------------------------------------------- on a tank
 export function setupCab(t, mk) {
-  setupControls(t, mk); t.cab = null; if (!t.model.parts.cabIn) return; const c = t.cab = { in: mk('cabIn', t.body), glass: mk('cabGlass', t.body), shut: mk('cabShut', t.body), on: null, dark: false };
+  setupControls(t, mk); t.win = t.model.parts.winGlass ? mk('winGlass', t.body) : null; if (t.win) t.win.traverse(o => { if (o.isMesh) { o.userData.extra = true; o.castShadow = false; o.raycast = () => {}; } o.renderOrder = 2; }); t.cab = null; if (!t.model.parts.cabIn) return; const c = t.cab = { in: mk('cabIn', t.body), glass: mk('cabGlass', t.body), shut: mk('cabShut', t.body), on: null, dark: false };
   for (const k of ['in', 'glass']) c[k].traverse(o => { if (o.isMesh) { o.userData.extra = true; o.castShadow = false; o.raycast = () => {}; } }); c.glass.traverse(o => { o.renderOrder = 2; });
 }
 // d: distance to the camera (0 in the garage). -> whether the inside is drawn
 export function stepCab(t, d) {
-  const c = t.cab; if (!c) return false; const on = CFG.gfx.cabin !== 0 && d < (c.on ? NEAR + 4 : NEAR);
-  if (on !== c.on) { c.on = on; c.in.visible = c.glass.visible = on; c.shut.visible = !on; }
+  const clear = CFG.gfx.cabin !== 0; if (t.win) { const v = clear && d < GLASSY && (!t.modules || t.alive); if (t.win.visible !== v) t.win.visible = v; }
+  const c = t.cab; if (!c) return false; const far = clear ? NEAR : NEAR_LOW, on = d < (c.on ? far + 4 : far), pane = on && clear; if (c.glass.visible !== pane) c.glass.visible = pane; // (low settings: open windows, no glass to draw)
+  if (on !== c.on) { c.on = on; c.in.visible = on; c.shut.visible = !on; }
   if (t.modules && !t.alive && !c.dark) { c.dark = true; c.in.traverse(o => { if (o.isMesh) o.material.color.multiplyScalar(0.25); }); } // burnt out
   return on;
 }

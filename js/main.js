@@ -438,7 +438,7 @@ class Game {
       $('updTxt').textContent = `Versi baru tersedia${n}. Progres Anda tidak hilang saat update.`;
       // the CI puts the newest changelog entry into the release notes, in each language (relnotes.js)
       this.showNotes = () => { const items = u.items(CFG.lang); $('updList').innerHTML = ''; for (const t of items) { const li = document.createElement('li'); li.textContent = t; $('updList').appendChild(li); } $('updList').classList.toggle('hidden', !items.length); };
-      this.showNotes(); $('updBox').classList.remove('hidden');
+      this.showNotes(); $('updHave').textContent = CHANGES[0].title; $('updBox').classList.remove('hidden'); $('updChip').classList.remove('hidden');
     });
     let poll = 0;
     window.onUpdateState = r => {
@@ -452,7 +452,7 @@ class Game {
     $('btnUpdate').onclick = () => { const k = this.upd && this.upd.kind;
       if (k === 'web') { location.reload(); return; } if (k === 'win') { window.open(GH + 'windows-latest/SteelFront-Setup.exe'); return; } if (k === 'play') { if (A.openUrl) A.openUrl(PLAY); return; }
       if (A && A.downloadUpdate) { $('btnUpdate').disabled = true; A.downloadUpdate(APK); } };
-    $('btnUpdLater').onclick = () => $('updBox').classList.add('hidden');
+    $('btnUpdLater').onclick = () => $('updBox').classList.add('hidden'); $('updChip').onclick = () => { this.audio.click(); $('updBox').classList.remove('hidden'); };
   }
   // cloud account (Firebase): Google or email sign-in; progress uploads a few seconds after every save
   bindCloud() {
@@ -1002,7 +1002,7 @@ class Game {
     const acc = s.shots ? Math.round(s.hits / s.shots * 100) : 0;
     $('endTitle').textContent = draw ? 'Seri' : (net || this.b10) && (this.mode === 'pvp' || this.coop.pvp) ? (win ? 'Tim Anda menang' : 'Tim Anda kalah') : win ? 'Misi berhasil' : 'Misi gagal';
     $('endText').textContent = `Tank musuh dihancurkan ${s.kills} · Tembakan ${s.shots} · Kena ${s.hits} (${acc}%) · Tembus ${s.pens}${this.mode === 'survival' ? ' · Gelombang ' + this.wave : ''} · +${xp} XP · +${cr} Kr`;
-    const btns = [], A = this.artm; if (A) { const B = CFG.artm || (CFG.artm = {}), n = win ? A.stars || 1 : 0, was = B[A.k] || 0; const line = (at, t, c) => { const e = document.createElement('div'); e.textContent = t; e.style.color = c; $(at).appendChild(e); }; line('endTitle', stars(n), '#f2b84b'); if (n > was) { B[A.k] = n; const q = n - was; this.reward(q * 100, q * 300); line('endText', t('Bonus bintang +{} XP · +{} Kr', [q * 100, q * 300]), '#f2b84b'); } save(); if (win && A.idx < ARTM.length - 1) btns.push(['Misi berikutnya', () => this.launch('artm', A.idx + 1), true]); btns.push(['Daftar misi', () => { this.endGame(); this.drawArtm(); this.showScreen('scrArtm'); }]); }
+    const btns = [], A = this.artm; if (A) { const B = CFG.artm || (CFG.artm = {}), n = win ? A.stars || 1 : 0, was = B[A.k] || 0; const line = (at, t, c) => { const e = document.createElement('div'); e.textContent = t; e.style.color = c; $(at).appendChild(e); }; line('endTitle', stars(n), '#f2b84b'); if (n > was) { B[A.k] = n; const q = n - was; this.reward(q * 100, q * 300); line('endText', `Bonus bintang +${q * 100} XP · +${q * 300} Kr`, '#f2b84b'); } save(); if (win && A.idx < ARTM.length - 1) btns.push(['Misi berikutnya', () => this.launch('artm', A.idx + 1), true]); btns.push(['Daftar misi', () => { this.endGame(); this.drawArtm(); this.showScreen('scrArtm'); }]); }
     if (win && this.mode === 'campaign' && this.missionIdx < MISSIONS.length - 1) btns.push(['Misi berikutnya', () => this.launch('campaign', this.missionIdx + 1), true]);
     if (!net) btns.push(['Ulangi', () => this.launch(this.modeKey, this.missionIdx), !btns.length]);
     if (openNow(CFG).length) btns.push(['Kendaraan baru bisa dibuka', () => { this.endGame(); this.showScreen('scrTech'); }]);
@@ -1143,7 +1143,7 @@ class Game {
     if (P.spadeMan && Math.hypot(d.x, d.y) > 0.3 && !((this.spadeT = (this.spadeT || 0) - dt) > 0)) { this.spadeT = 3; this.msg(P.sp ? 'Kemas meriam dulu untuk jalan' : 'Naikkan kaki penahan dulu untuk jalan', 2); }
     P.input.brake = I.isHeld('brake'); this.support.drive(P, d);
     P.faceAim = this.view === 'arty' || !!(this.look && this.look.hold) && Math.hypot(d.x, d.y) < 0.15; // (artillery laid from above: the vehicle turns itself when the mount is at its stop)
-    P.input.mg = (I.isHeld('mg') || P.M.mgun && this.view !== 'loader' && I.isHeld('fire')) && this.view !== 'free' && !P.M.howitzer && !P.M.mis; // (an artillery lorry has no machine gun)
+    P.input.mg = (I.isHeld('mg') || P.M.mgun && this.view !== 'loader' && I.isHeld('fire')) && this.view !== 'free' && !P.M.howitzer && !P.M.mis && !P.M.bare; // (an artillery lorry has no machine gun)
     // aim
     const a = I.takeAim();
     if (this.view === 'arty') { // move the aim point over the ground: drag, stick, arrow keys
@@ -2176,7 +2176,7 @@ class Game {
   }
 }
 
-const KEEP = ['mgAmmo', 'extinguishers', 'repairKits', 'medkits', 'halonSpare', 'mgBelts', 'smkN', 'selAmmo']; // supplies a vehicle keeps when it is rebuilt or parked
+const KEEP = ['mgAmmo', 'extinguishers', 'repairKits', 'medkits', 'halonSpare', 'mgBelts', 'smkN', 'selAmmo', 'podRes']; // supplies a vehicle keeps when it is rebuilt or parked
 // bush camouflage is placed per tank model (the surfaces differ)
 const rkTiers2 = bp => { const g = GUNS[bp.tur.type === 'open' ? bp.gun.id : bp.add.rk]; return g && g.rocket ? rkTiers(g, bp) : 0; };
 export const REFILLS = 3; // times a vehicle can fill up its ammunition in a round (not limited where nothing is at stake)

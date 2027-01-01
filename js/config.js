@@ -23,7 +23,7 @@ export const GFX_FIELDS = [
   { k: 'bdebris', label: 'Partikel bangunan (puing & debu)', opts: [[0, 'Mati'], [1, 'Sedikit'], [2, 'Penuh']] },
   { k: 'tracks', label: 'Jejak roda (bekas track)', opts: [[0, 'Mati'], [1, 'Pendek'], [2, 'Normal']] },
   { k: 'wheels', label: 'Roda kendaraan lain', opts: [[0, 'Sederhana (ringan)'], [1, 'Detail penuh']] },
-  { k: 'cabin', label: 'Interior kabin (truk & Malka)', opts: [[0, 'Sembunyikan (ringan)'], [1, 'Tampilkan']] },
+  { k: 'cabin', label: 'Kaca kendaraan', opts: [[0, 'Bolong (ringan)'], [1, 'Transparan']] },
   { k: 'debris', label: 'Kualitas kehancuran (puing)', opts: [[40, '40'], [80, '80'], [150, '150'], [250, '250'], [400, '400']] },
   { k: 'terrainStep', label: 'Detail medan (muat ulang)', opts: [[2, 'Rendah'], [1, 'Tinggi']] },
   { k: 'fps', label: 'Batas FPS', opts: [[30, '30'], [60, '60'], [0, 'Tanpa batas']] },

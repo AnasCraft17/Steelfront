@@ -5,6 +5,7 @@
 //  * everybody, inside too, in the garage's x-ray, the hit camera and the kill camera: crewInner
 // A man's origin is the seat under his hips, or his soles when he stands; metres, z ahead, x to his left.
 import { cupRound } from './bigload.js';
+import { podMan } from './podload.js';
 import * as THREE from 'three';
 import { stepCab } from './cabin.js';
 import { stepControls, driverLimbs } from './controls.js';
@@ -213,7 +214,7 @@ export class CrewView {
   }
   update() {
     const T = this.t, g = T.game, L = this.list;
-    const real = g.running ? g.clock || 0 : performance.now() / 1000, dt = clamp(real - (this.real ?? real), 0, 0.1); this.real = real; this.now += dt; stepHatch(T, dt); if (!L.length && !T.cab) return;
+    const real = g.running ? g.clock || 0 : performance.now() / 1000, dt = clamp(real - (this.real ?? real), 0, 0.1); this.real = real; this.now += dt; stepHatch(T, dt); if (!L.length && !T.cab && !T.win) return;
     const inside = T.isPlayer && g.running && (g.view === 'gunner' || g.view === 'driver' || g.view === 'commander' || g.view === 'loader'), d = g.running && g.camera ? Math.hypot(g.camera.position.x - T.pos.x, g.camera.position.z - T.pos.z) * (g.camera.fov ? g.camera.fov / 60 : 1) : 0, far = d > (g.tankLod && g.tankLod.gov.k > 1.5 ? 12 : NEAR);
     const cab = stepCab(T, d) || T.cab && T.mats[0].m.transparent; // (x-ray: the men are seen through the walls)
     stepControls(T, dt, inside ? 999 : d, !T.cab || cab);
@@ -252,7 +253,8 @@ export class CrewView {
     } else if (q.pose === 'gunner') { // his hands go round with the two handwheels, which are geared to the gun; he keeps to his sight while laying
       const w = Math.abs(s.tv) + Math.abs(s.ev) > 0.004; c.busy = mv(c.busy || 0, w || since < 1 ? 1 : 0, 2.5); P = { ...P, lean: P.lean - 5 * jolt, neck: [P.neck[0] + 16 * jolt, 0, 0] };
       if (T.hw) P = o.hold(P, T.hw.slice(0, 2).map((w, i) => { const d = i ? V(-0.12, -0.12, 1).normalize() : V(-0.72, 0.05, 0.68).normalize(), n = V(0, -1, i ? -0.1 : 0); return { w: this.toMan(c, gripOf(w), q.p[0] / K, q.p[1] / K, q.p[2] / K, q.yaw).addScaledVector(d, -IN.rod[0]).addScaledVector(n, -IN.rod[1]), d, n }; }));
-    } else if (q.pose === 'mg') { // behind the machine gun: holds its grips, up and down with it, shaken when it fires
+    } else if (q.pose === 'mg' && T.pod && T.pod.w > 0) { [P, by] = this.podding(c, s, h);
+    } else if (q.pose === 'mg') { if (c.pd) { c.pd = 0; c.at = null; m.position.set(...q.p); } // behind the machine gun: holds its grips, up and down with it, shaken when it fires
       const el = T.gunElev || 0, on = T.mgAmmo !== undefined && c.am !== undefined && T.mgAmmo < c.am; c.am = T.mgAmmo; c.sh = mv(c.sh || 0, on || T._mgSeen && now - T._mgSeen < 0.2 ? 1 : 0, 8); const k = c.sh * 0.012 * Math.sin(now * 75), g = q.grip || [0.075, 1.215, 0.30], pv = T.M.gunPivot, s1 = q.s || 1, py = pv ? (pv.y - q.p[1]) / K / s1 : g[1], pz = pv ? (pv.z - q.p[2]) / K / s1 : g[2] + 0.34, a = g[1] - py, b = g[2] - pz, y = py + a * Math.cos(el) + b * Math.sin(el), z = pz + b * Math.cos(el) - a * Math.sin(el) + k; // (his hands go round the gun's trunnion with its grips)
       let hL = [g[0], y, z], hR = hL; if (q.fix && T.M.turretPivot) { // he stands in a hatch of his own: turns to the gun as far as he can reach it, then holds on to the rim
         const t = T.turretYaw || 0, tp = T.M.turretPivot, over = a => Math.min(...[0, Math.PI].map(o => Math.abs(wrap(a + o - Math.atan2(q.p[0] - tp.x, q.p[2] - tp.z))))), low = Math.min(over(t), over(t + (T.turretRate || 0) * 0.25)); c.dk = mv(c.dk || 0, 1 - ramp(low, 0.28, 0.34), 3.5);
@@ -275,7 +277,7 @@ export class CrewView {
     const { q } = c, k = q.s, id = s.id + q.p[0] * 5 + q.p[2] * 3;
     if (P.feet) return P;
     if (!SEATED.has(q.pose)) {
-      if (cf > 0) { c.ft = null; return P; } const ld = q.pose === 'loader', at = ld ? c.at : c.home || (c.home = V(...q.p).divideScalar(K)), yaw = ld ? c.yw : q.yaw + by, st = ld && c.st || { w: 0, f: q.pose === 'mg' ? 0.2 : 0, hz: 0, dy: 0 };
+      if (cf > 0) { c.ft = null; return P; } const ld = q.pose === 'loader', at = ld || c.pd ? c.at : c.home || (c.home = V(...q.p).divideScalar(K)), yaw = ld ? c.yw : q.yaw + by, st = (ld || c.pd) && c.st || { w: 0, f: q.pose === 'mg' ? 0.2 : 0, hz: 0, dy: 0 };
       const F = stepFeet(c, h, at, yaw, k, st), sway = st.f || st.w || F.go ? 0 : 0.028 * clamp(1.6 * Math.sin(s.now * 0.45 + id), -1, 1); c.sway = (c.sway || 0) + clamp(sway - (c.sway || 0), -0.06 * h, 0.06 * h);
       if (st.walk) P = gait(P, F, c, h);
       return { ...P, feet: F.feet.map(f => ({ p: this.toMan(c, f.p, at.x, at.y, at.z, yaw), t: f.t.applyAxisAngle(Y, -yaw), k: f.k.applyAxisAngle(Y, -yaw) })), hx: c.sway + F.hx + (st.hx || 0), hz: st.hz + (P.lean > 20 ? -0.0025 * (P.lean - 20) : 0), dy: P.dy + st.dy - 0.05 * s.jolt - F.dip };
@@ -343,6 +345,13 @@ export class CrewView {
     const dy = c.o.drop(P), u = ease(c.hold), dir = v => v.applyAxisAngle(Y, -f.yaw);
     P = c.o.hold(P, G.map((g, i) => { const e = i ? 'R' : 'L', m = i ? -1 : 1, a = P['h' + e], d = P['d' + e], n = P['n' + e], w0 = V(a[0] * m, a[1] + dy, a[2]), d0 = V(d[0] * m, d[1], d[2]), n0 = V(n[0] * m, n[1], n[2]); if (!g) return { w: w0, d: d0, n: n0 }; return { w: w0.lerp(this.toMan(c, g.w, f.p.x, f.p.y, f.p.z, f.yaw), u), d: d0.lerp(dir(g.d), u), n: n0.lerp(dir(g.n), u), p: [1, -0.7, -0.6], g: lerpG(P['g' + e], g.g || GRIP.cup, u) }; }), c, h);
     return [P, c.yw];
+  }
+  // round the rocket pod to its muzzles, and one rocket after the other into it (podload.js)
+  podding(c, s, h) {
+    const T = this.t, q = c.q, g = podMan(T), o = T.M.gunPivot, at = p => V(o.x / K + p.x, o.y / K + p.y, o.z / K + p.z), by = g.yaw - q.yaw, w = ease(clamp(T.pod.w * 7, 0, 1)); c.pd = 1; c.at = at(g.p); c.at.y = q.p[1] / K; c.m.position.set(c.at.x * K, q.p[1], c.at.z * K); c.st = { w: g.go ? 0 : 0.1, f: g.go ? 0 : 0.1, hz: 0, dy: 0, walk: g.go }; c.busy = g.go ? 0.5 : 0.9;
+    const P = mix(POSES.mg, POSES.stand, w); if (s.far || !g.L) { c.gw = 0; return [P, by]; } c.gw = Math.min(1, (c.gw || 0) + h * 4); const dy = c.o.drop(P), yaw = g.yaw, dir = v => v.clone().applyAxisAngle(Y, -yaw);
+    return [c.o.hold(P, [g.L, g.R].map((a, i) => { const e = i ? 'R' : 'L', m = i ? -1 : 1, p = P['h' + e], d = P['d' + e], n = P['n' + e], u = ease(a.w ?? 1) * ease(c.gw), k = at(a.c).addScaledVector(a.n, -0.024 - 0.022 * (1 - a.flat)).addScaledVector(a.d, -0.075);
+      return { w: V(p[0] * m, p[1] + dy, p[2]).lerp(this.toMan(c, k, c.at.x, c.at.y, c.at.z, yaw), u), d: V(d[0] * m, d[1], d[2]).lerp(dir(a.d), u), n: V(n[0] * m, n[1], n[2]).lerp(dir(a.n), u), p: [0.9, -0.9, -0.5], g: lerpG(P['g' + e], lerpG(GRIP.rod, GRIP.flat, a.flat), u) }; })), by];
   }
   // in a climb (crewout.js): hands and feet on their holds, the back bent as far as it takes
   climb(c, r, idle, h) {

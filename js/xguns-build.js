@@ -5,7 +5,9 @@ import * as THREE from 'three';
 import { loadDims, loadGeo } from './xguns-load.js';
 import { GUNS, buildBarrel, gunOf, gunStats } from './design.js';
 export const XG_MAX = 6, XG_LIM = { x: [-2.2, 2.2, 0.02], y: [-0.6, 3.2, 0.02], z: [-5, 5, 0.02], r: [-180, 180, 5], lim: [0, 60, 5], rp: [0, 100, 5] };
-export const xgKind = k => { const g = GUNS[k] && gunOf(k); return !!g && !g.rocket && !g.howitzer && !g.mg && !g.rap && !g.mis && !g.mnt && g.cal <= 160; };
+export const xgKind = k => { const g = GUNS[k] && gunOf(k); return !!g && !g.rocket && !g.mis && !(g.rap && g.rap.rk); }; // (rockets and missiles leave from rails and tubes: they are main weapons, or the added launcher)
+// machine guns and automatic cannon fire a burst each time, then a new belt goes in: { n rounds, dt between two, pen mm, v m/s, rap }
+export const burstOf = k => { const g = GUNS[k] && gunOf(k); if (!g || !g.rap && !g.mg) return null; const r = g.rap || { rpm: 560, pen: g.ap }; return { n: Math.max(4, Math.min(16, Math.round(r.rpm / 60 * 1.5))), dt: 60 / r.rpm, pen: r.pen, v: r.gren || g.v[0], rap: g.rap || null }; };
 const D = Math.PI / 180, V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp;
 export function cleanGuns(bp) {
   const L = (Array.isArray(bp.guns) ? bp.guns : []).filter(g => g && typeof g === 'object' && xgKind(g.id)).slice(0, XG_MAX).map(g => {
@@ -14,7 +16,7 @@ export function cleanGuns(bp) {
   if (L.length) bp.guns = L; else delete bp.guns; if (bp.gunsSeq && L.length) bp.gunsSeq = true; else delete bp.gunsSeq;
 }
 // rounds carried for a gun of this calibre (mm): [AP, HE]
-export const roundsOf = cal => { const n = cal <= 40 ? 60 : cal <= 60 ? 40 : cal <= 80 ? 30 : cal <= 100 ? 20 : cal <= 130 ? 14 : 8; return [Math.round(n * 0.6), Math.round(n * 0.4)]; };
+export const roundsOf = cal => { const n = cal <= 40 ? 60 : cal <= 60 ? 40 : cal <= 80 ? 30 : cal <= 100 ? 20 : cal <= 130 ? 14 : cal <= 200 ? 8 : 5; return [Math.round(n * 0.6), Math.round(n * 0.4)]; };
 const ray = new THREE.Ray(), hitP = V(0, 0, 0);
 const cast = (tris, p, d, min = 1e-4) => { let best = null; ray.set(p, d); for (const t of tris) { const q = ray.intersectTriangle(t.a, t.b, t.c, false, hitP); if (!q) continue; const l = q.distanceTo(p); if (l > min && (!best || l < best.d)) best = { d: l, n: t.n }; } return best; };
 // Q: the builder's small parts. o: what it knows of the vehicle (metres, design frame). Gives the guns for the profile (model units) and their parts
@@ -65,7 +67,7 @@ export function buildGuns(bp, Q, o) {
       if (g.rp) { const th = { f: g.rp, b: g.rp, s: g.rp, u: g.rp, d: 5 }, q = ((Math.round(g.r / 90) % 4) + 4) % 4; if (q === 0) th.b = 3; else if (q === 2) th.f = 3; plates.push({ id: rack + 'p', part, min: km(rmin.map(v => v - e)), max: km(rmax.map(v => v + e)), t: th, type: 'spaced', bolt: true, zone: 'Pelat rak amunisi' }); } } // (open behind; a rack across the vehicle counts as closed there)
     const ga = (DL.top + DL.rr) * (DL.rl * 1.8 + DL.rr * 2) + DL.rr * 2 * DL.rl;
     if (mv) mv[id] = { p: [p.x, p.y, p.z], v: [g.x, g.z, g.y], x: XG_LIM.x, z: XG_LIM.z, y: XG_LIM.y };
-    const [ap, he] = roundsOf(gs.cal); out.push({ i, no, id, key, name, part: tur ? 'turret' : 'hull', D: DL, inside, see: !inside || tur && !!o.openTop, port, rack, rackName: rn, p0: p, rb, at: p.clone().multiplyScalar(K), yaw: g.r * D, lim: g.lim * D, lo: lo * D, hi: hi * D, shut, gun: g.id, stats: gs, muzzle: br.muzzleZ, ap, he, reload: gs.reload * 1.25, short: gs.g.short, mass: gs.mass * 1.15 + 0.06 + ga * (g.rp || 0) * 0.00785, ammoT: (ap + he) * (0.004 + Math.pow(cal * 10, 3) * 0.012), len });
+    const [ap, he] = roundsOf(gs.cal); out.push({ i, no, id, key, name, part: tur ? 'turret' : 'hull', D: DL, inside, see: !inside || tur && !!o.openTop, port, rack, rackName: rn, p0: p, rb, at: p.clone().multiplyScalar(K), yaw: g.r * D, lim: g.lim * D, lo: lo * D, hi: hi * D, shut, gun: g.id, stats: gs, muzzle: br.muzzleZ, ap, he, burst: burstOf(g.id), reload: burstOf(g.id) ? 4 : gs.reload * 1.25, short: gs.g.short, mass: gs.mass * 1.15 + 0.06 + ga * (g.rp || 0) * 0.00785, ammoT: (ap + he) * (0.004 + Math.pow(cal * 10, 3) * 0.012), len });
   });
   return out.length ? out : null;
 }

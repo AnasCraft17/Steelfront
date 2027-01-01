@@ -3,12 +3,30 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
-  { id: 237, title: "Misi artileri: 5 mode khusus kendaraan tembakan", items: [
-    "Mode artileri baru dengan lima misi: Parkir, Konvoi, Duel, Garis depan, Panggilan tembak.",
-    "Pemain menggunakan meriam lapangan milik sendiri atau meriam musuh yang disita. Setiap misi memiliki sasaran berbeda dan reward bintang.",
-    "Ditambah antarmuka misi, kamera IR artileri, dan peta mini dengan penanda sasaran.",
-    "Laporan gempur terang, reload realistis meriam medis lapangan dan meriam tak bertenaga.",
-    "Gantri loader Scud diperbaiki (melintasi misil tanpa tabrakan).",
+  { id: 239, title: "Truk artileri baru, bengkel lebih bebas, dan peringatan update", items: [
+    "Truk artileri 155 mm dibuat ulang: kabin lapis baja, bemper dan lampu baru, rangka, gandar, tangki, dan bak yang detail.",
+    "Spade belakang truk itu kini berayun di ujung lengannya sampai giginya menancap ke tanah, didorong hidrolik dari bawah bak.",
+    "Bengkel, tab baru Ambil bagian: pakai turret, senjata, lambung, roda, mesin, atau armor dari kendaraan lain yang sudah Anda buka.",
+    "Semua senjata bisa dipasang di bengkel, sebagai senjata utama atau meriam tambahan. Senjata bergembok terbuka bersama kendaraannya.",
+    "Tombol baru Hapus meriam utama dan Hapus semua meriam tambahan di tab Meriam.",
+    "Semua kaca kendaraan kini tembus pandang, dengan kursi, dasbor, dan setir di dalamnya.",
+    "Pada grafis Low dan Very Low kaca dihilangkan, jadi jendelanya bolong dan lebih ringan. Bisa diubah di Pengaturan, Kaca kendaraan.",
+    "Truk artileri 155 mm memakai ban ganda di dua gandar belakang. Ban ganda juga bisa dipasang di kendaraan beroda lain lewat bengkel, tab Roda.",
+    "Bilah nyawa di atas kendaraan diganti enam tanda modul: kru, mesin, roda atau track, turret, meriam, dan amunisi. Kuning berarti rusak, merah berarti mati.",
+    "Lampu sorot di atap Technical ZPU-2 kini utuh sampai ke belakang, lengkap dengan dudukan dan kabel.",
+    "Menu utama memberi peringatan jelas saat ada versi baru, dan tandanya tetap terlihat sampai Anda memperbarui.",
+  ] },
+  { id: 238, title: "Bentuk baru delapan mobil technical", items: [
+    "Technical DShK, ZPU-1, dan UB-32: hidung, kap, dan bemper kini melengkung halus, dengan grill baru.",
+    "Lampu depan sekarang cekung, dengan reflektor, bohlam, dan lampu sein di dalamnya.",
+    "Lengkung dan rongga roda semua pikap diperbaiki, sambungan kabin dan bak dirapatkan, dan bannya diganti.",
+    "UB-32 dibuat ulang: ujung runcingnya di depan, dan penembaknya mengisi roket satu per satu dengan tangan dari kotak di bak.",
+  ] },
+  { id: 237, title: "Misi artileri: lima tugas untuk meriam dan peluncur roket", items: [
+    "Mode baru Misi artileri: Tembakan pertama, Hentikan konvoi, Duel artileri, Lindungi garis depan, dan Panggilan tembak.",
+    "Belum memilih artileri? Anda dipinjami truk meriam 155 mm. Tiap misi memberi sampai tiga bintang dengan bonus XP dan Kr.",
+    "Sasaran ditandai di peta dan di kamera artileri. Sasaran di luar gambar ditunjukkan di tepi layar.",
+    "Truk pemuat rudal Scud-B: lengan dereknya tidak lagi menembus rudal.",
   ] },
   { id: 236, title: "DKM 44 dan Scud-B: awak, ledakan, isi ulang", items: [
     "Awak DKM 44 tidak lagi berdiri menembus meriam. Keempatnya sekarang bekerja di dua bordes samping.",

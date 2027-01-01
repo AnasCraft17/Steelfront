@@ -17,6 +17,7 @@ import { gunOf } from './design.js';
 import { holdST, IN_RACK, setupST, soundST, stowST } from './stload.js';
 import { crewStep, freshCrew, backAtPost, manned, loadFactor, turretFactor, driveFactor } from './relief.js';
 import { setStock } from './m1.js';
+import { podBusy, podLay, podMuzzle, podStep, setupPod } from './podload.js';
 import { addPort, setupReload, startCycle, updateReload, loadElev, layWheels } from './breech.js';
 import * as THREE from 'three';
 import { snapTrack, isSprocket } from './trackstrip.js';
@@ -981,7 +982,7 @@ export class Tank {
       const I = this.rocketMesh = new THREE.InstancedMesh(q.geo, m, P.pos.length), X = new THREE.Matrix4(); P.pos.forEach((v, i) => I.setMatrixAt(P.pos.length - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; this.barrelRecoil.add(I); }
     if (model.parts.clamp0) this.clamps = [0, 1, 2].map(i => { const P = model.parts['clamp' + i], g = new THREE.Group(); g.position.copy(P.pivot); g.userData.open = P.open; g.userData.ax = P.ax; this.mantletMesh.add(g); mk('clamp' + i, g).position.copy(P.pivot).negate(); return g; });
-    this.gunElev = 0; setupRams(this, mk); setupReload(this, model, mk); setupBig(this, model, mk); setupST(this, model, mk); setupReco(this, model, mk); // ejection port, the howitzer's breech
+    this.gunElev = 0; setupRams(this, mk); setupReload(this, model, mk); setupBig(this, model, mk); setupPod(this); setupST(this, model, mk); setupReco(this, model, mk); // ejection port, the howitzer's breech
     this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil, ...this.frames0 }; setupHatch(this, mk); setupCab(this, mk); if (this.sp) setupCrewGear(this, mk); this.crewV = new CrewView(this); putNumber(this, model);
     // a rocket launcher added to the tank: on the turret (turns with it) or on the hull (turns by itself), raised about its trunnions
     this.smkN = this.M.smokeL ? 2 : 0; this.smkCd = 0; this.hurt = false; // smoke grenades: salvoes left, wait (smokes.js); hurt: just hit (read by the AI)
@@ -1755,7 +1756,7 @@ export class Tank {
     // under the lorry would throw the round 50 m to the side)
     let AL = null; if (this.artyAim) { AL = this.artyAim.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()); }
     // desired local angles from world aim
-    const PK = parkLay(this), desiredYaw = PK !== null ? 0 : AL ? Math.atan2(AL.x, AL.z) : wrap(this.aimYaw - this.yaw); // (PK: held straight while its chassis come and go)
+    const PK = podLay(this) ?? parkLay(this), desiredYaw = PK !== null ? 0 : AL ? Math.atan2(AL.x, AL.z) : wrap(this.aimYaw - this.yaw); // (PK: held straight while its chassis come and go)
     const LO = this.tl ? this.lockUpdate(dt, desiredYaw) : 0, wall = this.gunWall(dt, LO > 0); if (LO === 2) rate = erate = 0;
     if (this.isPlayer && this.M.addRk && this.M.addRk.lim) { const off = Math.abs(wrap(desiredYaw)) > this.M.addRk.lim + 0.03; if (off && !this.limSaid && Math.abs(this.turretYaw) > this.M.addRk.lim - 0.02) { this.limSaid = true; this.game.msg('Turret terhalang peluncur roket', 1.8); } else if (!off) this.limSaid = false; }
     const TL = this.M.travLim;
@@ -1944,7 +1945,7 @@ export class Tank {
   }
   fireMain() {
     if (this.M.mgun) return false; // (a machine gun fires for as long as FIRE is held: update)
-    if (this.M.noGun) return this.lnFire(this.game.aimPoint);
+    if (this.M.noGun) return this.ln ? this.lnFire(this.game.aimPoint) : false;
     if (this.M.rocket) return this.fireRockets();
     if (this.sp && this.deploy < 1) { if (this.isPlayer && this.alive) this.game.msg(this.spadeMan ? 'Meriam sedang dipasang' : 'Turunkan meriam ke tanah dulu (tombol kaki penahan)', 2); return false; }
     if (!this.canFire()) return false; if (this.M.mis && this.M.mis.vert && this.deploy < 1) { if (this.isPlayer) this.game.msg(this.deploy > 0 && this.down ? 'Rudal sedang ditegakkan' : 'Berhenti dulu: rudal harus ditegakkan', 1.6); return false; }
@@ -2023,7 +2024,7 @@ export class Tank {
   }
   // barrel run-out & counter-recoil and the lingering bore smoke; also used for network puppets
   gunFx(dt) {
-    this.lnUpdate(dt); gun2Update(this, dt); updateX(this, dt); updateReload(this, dt); if (this.bed) foldStep(this, dt); if (this.tl) this.lockFx(dt);
+    this.lnUpdate(dt); gun2Update(this, dt); updateX(this, dt); updateReload(this, dt); podStep(this, dt); if (this.bed) foldStep(this, dt); if (this.tl) this.lockFx(dt);
     if (this.puppet && this.rails < this.M.rocket) { this.railIdle = (this.railIdle || 0) + dt; if (this.railIdle > 6) { this.railIdle -= this.M.reload || 2.2; this.rails++; } } // another player's lorry: about when its rails fill again
     if (this.recoilT !== undefined && this.recoilT < 1.2) {
       this.recoilT += dt; const t = this.recoilT, L = this.hbr ? Math.min(0.8, Math.max(0.2, 0.85 / Math.max(0.1, Math.sin(this.gunElev)) - 0.7)) : this.M.howitzer ? 0.8 : 0.36; // model units (~0.33 m stroke; a raised howitzer's is shorter, clear of the bed)
@@ -2065,13 +2066,14 @@ export class Tank {
     }
     // coaxial machine gun
     this.mgCd -= dt; this.mgHeat = Math.max(0, this.mgHeat - dt * 0.12);
-    const hv = this.M.mgun, mgOk = !hv || this.modules.breech.hp > 0 && manned(this, 'gunner');
+    const hv = this.M.mgun, mgOk = this.M.bare ? false : !hv || this.modules.breech.hp > 0 && manned(this, 'gunner');
     const rap = this.M.rap; // an automatic cannon: fewer, far heavier rounds
-    if (this.input.mg && this.alive && this.mgAmmo >= (rap ? rap.use : 1) && this.mgCd <= 0 && this.mgHeat < 1 && mgOk && !this.M.mis) {
+    if (this.input.mg && this.alive && this.mgAmmo >= (rap ? rap.use : 1) && this.mgCd <= 0 && this.mgHeat < 1 && mgOk && !this.M.mis && !podBusy(this)) {
       this.mgCd = rap ? 60 / rap.rpm : hv ? 0.115 : 0.1; this.mgAmmo -= rap ? rap.use : 1; this.mgHeat += rap ? 0.036 : hv ? 0.016 : 0.012;
       const mz = hv ? this.muzzleWorld() : this.coaxWorld(); // (a gun on a mount: its muzzle goes up and down with it)
       if (rap && rap.side) { this.barrelN = this.barrelN ? 0 : 1; mz.copy(this.gunFrame.localToWorld((this._up2 || (this._up2 = new THREE.Vector3())).copy(this.M.muzzle).setX(this.M.muzzle.x + (this.barrelN ? 1 : -1) * rap.side / S))); } // (two barrels side by side)
       if (rap && rap.twin) { this.barrelN = this.barrelN ? 0 : 1; const up = this.gunFrame.localToWorld(this._up2 = (this._up2 || new THREE.Vector3()).copy(this.M.muzzle).setY(this.M.muzzle.y + (this.barrelN ? 0.5 : -0.5) * rap.twin / S)); mz.copy(up); } // (two barrels, one above the other, fire in turn)
+      if (this.pod) podMuzzle(this, mz); // (out of its own tube)
       const dir = this.gunDirWorld();
       dir.x += (Math.random() - .5) * 0.006; dir.y += (Math.random() - .5) * 0.006; dir.z += (Math.random() - .5) * 0.006; dir.normalize();
       this.game.ballistics.spawn(this, 'MG', mz, dir.multiplyScalar(AMMO.MG.v0 * this.vMul('MG')), !!rap || this.mgAmmo % 3 === 0);
@@ -2086,7 +2088,7 @@ export class Tank {
   short(k) { return (this.fullLoad[k] || 0) - (this.ammo[k] || 0) - (this.hullAmmo[k] || 0) - (this.M.rocket ? k === 'HE' ? this.rails : 0 : this.loaded === k || this.loading === k ? 1 : 0); }
   resupply() {
     const k = this.short(this.selAmmo) > 0 ? this.selAmmo : AMMO_ORDER.reduce((a, b) => this.short(b) > (a ? this.short(a) : 0) ? b : a, null);
-    if (this.mgAmmo < 2400 && !(this.M.mis && this.M.mis.vert)) this.mgAmmo = Math.min(2400, this.mgAmmo + 120);
+    if (this.pod) { this.pod.sup = 1.3; if (!this.pod.lent) this.podRes = Math.min(32, this.podRes + 1); } else if (this.mgAmmo < 2400 && !(this.M.mis && this.M.mis.vert)) this.mgAmmo = Math.min(2400, this.mgAmmo + 120);
     if (this.g2 && short2(this) > 0 && (!k || Math.random() < 0.3)) { refill2(this); return 'G2'; }
     if (this.xg && shortX(this) > 0 && (!k || Math.random() < 0.4)) { refillX(this); return 'G2'; }
     if (!k || this.ln && this.ln.res < this.M.addRk.n && Math.random() < 0.5) { if (this.ln && this.ln.res < this.M.addRk.n) { this.ln.res++; return 'RKT'; } return null; }
@@ -2215,7 +2217,7 @@ export class Tank {
       }
       // machine gun on the running gear: each round chews the exposed track links / pins a little (~70 rounds
       // break a track, i.e. about one heat cycle of the coax); skirts and armour still stop it
-      const hmg = A.kind === 'MG' && !!(proj.owner && proj.owner.M.mgun && !proj.owner.M.reco), rapK = hmg && proj.owner.M.rap ? 6 : 1; // a .50 cal: goes through thin plates
+      const hmg = A.kind === 'MG' && (!!proj.xr || !!(proj.owner && proj.owner.M.mgun && !proj.owner.M.reco)), rapK = proj.xr ? proj.pen > 20 ? 6 : 1 : hmg && proj.owner.M.rap ? 6 : 1; // a .50 cal: goes through thin plates
       if (A.kind === 'MG' && pl.type === 'ext' && (pl.module === 'trackL' || pl.module === 'trackR')) {
         const m = this.modules[pl.module], was = m.hp; this.game.fx.sparks(point, 6, h.nW);
         if (was > 0) { this._mgHit = true; this.damageModule(pl.module, (1.4 + Math.random() * 0.4) * rapK, report); this._mgHit = false; }
@@ -2717,7 +2719,8 @@ export class Tank {
     // spare Halon bottle re-arms the automatic fire suppression
     if (!this.autoHalon && this.halonSpare > 0 && this.alive) { this.halonT = (this.halonT || 0) + dt; if (this.halonT > 6) { this.halonT = 0; this.halonSpare--; this.autoHalon = true; if (this.isPlayer) { this.game.onConsume && this.game.onConsume('halon'); this.game.msg('Tabung Halon cadangan terpasang', 2); } } }
     // spare MG belt
-    if (this.mgAmmo <= 0 && this.mgBelts > 0 && this.alive) { this.mgBelts--; this.mgAmmo += 800; this.mgCd = 3; if (this.isPlayer) { this.game.onConsume && this.game.onConsume('belt'); this.game.msg('Sabuk MG baru dipasang (+800)', 2); } }
+    if (this.pod && !this.pod.lent && this.mgAmmo <= 0 && this.podRes <= 0 && this.mgBelts > 0 && this.alive) { this.mgBelts--; this.podRes = 10; if (this.isPlayer && this.game.onConsume) this.game.onConsume('belt'); }
+    if (!this.pod && this.mgAmmo <= 0 && this.mgBelts > 0 && this.alive) { this.mgBelts--; this.mgAmmo += 800; this.mgCd = 3; if (this.isPlayer) { this.game.onConsume && this.game.onConsume('belt'); this.game.msg('Sabuk MG baru dipasang (+800)', 2); } }
     // first-aid kit in progress
     if (this.healing > 0 && this.alive) { this.healing -= dt; if (this.healing <= 0) this.finishMed(); }
     // stationary and not shooting: the loader moves rounds from the hull rack up into the bustle (one per 5 s)
