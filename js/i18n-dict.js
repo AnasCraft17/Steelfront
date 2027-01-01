@@ -2144,7 +2144,7 @@ export const DICT = [
   ["Diesel V8 17,2 L sasis BAZ 8x8, dipakai Malva dan Koalitsiya-KSh.", "17.2 l V8 diesel of the BAZ 8x8 chassis, used by the Malva and the Koalitsiya-KSh.", "Дизель V8 17,2 л шасси БАЗ 8x8, стоит на «Мальве» и «Коалиции-КШ»."],
   ["Diesel V8 11,8 L sasis KamAZ-6560 8x8.", "11.8 l V8 diesel of the KamAZ-6560 8x8 chassis.", "Дизель V8 11,8 л шасси КамАЗ-6560 8x8."],
   ["Diesel V8 berpendingin udara 12,7 L sasis Tatra, dipakai Bohdana.", "12.7 l air-cooled V8 diesel of the Tatra chassis, used by the Bohdana.", "Дизель V8 воздушного охлаждения 12,7 л шасси Tatra, стоит на «Богдане»."],
-  ["Technical ZPU-2", "Technical ZPU-2", "Техничка ЗПУ-2"],
+  ["Technical ZPU-2", "ZPU-2 technical", "Техничка ЗПУ-2"],
   ["Technical 106 mm (terbuka)", "106 mm technical (open)", "Техничка 106 мм (открытая)"],
   ["Technical 106 mm", "106 mm technical", "Техничка 106 мм"],
   ["Technical ZU-23 (depan)", "ZU-23 technical (front)", "Техничка ЗУ-23 (вперёд)"],
