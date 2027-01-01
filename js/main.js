@@ -64,7 +64,7 @@ import { CHANGES, unseen } from './changelog.js';
 import { TankPics } from './tankpics.js';
 import { LANGS, setLang } from './i18n.js';
 import { pickLang } from './langpick.js';
-import { readNotes } from './relnotes.js';
+import { watchUpdate, GH, PLAY } from './update.js';
 setLang(CFG.lang); // before anything is shown
 import { attachBushes, MAX_BUSHES, onBarrel, barrelProfile, netSize } from './bush.js';
 import { Hangar } from './lobby.js';
@@ -411,23 +411,17 @@ class Game {
     show(unseen(seen), 'Yang baru di update ini');
     try { localStorage.setItem(KEY, String(CHANGES[0].id)); } catch (e) {}
   }
-  // in the Android app: compare the installed versionCode with the latest CI build (GitHub release notes carry
-  // "versionCode=N") and offer an in-app update (download + system installer; same signing key, so it updates)
+  // a newer version is out (update.js): the box in the main menu, a strip over the battle and a line in the pause menu
   checkUpdate() {
-    const A = window.Android; if (!A || !A.versionCode || !A.downloadUpdate || (A.isStore && A.isStore())) return; // (Google Play updates its own version)
-    const APK = 'https://github.com/AnasCraft17/Steelfront/releases/download/apk-latest/SteelFront.apk';
-    let mine = 0; try { mine = A.versionCode(); } catch (e) { return; }
-    fetch('https://api.github.com/repos/AnasCraft17/Steelfront/releases/tags/apk-latest', { headers: { Accept: 'application/vnd.github+json' } })
-      .then(r => r.ok ? r.json() : null).then(j => {
-        const m = j && /versionCode=(\d+)/.exec(j.body || ''), latest = m ? +m[1] : 0;
-        if (!latest || latest <= mine) return;
-        const vn = (/versionName=([\w.]+)/.exec(j.body || '') || [])[1] || '';
-        $('updTxt').textContent = `Versi baru tersedia${vn ? ' (' + vn + ')' : ''}. Progres Anda tidak hilang saat update.`;
-        // the CI puts the newest changelog entry into the release notes, in each language (relnotes.js)
-        this.showNotes = () => { const items = readNotes(j.body, CFG.lang); $('updList').innerHTML = ''; for (const t of items) { const li = document.createElement('li'); li.textContent = t; $('updList').appendChild(li); } $('updList').classList.toggle('hidden', !items.length); };
-        this.showNotes();
-        $('updBox').classList.remove('hidden');
-      }).catch(() => {});
+    const A = window.Android, APK = GH + 'apk-latest/SteelFront.apk';
+    watchUpdate(window, u => {
+      this.upd = u; const n = u.v ? ' (' + u.v + ')' : ''; $('btnUpdate').disabled = false; $('btnUpdate').textContent = u.kind === 'web' ? 'Muat ulang' : u.kind === 'play' ? 'Buka Google Play' : 'Update sekarang';
+      $('updTxt').textContent = `Versi baru tersedia${n}. Progres Anda tidak hilang saat update.`;
+      // the CI puts the newest changelog entry into the release notes, in each language (relnotes.js)
+      this.showNotes = () => { const items = u.items(CFG.lang); $('updList').innerHTML = ''; for (const t of items) { const li = document.createElement('li'); li.textContent = t; $('updList').appendChild(li); } $('updList').classList.toggle('hidden', !items.length); };
+      this.showNotes(); $('updBox').classList.remove('hidden'); $('pUpd').classList.remove('hidden'); if (this.running) this.updStrip();
+    });
+    $('pUpd').onclick = () => { this.setPaused(false); this.endGame(); this.showScreen('scrMain'); $('updBox').classList.remove('hidden'); };
     let poll = 0;
     window.onUpdateState = r => {
       if (!r) return;
@@ -437,8 +431,14 @@ class Game {
       if (r.state === 'browser') $('updTxt').textContent = 'Update dibuka di browser. Setelah terunduh, buka file SteelFront.apk untuk memasang.';
       if (r.state === 'fail') $('updTxt').textContent = 'Update gagal (' + (r.err || '?') + '). Coba lagi, atau unduh dari halaman rilis.';
     };
-    $('btnUpdate').onclick = () => { $('btnUpdate').disabled = true; A.downloadUpdate(APK); };
+    $('btnUpdate').onclick = () => { const k = this.upd && this.upd.kind;
+      if (k === 'web') { location.reload(); return; } if (k === 'win') { window.open(GH + 'windows-latest/SteelFront-Setup.exe'); return; } if (k === 'play') { if (A.openUrl) A.openUrl(PLAY); return; }
+      if (A && A.downloadUpdate) { $('btnUpdate').disabled = true; A.downloadUpdate(APK); } };
     $('btnUpdLater').onclick = () => $('updBox').classList.add('hidden');
+  }
+  // the strip over the battle: seen for a while, never in the way of a finger
+  updStrip() {
+    const e = $('updStrip'), u = this.upd; if (!u) return; e.textContent = `Versi baru game sudah rilis${u.v ? ' (' + u.v + ')' : ''}. Buka Jeda, lalu Update game.`; e.classList.remove('hidden'); clearTimeout(this.updT); this.updT = setTimeout(() => e.classList.add('hidden'), 12000);
   }
   // cloud account (Firebase): Google or email sign-in; progress uploads a few seconds after every save
   bindCloud() {
@@ -765,7 +765,7 @@ class Game {
     $('tbMode').textContent = (this.b10 ? '10 vs 10' : MODES.find(m => m.id === mode).name) + (mode === 'campaign' ? ' · ' + MISSIONS[missionIdx].name : '');
     this.hideScreens(); $('hud').classList.remove('hidden'); $('ctl').classList.remove('hidden'); $('garageUI').classList.add('hidden');
     this.input.setTouchVisible(this.coarse); this.input.enabled = true;
-    this.running = true; this.paused = false; this.inGarage = false;
+    this.running = true; this.paused = false; this.inGarage = false; clearTimeout(this.updT); if (this.upd) this.updT = setTimeout(() => this.running && this.updStrip(), 8000);
     (this.warm || (this.warm = new Warm(this))).start(); if (this.roster) this.dropModels(this.roster); // everything that turns up during the battle is prepared now (see warm.js)
     if (this.hitCam) this.hitCam.warm(this.renderer); // pre-compile its shaders: no freeze on the first hit
     if (mode === 'training') this.msg('Sight · Bidik · Tembak (jarak diukur otomatis)', 3);
@@ -981,6 +981,7 @@ class Game {
     this.showScreen('scrEnd');
   }
   endGame() {
+    clearTimeout(this.updT); $('updStrip').classList.add('hidden');
     if (this.b10) { this.b10.hide(); this.b10 = null; }
     this.leaveWorkshop();
     if (this.coop.active) { this.coop.stop(); this.clearTanks(); }
