@@ -20,6 +20,7 @@ export const CHANGES = [
     "Pengaturan grafis baru: Efek api. Pada Low dan Very Low apinya mati dan hanya asap yang tampil, agar lebih ringan.",
     "Posisi rak amunisi bisa digeser di bengkel, tab Posisi: rak siap pakai, rak lambung, dan rak tambahan.",
     "Kamuflase gelap dibuat lebih terang, terutama warna hijau hutan dan Hijau NATO.",
+    "Kecerahan warna kamuflase bisa diatur di garasi: geser ke kiri untuk lebih gelap, ke kanan untuk lebih terang (50–160%).",
     "Menu utama memberi peringatan jelas saat ada versi baru, dan tandanya tetap terlihat sampai Anda memperbarui.",
   ] },
   { id: 238, title: "Bentuk baru delapan mobil technical", items: [

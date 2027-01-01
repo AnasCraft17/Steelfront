@@ -5,7 +5,7 @@ import { S as CFG } from './config.js';
 import { CHANGES } from './changelog.js';
 import { sanitizeBP, newBlueprint, bpSlot } from './builder.js';
 const DB = 'steelfront-pics', VER = CHANGES[0].id, file = id => `assets/ui/tanks/${id}.webp`;
-const paintKey = () => JSON.stringify([CFG.camo, !CFG.paint || CFG.paint.pattern === 'none' ? 0 : CFG.paint]);
+const paintKey = () => JSON.stringify([CFG.camo, !CFG.paint || CFG.paint.pattern === 'none' ? (CFG.paint && CFG.paint.lum || 1) === 1 ? 0 : CFG.paint.lum : CFG.paint]);
 const img = (src, e) => { const i = new Image(); i.decoding = 'sync'; i.alt = ''; i.onerror = () => i.remove(); i.src = src; e.replaceChildren(i); };
 
 export class TankPics {
@@ -22,7 +22,7 @@ export class TankPics {
   key(v) { return JSON.stringify(v.bp) + paintKey(); }
   // as it comes, in the plain paint: the brought picture is the right one
   stock(v) {
-    if (v.id === 'own' || CFG.camo !== 'desert' || (CFG.paint && CFG.paint.pattern !== 'none')) return false; if (!v.bp || (v.bp !== CFG.bp && v.bp !== CFG[bpSlot(v.id)])) return true;
+    if (v.id === 'own' || CFG.camo !== 'desert' || (CFG.paint && (CFG.paint.pattern !== 'none' || (CFG.paint.lum || 1) !== 1))) return false; if (!v.bp || (v.bp !== CFG.bp && v.bp !== CFG[bpSlot(v.id)])) return true;
     return JSON.stringify(sanitizeBP(v.bp)) === JSON.stringify(sanitizeBP(newBlueprint(v.id)));
   }
   // the best picture there is, into e; true: it is the right one

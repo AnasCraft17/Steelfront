@@ -1262,6 +1262,8 @@ export const DICT = [
   ["Warna dasar", "Base colour", "Основной цвет"],
   ["Cat kamuflase", "Camouflage paint", "Камуфляж"],
   ["Warna # · # · #", "Colour # · # · #", "Цвет # · # · #"],
+  ["Kecerahan warna", "Colour brightness", "Яркость цвета"],
+  ["Kecerahan asli", "Original brightness", "Исходная яркость"],
   ["Ukuran motif", "Pattern size", "Размер рисунка"],
   ["Semak kamuflase", "Camouflage bushes", "Маскировочные кусты"],
   ["Hapus semua", "Remove all", "Убрать все"],

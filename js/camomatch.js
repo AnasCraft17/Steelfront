@@ -10,6 +10,7 @@ const PLAIN = { desert: '#93805a', nato: '#62704a', urban: '#7d7f80', winter: '#
 const hex = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 // colours of the paint with their share of the surface (pattern colour A covers most of it)
 export function paintColours(paint, camo) {
+  const l = Math.min(1.6, Math.max(0.5, +(paint && paint.lum) || 1)); if (l !== 1) { const k = Math.pow(l, 1 / 2.2); return paintColours({ ...paint, lum: 1 }, camo).map(([c, w]) => [c.map(v => Math.min(1, v * k)), w]); } // (lightened or darkened in the garage)
   if (paint && paint.pattern && paint.pattern !== 'none' && paint.cols) return paint.cols.map((c, i) => [hex(c), [0.5, 0.28, 0.22][i]]);
   return [[hex(PLAIN[camo] || PLAIN.desert), 1]];
 }

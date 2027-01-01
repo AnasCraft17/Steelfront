@@ -1697,6 +1697,8 @@ class Game {
     // how well this paint blends into each kind of ground (the AI spots a well matched, still tank later)
     const mt = matchTable(P, this.gTank && this.gTank.camo).sort((a, b) => b[1] - a[1]);
     $('paintMatch').innerHTML = 'Kecocokan dengan medan (AI lebih sulit melihat): ' + mt.map(([n, v]) => `<span style="white-space:nowrap;color:${v > 0.6 ? 'var(--acc)' : v > 0.3 ? '#e8e2c8' : 'var(--dim)'}">${n} ${Math.round(v * 100)}%</span>`).join(' · ');
+    const lum = () => { $('paintLumV').textContent = Math.round((P.lum || 1) * 100) + '%'; }; $('paintLum').value = P.lum || 1; lum(); // lighter or darker, with or without a pattern
+    $('paintLum').oninput = () => { P.lum = +$('paintLum').value; lum(); this.gTank && this.gTank.applyPaint(P); }; $('paintLum').onchange = () => apply(); $('paintLumR').onclick = () => { P.lum = 1; apply(); };
     $('paintScale').value = P.scale; $('paintScale').oninput = () => { P.scale = +$('paintScale').value; this.gTank && this.gTank.applyPaint(P); }; $('paintScale').onchange = () => { save(); this.garagePics(); };
   }
   // ---------------------------------------------------------------- bush camouflage editor (garage)

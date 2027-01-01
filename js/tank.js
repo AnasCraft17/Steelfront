@@ -892,6 +892,8 @@ const CAMOS = {
   enemy: { base: [0.6, 0.66, 0.52], name: 'Musuh' },
 };
 export { CAMOS };
+// how light the player wants the paint (slider in the garage): 0.5 dark .. 1.6 light, 1 as it is
+export const paintLum = p => Math.min(1.6, Math.max(0.5, +(p && p.lum) || 1));
 
 // world matrices of a tank's moving frames only (groups), not of its meshes, wheels and side panels
 function frameChain(o) {
@@ -1036,19 +1038,16 @@ export class Tank {
   }
   applyCamo(id) {
     this.camo = id; const c = CAMOS[id] || CAMOS.desert;
-    for (const e of this.mats) {
-      if (e.track || e.mi === 3) continue; // track belts and the turret-ring opening keep their own look (road wheels are painted)
-      e.m.color.setRGB(e.base.r * c.base[0], e.base.g * c.base[1], e.base.b * c.base[2]);
-    }
+    this.camoTint = c.base;
     this.applyPaint(this.paint);
   }
   // camouflage paint pattern (overrides the plain colour tint while a pattern is chosen)
   applyPaint(p) {
-    this.paint = p; for (const m of this.numbers || []) m.visible = !(p && p.num === 0); const U = this.camoU, on = p && PATTERN_ID[p.pattern];
+    this.paint = p; for (const m of this.numbers || []) m.visible = !(p && p.num === 0); const U = this.camoU, on = p && PATTERN_ID[p.pattern], lum = paintLum(p), q = this.camoTint;
     U.uCamoMode.value = on || 0; U.uCamoScale.value = (p && p.scale) || 1;
     // (Color.set already gives linear colours: converted once more they came out almost black)
-    if (on) { [U.uCamoA, U.uCamoB, U.uCamoC].forEach((u, i) => u.value.set(p.cols[i]).multiplyScalar(0.84));
-      for (const e of this.mats) if (!(e.track || e.mi === 3)) e.m.color.copy(e.base); }
+    if (on) [U.uCamoA, U.uCamoB, U.uCamoC].forEach((u, i) => u.value.set(p.cols[i]).multiplyScalar(0.84 * lum));
+    for (const e of this.mats) if (!(e.track || e.mi === 3)) { if (on || !q) e.m.color.copy(e.base); else e.m.color.setRGB(e.base.r * q[0] * lum, e.base.g * q[1] * lum, e.base.b * q[2] * lum); } // (track belts and the turret-ring opening keep their own look; road wheels are painted)
   }
   // ---------------- convenience ----------------
   get forward() { return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)); }
