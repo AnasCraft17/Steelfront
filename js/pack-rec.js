@@ -3,16 +3,16 @@
 import { GERMAN, fenders, visor } from './pack-de.js';
 import { V } from './packkit.js';
 const IV = GERMAN.pz4j, T = 1.6, z = u => (396 - u) / 95.6, x = v => (v - 290) / 95.6; // from the drawing's top view
-export const HATCH = { x: x(240), z: z(384), r: 0.36 };
+export const HATCH = { x: x(240), z: z(384), r: 0.36, hw: 0.38, hl: 0.41 }; // the opening in the planks: room for the man at the gun, whichever way he turns
 export const RECOVERY = {
   bergepz4: { ...IV, name: 'Bergepanzer IV', nt: { z: HATCH.z, gun: 'mg34' }, sk: null, vmax: 38, crew: { auto: true, radio: true },
     hull(k) {
       const { both, box, add, cylX, cylY, cylZ, WOOD, PAINT, METAL, DARK } = k, F = 1.225; const { Z, Y } = k;
       fenders(k, 176, 1, 1.45, 182, 638, [[Z(140), Y(210)], [Z(148), Y(194)], [Z(164), Y(181)], [Z(182), Y(176)]], [[Z(660), Y(182)], [Z(682), Y(200)]]); visor(k, 0.5, 1.42, 0.5); { const f = k.front(-0.6, 1.42); k.ball(f.c, f.n, 0.13, 0.42); }
       // planks over the turret ring: thirteen boards in an iron hoop, straps, the hatch standing open
-      { const R = 0.91, c = [0, z(387)], n = 13, w = 2 * R / n, H = HATCH, hw = 0.31, hl = 0.33; k.lathe([[R + 0.05, 0], [R + 0.05, 0.05], [R + 0.01, 0.055], [R + 0.01, 0]], c[0], T, c[1], METAL, 'y', 48);
+      { const R = 0.91, c = [0, z(387)], n = 13, w = 2 * R / n, H = HATCH, hw = H.hw, hl = H.hl; k.lathe([[R + 0.05, 0], [R + 0.05, 0.05], [R + 0.01, 0.055], [R + 0.01, 0]], c[0], T, c[1], METAL, 'y', 48);
         for (let i = 0; i < n; i++) { const dz = -R + (i + 0.5) * w, l = Math.sqrt(Math.max(0.01, R * R - Math.max(Math.abs(dz - w / 2), Math.abs(dz + w / 2)) ** 2)), zz = c[1] + dz, y = T + 0.024 + (i * 7 % 3) * 0.002; const open = Math.abs(zz - H.z) < hl; for (const [a, b] of open ? [[-l, H.x - hw], [H.x + hw, l]] : [[-l, l]]) if (b - a > 0.02) { add(box(b - a, 0.045, w - 0.008, (a + b) / 2, y, zz, WOOD)); for (const e of [a + 0.05, b - 0.05]) add(cylY(0.009, 0.006, e, y + 0.025, zz, DARK, 6)); } }
-        for (const X of [0.36, -0.82, 0.75]) { const l = Math.sqrt(R * R - X * X) - 0.03; add(box(0.05, 0.012, 2 * l, X, T + 0.054, c[1], METAL)); } add(box(2 * hw, 0.01, 2 * hl, H.x, T - 0.5, H.z, DARK)); // straps, the dark below the hatch
+        for (const X of [0.36, -0.82, 0.75]) { const l = Math.sqrt(R * R - X * X) - 0.03; add(box(0.05, 0.012, 2 * l, X, T + 0.054, c[1], METAL)); } // straps
         for (const s of [1, -1]) { add(box(0.03, 0.05, 2 * hl + 0.06, H.x + s * hw, T + 0.045, H.z, METAL), box(2 * hw, 0.05, 0.03, H.x, T + 0.045, H.z + s * hl, METAL)); k.local(H.x - 0.0 + s * hw, T + 0.06, H.z, 0, () => { const L = []; for (let i = 0; i < 3; i++) L.push([s * (0.05 + i * 0.105), 0.03]); for (const [dx, dy] of L) add(box(0.1, 0.035, 2 * hl - 0.04, dx + s * 0.06, dy, 0, WOOD)); for (const q of [-0.2, 0.2]) { add(box(0.32, 0.01, 0.04, s * 0.16, 0.052, q, METAL), cylZ(0.016, 0.09, s * 0.0, 0.03, q, METAL, 8)); } k.handle(V(s * 0.24, 0.05, -0.06), V(s * 0.24, 0.05, 0.06), V(0, 1, 0), 0.04, 0.008); }); } }
       // two hatches of the bow, brake covers and the row of spare links on the glacis
       both(s => { k.door(s * 0.61, T, z(249), 0.54, 0.46, s); k.lamp(s * 1.2, F + 0.17, z(190), 0.085); k.shackle(s * 0.86, Y(212), Z(160), 1); k.shackle(s * 0.86, Y(218), Z(646), -1); const q = k.on(s * 0.62, z(150)); if (q) k.local(q.c.x, q.c.y, q.c.z, 0, () => { k.door(0, 0, 0, 0.5, 0.36, 0); add(cylY(0.05, 0.03, 0.0, 0.05, 0, PAINT, 14)); }, q.n); const f = k.side(z(275), 1.42, s); k.plate(f.c, f.n, 0.24, 0.2, 0.035); k.plate(f.c.clone().addScaledVector(f.n, 0.035), f.n, 0.16, 0.03, 0.02, DARK); });

@@ -9,6 +9,7 @@ export const CHANGES = [
     "Senapan mesin di semua kendaraan bisa menembus pelat tipis: 18 mm untuk kaliber kecil, 27 mm untuk kaliber .50.",
     "Semua kendaraan berbelok lebih tajam, juga saat melaju cepat.",
     "Api tank rusak padam begitu kabel derek terkait, dan sepatbor depan Sd.Kfz. 9/1 sekarang menutup rodanya.",
+    "Palka tempat gunner berdiri di Bergepanzer IV, VAB, Humvee, dan Wiesel sekarang benar-benar berlubang sampai ke ruang dalam.",
     "Baru di Pengaturan: kamera bebas setelah keluar dari bidikan bisa dimatikan.",
   ] },
   { id: 226, title: "Roda musuh dan tim lebih ringan", items: [
