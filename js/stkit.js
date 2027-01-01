@@ -9,7 +9,7 @@ export const LEN = 1.44, RAD = 0.19; // the rocket (m)
 export function stAnchors(tu, o) {
   const p = PACK.sturmtiger, { Z, Y } = conv(p.px), f = packMap(tu, o), at = (x, y, z) => V(...f(x, y, z)), R = Y(54), T = Y(95);
   const door = at(-0.3, R, Z(152.7)), post = at(-1.2, R, Z(197)), deck = at(0, T, Z(210)).y, s0 = at(0, Y(65), 0), s1 = at(0, Y(91), 0), rz = y => f(0, y, p.tsurf.rear(0, y).c.z)[2], zr0 = rz(Y(65)), zr1 = rz(Y(91));
-  return { roof: door.y, door: { x: door.x, z: door.z, w: 0.6, l: 1.54 }, post: { x: post.x, z: post.z }, deck, rear: { y0: s1.y, y1: s0.y, z0: zr1, z1: zr0, w: 0.62 }, room: { x: 1.12, xl: 0.94, ys: at(0, Y(121), 0).y + 0.05, y0: door.y - 1.72, z0: at(0, 0, Z(189)).z, z1: at(0, 0, Z(108)).z }, reach: Math.hypot(door.x - post.x, door.z - post.z), rest: 0.06, over: Math.atan2(door.x - post.x, door.z - post.z), side: -1.5, gun: at(p.tur.gx, Y(p.tur.gun), 0) };
+  return { roof: door.y, door: { x: door.x, z: door.z, w: 0.72, l: 1.54 }, post: { x: post.x, z: post.z }, deck, rear: { y0: s1.y, y1: s0.y, z0: zr1, z1: zr0, w: 0.62 }, room: { x: 1.12, xl: 0.94, ys: at(0, Y(121), 0).y + 0.05, y0: door.y - 1.72, z0: at(0, 0, Z(189)).z, z1: at(0, 0, Z(108)).z }, reach: Math.hypot(door.x - post.x, door.z - post.z), rest: 0.06, over: Math.atan2(door.x - post.x, door.z - post.z), side: -1.5, gun: at(p.tur.gx, Y(p.tur.gun), 0) };
 }
 export function stKit(Q, tu, o) {
   const { boxM, cylX, cylY, cylZ, paint, PAINT, DARK, METAL, WOOD } = Q, A = stAnchors(tu, o), G = {}, IN = [0.24, 0.24, 0.2], D = A.door, E = A.rear, M = A.room;
