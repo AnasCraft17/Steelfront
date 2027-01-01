@@ -24,6 +24,7 @@ import { FX } from './fx.js';
 import { manned, coveredBy } from './relief.js';
 import { Audio, VROLE } from './audio.js';
 import { Recovery } from './recovery.js';
+import { AutoGunner } from './autogun.js';
 import { RecoPanel } from './recopanel.js';
 import { Rescue } from './rescue.js';
 import { Tank, prepareModelB, AMMO, AMMO_ORDER, CAMOS, PAINT_PATTERNS, PAINT_PALETTES, S as MS, wrap, splitRack, RACK_READY, RACK_HULL, HULL_STAGE1, collideTanks } from './tank.js';
@@ -207,7 +208,7 @@ class Game {
     this.hudEdit = new HudEditor(this.input); this.recoPanel = new RecoPanel(this);
     this.coop = new Coop(this);
     this.parts = new LooseParts(this); this.casings = new Casings(this);
-    this.support = new Support(this); this.recovery = new Recovery(this);
+    this.support = new Support(this); this.recovery = new Recovery(this); this.autoGun = new AutoGunner(this);
     this.hud = new HUD(this); this.hud.buildMinimap(this.terrain);
     this.hitCam = new HitCam(this);
     this.coarse = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
@@ -342,6 +343,7 @@ class Game {
     bindRange('sSens', 'sens'); bindRange('sBtn', 'btnScale', () => this.input.layoutButtons());
     bindRange('sVol', 'vol', () => this.audio.setVolumes()); bindRange('sMus', 'music', () => this.audio.setVolumes());
     $('chkInvert').checked = CFG.invert; $('chkInvert').onchange = e => { CFG.invert = e.target.checked; save(); };
+    $('chkFree').checked = CFG.freeAim !== false; $('chkFree').onchange = e => { CFG.freeAim = e.target.checked; save(); if (!CFG.freeAim) this.endLook(); };
     $('selGear').value = CFG.gearMode; $('selGear').onchange = e => { CFG.gearMode = e.target.value; save(); if (this.player) this.player.manual = CFG.gearMode === 'manual'; this.input.setGearButtons(CFG.gearMode === 'manual'); };
     for (const id of ['selLang', 'mainLang']) { const el = $(id); el.setAttribute('translate', 'no'); el.innerHTML = LANGS.map(([k, n]) => `<option value="${k}">${n}</option>`).join(''); el.value = CFG.lang; el.onchange = () => { setLang(el.value, true); $('selLang').value = $('mainLang').value = CFG.lang; this.showNotes && this.showNotes(); }; }
     $('selVoice').value = String(CFG.voice ?? 1); $('selVoice').onchange = e => { CFG.voice = +e.target.value; save(); this.audio.resume(); this.audio.voice('ack'); };
@@ -1093,6 +1095,7 @@ class Game {
         case 'rkt': if (P.g2) { fire2(P); break; } if (P.ln) P.lnFire(P.ln.aim || this.aimPoint); break;
         case 'reload': if (P.M.noGun) break; P.manualReload(); this.msg('Isi ulang: ' + AMMO[P.selAmmo].name, 1.5); break;
         case 'engine': P.toggleEngine(); break;
+        case 'autogun': CFG.autoGun = CFG.autoGun === false; save(); this.msg(CFG.autoGun ? 'Gunner otomatis aktif: membidik dan menembak sendiri' : 'Gunner otomatis mati', 2); break;
         case 'tow': this.recovery.towKey(P); break; case 'grab': this.recovery.hookKey(P); break;
         case 'blade': if (P.rc && P.rc.A.blade && P.alive) { P.rc.bladeWant = !P.rc.bladeWant; this.audio.sfx('metal_fall', null, { vol: 0.16, rate: 0.8, own: true }); } break;
         case 'spade': if (P.rc) { this.recovery.toggleCrane(P); break; } if (!P.spade && !P.sp || !P.alive) break; { const dn = P.toggleSpade(); if (typeof dn === 'string') { this.msg(dn, 2.5); break; } this.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.2, own: true }); this.msg(P.sp ? dn ? 'Memasang meriam: sasis keluar ke samping' : 'Mengemas meriam: sasis kembali' : dn ? 'Kaki penahan turun · kendaraan tidak bisa jalan' : 'Kaki penahan naik', 2); } break;
@@ -1127,8 +1130,9 @@ class Game {
     const inv = CFG.invert ? -1 : 1;
     this.camYaw -= (a.dx * k + I.aimRate.x * dt * 1.6 * CFG.sens * zf);
     this.camPitch -= (a.dy * k + I.aimRate.y * dt * 1.0 * CFG.sens * zf) * inv;
-    const minP = this.view === 'third' ? -1.45 : -0.6; // third person: down until the camera looks almost straight down; sight: past the gun's lowest depression
-    this.camPitch = THREE.MathUtils.clamp(this.camPitch, minP, this.view === 'third' ? 0.7 : 0.5);
+    const E = P.M.elev || [0, 0], hi = !P.M.howitzer && !P.M.rocket && !P.M.mis && E[1] > 45 ? E[1] * Math.PI / 180 : 0; // (a machine gun or anti-aircraft gun that goes high: the camera follows it up)
+    const minP = this.view === 'third' ? -1.45 : Math.min(-0.6, E[0] * Math.PI / 180 - 0.1); // third person: down until the camera looks almost straight down; sight: past the gun's lowest depression
+    this.camPitch = THREE.MathUtils.clamp(this.camPitch, minP, Math.max(this.view === 'third' ? 0.7 : 0.5, hi));
     if (this.support.lock) this.support.follow(dt, Math.hypot(a.dx, a.dy) + Math.hypot(I.aimRate.x, I.aimRate.y) * dt * 120);
   }
   // free camera (third person): the camera turns round the vehicle while the gun keeps the direction it was laid in;
@@ -1177,10 +1181,12 @@ class Game {
     }
     if (v === 'third' && (this.view === 'gunner' || this.view === 'commander')) { this.camPitch = 0.05; }
     if (v === 'free') { this.freePos = this.camera.position.clone(); }
-    if (lay && !P.M.noGun) { this.aimCam(P, lay.T); this.look = { ...lay, yaw: this.camYaw, pitch: this.camPitch }; this.msg('Meriam tetap di bidikan terakhir · BEBAS untuk melepas', 2.5); }
+    const keep = CFG.freeAim !== false; // (off: the camera looks at the last aim point too, but the gun follows it from there on)
+    if (lay && !P.M.noGun && !keep) this.aimCam(P, lay.T);
+    else if (lay && !P.M.noGun) { this.aimCam(P, lay.T); this.look = { ...lay, yaw: this.camYaw, pitch: this.camPitch }; this.msg('Meriam tetap di bidikan terakhir · BEBAS untuk melepas', 2.5); }
     this.view = v; this.zoom = v === 'gunner' ? 3 : 1;
     // out of the artillery sight: the launcher or howitzer stays laid on the target (free camera) until FREE is pressed
-    if (typeof held === 'number' && v === 'third') { this.look = { P, yaw: this.camYaw, pitch: this.camPitch, aimYaw: P.aimYaw, aimPitch: held, T: this.artyT.clone(), hold: true, drvT: 0 }; P.indirect = true; P.deployWant = !P.M.rocket; this.msg((P.M.rocket ? 'Roket' : 'Meriam') + ' tetap mengarah ke target · BEBAS untuk melepas', 2.5); }
+    if (typeof held === 'number' && v === 'third' && keep) { this.look = { P, yaw: this.camYaw, pitch: this.camPitch, aimYaw: P.aimYaw, aimPitch: held, T: this.artyT.clone(), hold: true, drvT: 0 }; P.indirect = true; P.deployWant = !P.M.rocket; this.msg((P.M.rocket ? 'Roket' : 'Meriam') + ' tetap mengarah ke target · BEBAS untuk melepas', 2.5); }
     this.audio.setInterior(v === 'gunner' || v === 'driver' || v === 'loader' || v === 'commander');
   }
   // ---- artillery: the target area seen from above (an observation drone), the howitzer laid on the point in the middle
@@ -1262,14 +1268,14 @@ class Game {
     if (riding(this, dt)) { misCamera(this, dt); P.root.visible = true; this.sightLook(''); this.gunPointScreen = this.mgPointScreen = null; return; }
     if (v === 'third') {
       const pivot = P.turret.getWorldPosition(new THREE.Vector3()); pivot.y += 2.2;
-      const back = dir.clone().multiplyScalar(-this.camDist);
+      const hp = Math.min(this.camPitch, 0.7), back = new THREE.Vector3(Math.sin(this.camYaw) * Math.cos(hp), Math.sin(hp), Math.cos(this.camYaw) * Math.cos(hp)).multiplyScalar(-this.camDist); // (looking up at the sky it stays behind the vehicle, not under it)
       const pos = pivot.clone().add(back); pos.y += 1.2;
       // in and beside a building one can drive into, the camera stays on this side of its walls and under its roof
       const MB = this.world.mb; if (MB && MB.halls.length) { const u = pos.clone().sub(pivot), L = u.length(); u.divideScalar(L); const t = Math.max(2.2, MB.clearWay(pivot, u, L, 0.35, rayAABB)); this.camWay = Math.min(t, (this.camWay ?? t) + dt * 14); if (this.camWay < L) pos.copy(pivot).addScaledVector(u, this.camWay); }
       const gy = this.world.groundAt(pos.x, pos.z, pos.y) + 0.8; if (pos.y < gy) pos.y = gy;
       cam.position.copy(pos);
       // look so that the aim point sits at aimScreenY (slightly above centre)
-      cam.lookAt(pivot.clone().addScaledVector(dir, 40));
+      cam.lookAt(pivot.clone().addScaledVector(dir, 40 + Math.max(0, this.camPitch - 0.7) * 1500));
       if (cam.fov !== 60) { cam.fov = 60; cam.updateProjectionMatrix(); }
       cam.updateMatrixWorld();
       const L = this.look; if (L && L.sight && !P.M.rocket) this.holdLay(dt, P, L); else if (L) { P.aimYaw = L.aimYaw; P.aimPitch = L.aimPitch;
@@ -1812,6 +1818,7 @@ class Game {
     if (simDt > 0) {
       if (this.cycle && this.running) { this.hour += simDt / 60 * 0.5; this.setTimeThrottled(); }
       for (const ai of this.ais) ai.update(simDt);
+      if (this.running) this.autoGun.update(simDt);
       // physics sub-steps
       const steps = Math.max(1, Math.ceil(simDt / (1 / 60))); const h = simDt / steps;
       for (let s = 0; s < steps; s++) { this.midStep = s < steps - 1; for (const t of this.tanks) if (!t.puppet) t.update(h); this.tankCollisions(); }

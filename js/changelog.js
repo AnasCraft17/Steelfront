@@ -3,6 +3,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 227, title: "Gunner kendaraan derek dan belok lebih tajam", items: [
+    "Saat derek terpasang atau menarik tank rusak, gunner membidik dan menembak musuh sendiri. Tahan tombol tembak untuk mengambil alih, atau matikan dengan tombol Gunner otomatis.",
+    "Senapan mesin di dudukan terbuka kini bisa menembak hampir tegak ke atas dan jauh ke bawah, dan tidak lagi menembus badan gunner.",
+    "Senapan mesin di semua kendaraan bisa menembus pelat tipis: 18 mm untuk kaliber kecil, 27 mm untuk kaliber .50.",
+    "Semua kendaraan berbelok lebih tajam, juga saat melaju cepat.",
+    "Api tank rusak padam begitu kabel derek terkait, dan sepatbor depan Sd.Kfz. 9/1 sekarang menutup rodanya.",
+    "Baru di Pengaturan: kamera bebas setelah keluar dari bidikan bisa dimatikan.",
+  ] },
   { id: 226, title: "Roda musuh dan tim lebih ringan", items: [
     "Roda kendaraan musuh dan tim sekarang digambar lebih sederhana, dengan bentuk dan warna yang sama. Hanya kendaraan Anda sendiri yang rodanya detail penuh.",
     "Dalam pertempuran 10 lawan 10, beban gambar turun sekitar seperempat.",

@@ -294,6 +294,8 @@ export class FX {
     const f = { obj, local: local.clone(), t: 0, ttl, kind: 'fire', scale };
     this.fires.push(f); return f;
   }
+  // everything that burns on a vehicle goes out (the smoke already in the air drifts away)
+  douse(root) { let n = 0; for (const f of this.fires) { if (f.kind !== 'fire' || !f.obj) continue; let o = f.obj; while (o && o !== root) o = o.parent; if (o) { f.ttl = 0; n++; } } return n; }
   tracer(color = 0xffaa55, len = 14, w = 1) {
     const m = new THREE.Mesh(this.tracerGeo, new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2.5), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
     m.scale.set(w, w, len); this.scene.add(m); return m;

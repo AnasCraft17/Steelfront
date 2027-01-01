@@ -265,7 +265,7 @@ export const WHEELED = {
   vab: { name: 'Renault VAB 6x6', px: { s: 39.5, c: 117.5, g: 337 }, L: 5.85, w: 1.69, drive: 'wheel', eng: 'man220', trans: 'auto6', vmax: 92, crew: { auto: true, radio: false }, engZ: 2.6,
     run: { n: 3, D: 1.22, tw: 0.36, susp: 'torsion', steerAx: 2, halfLen: 0.6, tt: 'ndt', tr: 'split', ax: [63, 119, 179] },
     arm: { hull: { uf: 14, lf: 12, side: 9, roof: 7, floor: 12, rear: 9 } },
-    nt: { gun: 'hb50', L: 90, x: -0.5, y: 2.6, z: 1.5, r: 0.38, geo: shieldMg, man: [0, -0.52, 1.18, 0.3], mass: 0.14, seats: { driver: [0.5, 1.95], commander: [0.55, -0.6], gunner: [-0.5, 1.3], ammoRack: [-0.6, -1.6], engine: [0.42, 0.7] } },
+    nt: { gun: 'hb50', L: 90, x: -0.5, y: 2.6, z: 1.5, r: 0.38, geo: shieldMg, man: [0, -0.62, 1.18, 0.3], mass: 0.14, seats: { driver: [0.5, 1.95], commander: [0.55, -0.6], gunner: [-0.5, 1.3], ammoRack: [-0.6, -1.6], engine: [0.42, 0.7] } },
     sec: [[2.5, 0.6, 288, 1.02, 284, 1.05, 280.5, 0.96, 276.5], [28, 0.6, 309, 1.18, 292, 1.23, 281, 1.06, 263], [35, 0.62, 314, 1.18, 297, 1.24, 281, 1.03, 256], [37, 0.62, 314, 0.85, 286, 1.24, 281, 1.0, 254], [42, 0.62, 314, 0.85, 286, 1.24, 281, 0.98, 251], [224, 0.62, 313, 0.85, 286, 1.24, 281, 0.98, 251], [230, 0.62, 304, 1.0, 288, 1.23, 281, 0.97, 251.5], [232.5, 0.62, 298, 1.0, 288, 1.21, 281, 0.96, 252.5]],
     hull(k) { const { Z, Y, both, add, box, PAINT, METAL, DARK, GLASS } = k;
       both(s => { // windscreens, side windows and doors of the cab, lamps, trim vane, mirrors

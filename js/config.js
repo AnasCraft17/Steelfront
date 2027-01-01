@@ -36,6 +36,8 @@ const defaults = () => ({
   preset: guessPreset(),
   gfx: { ...PRESETS[guessPreset()] },
   sens: 1, btnScale: 1, mute: 0, hudV: 0, invert: false, gearMode: 'auto',
+  freeAim: true, // out of the sight the gun stays on the last aim point and the camera turns freely (false: the gun follows the camera again at once)
+  autoGun: true, // recovery vehicles: with the crane up or a wreck in tow the gunner aims and fires by himself (autogun.js)
   lang: 'id', // id / en / ru (i18n.js)
   vol: 0.8, music: 0.4, bgm: 1, intro: 1, voice: 1, radio: 1, cmdDir: 1, realistic: 0, // realistic: no enemies on the minimap; the commander talks you onto them
   // radio: the crew sounds over a military radio set (band-limited, clipped, hiss, squelch)

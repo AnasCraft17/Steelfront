@@ -98,7 +98,9 @@ Object.assign(BOOM, { h170: { ...HW, fx: 3.7, area: 2.05, pow: 2.5, near: 34, re
   h203: { ...HW, fx: 4.4, area: 2.35, pow: 3.1, near: 40, reach: 31, shock: 21, crew: 240, ex: 18.5, exP: 1800, snd: 2.2 } });
 BOOM.h600 = { ...HW, fx: 6.5, area: 3.4, pow: 5, near: 62, reach: 48, shock: 32, crew: 420, ex: 28, exP: 3600, snd: 2.8 }; // Karl-Gerät: 2.2 t
 BOOM.g40 = { fx: 0.3, area: 1, pow: 1, near: 5, reach: 1.6, shock: 0, crew: 0, ex: 1.2, exP: 40, snd: 0.35 }; // a 40 mm grenade
-export const HMG = 1.6; // the half-tracks' .50 cal against the coaxial 7.62 mm: ~22 mm of plate at short range
+// what a vehicle's machine gun goes through at the muzzle [mm of plate, square on]: armour-piercing ball of 7.62 / 7.92 mm, of the .50 cal; an automatic cannon has its own figure
+const TURN = 1.35; // wheels and half-tracks turn this much tighter than the angle of their front wheels alone would (easier to handle on a phone)
+export const MGPEN = { rifle: 18, heavy: 27 }, mgPen = M => !M || !M.mgun ? MGPEN.rifle : M.rap ? M.rap.pen : M.reco ? MGPEN.rifle : MGPEN.heavy;
 export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31, BOOM.h170, BOOM.h175, BOOM.h203, BOOM.h600, BOOM.g40]; // as sent over the network (number + 1)
 export const rocketSig = M => M.rk ? M.rk.sig : ROCKET_SIG;
 const MX = new THREE.Matrix4(); export const ERECT = [7, 4.5]; // seconds to raise the Scud, and to lay it down
@@ -1173,7 +1175,7 @@ export class Tank {
     const B = this.M.trackX * 2 * S, Lc = 4.6 * S, dv0 = this.M.drive || 'track';
     const skid = dv0 === 'track' ? 1 : dv0 === 'half' ? 0.35 : 0; // wheels steer by turning, not by skidding
     const vMean0 = (this.vL + this.vR) * 0.5;
-    const maxDiff = B * 1.2 / (1 + Math.abs(vMean0) / 11) * (this.M.pivot !== undefined && dv0 === 'track' ? 0.5 + 0.5 * this.M.pivot : 1);
+    const maxDiff = B * 1.45 / (1 + Math.abs(vMean0) / 17) * (this.M.pivot !== undefined && dv0 === 'track' ? 0.5 + 0.5 * this.M.pivot : 1);
     const mut = 0.42 * surf.mu / (1 + Math.abs(this.v) / 14);
     const Fs = mut * W * Lc / 4 / B * skid; // Bekker turning resistance, as an equivalent track force
     const diff = this.vL - this.vR;
@@ -1233,12 +1235,12 @@ export class Tank {
       // right and the tail goes right, so the nose swings left (a tank's nose follows the stick instead)
       let vm = (this.vL + this.vR) * 0.5; const av = Math.abs(vm), SG = this.M.steering, wb = (this.M.wb || 3) * S;
       // what the tyres hold sideways: less on soft ground, and less while they brake or pull hard (one grip for both)
-      const hold = (dv0 === 'wheel' ? 0.52 * mu0 : 0.42 * surf.mu) * G, used = Math.min(0.8, Math.abs(this.accel || 0) / (surf.mu * G * 0.85)), gl = this.airborne ? 0 : hold * Math.sqrt(1 - used * used);
+      const hold = (dv0 === 'wheel' ? 0.7 * mu0 : 0.6 * surf.mu) * G, used = Math.min(0.8, Math.abs(this.accel || 0) / (surf.mu * G * 0.85)), gl = this.airborne ? 0 : hold * Math.sqrt(1 - used * used);
       // the steering wheel is turned, it does not jump: slower on a heavy vehicle, and it comes back by itself as it rolls.
       // At speed the driver turns no further than a little past what the tyres can hold
-      const lock = Math.min(0.6, Math.atan(1.25 * hold * wb * (1 + (av / 26) ** 2) / (vm * vm + 0.01))), want = steer * lock, a0 = this.steerAng || 0, rate = THREE.MathUtils.clamp(1.3 - m / 60000, 0.6, 1.2) * (Math.abs(want) < Math.abs(a0) || want * a0 < 0 ? 1.3 + Math.min(0.7, av * 0.06) : 1);
+      const lock = Math.min(0.6, Math.atan(1.25 * hold * wb / TURN * (1 + (av / 34) ** 2) / (vm * vm + 0.01))), want = steer * lock, a0 = this.steerAng || 0, rate = THREE.MathUtils.clamp(1.3 - m / 60000, 0.6, 1.2) * (Math.abs(want) < Math.abs(a0) || want * a0 < 0 ? 1.3 + Math.min(0.7, av * 0.06) : 1);
       const ang = this.steerAng = a0 + THREE.MathUtils.clamp(want - a0, -rate * dt, rate * dt);
-      let yr = av > 0.05 ? vm * Math.tan(ang) * (SG ? SG.turn : 1 / wb) * turnMul(this) / (1 + (av / 26) ** 2) : 0; // (steering: axles set in the workshop; the tyres' slip angles widen a fast bend)
+      let yr = av > 0.05 ? vm * Math.tan(ang) * (SG ? SG.turn : 1 / wb) * TURN * turnMul(this) / (1 + (av / 34) ** 2) : 0; // (steering: axles set in the workshop; the tyres' slip angles widen a fast bend)
       const over = Math.abs(yr * vm) / Math.max(0.3, gl) - 1; this.over = Math.max(0, Math.min(1.5, over));
       if (over > 0) { yr /= 1 + over; this.slip = Math.max(this.slip, Math.min(1, over)); this.vs -= Math.sign(yr * vm) * Math.min(1, over) * hold * 0.55 * dt; } // past the grip: it runs wide and slides outward
       { const ay = Math.abs(yr * vm), drag = (0.13 * ay * ay / Math.max(0.5, hold) + this.over * 1.2) * dt; vm -= Math.sign(vm) * Math.min(av, drag); } // the front tyres scrub speed off in a bend
@@ -1251,7 +1253,7 @@ export class Tank {
     this.v = (this.vL + this.vR) * 0.5;
     this.accel = (this.v - prevV) / dt;
     this.yawRate = (this.vL - this.vR) / B;
-    const ac = this.v * this.yawRate, grip = skid < 1 ? 1e9 : surf.mu * G * 0.42; this.drift = skid < 1 && !this.airborne ? Math.min(1, this.over || 0) : 0; // (tyres: above)
+    const ac = this.v * this.yawRate, grip = skid < 1 ? 1e9 : surf.mu * G * 0.6; this.drift = skid < 1 && !this.airborne ? Math.min(1, this.over || 0) : 0; // (tyres: above)
     if (!this.airborne && Math.abs(ac) > grip) { // understeer + sideways slide, more on mud / grass
       const ex = Math.abs(ac) - grip; this.drift = ex / grip;
       this.vs -= Math.sign(ac) * ex * 0.9 * dt; this.yawRate *= 1 - Math.min(0.5, this.drift * 0.35);
@@ -1613,7 +1615,7 @@ export class Tank {
     const skip = new Set(); this.turret.traverse(o => skip.add(o)); if (this.tl) this.tl.g.traverse(o => skip.add(o)); if (this.bed) this.bed.root.traverse(o => skip.add(o)); // (the travel lock gives way)
     const key = (x, z) => Math.round(x / G) + ',' + Math.round(z / G);
     this.body.traverse(o => {
-      if (!o.isMesh || skip.has(o) || !o.visible || o.material.transparent || o.userData.batch || o.userData.spot && o.userData.spot.cab) return;
+      if (!o.isMesh || o.isSkinnedMesh || skip.has(o) || !o.visible || o.material.transparent || o.userData.batch || o.userData.spot && o.userData.spot.cab) return;
       const pos = o.geometry.attributes.position, idx = o.geometry.index, M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
       const n = idx ? idx.count : pos.count;
       for (let t = 0; t < n; t += 3) {
@@ -1627,6 +1629,7 @@ export class Tank {
         }
       }
     });
+    for (const k in this.M.crewAt || {}) { const c = this.M.crewAt[k], Z = c.p; if (c.part !== 'hull' || !['driver', 'sit'].includes(c.pose)) continue; for (let x = -0.12; x <= 0.13; x += 0.12) for (let z = -0.12; z <= 0.13; z += 0.12) { const kk = key(Z[0] + x, Z[2] + z); hm.set(kk, Math.max(hm.get(kk) ?? -9, Z[1] + 1.0 * (c.s || 1))); } } // (the heads of the men who sit in the open; their own geometry is not in its pose here)
     const tp = this.M.turretPivot.clone().multiplyScalar(S), off = this.M.gunPivot.clone().sub(this.M.turretPivot).multiplyScalar(S);
     let len = this.M.muzzle.clone().sub(this.M.gunPivot).length() * S;
     // the gun's own thickness along its length (muzzle brake, sleeve): how far it reaches down and to the sides of its axis
@@ -2180,8 +2183,8 @@ export class Tank {
         const m = this.modules.barrel, was = m.hp; this.game.fx.sparks(point, 5, h.nW); this.damageModule('barrel', hmg ? 1.7 * rapK : 0.9 + Math.random() * 0.4, report);
         report.result = 'MG'; report.mgTrack = was > 0 && (Math.floor(was / 25) !== Math.floor(m.hp / 25) || m.hp <= 0); return { stop: true, point, report, silent: !report.mgTrack };
       }
-      if (hmg && pl.type !== 'ext') { // (a skirt or a plate that it pierces: on to what is behind)
-        if (proj.pen > eff) { if (pl.type === 'main') { this.game.fx.sparks(point, 5, h.nW); this.pierceMG(point, dir, proj.pen - eff, report, rapK); report.result = 'Tembus'; const T = this.game.clock || performance.now() / 1000; report.mgTrack = T - (this._mgPen || -9) > 0.8; if (report.mgTrack) this._mgPen = T; return { stop: true, point, report, silent: !report.mgTrack }; }
+      if (A.kind === 'MG' && pl.type !== 'ext') { // (a skirt or a plate that it pierces: on to what is behind)
+        if (proj.pen > eff) { if (pl.type === 'main') { this.game.fx.sparks(point, 5, h.nW); this.pierceMG(point, dir, proj.pen - eff, report, hmg ? rapK : 0.6); report.result = 'Tembus'; const T = this.game.clock || performance.now() / 1000; report.mgTrack = T - (this._mgPen || -9) > 0.8; if (report.mgTrack) this._mgPen = T; return { stop: true, point, report, silent: !report.mgTrack }; }
           proj.pen -= eff; t0 = h.t + 0.05; continue; } }
       if (A.kind === 'MG') { this.game.fx.sparks(point, 4, h.nW); if (hmg && pl.type === 'ext' && pl.module && pl.module !== 'optics') this.damageModule(pl.module, 1.5 * rapK, report); if (pl.type === 'ext' && pl.module === 'optics') this.damageModule('optics', 1.5 * rapK, report); report.result = 'Peluru MG memantul'; return { stop: true, point, report, silent: true }; }
       if (A.kind === 'HE' && pl.type !== 'main') { // detonation on external parts / skirts
@@ -2298,7 +2301,7 @@ export class Tank {
     for (const M of this.M.modules) { const mod = this.modules[M.id]; if (mod.hp <= 0) continue; const B = this.moduleBox(M); if (!B) continue;
       const inv = this.frames[M.part].matrixWorld.clone().invert(); lo.copy(point).applyMatrix4(inv); ld.copy(point).add(dir).applyMatrix4(inv).sub(lo); const sc = ld.length(); ld.divideScalar(sc);
       const r = rayAABB(lo, ld, B.min[0], B.min[1], B.min[2], B.max[0], B.max[1], B.max[2], 4 * sc); if (r) hits.push({ t: r.t, id: M.id }); }
-    hits.sort((a, b) => a.t - b.t); for (let i = 0; i < Math.min(2, hits.length); i++) this.damageModule(hits[i].id, this.isCrew(hits[i].id) ? 999 : (14 + Math.min(8, left * 0.6)) * (rapK > 1 ? 1.8 : 1) * (i ? 0.5 : 1), report); // (a man it strikes is dead)
+    hits.sort((a, b) => a.t - b.t); for (let i = 0; i < Math.min(2, hits.length); i++) this.damageModule(hits[i].id, this.isCrew(hits[i].id) ? 999 : (14 + Math.min(8, left * 0.6)) * (rapK > 1 ? 1.8 : rapK < 1 ? 0.6 : 1) * (i ? 0.5 : 1), report); // (a man it strikes is dead)
   }
   penetrate(proj, A, point, dir, residual, report, weak = false) {
     // the penetrator / jet continues and fragments (spall) spray into the interior

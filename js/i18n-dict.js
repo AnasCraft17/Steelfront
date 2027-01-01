@@ -2046,4 +2046,11 @@ export const DICT = [
   ["Roda kendaraan lain", "Wheels of other vehicles", "Колёса других машин"],
   ["Sederhana (ringan)", "Simple (light)", "Простые (легче)"],
   ["Detail penuh", "Full detail", "Полная детализация"],
+  ["Model fender roda: kendaraan ini memakai sepatbor bawaannya sendiri.", "Wheel fender style: this vehicle uses its own mudguards.", "Крылья колёс: у этой машины свои собственные крылья."],
+  ["Kamera bebas setelah keluar dari bidikan", "Free camera after leaving the sight", "Свободная камера после выхода из прицела"],
+  ["Gunner otomatis", "Auto gunner", "Автострелок"],
+  ["Gunner menembak musuh", "Gunner is engaging an enemy", "Стрелок ведёт огонь по врагу"],
+  ["Gunner otomatis aktif: membidik dan menembak sendiri", "Auto gunner on: aims and fires by himself", "Автострелок включён: сам целится и стреляет"],
+  ["Gunner otomatis mati", "Auto gunner off", "Автострелок выключен"],
+  ["Penetrasi senapan mesin", "Machine gun penetration", "Пробитие пулемёта"],
 ];

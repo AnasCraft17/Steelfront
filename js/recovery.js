@@ -145,9 +145,11 @@ export class Recovery {
     const q = this.target(t); if (!q) return this.say(t, `Tidak ada tank rusak dalam ${TOW.reach} m di belakang`, 2.5); this.hitch(t, q.o, q.s, q.d); this.say(t, `Kabel terkait: ${q.o.enemyKind || q.o.M.name || 'tank'} · ${(q.o.mass / 1000).toFixed(0)} t`, 2.5);
   }
   hitch(t, o, s, d) { const H = this.homeOf(); t.rc.tow = { t: o, far: !H || Math.hypot(H.x - o.pos.x, H.z - o.pos.z) > TOW.base, end: s, L: d ?? this.end(o, s).distanceTo(this.stern(t)), run: 0, state: 'reel' }; this.g.audio.clank && this.g.audio.clank(o.root.position, 0.7); }
+  douse(o) { o.fire = null; if (this.g.fx.douse && this.g.fx.douse(o.root)) this.g.fx.dust(V(o.pos.x, o.y + 2, o.pos.z), [0.9, 0.9, 0.9], 20, 3, 3, 4); }
   release(t) { const r = t.rc; if (!r.tow) return; const o = r.tow.t; r.tow = null; if (!r.net) t.towF = 0; o.towed = null; }
   tow(t, dt) {
     const r = t.rc, w = r.tow; t.towF = 0; if (!w) return; const o = w.t; if (!t.alive || !this.g.tanks.includes(o) || (o.alive && o.team !== t.team)) return this.release(t); o.towed = t;
+    if (!w.cold) { w.cold = true; this.douse(o); } // (nobody hauls a burning tank away)
     const H = this.stern(t), E = this.end(o, w.end), d = V().subVectors(H, E); d.y = 0; const l = d.length() || 1e-3; d.divideScalar(l);
     if (!r.net && w.state === 'reel') { if (Math.abs(t.v) < 2.5) w.L = Math.max(TOW.gap, Math.min(w.L, l + 0.1) - TOW.winch * clamp(r.A.pull * 1000 / o.mass, 0.2, 1.5) * dt); r.spin += dt * 3; if (w.L <= TOW.gap) { w.state = 'tow'; this.say(t, 'Tank rusak siap ditarik ke markas', 2.5); } }
     const over = l - w.L; if (over > 0 && !o.puppet) { if (over > TOW.snap * Math.sqrt((r.A.pull || 20) / 20)) { if (!r.net) { this.release(t); this.say(t, 'Kabel putus! Kaitkan lagi', 2.5); } return; }

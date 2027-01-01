@@ -9,7 +9,7 @@ const roll = (id, on) => { surf = on; const t = make(id); go(t, 12, 1, 0); retur
 for (const id of ['anoa', 'g6']) {
   const t = roll(id, 1), v0 = t.v; let jump = 0, a0 = t.steerAng; go(t, 3, 1, 1, false, q => { jump = Math.max(jump, Math.abs(q.steerAng - a0)); a0 = q.steerAng; });
   const lat = Math.abs(t.yawRate * t.v); ok(jump * D < 3, `${id}: the wheels turn, they do not jump (${(jump * D).toFixed(2)} deg a frame)`);
-  ok(lat > 3 && lat < 5.6, `${id}: ${(v0 * 3.6).toFixed(0)} km/h, full lock: ${lat.toFixed(1)} m/s2 sideways`); { const v = t.v, q = roll(id, 1); go(q, 3, 1, 0); ok(v < q.v - 0.8, `${id}: the bend costs speed: ${(v * 3.6).toFixed(0)} km/h, straight on ${(q.v * 3.6).toFixed(0)}`); done(q); }
+  ok(lat > 4 && lat < 7.3, `${id}: ${(v0 * 3.6).toFixed(0)} km/h, full lock: ${lat.toFixed(1)} m/s2 sideways`); { const v = t.v, q = roll(id, 1); go(q, 3, 1, 0); ok(v < q.v - 0.8, `${id}: the bend costs speed: ${(v * 3.6).toFixed(0)} km/h, straight on ${(q.v * 3.6).toFixed(0)}`); done(q); }
   ok(Math.abs(t.roll) * D > 0.8 && Math.abs(t.roll) * D < 9, `${id}: leans ${(Math.abs(t.roll) * D).toFixed(1)} deg out of the bend`);
   go(t, 1.5, 1, 0); ok(Math.abs(t.steerAng) < 0.005 && Math.abs(t.yawRate) < 0.03, `${id}: straight again after letting go`); done(t);
   const hard = b => { const q = roll(id, 1); go(q, 1, b ? 0 : 0.6, 1, b); const r = Math.abs(q.yawRate * q.v); done(q); return r; }, free = hard(false), br = hard(true); ok(br < free, `${id}: braking hard leaves less grip for the bend (${br.toFixed(1)} against ${free.toFixed(1)} m/s2)`);

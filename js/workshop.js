@@ -3,14 +3,14 @@
 import { BASE_CAP, BASE_PULL, BLADES, RECO, RECO_LIM, recoOpt } from './recokit.js';
 import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
-import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, isCas, ARMOR_MATS, PRESETS, LIMITS, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET, OWNED, bpSlot, plainM1, QUADS, quadFits } from './builder.js';
+import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, isCas, ARMOR_MATS, PRESETS, LIMITS, ownWings, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET, OWNED, bpSlot, plainM1, QUADS, quadFits } from './builder.js';
 import { OWN_T } from './ww2.js';
 import { CLASSES, classOf, classOfBp, classTabs } from './classes.js';
 import { setIcon } from './icons.js';
 import { has as hasTank } from './tech.js';
 import { quadOf, quadMaxTw } from './o279.js';
 import { GUNS, gunOf, openOnly } from './design.js';
-import { AMMO } from './tank.js';
+import { AMMO, mgPen } from './tank.js';
 import { askConfirm } from './confirm.js';
 
 const $ = id => document.getElementById(id);
@@ -302,7 +302,7 @@ export class Workshop {
         ${d !== 'wheel' && bp.run.lay === 'bogie' ? this.bogieSize(bp) : this.slider('run.D', d === 'wheel' ? 'Diameter ban' : 'Diameter roda jalan', ' m')}${d === 'wheel' && bp.run.n >= 3 ? this.toggle('run.mid', 'Roda tengah baja (bisa diangkat)') : ''}${this.slider('run.tw', d === 'wheel' ? 'Lebar ban' : 'Lebar rantai', ' m', d === 'wheel' ? '' : 'lebih lebar = tekanan tanah lebih kecil')}
         ${d === 'wheel' ? this.gapSlider(bp) + this.slider('run.side', 'Jarak samping (roda keluar)', ' m', `lebar jejak kiri–kanan ${(bp.hull.W + 0.08 + bp.run.tw + 2 * (bp.run.side || 0)).toFixed(2)} m · lebih lebar = lebih stabil, tidak mudah terguling`) : ''}${d === 'half' ? this.frontSliders(bp) : ''}${this.sideBody(bp)}${d !== 'track' ? this.steerBody(bp) : ''}${d !== 'wheel' ? this.trackSliders(bp) : ''}${d !== 'wheel' ? this.rollerSliders(bp) : ''}
         ${d !== 'track' ? this.chips('run.tt', TREADS, 'Pola tapak ban', bp.run.tt || 'std') + this.chips('run.ts', SIDEWALLS, 'Dinding samping ban', bp.run.ts || 'std') + this.chips('run.tr', RIMS, 'Model velg', bp.run.tr || 'disc') + '<p class="note">Model ban dan velg hanya mengubah tampilan; cengkeraman dan berat tetap sama.</p>' : ''}
-        ${d !== 'track' ? this.chips('run.fender', FENDERS, 'Model fender roda') : ''}${d === 'wheel' ? this.chips('run.kit', SIDEKITS, 'Detail samping di sekitar roda (panel, pintu, kisi, lampu)') : ''}
+        ${d === 'track' ? '' : ownWings(bp) ? '<p class="note">Model fender roda: kendaraan ini memakai sepatbor bawaannya sendiri.</p>' : this.chips('run.fender', FENDERS, 'Model fender roda')}${d === 'wheel' ? this.chips('run.kit', SIDEKITS, 'Detail samping di sekitar roda (panel, pintu, kisi, lampu)') : ''}
         ${d === 'wheel' ? '<p class="note">Kendaraan roda memakai suspensi koil independen (atau hidropneumatik).</p>' + this.chips('run.susp', { coil: SUSP.coil, hydro: SUSP.hydro }, 'Suspensi') : this.chips('run.susp', Object.fromEntries(Object.entries(SUSP).filter(([k]) => k !== 'coil')), 'Suspensi')}
         <p class="note">${esc(SUSP[bp.run.susp].note)} Frekuensi ${SUSP[bp.run.susp].f} Hz, travel +${Math.round(SUSP[bp.run.susp].bump * 100)}/−${Math.round(SUSP[bp.run.susp].droop * 100)} cm.</p>
         ${d !== 'track' ? '<p class="note">Roda membelok seperti mobil (tidak bisa berputar di tempat), cepat di jalan, lebih mudah selip & amblas di lumpur.</p>' : ''}`;
@@ -569,6 +569,7 @@ export class Workshop {
       ['Kecepatan maks', `${Math.round(top)} km/j maju · ${Math.round(-Math.min(...T.GEARS) * 3.6)} km/j mundur · ${T.GEARS.length - 1 - T.NI} gigi`],
       ['Tekanan tanah', bp.drive === 'wheel' ? '— (ban)' : `${Math.round(st.groundP)} kPa`],
       ['Meriam', `${esc(st.gunName)} · ${ke} ${Math.round(st.v.APFSDS)} m/s`], ['Penetrasi ' + ke, `${ap} mm (moncong) · ${ap1k} mm (1 km)`],
+      ['Penetrasi senapan mesin', `${mgPen({ mgun: gunOf(bp.gun.id).mg, rap: gunOf(bp.gun.id).rap, reco: bp.reco })} mm (moncong)`],
       ['HEAT / HE', `${Math.round(600 * st.penMul.HEAT)} mm / ledakan ${f1(st.blastMul)}x`],
       ['Isi ulang', `${f1(st.reload)} s${bp.crew.auto ? ' (autoloader)' : ''}`], ['Putar turret', isCas(bp.tur.type) ? '±12° (kasemat)' : `${st.addRk && st.addRk.lim ? `±${Math.round(st.addRk.lim * 180 / Math.PI)}° · ` : ''}${Math.round(st.trav)}°/s`],
       ['Armor depan (garis pandang)', `lambung ${st.losHull} mm · turret ${st.losTur} mm`],

@@ -29,10 +29,10 @@ export function tools(q) {
 // where the machine gun stands: a pedestal in the troop compartment (M3), the ring over the front right seat (M3A1), or the rail
 // round the compartment (M2). r: how far ahead of its axis the gun sits
 export function mgPlace(cab, D, tz, F) {
-  if (cab === 'bergepz4') return { kind: 'hatch', x: HATCH.x, z: tz, y: D + 0.56, r: HATCH.r }; if (cab === 'sdkfz9') return { kind: 'hatch', x: 0, z: F - 3.7, y: D + 1.48, r: 0.36 }; // a ring: over the hatch in the planks; between cab and crane
+  if (cab === 'bergepz4') return { kind: 'hatch', x: HATCH.x, z: tz, y: D + 0.56, r: HATCH.r }; if (cab === 'sdkfz9') return { kind: 'hatch', x: 0, z: F - 3.7, y: D + 1.78, r: 0.36 }; // a ring: over the hatch in the planks; between cab and crane
   if (cab === 'm3a1') return { kind: 'ring', x: -0.44, z: F - 2.5, y: D + 1.44, r: 0.4 };
-  if (cab === 'm2') return { kind: 'rail', x: 0, z: F - 3.0, y: D + 1.16, r: 0.1 };
-  return { kind: 'post', x: 0, z: tz, y: D + 1.26, r: 0 };
+  if (cab === 'm2') return { kind: 'rail', x: 0, z: F - 3.0, y: D + 1.56, r: 0.1 };
+  return { kind: 'post', x: 0, z: tz, y: D + 1.56, r: 0 };
 }
 // c: { kind, D (floor), yb, L, FW (front wheel), wing ([z, y] over the wheel), swp (sheet along a path), t (armour), plates, rear (track's end) }
 export function halfBody(q, c) {
