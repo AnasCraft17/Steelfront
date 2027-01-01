@@ -27,6 +27,7 @@ import { E100 } from './pack-e100.js';
 import { HARIMAU } from './pack-harimau.js';
 import { LOEWE } from './pack-loewe.js';
 import { SCUD } from './pack-scud.js';
+import { BEREG } from './pack-bereg.js';
 export { PACK_WHEELS, packDisc, packEnd } from './packkit.js';
 const lerp = (a, b, u) => a + (b - a) * u, R3 = v => Math.round(v * 1000) / 1000;
 
@@ -52,7 +53,7 @@ function gearOf(p, G) {
 }
 const hullOf = (id, p, wheel) => ({ L: p.L, W: p.w, H: R3(p.yt - p.yb), clr: R3(p.yb), nose: 0.5, rnose: 0.5, ufA: 30, lfA: 30, urA: 10, lrA: 30, sideA: 0, spon: !wheel && !!p.spon, mat: 'rha', t: p.arm.hull, skirt: p.sk ? p.sk.t : 0, engFront: false, cab: id });
 export const PACK = {}, PACK_T = {}, PACK_PRESETS = {};
-for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...GERMAN3, ...GERMAN4, ...ALLIED, ...ALLIED2, ...SHERMANS, ...ALLIED3, ...RECOVERY, ...WHEELED, ...HALFTRACKS, ...GUNCARRIERS, ...RADIO, ...COLDWAR, ...IFVS, ...TRACKED, ...CARS, ...LIGHT, ...AIRDEF, ...E100, ...HARIMAU, ...LOEWE, ...SCUD, ...TANDEM })) {
+for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...GERMAN3, ...GERMAN4, ...ALLIED, ...ALLIED2, ...SHERMANS, ...ALLIED3, ...RECOVERY, ...WHEELED, ...HALFTRACKS, ...GUNCARRIERS, ...RADIO, ...COLDWAR, ...IFVS, ...TRACKED, ...CARS, ...LIGHT, ...AIRDEF, ...E100, ...HARIMAU, ...LOEWE, ...SCUD, ...BEREG, ...TANDEM })) {
   p.id = id; const px = p.px, { Z, Y } = conv(px), S = hullSec(px, p.sec), wheel = p.drive === 'wheel', sh = p.sq ? p.sq[0] : v => v, st = p.sq ? p.sq[1] : v => v; p.hs = S; p.surf = surface(S); p.hq = p.sq ? S.map(q => ({ ...q, p: q.p.map(([x, y]) => [x, sh(y)]) })) : S; // (sq: heights as drawn, for the hull and the turret, where the fittings are given in the real ones)
   const ys = p.hq.flatMap(q => q.p.map(v => v[1])); p.yb = Math.min(...ys); p.yt = Math.max(...ys); p.W = p.w; p.E = p.w / 2 + 0.04 + (wheel ? p.run.tw : p.gear.tw);
   if (wheel && p.run.ax) { p.run = { kit: 'none', fender: 'none', ...p.run, az: p.run.ax.map(a => Math.round(Z(a) / p.L * 1e4) / 1e4) }; delete p.run.ax; } const run = wheel ? p.run : gearOf(p, p.gear);
@@ -89,6 +90,8 @@ export function packEmplace(Q, id) { const p = PACK[id]; return p.emplace.parts(
 // the parts of a bed that folds down (foldbed.js): { name: { geo round its hinge, p: the hinge, metres } }, in the present place
 // a carrier's own rear spade, drawn folded up: its parts in the hull's frame, its hinge and how far it turns down
 export function packSpade(Q, id, h, E) { const p = PACK[id], f = packPlace(id, h, E), k = kitOf(Q, p, p.surf), r = p.spade(k); return { g: mapGeo(k.o, f), at: f(...r.at), down: r.down }; }
+// the legs of jacks that come down when the vehicle stands (tank.js): their parts drawn up, and how far they drop
+export function packJacks(Q, id, h, E) { const p = PACK[id], f = packPlace(id, h, E), k = kitOf(Q, p, p.surf), y = p.jacks(k); return { g: mapGeo(k.o, f), drop: f(0, y, 0)[1] }; }
 export function packFold(Q, id, h, E) { const p = PACK[id], m = hullMap(p, h, E), f = (x, y, z) => [x * m.kx, m.dy + (y - m.y0) * m.ky, z * m.kz], P = p.fold(kitOf(Q, p, p.surf)), free = k => k === 'foot' || k === 'screw' || k === 'hinge'; for (const k in P) { const v = P[k]; if (k === 'hinge') mapGeo(v.geo, f); if (free(k)) continue; mapGeo(v.geo, f); v.p = f(...v.p); if (v.l) { v.l *= m.kz; v.drop *= m.ky; } for (const g of v.geo) g.translate(-v.p[0], -v.p[1], -v.p[2]); } return P; }
 // the gun in the hull that moves by itself (gun2.js): what turns, what tips with the barrel, what runs back; and its two axes, in the present place
 export function packGun2(Q, id, h, E) {

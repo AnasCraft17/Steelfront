@@ -16,7 +16,7 @@ const N = {
   sdkfz9: [2, 9, 'bufla', 400, 2000, 'Jerman'], bergepz4: [3, 9, 'sdkfz9', 500, 2500, 'Jerman'], karl: [4, 9, 'bergepz4', 2000, 10000, 'Jerman'],
   laffly80: [1, 31, 'm3ht', 200, 1000, 'Prancis'], lvk181: [2, 31, 'laffly80', 350, 1800, 'Swedia'], eland90: [3, 31, 'lvk181', 800, 4000, 'Afrika Selatan'],
   jgpze100a: [5, 33, 'jagdtiger', 2300, 11500, 'Jerman'], jgpze100b: [6, 33, 'jgpze100a', 2300, 11500, 'Jerman'], jgpze100: [7, 33, 'jgpze100b', 2600, 13000, 'Jerman'],
-  strela10: [2, 32, 'brdm2', 1000, 5000, 'Uni Soviet'], scud: [3, 32, 'strela10', 3000, 15000, 'Uni Soviet'],
+  strela10: [2, 32, 'brdm2', 1000, 5000, 'Uni Soviet'], scud: [3, 32, 'strela10', 3000, 15000, 'Uni Soviet'], bereg: [4, 32, 'scud', 2600, 13000, 'Uni Soviet'],
   m1025: [4, 16, 'lav25', 600, 3000, 'Amerika Serikat'],
   charb1: [1, 29, 'm3ht', 450, 2300, 'Prancis'], type74: [3, 30, 'm4a1', 1400, 7000, 'Jepang'], lav25: [3, 16, 'staghound', 900, 4500, 'Amerika Serikat'], ac100: [3, 28, 'saladin', 700, 3500, 'Modern'],
   isu152: [2, 27, 'su100', 1100, 5500, 'Uni Soviet'], isu152bl: [3, 27, 'isu152', 1500, 7500, 'Uni Soviet'], brdm2: [1, 27, 't34', 350, 1800, 'Uni Soviet'], saladin: [2, 28, 'humber', 600, 3000, 'Britania Raya'],

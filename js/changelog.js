@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 222, title: "A-222 Bereg, meriam penjaga pantai", items: [
+    "A-222 Bereg: truk meriam delapan roda Uni Soviet, hampir 44 ton dengan panjang sekitar 12 m. Bentuknya mengikuti blueprint, lengkap dengan kabin di kiri dan rumah pembangkit listrik.",
+    "Meriam 130 mm diisi otomatis: siap menembak lagi dalam 6 detik. Peluru HE dan asap, bisa ditembakkan lurus atau melengkung sampai 50 derajat.",
+    "Turretnya berputar penuh. Empat kaki penahan turun ke tanah saat menembak, naik lagi sebelum jalan, dan laras rebah di saluran tengah.",
+  ] },
   { id: 221, title: "9P117 Scud-B, rudal setinggi rumah", items: [
     "9P117 Scud-B: truk peluncur delapan roda Uni Soviet dengan rudal balistik R-17 sepanjang 11 m. Ada di pohon tank Uni Soviet setelah Strela-10.",
     "Berhenti sebentar dan kru menegakkan rudal dalam 7 detik. Dongkrak turun, penjepit terbuka, lalu rudal meluncur tegak. Untuk jalan lagi, rudal direbahkan dulu.",

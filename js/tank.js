@@ -950,7 +950,7 @@ export class Tank {
     setupLift(this); // the EBR's steel wheels
     this.deploy = 0; this.deployWant = this.spadeMan = this.spadeOff = this.down = false; this.artyAim = null;
     if (model.parts.spade) { const P = model.parts.spade; this.spade = new THREE.Group(); this.spade.position.copy(P.pivot); this.body.add(this.spade); mk('spade', this.spade).position.copy(P.pivot).negate(); this.spadeDown = P.down; }
-    if (model.parts.jacks) { this.jacks = mk('jacks', this.body); this.jackDrop = model.parts.jacks.drop; }
+    if (model.parts.jacks) { this.jacks = mk('jacks', this.body); this.jackDrop = model.parts.jacks.drop; if (!(this.M.mis && this.M.mis.vert)) { this.spade = this.jacks; this.spadeDown = 0; } } // (Bereg: its four jacks take the place of a spade)
     // the barrel's travel lock on the front plate: up 1 = it holds the barrel, 0 = folded down
     if (model.parts.tlock) { const P = model.parts.tlock, g = new THREE.Group(), c = new THREE.Group(); g.position.copy(P.pivot); this.body.add(g); mk('tlock', g).position.copy(P.pivot).negate(); c.position.copy(P.hinge).sub(P.pivot); g.add(c); mk('tlcap', c).position.copy(P.hinge).negate(); this.tl = { g, c, down: P.down, on: true, up: 1, still: 0, fire: 0, ref: null }; }
     // turret & gun
@@ -1480,7 +1480,7 @@ export class Tank {
   }
   sync() {
     if (!this.gunSet) { this.gunSet = true; if (this.depressionAt(this.turretYaw) > this.gunElev) this.restGun(); } // clear of the cab from the very first picture on
-    if (this.spade) { const u = this.deploy, e = u * u * (3 - 2 * u); this.spade.rotation.x = this.spadeDown * e; }
+    if (this.spade) { const u = this.deploy, e = u * u * (3 - 2 * u); if (this.spade === this.jacks) this.jacks.position.y = -this.jackDrop * e; else this.spade.rotation.x = this.spadeDown * e; }
     this.root.position.set(this.pos.x, this.y, this.pos.z);
     this.root.rotation.set(0, this.yaw, 0);
     const HA = this.M.hullAim ? this.gunElev : 0; // (Strv 103: the gun is fixed, the suspension tips the whole hull)
@@ -1656,7 +1656,7 @@ export class Tank {
       }
       raw.push(Math.min(lim, maxE));
     }
-    return raw.map((v, i) => Math.max(v, raw[(i + 1) % NA], raw[(i + NA - 1) % NA])); // (the edges of the cab between two bearings)
+    return raw.map((v, i) => !i && this.M.slot ? v : Math.max(v, raw[(i + 1) % NA], raw[(i + NA - 1) % NA])); // (the edges of the cab between two bearings. slot: straight ahead the barrel lies down in its channel)
   }
   // a workshop gun's muzzle velocity multiplier for a round (the fire control / sight / AI lead must use it)
   vMul(type) { if (type === 'MG' && this.M.rap && this.M.rap.gren) return this.M.rap.gren / AMMO.MG.v0; const DS = this.M.design && this.M.design.stats; return (DS && type && DS.vMul[type]) || 1; }
