@@ -296,8 +296,8 @@ export class HUD {
   ammoWord() { const P = this.g.player; return P.M.mgun || P.M.mis || P.M.rocket && P.M.design ? P.M.design.stats.g.short : P.M.noGun ? P.M.addRk.short : { APFSDS: 'AP', HEAT: 'HEAT', HE: 'HE', SMOKE: 'Asap' }[P.loaded || P.loading || P.selAmmo]; }
   // state of the gun and the chance of going through, two lines
   gunState(c, x, y, r, ready) {
-    const P = this.g.player, u = uiScale() * r, I = this.aimInfo(), left = Math.max(0, P.reloadT || 0), dead = P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0; if (!P.alive) return;
-    const t = dead ? 'Meriam rusak' : ready ? 'Siap' : P.loaded || !P.loading ? P.loaded ? 'Tunggu' : 'Amunisi habis' : left.toFixed(1) + ' dtk'; if (!P.M.mgun && !P.M.noGun) this.say(c, t, x, y, Math.max(12 * r, 17 * u), dead ? '#ff6a4a' : ready ? '#c9e08a' : '#f2b84b', 'left', 700);
+    const P = this.g.player, u = uiScale() * r, I = this.aimInfo(), left = Math.max(0, P.reloadT || 0), dead = P.modules.barrel.hp <= 0 || P.modules.breech.hp <= 0, lie = P.M.mis && P.M.mis.vert && P.loaded && P.deploy < 1; if (!P.alive) return; if (lie) ready = false;
+    const t = dead ? 'Meriam rusak' : lie ? P.deploy > 0 ? P.down ? 'Ditegakkan' : 'Direbahkan' : 'Rudal rebah' : ready ? 'Siap' : P.loaded || !P.loading ? P.loaded ? 'Tunggu' : 'Amunisi habis' : left.toFixed(1) + ' dtk'; if (!P.M.mgun && !P.M.noGun) this.say(c, t, x, y, Math.max(12 * r, 17 * u), dead ? '#ff6a4a' : ready ? '#c9e08a' : '#f2b84b', 'left', 700);
     if (I.pen !== null) { const [w, col] = this.penWord(I.pen), z = Math.max(10.5 * r, 14 * u), y2 = y + Math.max(14 * r, 19 * u); this.say(c, 'Tembus: ', x, y2, z); this.say(c, w, x + c.measureText(tr('Tembus: ')).width, y2, z, col); }
   }
   // name and state over the tank in the sight, or the one the gun is locked on

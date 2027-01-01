@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 221, title: "9P117 Scud-B, rudal setinggi rumah", items: [
+    "9P117 Scud-B: truk peluncur delapan roda Uni Soviet dengan rudal balistik R-17 sepanjang 11 m. Ada di pohon tank Uni Soviet setelah Strela-10.",
+    "Berhenti sebentar dan kru menegakkan rudal dalam 7 detik. Dongkrak turun, penjepit terbuka, lalu rudal meluncur tegak. Untuk jalan lagi, rudal direbahkan dulu.",
+    "Rudal menukik sendiri ke titik yang dibidik. Geser layar saat kamera mengikutinya kalau mau mengemudikannya sendiri. Ledakannya sangat besar, isi ulang 45 detik, dan hanya ada sedikit rudal.",
+  ] },
   { id: 220, title: "Panzer VII Löwe, sang singa", items: [
     "Löwe: proyek tank berat Jerman sekitar 82 ton yang hanya sampai di atas kertas. Turret bundarnya ada di tengah lambung. Ada di pohon tank Jerman.",
     "Meriam 105 mm dengan laras 7,35 m: cepat dan menembus jauh. Isi ulangnya 12 detik, jadi pilih bidikan dengan sabar.",

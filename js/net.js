@@ -415,7 +415,7 @@ export class Coop {
       t.yaw = ang(t.yaw, n.yaw); t.turretYaw = ang(t.turretYaw, n.ty || 0);
       if (!Number.isFinite(t.pitch + t.roll + t.gunElev + t.turretYaw)) { t.pitch = t.roll = t.gunElev = t.turretYaw = 0; } // never let a bad pose poison the hit boxes
       t.pitch += ((n.pitch || 0) - t.pitch) * f; t.roll += ((n.roll || 0) - t.roll) * f; t.gunElev += ((n.ge || 0) - t.gunElev) * f;
-      if (t.sp) t.deploy = Math.max(0, Math.min(1, t.deploy + (t.deployWant ? dt / UP : -dt / DOWN))); else if (t.spade) t.deploy = Math.max(0, Math.min(1, t.deploy + (t.deployWant ? dt / 2.4 : -dt / 1.8)));
+      if (t.sp) t.deploy = Math.max(0, Math.min(1, t.deploy + (t.deployWant ? dt / UP : -dt / DOWN))); else if (t.M.mis && t.M.mis.vert) t.deploy = Math.max(0, Math.min(1, t.deploy + (t.deployWant ? dt / 7 : -dt / 4.5))); else if (t.spade) t.deploy = Math.max(0, Math.min(1, t.deploy + (t.deployWant ? dt / 2.4 : -dt / 1.8)));
       if (t.gunFx) t.gunFx(dt); // barrel recoil + bore smoke
       const dy = t.yaw0 === undefined ? 0 : Math.atan2(Math.sin(t.yaw - t.yaw0), Math.cos(t.yaw - t.yaw0)); t.yaw0 = t.yaw; t.yawRate += (Math.max(-2, Math.min(2, -dy / Math.max(dt, 1e-3))) - t.yawRate) * f; // (its tyres lean in a turn)
       if (t.lw) stepLift(t, dt); if (t.puppetWheels) t.puppetWheels(dt);

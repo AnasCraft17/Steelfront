@@ -69,6 +69,7 @@ export const ENGINES = {
   gm6046: { name: 'GM 6046 (2x diesel 6-71, 410 hp)', kW: 306, rpm: 2100, t: 1.6, type: 'diesel', note: 'Dua mesin diesel truk digabung, di M4A2 Sherman.' },
   spa15tb: { name: 'SPA 15TB M41 V8 (bensin, 145 hp)', kW: 108, rpm: 2400, t: 0.55, type: 'petrol', note: 'V8 11,9 L Semovente 90/53, mesinnya di depan meriam.' },
   gaa: { name: 'Ford GAA V8 (bensin, 500 hp)', kW: 373, rpm: 2600, t: 0.67, type: 'petrol', note: 'V8 18 L, M4A3 Sherman.' },
+  d12a: { name: 'D-12A-525A V12 (diesel, 525 hp)', kW: 386, rpm: 2000, t: 1.0, type: 'diesel', note: 'Diesel V12 38,9 L truk MAZ-543, turunan V-2.' },
   v2: { name: 'V-2-34 V12 (diesel, 500 hp)', kW: 368, rpm: 1800, t: 0.75, type: 'diesel', note: 'Diesel aluminium 38,9 L (T-34).' },
   v44: { name: 'V-44 V12 (diesel, 520 hp)', kW: 382, rpm: 1800, t: 0.78, type: 'diesel', note: 'Turunan V-2 yang dipasang melintang di T-44.' },
   v54: { name: 'V-54 V12 (diesel, 520 hp)', kW: 382, rpm: 2000, t: 0.9, type: 'diesel', note: 'Diesel melintang T-54, dikembangkan menjadi V-55.' },
@@ -338,7 +339,7 @@ export const plainM1 = bp => { const q = b => JSON.stringify({ ...sanitizeBP(b),
 export const newBlueprint = (id = 'mbt') => Object.assign(JSON.parse(JSON.stringify(PRESETS[id] || PRESETS.mbt)), { base: PRESETS[id] ? id : 'mbt' }); // base: the template it started from (Reset)
 
 // rocket and gun lorries fight from far behind the line: they start there, and the AI does not use them
-export const LORRIES = ['arty', 'katyusha', 'bm8', 'bm31', 'koksan', 'malka', 'm107', 'type99', 'karl', 'g6', 'grille17'], HALVES = ['m3ht', 'm3a1', 'm2ht'], FLEET = [...LORRIES, ...HALVES, 'bufla', 'sdkfz9', 'strv103'], NO_AI = [...FLEET, 'm1', 'sturmtiger', 'rheintochter', 'dkm44', 'sws', 'sdkfz250', 'wt128', 'sm149', 'sdkfz9flak', 'sdkfz72', 'sdkfz71', 'lefh39h', 'bergepz4', 'aml60', 'wiesel', 'sanca', 'kalajengking', 'anoa', 'vab'], OWNED = [...FLEET, 'm1', 'kv2', 't34', 'o279', 't62', 't72', 'leo2', ...Object.keys(PACK).filter(k => k !== 'g6' && k !== 'grille17')], /* (vehicles of the garage: each design is kept in a place of its own) */ bpSlot = id => ({ arty: 'bpArty', katyusha: 'bpKat', bm8: 'bpBm8', bm31: 'bpBm31' })[id] || (OWNED.includes(id) ? 'bp_' + id : 'bpOwn'), /* (half-tracks: the AI has no use for a vehicle with a machine gun only) */ isLorry = bp => !!bp && LORRIES.includes(bp.base);
+export const LORRIES = ['arty', 'katyusha', 'bm8', 'bm31', 'koksan', 'malka', 'm107', 'type99', 'karl', 'g6', 'grille17'], HALVES = ['m3ht', 'm3a1', 'm2ht'], FLEET = [...LORRIES, ...HALVES, 'bufla', 'sdkfz9', 'strv103'], NO_AI = [...FLEET, 'm1', 'sturmtiger', 'rheintochter', 'dkm44', 'sws', 'sdkfz250', 'wt128', 'sm149', 'sdkfz9flak', 'sdkfz72', 'sdkfz71', 'lefh39h', 'bergepz4', 'aml60', 'wiesel', 'sanca', 'kalajengking', 'anoa', 'vab', 'scud'], OWNED = [...FLEET, 'm1', 'kv2', 't34', 'o279', 't62', 't72', 'leo2', ...Object.keys(PACK).filter(k => k !== 'g6' && k !== 'grille17')], /* (vehicles of the garage: each design is kept in a place of its own) */ bpSlot = id => ({ arty: 'bpArty', katyusha: 'bpKat', bm8: 'bpBm8', bm31: 'bpBm31' })[id] || (OWNED.includes(id) ? 'bp_' + id : 'bpOwn'), /* (half-tracks: the AI has no use for a vehicle with a machine gun only) */ isLorry = bp => !!bp && LORRIES.includes(bp.base);
 
 // limits for the editor's sliders and for blueprints from old saves / other players
 export const TYRE_D = 1.85, liftable = bp => bp.drive === 'wheel' && !!bp.run.mid && bp.run.n >= 3; // the biggest tyre; steel wheels between the end axles that can be drawn up (liftwheels.js)
@@ -350,7 +351,7 @@ export const LIMITS = {
   'run.n': [2, 12, 1], 'run.D': [0.25, 1.5, 0.01], 'run.tw': [0.2, 1.15, 0.01], 'run.steerAx': [1, 2, 1], 'run.gap': [0, 4, 0.01], 'run.side': [0, 0.6, 0.01], 'run.halfLen': [0.4, 0.75, 0.01],
   vmax: [15, 120, 1],
   'tur.ring': [1.0, 2.6, 0.01], 'tur.W': [1.3, 4.0, 0.05], 'tur.Lf': [0.5, 2.65, 0.05], 'tur.Lr': [0.5, 3.2, 0.05], 'tur.H': [0.2, 1.9, 0.01],
-  'tur.fA': [0, 80, 1], 'tur.sA': [0, 45, 1], 'tur.rA': [0, 45, 1], 'tur.z': [-6, 6, 0.01], 'tur.bustle': [0, 1.6, 0.05],
+  'tur.fA': [0, 80, 1], 'tur.sA': [0, 45, 1], 'tur.rA': [0, 45, 1], 'tur.z': [-7, 6, 0.01], 'tur.bustle': [0, 1.6, 0.05],
   'tur.t.f': [5, 900, 1], 'tur.t.s': [5, 600, 1], 'tur.t.r': [5, 200, 1], 'tur.t.u': [5, 150, 1],
 };
 const getK = (o, k) => k.split('.').reduce((a, b) => a && a[b], o);
@@ -1401,6 +1402,7 @@ export function buildVehicle(bp0, opts = {}) {
     hullG.push(boat ? soften(trisGeo(tris, PAINT), pk ? pk.soft || 12 : 30) : trisGeo(tris, PAINT));
     plates.push(triPlate('hull', 'hull', tris, t => t.th, t => HULL_NAMES[t.cat] || 'Lambung', 'Lambung', { ceMul: hullCe }));
     for (const t of tris) mass.armour += t.area * t.th * AREAL * matK(h.mat);
+    if (pk && pk.pods) { const L = pk.pods(); plates.push(triPlate('pods', 'hull', L, () => h.t.side, () => 'Lambung', 'Lambung', { ceMul: hullCe })); for (const t of L) mass.armour += t.area * h.t.side * AREAL * matK(h.mat); } // (cabs and boxes standing on the body)
     hullTris = tris; if (m1H || boat) { shape.m1H = own1(secs); for (const t of tris) shape.m1H.ft[t.key] = Math.round(t.th); }
     // what the rest of the build needs from the hull: roof, nose and tail, the roof height along the hull
     yt = ys1; zN = zf; zR0 = zr; yn = (secs[0].p[0][1] + secs[0].p[3][1]) / 2; yr = (secs[secs.length - 1].p[0][1] + secs[secs.length - 1].p[3][1]) / 2;
@@ -2399,7 +2401,8 @@ export function buildVehicle(bp0, opts = {}) {
   parts.turret = { geos: [{ geo: toModel(holed(merge(turG.length ? turG : [oT && oT.open ? boxM(0.02, 0.02, 0.02, 0, ty0 - 0.1, tz, PAINT) : boxM(0.2, 0.2, 0.2, 0, ty0 + 0.2, tz, DARK)]), !casemate && !skT)), mat, mi: 0 }] };
   parts.mantlet = { geos: [{ geo: toModel(merge(mant)), mat, mi: 0 }] };
   parts.barrel = { geos: [{ geo: br.geo, mat, mi: 0 }] }; if (parts.hring) { parts.barrel.geos.push({ geo: parts.hring, mat, mi: 0 }); delete parts.hring; }
-  if (mis && mis.one) { const q = rocketGeo(mis.rk); q.translate(0, RHEIN_AT[0], RHEIN_AT[1]); q.rotateX(-mis.tilt); q.scale(K, K, K); parts.rocket = { geos: [{ geo: q, mat, mi: 0 }], pos: [V(gX, gy, pivZ).multiplyScalar(K)] }; } // the one rocket on its ramp
+  if (mis && mis.one) { const q = rocketGeo(mis.rk); q.translate(0, ...(mis.at || RHEIN_AT)); q.rotateX(-mis.tilt); q.scale(K, K, K); parts.rocket = { geos: [{ geo: q, mat, mi: 0 }], pos: [V(gX, gy, pivZ).multiplyScalar(K)] }; } // the one rocket on its ramp
+  if (MG && MG.jacks) { parts.jacks = { geos: [{ geo: toModel(merge(MG.jacks)), mat, mi: 0 }], drop: MG.drop * K }; MG.clamps.forEach((c, i) => { parts['clamp' + i] = { geos: [{ geo: toModel(merge(c.geo)), mat, mi: 0 }], pivot: c.p.clone().multiplyScalar(K), open: c.a, ax: c.ax }; }); } // (Scud-B: jacks and clamps move by themselves)
   if (rkt) { const q = rocketGeo(g.rk); q.scale(K, K, K); parts.rocket = { geos: [{ geo: q, mat, mi: 0 }], pos: br.pos }; }
   if (tlock) { const T = { pivot: tlock.pivot, hinge: tlock.hinge, down: tlock.down }; parts.tlock = { geos: [{ geo: toModel(merge(tlock.g)), mat, mi: 0 }], ...T }; parts.tlcap = { geos: [{ geo: toModel(merge(tlock.cap)), mat, mi: 0 }] }; }
   if (spade) parts.spade = { geos: [{ geo: toModel(merge(spade.g)), mat, mi: 0 }], pivot: spade.pivot, down: spade.down !== undefined ? spade.down : -(Math.PI - Math.acos(Math.min(1, (spade.y + 0.06) / spade.len))) }; // angle that puts its edge 6 cm into the ground

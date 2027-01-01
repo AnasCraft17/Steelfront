@@ -1,0 +1,20 @@
+// 9P117 Scud-B: weight, seats, standing it up and laying it down, no firing while it lies, lift-off straight up, the arc onto targets near and far,
+// what the warhead does. Run: node tests/t86_scud.mjs
+import { setup } from './harness.js';
+const { game, THREE } = await setup(), { Tank } = await import('../js/tank.js'), B = await import('../js/builder.js'), C = await import('../js/classes.js');
+let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log(c ? 'ok ' : 'BAD', m); }, V = (x, y, z) => new THREE.Vector3(x, y, z), D = Math.PI / 180;
+const bp = B.sanitizeBP(B.newBlueprint('scud')), M0 = B.builderModel(bp), s = M0.prof.design.stats; ok(s.massT > 34 && s.massT < 41, `weight ${s.massT.toFixed(1)} t (37.4 in the books)`); ok(C.classOf('scud') === 'modern', 'its class');
+game.world.groundAt = () => 10; game.world.T.surfaceAt = () => 1;
+const make = (id, x, z, team, player) => { const t = new Tank(game, B.builderModel(B.sanitizeBP(B.newBlueprint(id))), { yaw: 0, team, x, z, player }); t.y = 10; t.sync(); game.scene.add(t.root); game.tanks.push(t); return t; }, B0 = game.ballistics;
+game.tanks.length = 0; const t = make('scud', 400, 300, 0, true); game.player = t; const run = (n, f) => { for (let i = 0; i < n; i++) { f && f(i); t.update(1 / 60); } };
+ok(t.M.modules.filter(q => q.crew).length >= 3, 'crew of ' + t.M.modules.filter(q => q.crew).length); ok(t.jacks && t.clamps && t.clamps.length === 3 && t.rocketMesh, 'jacks, clamps, missile');
+t.loaded = 'HEAT'; ok(!t.fireMain() && t.loaded, 'lying: it does not fire'); run(60 * 9); ok(t.deploy === 1, 'stands up when the lorry stands');
+t.root.updateMatrixWorld(true); const up = V(0, 0, 1).transformDirection(t.rocketMesh.matrixWorld); ok(up.y > 0.999, `upright (${(Math.acos(Math.min(1, up.y)) / D).toFixed(1)} deg off)`);
+{ const y0 = t.turretYaw; t.aimYaw = 1; run(300); t.root.updateMatrixWorld(true); const u = V(0, 1, 0).transformDirection(t.rocketMesh.matrixWorld), a = V(0, 0, 1).transformDirection(t.rocketMesh.matrixWorld); ok(Math.abs(t.turretYaw - y0) > 0.5 && a.y > 0.999 && Math.abs(u.x) < 0.02, `the gunner looks aside (${(t.turretYaw / D).toFixed(0)} deg), the cradle stays`); t.aimYaw = 0; run(300); }
+// laid down again before it drives
+{ t.input.throttle = 1; run(30, () => { t.input.throttle = 1; }); ok(t.deploy < 1 && Math.abs(t.v) < 0.3, 'first it comes down'); let v = 0; run(60 * 50, () => { t.input.throttle = 1; t.input.brake = false; v = Math.max(v, t.v); }); ok(t.deploy === 0 && v * 3.6 > 45 && v * 3.6 < 68, `then it drives, ${(v * 3.6).toFixed(0)} km/h`); t.input.throttle = 0; t.input.brake = true; run(60 * 8); t.input.brake = false; run(60 * 9); ok(t.deploy === 1, 'and stands up once more'); }
+// fired for real
+for (const far of [120, 220, 400, 900]) { game.tanks.length = 1; t.pos.z = 300; t.sync(); B0.list.length = 0; const e = make('t54', t.pos.x, t.pos.z + far, 1, false); let hit = 0, top = 0, n = 0; t.loaded = 'HEAT'; t.reloadT = 0; const lay = () => { const m = t.muzzleWorld(V(0, 0, 0)), q = e.root.position; t.aimYaw = Math.atan2(q.x - m.x, q.z - m.z); t.aimPitch = Math.atan2(q.y + 1 - m.y, Math.hypot(q.x - m.x, q.z - m.z)); }; run(200, lay);
+  const keep = game.hitReport; game.hitReport = r => { hit++; keep && keep.call(game, r); }; const fired = t.fireMain(), p = B0.list[B0.list.length - 1]; const p0 = p && p.pos.clone(), d0 = p && p.vel.clone().normalize(); let end = null; for (; n < 60 * 35 && p && p.alive; n++) { lay(); game.step ? game.step(1 / 60) : 0; top = Math.max(top, p.pos.y - 10); end = p.pos.clone(); } game.hitReport = keep;
+  ok(fired && d0.y > 0.99 && p0.y < 13, `${far} m: leaves straight up from ${p0 && (p0.y - 10).toFixed(1)} m`); const miss = end ? Math.hypot(end.x - e.pos.x, end.z - e.pos.z) : 999; ok(miss < 9, `climbs to ${top.toFixed(0)} m, down after ${(n / 60).toFixed(1)} s, ${miss.toFixed(1)} m from the target`); ok(!e.alive, 'target destroyed'); ok(t.alive, 'its own launcher lives'); game.scene.remove(e.root); }
+console.log(bad ? 'FAILED ' + bad : 'ok scud'); process.exit(bad ? 1 : 0);

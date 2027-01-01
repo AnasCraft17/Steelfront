@@ -3,6 +3,7 @@
 import { gun2Update, refill2, setupGun2, short2 } from './gun2.js';
 import { setupReco } from './recovery.js';
 import { rheinRamp } from './rhein.js';
+import { scudPose } from './pack-scud.js';
 import { foldStep, poseFold, setupFold } from './foldbed.js';
 import { bendStep, setupCrewGear, setupEmplace, emplaceHeight, emplacePose, emplaceStep, parkLay, chassisOf, MEN, manBoxes, menOut, roomFor, rowOf } from './emplace.js';
 import { S as CFG } from './config.js';
@@ -100,6 +101,7 @@ BOOM.g40 = { fx: 0.3, area: 1, pow: 1, near: 5, reach: 1.6, shock: 0, crew: 0, e
 export const HMG = 1.6; // the half-tracks' .50 cal against the coaxial 7.62 mm: ~22 mm of plate at short range
 export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31, BOOM.h170, BOOM.h175, BOOM.h203, BOOM.h600, BOOM.g40]; // as sent over the network (number + 1)
 export const rocketSig = M => M.rk ? M.rk.sig : ROCKET_SIG;
+const MX = new THREE.Matrix4(); export const ERECT = [7, 4.5]; // seconds to raise the Scud, and to lay it down
 export const bigShell = t => t && t.M.rocket ? (t.M.rk && BOOM[t.M.rk.boom]) || HR : t && t.M.howitzer ? BOOM[t.M.boom] || HW : null; // which of the two a vehicle fires
 export const warhead = (t, type) => type === 'GREN' ? BOOM.g40 : type === 'RKT' ? (t && t.M.addRk && BOOM[t.M.addRk.rk.boom]) || HR : type === 'MG' ? null : t && t.M.mis ? BOOM[t.M.mis.boom] || null : bigShell(t);
 export const RIPPLE = 0.42; // seconds between two rockets of a salvo
@@ -948,6 +950,7 @@ export class Tank {
     setupLift(this); // the EBR's steel wheels
     this.deploy = 0; this.deployWant = this.spadeMan = this.spadeOff = this.down = false; this.artyAim = null;
     if (model.parts.spade) { const P = model.parts.spade; this.spade = new THREE.Group(); this.spade.position.copy(P.pivot); this.body.add(this.spade); mk('spade', this.spade).position.copy(P.pivot).negate(); this.spadeDown = P.down; }
+    if (model.parts.jacks) { this.jacks = mk('jacks', this.body); this.jackDrop = model.parts.jacks.drop; }
     // the barrel's travel lock on the front plate: up 1 = it holds the barrel, 0 = folded down
     if (model.parts.tlock) { const P = model.parts.tlock, g = new THREE.Group(), c = new THREE.Group(); g.position.copy(P.pivot); this.body.add(g); mk('tlock', g).position.copy(P.pivot).negate(); c.position.copy(P.hinge).sub(P.pivot); g.add(c); mk('tlcap', c).position.copy(P.hinge).negate(); this.tl = { g, c, down: P.down, on: true, up: 1, still: 0, fire: 0, ref: null }; }
     // turret & gun
@@ -962,6 +965,7 @@ export class Tank {
     if (model.parts.rocket) { const P = model.parts.rocket, q = P.geos[0], m = q.mat.clone(); this.mats.push({ m, mi: 8, base: q.mat.color.clone(), track: true });
       const I = this.rocketMesh = new THREE.InstancedMesh(q.geo, m, P.pos.length), X = new THREE.Matrix4(); P.pos.forEach((v, i) => I.setMatrixAt(P.pos.length - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; this.barrelRecoil.add(I); }
+    if (model.parts.clamp0) this.clamps = [0, 1, 2].map(i => { const P = model.parts['clamp' + i], g = new THREE.Group(); g.position.copy(P.pivot); g.userData.open = P.open; g.userData.ax = P.ax; this.mantletMesh.add(g); mk('clamp' + i, g).position.copy(P.pivot).negate(); return g; });
     this.gunElev = 0; setupRams(this, mk); setupReload(this, model, mk); setupST(this, model, mk); setupReco(this, model, mk); // ejection port, the howitzer's breech
     this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil, ...this.frames0 }; setupHatch(this, mk); setupCab(this, mk); if (this.sp) setupCrewGear(this, mk); this.crewV = new CrewView(this); putNumber(this, model);
     // a rocket launcher added to the tank: on the turret (turns with it) or on the hull (turns by itself), raised about its trunnions
@@ -993,7 +997,7 @@ export class Tank {
     const L = this.M.noGun ? { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } : { ...(opts.load || { APFSDS: 30, HEAT: 14, HE: 10, SMOKE: 6 }) };
     if (this.M.mis) { L.HEAT = this.M.mis.n; L.APFSDS = L.HE = L.SMOKE = 0; } // (a missile carrier: nothing else)
     if (this.M.howitzer) { this.howitzerLoad(L); }
-    const rk = this.M.howitzer ? { ready: { APFSDS: 0, HEAT: 0, HE: this.hLoad.HE, SMOKE: this.hLoad.SMOKE }, hull: { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } } : splitRack(L, opts.rack); this.ammo = rk.ready; this.hullAmmo = rk.hull; this.mgAmmo = 2400; this.xferT = 0;
+    const rk = this.M.howitzer ? { ready: { APFSDS: 0, HEAT: 0, HE: this.hLoad.HE, SMOKE: this.hLoad.SMOKE }, hull: { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } } : splitRack(L, opts.rack); this.ammo = rk.ready; this.hullAmmo = rk.hull; this.mgAmmo = this.M.mis && this.M.mis.vert ? 0 : 2400; this.xferT = 0;
     this.fullLoad = {}; for (const k of AMMO_ORDER) this.fullLoad[k] = (rk.ready[k] || 0) + (rk.hull[k] || 0); // what the base fills it up to
     // bought equipment brought into this battle (player only)
     const X = opts.extra || {};
@@ -1085,6 +1089,9 @@ export class Tank {
   deployUpdate(dt) {
     if (this.rc && this.rc.up > 0 && !this.rc.net) { this.input.throttle = this.input.steer = 0; this.input.brake = true; } // (the crane is up: it stands)
     if (this.sp) return emplaceStep(this, dt);
+    if (this.M.mis && this.M.mis.vert) { // Scud-B: standing a moment, the crew raises the missile; to drive on it must come down first
+      const I = this.input, go = Math.abs(I.throttle || 0) + Math.abs(I.steer || 0) > 0.05; this.stillT = go || Math.abs(this.v) > 0.3 || this.airborne ? 0 : (this.stillT || 0) + dt; const want = this.down = this.alive && !go && (this.stillT > 1.2 || this.deploy > 0);
+      if (this.alive) this.deploy = Math.min(1, Math.max(0, this.deploy + (want ? dt / ERECT[0] : -dt / ERECT[1]))); if (this.deploy > 0) { I.throttle = I.steer = 0; I.brake = true; } else if (!go && Math.abs(this.v) < 4) I.brake = true; return; } // (the parking brake: on a slope it would roll away and never stand up)
     if (!this.M.howitzer) return;
     const turn = this.artyTurn(dt); if (turn && !this.spade) this.deploy = 0;
     const want = this.down = (this.deployWant && !this.spadeOff || this.spadeMan) && this.alive && !turn, still = Math.abs(this.v) < 0.4 && !this.airborne;
@@ -1484,7 +1491,7 @@ export class Tank {
     // barrel stays steady in the world while the hull rumbles; without stabiliser it shakes with the hull
     this.gun.rotation.x = HA - this.gunElev - (this.stab ? (this.vib || 0) * Math.cos(this.turretYaw) : 0); if (this.ln && this.ln.rod) this.lnLink(); stepRams(this);
     layWheels(this); if (this.crewV) this.crewV.update(); // (after the gun: his hands go to its wheels and its breech)
-    this.barrelRecoil.position.z = -this.recoil; if (this.M.mis && this.M.mis.tilt) rheinRamp(this);
+    this.barrelRecoil.position.z = -this.recoil; if (this.M.mis && this.M.mis.tilt) { if (this.M.mis.vert) scudPose(this); else rheinRamp(this); }
     if (this.rocketMesh) this.rocketMesh.count = this.M.mis ? this.puppet ? this.lastShotT && performance.now() / 1000 - this.lastShotT < (this.M.reload || 6) ? 0 : 1 : this.loaded ? 1 : 0 : this.rails;
     if (this.sp) emplaceHeight(this);
     this.root.updateMatrix(); this.root.matrixWorld.copy(this.root.matrix); frameChain(this.root); if (this.sp) emplacePose(this); // the frames hits, guns and cameras work in; the meshes follow when they are drawn
@@ -1586,6 +1593,7 @@ export class Tank {
   // edge and can dip further, down to the mount's mechanical stop. Computed once per model from its geometry.
   depressionAt(yaw) {
     if (this.sp) return this.deploy > 0 ? -0.03 : 0; // (it lies in its cradle; set down, nothing is left under the barrel)
+    if (this.M.mis && this.M.mis.vert) return -0.17; // (the sight turns alone, the missile stands upright)
     if (this.M.hullAim) return -0.26; // (the gun does not move in the hull: nothing on it can be in the way)
     const tab = this.M._depr || (this.M._depr = this.buildDepression());
     const f = ((yaw / (Math.PI * 2)) % 1 + 1) % 1 * tab.length, i = Math.floor(f) % tab.length, u = f - Math.floor(f);
@@ -1905,7 +1913,7 @@ export class Tank {
     if (this.M.noGun) return this.lnFire(this.game.aimPoint);
     if (this.M.rocket) return this.fireRockets();
     if (this.sp && this.deploy < 1) { if (this.isPlayer && this.alive) this.game.msg(this.spadeMan ? 'Meriam sedang dipasang' : 'Turunkan meriam ke tanah dulu (tombol kaki penahan)', 2); return false; }
-    if (!this.canFire()) return false;
+    if (!this.canFire()) return false; if (this.M.mis && this.M.mis.vert && this.deploy < 1) { if (this.isPlayer) this.game.msg(this.deploy > 0 && this.down ? 'Rudal sedang ditegakkan' : 'Berhenti dulu: rudal harus ditegakkan', 1.6); return false; }
     if (this.tl && this.tl.up > 0.4 && this.alive) { this.lockOpen(); this.tl.fire = 2.5; if (this.isPlayer) this.game.msg('Penyangga laras dibuka', 1.2); return false; } // (the shot follows as soon as the gun is laid)
     const IS = this.indirect ? this.artyAim : null; if (this.indirect) { const w = this.artyWait(); if (w) { if (this.isPlayer) this.game.msg(w, 1.4); return false; } }
     const type = this.loaded; this.loaded = null;
@@ -1914,7 +1922,8 @@ export class Tank {
     let disp = 0.00025 + 0.0003 * Math.min(1, Math.abs(this.v) / 12) + 0.00025 * Math.min(1, Math.abs(this.turretRate || 0) / 0.7) + (this.stab ? 0 : 0.0012 * Math.min(1, Math.abs(this.v) / 4)) + (this.modules.barrel.hp < 50 ? 0.002 : 0) + (this.modules.turretDrive.hp <= 30 ? 0.0006 * Math.min(1, Math.abs(this.v) / 5) : 0);
     dir.x += (Math.random() - .5) * 2 * disp; dir.y += (Math.random() - .5) * 2 * disp; dir.z += (Math.random() - .5) * 2 * disp; dir.normalize();
     const DS = this.M.design && this.M.design.stats, vm = DS && DS.vMul[type] || 1; // a workshop gun: its own muzzle velocity / penetration / HE blast
-    if (this.M.mis && this.M.mis.tilt) { const f = Math.hypot(dir.x, dir.z), e = Math.atan2(dir.y, f) + this.M.mis.tilt + rheinRamp(this), c = Math.cos(e) / f; dir.set(dir.x * c, Math.sin(e), dir.z * c); } // (a ramp steeper than the sight: the rocket leaves along it and then turns down onto the line)
+    if (this.M.mis && this.M.mis.vert) { this.rocketMesh.updateWorldMatrix(true, false); this.rocketMesh.getMatrixAt(0, MX); mz.setFromMatrixPosition(MX.premultiply(this.rocketMesh.matrixWorld)); dir.set(0, 1, 0).transformDirection(this.body.matrixWorld); } // (stands on its table: straight up)
+    else if (this.M.mis && this.M.mis.tilt) { const f = Math.hypot(dir.x, dir.z), e = Math.atan2(dir.y, f) + this.M.mis.tilt + rheinRamp(this), c = Math.cos(e) / f; dir.set(dir.x * c, Math.sin(e), dir.z * c); } // (a ramp steeper than the sight: the rocket leaves along it and then turns down onto the line)
     const vel = dir.clone().multiplyScalar(A.v0 * vm).addScaledVector(this.forward, this.v);
     if (IS) { // chosen charge: small differences in muzzle velocity and in the lay scatter the rounds (artyScatter)
       const gs = () => (Math.random() + Math.random() + Math.random() - 1.5) * 2, right = new THREE.Vector3(dir.z, 0, -dir.x).normalize();
@@ -2030,7 +2039,7 @@ export class Tank {
   short(k) { return (this.fullLoad[k] || 0) - (this.ammo[k] || 0) - (this.hullAmmo[k] || 0) - (this.M.rocket ? k === 'HE' ? this.rails : 0 : this.loaded === k || this.loading === k ? 1 : 0); }
   resupply() {
     const k = this.short(this.selAmmo) > 0 ? this.selAmmo : AMMO_ORDER.reduce((a, b) => this.short(b) > (a ? this.short(a) : 0) ? b : a, null);
-    if (this.mgAmmo < 2400) this.mgAmmo = Math.min(2400, this.mgAmmo + 120);
+    if (this.mgAmmo < 2400 && !(this.M.mis && this.M.mis.vert)) this.mgAmmo = Math.min(2400, this.mgAmmo + 120);
     if (this.g2 && short2(this) > 0 && (!k || Math.random() < 0.3)) { refill2(this); return 'G2'; }
     if (!k || this.ln && this.ln.res < this.M.addRk.n && Math.random() < 0.5) { if (this.ln && this.ln.res < this.M.addRk.n) { this.ln.res++; return 'RKT'; } return null; }
     if (this.M.howitzer) this.ammo[k]++; else this.stowRound(k);
