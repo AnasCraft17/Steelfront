@@ -1,5 +1,8 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Tombol lebih transparan", "More transparent buttons", "Более прозрачные кнопки"],
+  ["Semua tombol di layar pertempuran, stik, dan tombol tembak sekarang jauh lebih tembus pandang, sehingga medan perang lebih terlihat. Ikon dan tulisannya tetap terang.", "All battle buttons, the stick and the fire button are now much more see-through, so you see more of the battlefield. Icons and labels stay bright.", "Все кнопки в бою, джойстик и кнопка огня стали гораздо прозрачнее, поле боя видно лучше. Значки и надписи остались яркими."],
+  ["Mau lebih tipis lagi? Buka Jeda, lalu HUD Kustom, dan geser opasitas Semua.", "Want them fainter still? Open Pause, then Custom HUD, and move the opacity slider for everything.", "Хотите ещё прозрачнее? Откройте паузу, затем «Свой HUD» и сдвиньте общий ползунок прозрачности."],
   ["Tutorial untuk pemain baru", "A tutorial for new players", "Обучение для новичков"],
   ["Tutorial di daftar mode: sebelas langkah singkat untuk belajar mengemudi, membidik, menembak, ganti peluru, memperbaiki rantai dan memadamkan api.", "Tutorial in the mode list: eleven short steps to learn driving, aiming, firing, changing rounds, repairing a track and putting out a fire.", "Обучение в списке режимов: одиннадцать коротких шагов о вождении, прицеливании, стрельбе, смене снарядов, ремонте гусеницы и тушении пожара."],
   ["Tombol yang harus ditekan menyala dan sasaran diberi tanda. Setiap langkah bisa dilewati.", "The button to press glows and the target is marked. Every step can be skipped.", "Нужная кнопка светится, цель отмечена. Любой шаг можно пропустить."],

@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 224, title: "Tombol lebih transparan", items: [
+    "Semua tombol di layar pertempuran, stik, dan tombol tembak sekarang jauh lebih tembus pandang, sehingga medan perang lebih terlihat. Ikon dan tulisannya tetap terang.",
+    "Mau lebih tipis lagi? Buka Jeda, lalu HUD Kustom, dan geser opasitas Semua.",
+  ] },
   { id: 223, title: "Tutorial untuk pemain baru", items: [
     "Tutorial di daftar mode: sebelas langkah singkat untuk belajar mengemudi, membidik, menembak, ganti peluru, memperbaiki rantai dan memadamkan api.",
     "Tombol yang harus ditekan menyala dan sasaran diberi tanda. Setiap langkah bisa dilewati.",
