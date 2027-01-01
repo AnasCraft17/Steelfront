@@ -155,8 +155,9 @@ export class HUD {
     this.statT -= dt;
     if (this.statT <= 0) { this.statT = 0.1; this.drawStatus(); }
     this.drawDamage(); // every frame: the turret turns smoothly
-    this.drawMinimap(dt); // every frame: smooth movement and rotation
-    this.drawCompass();
+    // the map and the compass: every frame for smooth movement; when the phone draws fewer than 28 pictures a second, by turns
+    const slow = (g.dtLast || 0) > 1 / 28; this.turnN = slow ? !this.turnN : undefined; this.mapDt = (this.mapDt || 0) + dt;
+    if (!slow || this.turnN) { this.drawMinimap(this.mapDt); this.mapDt = 0; } if (!slow || !this.turnN) this.drawCompass();
     this.crack.style.opacity = g.view === 'gunner' && P.modules.optics.hp <= 0 ? 1 : 0;
   }
   drawStatus() {

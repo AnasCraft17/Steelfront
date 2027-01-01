@@ -8,6 +8,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { drawOnly } from './lod.js';
 import { simpleWheel } from './wheelsimple.js';
 
+export const WALK = { on: false }; // the places are being worked out for the picture (main.js): parts drawn by their batch need none then, only when something looks for them
 const MAX = 48, OFF = 7; // parts per tank; the layer of the parts drawn by their batch
 const PARS = `attribute vec4 aWh; attribute float aPi; uniform vec4 uPp[${MAX}];
 vec2 ptRot(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(c * v.x - s * v.y, s * v.x + c * v.y); }\n`; // (y, z) about x by a
@@ -49,7 +50,7 @@ export class PartBatch {
       const like = tank.mats.find(e => e.mi === mi && e.key === mat.uuid); if (like) { m.color.copy(like.m.color); if (m.emissive && like.m.emissive) { m.emissive.copy(like.m.emissive); m.emissiveIntensity = like.m.emissiveIntensity; } }
       tank.mats.push({ m, mi, base: mat.color.clone(), track: false, key: mat.uuid, em: like && like.em && like.em.clone() });
     }
-    parts.forEach(p => { p.on = true; p.holder.matrixWorldAutoUpdate = false; p.holder.traverse(o => { if (o.isMesh) { o.layers.set(OFF); o.userData.free = () => this.free(p); } }); });
+    parts.forEach(p => { p.on = true; p.holder.matrixWorldAutoUpdate = false; p.holder.updateMatrixWorld = function (f) { if (!WALK.on) THREE.Object3D.prototype.updateMatrixWorld.call(this, f); }; p.holder.traverse(o => { if (o.isMesh) { o.layers.set(OFF); o.userData.free = () => this.free(p); } }); });
   }
   patch(m, key, look) {
     const f = look && m.onBeforeCompile, u = this.u;
@@ -66,7 +67,7 @@ export class PartBatch {
   }
   // the part is drawn by itself again (torn off, or marked by a hit)
   free(p) {
-    if (!p || !p.on) return; p.on = false; this.u.value[this.parts.indexOf(p)].w = 9; p.holder.matrixWorldAutoUpdate = true;
+    if (!p || !p.on) return; p.on = false; this.u.value[this.parts.indexOf(p)].w = 9; p.holder.matrixWorldAutoUpdate = true; delete p.holder.updateMatrixWorld;
     p.holder.traverse(o => { if (o.isMesh) { o.layers.disable(OFF); o.layers.enable(0); delete o.userData.free; } });
   }
   dispose() { for (const o of this.meshes) o.material.dispose(); const d = DEPTH.get(this.u); if (d) d.dispose(); }

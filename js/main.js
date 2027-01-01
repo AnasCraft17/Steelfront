@@ -17,6 +17,7 @@ import { CLOUD } from './cloudcfg.js';
 import { playGamesFail } from './pgsfail.js';
 import { installLite, setLite } from './lite.js';
 import { LUX, installLux, setShadow, PlanarReflection, snapSun } from './lux.js';
+import { WALK } from './partbatch.js';
 import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverDist, riverPoints, RIVER_CLEAR, LAYOUT, OPEN, viewOf, AREAS, SURF } from './terrain.js';
 import { Range } from './wild.js';
 import { MAPS, MAP_ID, ownMap, wanted, choose, go as goMap, take as takeMap } from './maps.js';
@@ -98,8 +99,10 @@ const $ = id => document.getElementById(id);
 const bootBar = $('bootBar'), bootMsg = $('bootMsg');
 const spin = $('spin'); // the turning ring at the bottom right
 const progress = (f, m) => { bootBar.style.width = spin.textContent = Math.round(f * 100) + '%'; if (f >= 1) { spin.classList.add('out'); setTimeout(() => spin.remove(), 350); } if (m) bootMsg.textContent = m; };
+// a frame that never moves: what hangs on it is then only looked at where it moves by itself
+const frozen = g => { g.updateMatrix(); g.matrixAutoUpdate = false; g.matrixWorldNeedsUpdate = false; };
 // what stands at the origin and never moves: its thousands of frames need no look every picture
-const still = g => { if (!g) return; g.updateMatrixWorld(true); for (const o of g.children) o.matrixWorldAutoUpdate = false; };
+const still = g => { if (!g) return; g.updateMatrixWorld(true); frozen(g); for (const o of g.children) o.matrixWorldAutoUpdate = false; };
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
 
 // ---------------------------------------------------------------- missions
@@ -153,7 +156,8 @@ class Game {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.55;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.scene = new THREE.Scene();
+    this.scene = new THREE.Scene(); frozen(this.scene); // (it never moves: otherwise three.js works out the place of every single object again for each picture, hidden or not)
+    { const up = this.scene.updateMatrixWorld; this.scene.updateMatrixWorld = function (f) { WALK.on = true; try { up.call(this, f); } finally { WALK.on = false; } }; }
     this.camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.15, 3000);
     this.applyGfx();
     addEventListener('resize', () => this.onResize());
@@ -1839,11 +1843,12 @@ class Game {
     const simDt = (this.paused || this.opening) && !this.coop.active ? 0 : dt; // a co-op session keeps running behind the pause menu
     if (simDt > 0) {
       if (this.cycle && this.running) { this.hour += simDt / 60 * 0.5; this.setTimeThrottled(); }
-      for (const ai of this.ais) ai.update(simDt);
+      this.frameN = (this.frameN || 0) + 1; const slow = simDt > 1 / 45; for (let i = 0; i < this.ais.length; i++) { const ai = this.ais[i]; if (slow && !((i + this.frameN) & 1) && ai.t && this.farOff(ai.t)) { ai.owed = (ai.owed || 0) + simDt; continue; } ai.update(simDt + (ai.owed || 0)); ai.owed = 0; }
       if (this.running) this.autoGun.update(simDt);
       // physics sub-steps
       const steps = Math.max(1, Math.ceil(simDt / (1 / 60))); const h = simDt / steps;
-      for (let s = 0; s < steps; s++) { this.midStep = s < steps - 1; for (const t of this.tanks) if (!t.puppet) t.update(h); this.tankCollisions(); }
+      if (steps > 1) for (const t of this.tanks) t.oneStep = this.farOff(t); // (a phone that draws 20 pictures a second would otherwise work everything out three times over for each)
+      for (let s = 0; s < steps; s++) { for (const t of this.tanks) if (!t.puppet) { if (steps > 1 && t.oneStep) { if (!s) { this.midStep = false; t.update(simDt); } continue; } this.midStep = s < steps - 1; t.update(h); } this.midStep = s < steps - 1; this.tankCollisions(); }
       this.recovery.update(simDt);
       this.ballistics.update(simDt); this.smokes.update(simDt); if (this.running) this.support.update(simDt);
       this.world.update(simDt);
@@ -1925,6 +1930,8 @@ class Game {
     }
     pos.needsUpdate = true;
   }
+  // a vehicle nobody looks at closely: off the screen, or more than 70 m away as seen through the sight in use
+  farOff(t) { if (t.isPlayer || t.puppet || t === this.player || !this.running) return false; if (t.unseen && !t.root.visible) return true; const c = this.camera; return c.position.distanceTo(t.pos) * (c.fov ? c.fov / 60 : 1) > 70; }
   tankCollisions() { collideTanks(this.tanks, this.audio); }
   // two tanks met at speed (collideTanks): a took da, b took db; sh = a's share of the closing speed. Team mates only
   // get a bump. In co-op each machine works out the damage of the tanks it runs and tells the other one

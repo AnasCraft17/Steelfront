@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 234, title: "Lebih ringan, terutama 10 vs 10", items: [
+    "Beban prosesor pada 10 vs 10 turun sekitar 35 sampai 60 persen. Resolusi, tekstur, dan detail model tetap sama.",
+    "Saat HP kewalahan, kendaraan yang jauh atau di luar layar dihitung dengan langkah yang lebih sedikit. Gerak dan tembakannya tetap sama.",
+    "Peta kecil dan kompas digambar bergantian saat gambar per detik rendah.",
+  ] },
   { id: 233, title: "Lima truk meriam modern", items: [
     "Kendaraan baru di kelas Artileri: Archer, 2S22 Bohdana, 2S43 Malva, 2S35-1 Koalitsiya-KSh, dan Koalitsiya-SV di sasis KamAZ.",
     "Spade, dongkrak, atau empat kaki penahan turun sendiri saat akan menembak. Pelat spade Bohdana dan Malva berayun di engselnya lalu mencengkeram tanah.",

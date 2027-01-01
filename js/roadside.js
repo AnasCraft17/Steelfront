@@ -73,7 +73,7 @@ function poolTexture() {
 
 export class Roadside {
   constructor(world, T, scene) {
-    this.w = world; this.T = T; this.group = new THREE.Group(); this.group.name = 'roadside'; scene.add(this.group);
+    this.w = world; this.T = T; this.group = new THREE.Group(); this.group.name = 'roadside'; this.group.matrixAutoUpdate = false; scene.add(this.group);
     this.lamps = []; this.signs = [];
     this.place();
     this.build();
@@ -197,7 +197,7 @@ export class Roadside {
       list.forEach((o, i) => { if (!o.alive) return; const d = Math.hypot(o.x - cam.x, o.z - cam.z); if (d > view || !vc.sphere(c.set(o.x, o.y + h / 2, o.z), h * 0.6 + (keys.length > 3 ? 9 : 0), h)) return; if (d < 140) { near.push(i); sig += i + ','; } else { far.push(i); sig += i + ';'; } });
       if (S[h] === sig) continue; S[h] = sig; const n = near.length; near.push(...far);
       for (const k of keys) { const im = this.im[k], M = im.userData.all || (im.userData.all = im.instanceMatrix.array.slice()), A = im.instanceMatrix.array;
-        near.forEach((i, j) => { for (let q = 0; q < 16; q++) A[j * 16 + q] = M[i * 16 + q]; }); im.count = near.length; im.userData.near = n; im.instanceMatrix.needsUpdate = true; }
+        near.forEach((i, j) => { for (let q = 0; q < 16; q++) A[j * 16 + q] = M[i * 16 + q]; }); im.count = near.length; im.visible = near.length > 0; im.userData.near = n; im.instanceMatrix.needsUpdate = true; }
       if (keys.length === 3) { const a = this.im.front.geometry.attributes.aCell, C = this.cells || (this.cells = a.array.slice()); near.forEach((i, j) => { a.array[j * 2] = C[i * 2]; a.array[j * 2 + 1] = C[i * 2 + 1]; }); a.needsUpdate = true; }
     }
   }

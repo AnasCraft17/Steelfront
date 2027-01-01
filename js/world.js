@@ -44,7 +44,7 @@ export class World {
     this.scene = scene; this.T = terrain; this.fx = fx; this.audio = audio; this.gfx = gfx;
     this.blocks = []; this.buildings = []; this.hash = new Map(); this.phash = new Map(); this.decor = []; this.decorOf = new Map();
     this.trees = []; this.fences = []; this.cars = []; this.falling = [];
-    this.group = new THREE.Group(); scene.add(this.group);
+    this.group = new THREE.Group(); this.group.matrixAutoUpdate = false; scene.add(this.group); // (at the origin for good: see main.js)
     seed = 1337;
     this.generate();
     this.buildMeshes();

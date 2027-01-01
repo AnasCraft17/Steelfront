@@ -1341,25 +1341,27 @@ export class Tank {
       h[k] = y; if (Math.abs(d) < R * 0.93) gy = Math.max(gy, y - R + Math.sqrt(R * R - d * d)); }
     return gy;
   }
+  tyreLite(i, side) { const f = this.forward, r = this.right, j = i * 2 + (side > 0 ? 0 : 1), d = this.tyreAt(i, side, this._ta || (this._ta = [0, 0]))[0], lx = side * (this.M.stations[i].x || this.M.trackX) * S; if (this.tyreP) this.tyreP[j] = null; return this.game.world.groundAt(this.pos.x + f.x * d - r.x * lx, this.pos.z + f.z * d - r.z * lx, this.y + 1.0); }
   // ground height under every road wheel, into wheelGround; returns the mean
-  sampleGround() {
+  sampleGround(dt = 0) {
     // standing still the ground under the wheels stays what it was: looked at again only every 8th step (rubble may land there)
     const q = this._gs || (this._gs = { x: NaN, z: 0, y: 0, yaw: 0, p: 0, r: 0, n: 0, v: 0 }), E = 2e-4;
     if (Math.abs(q.x - this.pos.x) < E && Math.abs(q.z - this.pos.z) < E && Math.abs(q.yaw - this.yaw) < E && Math.abs(q.y - this.y) < 0.01 && Math.abs(q.p - this.pitch) < E && Math.abs(q.r - this.roll) < E && ++q.n < 8) return q.v;
-    if (this.unseen && !this.isPlayer && q.x === q.x && (q.skip = !q.skip)) return q.v; // off the screen: every other step (1/60 s) is plenty
+    if (this.unseen && !this.isPlayer && dt < 1 / 45 && q.x === q.x && (q.skip = !q.skip)) return q.v; // off the screen: every other step (1/60 s) is plenty
     q.x = this.pos.x; q.z = this.pos.z; q.yaw = this.yaw; q.y = this.y; q.p = this.pitch; q.r = this.roll; q.n = 0;
     const w = this.game.world, f = _sf.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)), r = _sr.set(-Math.cos(this.yaw), 0, Math.sin(this.yaw));
     // sample ground under each road wheel (both tracks)
+    const lite = this.oneStep && dt > 1 / 45; // (far off or off the screen, on a slow phone: straight under the wheel is enough)
     let n = 0, sx = 0, sz = 0, sy = 0, sxx = 0, szz = 0, sxy = 0, szy = 0, sxz = 0;
     for (let i = 0; i < this.M.stations.length; i++) {
       if (!this.M.stations[i].road) continue;
       for (const side of SIDES2) {
         const lx = side * this.M.trackX * S, lz = this.M.stations[i].z * S;
-        if (this.M.stations[i].kind === 'tyre') { const gy = this.tyreGround(i, side); this.wheelGround[i * 2 + (side > 0 ? 0 : 1)] = gy; n++; sy += gy; continue; }
+        if (this.M.stations[i].kind === 'tyre') { const gy = lite ? this.tyreLite(i, side) : this.tyreGround(i, side); this.wheelGround[i * 2 + (side > 0 ? 0 : 1)] = gy; n++; sy += gy; continue; }
         const wx = this.pos.x + f.x * lz - r.x * lx, wz = this.pos.z + f.z * lz - r.z * lx; // left is +x in model = -right
         // the track is ~0.6 m wide: it rests on the highest ground across its width (a road edge or kerb under
         // one half of the track carries it), not just on the ground under its centre line
-        const hw = 0.3, ry = this.y + 1.0;
+        const hw = 0.3, ry = this.y + 1.0; if (lite) { const gy = w.groundAt(wx, wz, ry); this.wheelGround[i * 2 + (side > 0 ? 0 : 1)] = gy; n++; sy += gy; continue; }
         let gy = Math.max(w.groundAt(wx, wz, ry), w.groundAt(wx + r.x * hw, wz + r.z * hw, ry), w.groundAt(wx - r.x * hw, wz - r.z * hw, ry));
         // the wheel is round: an edge just ahead of / behind the contact point lifts it already, less the curve of the
         // rim (a step is climbed over the wheel's radius instead of the ground jumping up under it in one frame)
@@ -1380,7 +1382,7 @@ export class Tank {
     return q.v = sy / n;
   }
   suspension(dt) {
-    const a = this.sampleGround(); let n = 0; for (const q of this.M.stations) if (q.road) n += 2;
+    const a = this.sampleGround(dt); let n = 0; for (const q of this.M.stations) if (q.road) n += 2;
     // torsion-bar suspension: every road wheel is its own spring + damper carrying part of the hull. The hull
     // (heave, pitch, roll) moves under the sum of the wheel forces, so it rocks over bumps, squats when it
     // accelerates, dives when it brakes, leans out in turns and sags where a wheel has been shot off.
@@ -1392,7 +1394,7 @@ export class Tank {
     if (!this.suspD) { this.suspD = new Float32Array(this.wheelGround.length).fill(0); this.suspOn = new Uint8Array(this.wheelGround.length); }
     const gone = this._wGone || (this._wGone = new Uint8Array(this.wheelGround.length)); gone.fill(0);
     for (const wh of this.wheels) if (wh.road && wh.gone) gone[wh.s * 2 + (wh.side === 'L' ? 0 : 1)] = 1;
-    const steps = dt > 1 / 45 ? 2 : 1, h = dt / steps;
+    const steps = dt > 1 / 45 ? Math.ceil(dt * 50) : 1, h = dt / steps;
     const load = this.wheelLoad || (this.wheelLoad = new Float32Array(this.wheelGround.length));
     let contact = 0;
     for (let st = 0; st < steps; st++) {
@@ -1500,19 +1502,21 @@ export class Tank {
     // the stabiliser also holds the gun against the hull vibration (the part along the gun's line), so the
     // barrel stays steady in the world while the hull rumbles; without stabiliser it shakes with the hull
     this.gun.rotation.x = HA - this.gunElev - (this.stab ? (this.vib || 0) * Math.cos(this.turretYaw) : 0); if (this.M.trun) { /* trunnions off the bore's line: the whole piece swings round them */ const [z, y] = this.M.trun, c = Math.cos(this.gun.rotation.x), s = Math.sin(this.gun.rotation.x), g = this.M.gunPivot, P = this.M.turretPivot; this.gun.position.set(g.x - P.x, g.y - P.y + y - (y * c - z * s), g.z - P.z + z - (y * s + z * c)); } if (this.ln && this.ln.rod) this.lnLink(); stepRams(this);
-    layWheels(this); if (this.crewV) this.crewV.update(); // (after the gun: his hands go to its wheels and its breech)
+    layWheels(this); if (this.crewV && !this.game.midStep) this.crewV.update(); // (after the gun: his hands go to its wheels and its breech)
     this.barrelRecoil.position.z = -this.recoil; if (this.M.mis && this.M.mis.tilt) { if (this.M.mis.vert) scudPose(this); else rheinRamp(this); }
     if (this.rocketMesh) this.rocketMesh.count = this.M.mis ? this.puppet ? this.lastShotT && performance.now() / 1000 - this.lastShotT < (this.M.reload || 6) ? 0 : 1 : this.loaded ? 1 : 0 : this.rails;
     if (this.sp) emplaceHeight(this);
     this.root.updateMatrix(); this.root.matrixWorld.copy(this.root.matrix); frameChain(this.root); if (this.sp) emplacePose(this); // the frames hits, guns and cameras work in; the meshes follow when they are drawn
     if (this.game.midStep || (!this.root.visible && this.unseen)) return; // wheels and tracks are only for the eye: once per picture, and not for a tank that is off the screen (Game.cullView)
+    let dtL = this.game.dtLast || 1 / 60; if (!this.isPlayer && !this.reseen && this.game.running) { const c = this.game.camera, d = c ? c.position.distanceTo(this.pos) * (c.fov ? c.fov / 60 : 1) : 0; dtL = this._dtW = (this._dtW || 0) + dtL; if (d > 60 && dtL < (d > 160 ? 0.12 : 0.07)) return; this._dtW = 0; } // (further off than one can see them turn: about 10 times a second)
+    this.dtW = dtL;
     // per-wheel suspension travel & rotation
     const inv = _si.copy(this.body.matrixWorld).invert(), p = _sp;
     for (const wh of this.wheels) {
       if (wh.gone) { if (wh.road) { const t = this.tracks[wh.side]; if (t.U) t.U.uTr.value[wh.s] = 0; } if (wh.arm) wh.arm.set(-(this.M.susp ? this.M.susp.droop : 0.1) / S, 0); continue; } // (a bogie arm without its wheel hangs down)
       const tk = this.tracks[wh.side], sp = !tk.g && tk.spin && isSprocket(this.M, wh.s) ? tk.spin : 0; // (a sprocket without its track runs free: trackstrip.js)
-      const sc = this.sp ? chassisOf(this, wh.rest.z) : null; if (sc) wh.ang += (wh.side === 'L' ? sc.vL : sc.vR) * (this.game.dtLast || 1 / 60) / (wh.spinR * S);
-      if (!(this.lw && this.lw.k > 0.6 && this.M.stations[wh.s].lift)) wh.ang += ((wh.side === 'L' ? this.vL : this.vR) + sp) * (1 / 60) / (wh.spinR * S) * (this.game.dtLast ? this.game.dtLast * 60 : 1);
+      const sc = this.sp ? chassisOf(this, wh.rest.z) : null; if (sc) wh.ang += (wh.side === 'L' ? sc.vL : sc.vR) * dtL / (wh.spinR * S);
+      if (!(this.lw && this.lw.k > 0.6 && this.M.stations[wh.s].lift)) wh.ang += ((wh.side === 'L' ? this.vL : this.vR) + sp) * dtL / (wh.spinR * S);
       let travel = 0, want = 0;
       if (wh.road) {
         const gy = this.wheelGround[wh.s * 2 + (wh.side === 'L' ? 0 : 1)];
@@ -1566,21 +1570,21 @@ export class Tank {
     // scroll the track textures
     if (this.trackUV) for (const side of ['L', 'R']) {
       const t = this.tracks[side]; if (!t.g) continue;
-      t.off += (side === 'L' ? this.vL : this.vR) / S * this.trackUV.k * (this.game.dtLast || 1 / 60);
-      if (this.sp) { t.g.children.forEach((o, i) => { const c = this.sp.ch[i], k = 'o' + side; o.matrixAutoUpdate = false; o.matrix.copy(c.g.matrix); o.matrixWorldNeedsUpdate = true; c[k] = (c[k] || 0) + (side === 'L' ? c.vL : c.vR) / S * this.trackUV.k * (this.game.dtLast || 1 / 60); if (o.material.map) o.material.map.offset[this.trackUV.axis] = t.off + c[k]; }); continue; } // (each chassis its own belts)
+      t.off += (side === 'L' ? this.vL : this.vR) / S * this.trackUV.k * dtL;
+      if (this.sp) { t.g.children.forEach((o, i) => { const c = this.sp.ch[i], k = 'o' + side; o.matrixAutoUpdate = false; o.matrix.copy(c.g.matrix); o.matrixWorldNeedsUpdate = true; c[k] = (c[k] || 0) + (side === 'L' ? c.vL : c.vR) / S * this.trackUV.k * dtL; if (o.material.map) o.material.map.offset[this.trackUV.axis] = t.off + c[k]; }); continue; } // (each chassis its own belts)
       t.g.traverse(o => { if (o.isMesh && o.material.map) o.material.map.offset[this.trackUV.axis] = t.off; });
     }
     // link tracks: every link slides on towards the next one's place (see beltShader)
     if (this.M.links) for (const side of ['L', 'R']) {
       const t = this.tracks[side]; if (!t.g) continue;
-      t.off += (side === 'L' ? this.vL : this.vR) / S * (this.game.dtLast || 1 / 60);
+      t.off += (side === 'L' ? this.vL : this.vR) / S * dtL;
       const f = t.off / this.M.links.pitch; t.U.uF.value = f - Math.floor(f);
     }
   }
   roadW(side, s) { const m = this._rw || (this._rw = {}), k = side + s; return m[k] !== undefined ? m[k] : m[k] = this.wheels.find(w => w.side === side && w.s === s) || null; }
   // the top run of both tracks hangs slack (see tracksag.js)
   sagTracks(near) {
-    const M = this.M, dt = Math.min(0.1, this.game.dtLast || 0), ST = M.stations; if (!this.sag) this.sag = {};
+    const M = this.M, dt = Math.min(0.12, this.game.dtLast ? this.dtW || this.game.dtLast : 0), ST = M.stations; if (!this.sag) this.sag = {};
     // the hull's own shaking throws the belt up and down: acceleration of its height and pitch
     const vy = dt ? (this.y - (this._sy ?? this.y)) / dt : 0, vp = dt ? (this.pitch - (this._sp ?? this.pitch)) / dt : 0; this._sy = this.y; this._sp = this.pitch;
     const q = Math.min(1, dt * 25), cl = v => Math.max(-40, Math.min(40, v)); if (dt) { this._ay = (this._ay || 0) + (cl((vy - (this._vy || 0)) / dt) - (this._ay || 0)) * q; this._ap = (this._ap || 0) + (cl((vp - (this._vp || 0)) / dt) - (this._ap || 0)) * q; } this._vy = vy; this._vp = vp;
@@ -2735,7 +2739,7 @@ export class Tank {
     const fx = this.game.fx; const sp = Math.abs(this.v);
     const f = this.forward;
     // dust / mud / water from both tracks
-    const chance = Math.min(1, sp / 6 + this.slip) * fx.q;
+    let chance = Math.min(1, sp / 6 + this.slip) * fx.q; if (dt > 1 / 45) chance = (1 - Math.pow(1 - chance * 0.7, dt * 60)) / 0.7; // (one longer step: as much dust)
     if (sp > 1 || this.slip > 0.1) for (const side of [1, -1]) {
       if (Math.random() > chance * 0.7) continue;
       const p = this.body.localToWorld(new THREE.Vector3(side * this.M.trackX, 0.2, (this.v >= 0 ? -3.7 : 3.7)));

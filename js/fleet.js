@@ -20,7 +20,7 @@ export class Fleet {
       const m = l[0].m, mat = m.material.clone(); mat.color.setRGB(1, 1, 1); // the vehicle's own shade comes with the instance
       const e = m.matrixWorld.elements, L = drawGeo(m.geometry, 1 / Math.hypot(e[0], e[1], e[2])); let G = [m.geometry, m.geometry];
       if (L) G = [L.g, (() => { const q = new THREE.BufferGeometry(); for (const k in L.g.attributes) q.setAttribute(k, L.g.attributes[k]); q.setIndex(L.g.index); q.boundingSphere = L.g.boundingSphere; q.setDrawRange(...L.r[3]); return q; })()], L.g.setDrawRange(...L.r[0]);
-      const ims = G.map((geo, far) => { const im = new THREE.InstancedMesh(geo, mat, l.length); im.castShadow = m.castShadow && !far; im.receiveShadow = m.receiveShadow; im.frustumCulled = false; im.count = 0; im.name = 'fleet'; im.setColorAt(0, m.material.color); parent.add(im); return im; });
+      const ims = G.map((geo, far) => { const im = new THREE.InstancedMesh(geo, mat, l.length); im.castShadow = m.castShadow && !far; im.receiveShadow = m.receiveShadow; im.frustumCulled = false; im.count = 0; im.name = 'fleet'; im.matrixAutoUpdate = im.matrixWorldAutoUpdate = false; im.setColorAt(0, m.material.color); parent.add(im); return im; });
       this.sets.push({ ims, l });
       for (const { o, m } of l) { m.visible = false; let a = used.get(o); if (!a) used.set(o, a = []); a.push(m); }
     }

@@ -81,8 +81,18 @@ export class Man {
   constructor(seat, material, kit = 'de') {
     const R = RIG; this.seat = seat; this.B = {}; this.W = {}; this.P = {}; const bones = R.bones.map(n => { const b = new THREE.Bone(); b.name = n; this.B[n] = b; this.W[n] = Q(); this.P[n] = V(); return b; });
     this.kit = kit; this.geo = kitGeo(kit, false, !seat); const m = this.m = new THREE.SkinnedMesh(this.geo, material); for (const n of R.bones) { const p = PAR[n]; if (p) { this.B[p].add(this.B[n]); this.B[n].position.copy(R.J[n]).sub(R.J[p]); } else { m.add(this.B[n]); this.B[n].position.copy(R.J[n]); } }
-    this.sk = new THREE.Skeleton(bones, R.inv); m.bind(this.sk, new THREE.Matrix4()); m.boundingSphere = new THREE.Sphere(V(0, seat ? 0.35 : 0.9, 0.1), 1.25); m.raycast = () => {}; m.userData.man = this; this.hands = [V(), V()];
+    this.sk = new THREE.Skeleton(bones, R.inv); m.bind(this.sk, new THREE.Matrix4()); this.still(); m.boundingSphere = new THREE.Sphere(V(0, seat ? 0.35 : 0.9, 0.1), 1.25); m.raycast = () => {}; m.userData.man = this; this.hands = [V(), V()];
   }
+  // His bones are worked out in his own frame, and only when his pose has changed: the vehicle carrying him about does not touch them
+  // (three.js would work out all of them and send them to the phone again for every picture)
+  still() {
+    const m = this.m, sk = this.sk, up = sk.update, B = this.B, S = this; m.bindMode = 'detached'; m.bindMatrixInverse.identity(); B.root.updateMatrixWorld = () => {}; this.fresh = true;
+    for (const n of RIG.bones) B[n].matrixAutoUpdate = false;
+    sk.update = function () { if (!S.fresh) return; S.fresh = false; S.place(); up.call(this); };
+  }
+  place() { const B = this.B; for (const n of RIG.bones) { const b = B[n], p = PAR[n]; b.updateMatrix(); if (p) b.matrixWorld.multiplyMatrices(B[p].matrixWorld, b.matrix); else b.matrixWorld.copy(b.matrix); } }
+  // something he holds before his eyes goes with his head
+  onHead(o) { this.head = o; this.headAt = new THREE.Matrix4().makeTranslation(o.position.x, o.position.y, o.position.z); o.matrixAutoUpdate = false; this.m.add(o); }
   // where a joint stands, from its parent's place and turn
   joint(n) { const p = PAR[n]; return this.P[n].copy(this.B[n].position).applyQuaternion(this.W[p]).add(this.P[p]); }
   turnTo(n, tip, dir) { // the bone from n to `tip` (rest places) points along dir, turned as little as possible from its parent
@@ -127,6 +137,7 @@ export class Man {
     const dy = this.dy = F ? dy0 : (this.seat ? 0.115 - J.root.y : J['ft.L'].y - low) + P.dy; B.root.position.set(J.root.x + (P.hx || 0), J.root.y + dy, J.root.z + (P.hz || 0)); B.root.quaternion.copy(W.root); this.hands[0].y += dy; this.hands[1].y += dy;
     for (const n of RIG.bones) { const p = PAR[n]; if (p && !(n[0] === 'f' && n[2] !== '.')) B[n].quaternion.copy(q1.copy(W[p]).invert()).multiply(W[n]); }
     for (const [n, a] of RIG.fin) B[n].quaternion.setFromAxisAngle(a, P[n[4] === 'R' ? 'gR' : 'gL'][n[1] === '1' ? (n[2] === 'a' ? 2 : 3) : n[2] === 'a' ? 0 : 1] * D2R);
+    this.fresh = true; if (this.head && this.head.visible) { this.place(); this.head.matrix.multiplyMatrices(B.head.matrixWorld, this.headAt); this.head.matrixWorldNeedsUpdate = true; }
   }
   dispose() { this.sk.dispose(); }
 }
@@ -187,7 +198,7 @@ export class CrewView {
     this.t = tank; this.list = []; this.fire = -99; this.now = 0; this.look = 0; this.foe = null; if (!RIG) return;
     for (const q of [...crewSpots(tank.M), ...helperSpots(tank.M), ...outSpots(tank.M)]) { if (!(q.out || q.cab) || !tank.frames[q.part]) continue; const o = man(q, skin(false), kitOf(tank.M, q.id)), m = o.m; m.castShadow = !q.cab; m.receiveShadow = true; m.userData.crew = true; o.set(POSES[q.pose]); tank.frames[q.part].add(m);
       const c = { q, o, m, down: 0, yaw: 0, pit: 0, by: 0, bino: 0, turn: 0, ph: 0, seen: 0, n: 0 };
-      if (q.pose === 'commander') { const b = c.glass = binoMesh(), e = RIG.J.head; b.position.set(0, 1.664 - e.y, 0.205 - e.z); b.visible = false; b.raycast = () => {}; b.userData.crew = true; o.B.head.add(b); }
+      if (q.pose === 'commander') { const b = c.glass = binoMesh(), e = RIG.J.head; b.position.set(0, 1.664 - e.y, 0.205 - e.z); b.visible = false; b.raycast = () => {}; b.userData.crew = true; o.onHead(b); }
       this.list.push(c); }
   }
   fired() { this.fire = this.now; } // the gun went off
