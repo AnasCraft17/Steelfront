@@ -5,6 +5,8 @@
 // Authority ("favour the victim"): every player simulates and damages their own tank locally. The host owns the
 // AI tanks, waves and all world destruction. A client's shells are cosmetic on the client and real on the host;
 // hits from the host's shells on a client's tank are forwarded to that client and resolved there.
+import { burn, openLid } from './vents.js';
+import { applyGun } from './gunwreck.js';
 import { packGroups, readGroups } from './dmgtag.js';
 import { podShot } from './podload.js';
 import { UP, DOWN } from './emplace.js';
@@ -28,6 +30,9 @@ const SNAP_HZ = 15, NET_HZ = 10; // over the internet: less data, and the free s
 const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000;
 
 // ---------------------------------------------------------------- transports
+// another player's vehicle on fire: where, by which of its parts are out (the source itself is not sent)
+const burnSrc = (t, cat) => { const q = t.netParts || []; return cat ? 'hullAmmo' : q[1] ? 'engine' : q[5] ? 'fuelL' : 'engine'; };
+function netBurn(g, t) { const on = t.netFire && t.alive; if (on && !t._nfx) { t._nfx = burn(t, burnSrc(t), 999, 1.4); } else if (!on && t._nfx) { t._nfx.ttl = 0; t._nfx = null; } }
 export class AndroidLan {
   static available() { try { return !!(window.AndroidNet && window.AndroidNet.available()); } catch (e) { return false; } }
   constructor() { this.on = () => {}; window.__netCb = (k, p, d) => this.on(k, p, d); }
@@ -383,7 +388,7 @@ export class Coop {
     // k: [x,y,z,yaw,pitch,roll,turretYaw,gunElev,vL,vR,rpm,flags]
     t.net = { x: k[0], y: k[1], z: k[2], yaw: k[3], pitch: k[4], roll: k[5], ty: k[6], ge: k[7], at: performance.now() };
     t.vL = k[8]; t.vR = k[9]; t.v = (k[8] + k[9]) / 2; t.rpm = k[10]; t.engineOn = !!(k[11] & 8); t.steerAng = (k[11] >> 5 & 63) ? ((k[11] >> 5 & 63) - 32) / 50 : 0; t.cmdIn = !!(k[11] & 2048); if (t.lw) t.lw.up = !(k[11] & 4096);
-    t.netFire = !!(k[11] & 2); t.netParts = readGroups(k[11] >> 13); t.deployWant = !!(k[11] & 16); if (t.sp) { t.down = t.deployWant; if (t.puppetFresh === undefined && t.down) t.deploy = 1; } // (an artillery lorry's spade)
+    t.netFire = !!(k[11] & 2); t.netParts = readGroups(k[11] >> 13); if (t.puppet && t !== this.g.player) { applyGun(t, k[11] >> 25 & 63, t.netParts[4] === 2); netBurn(this.g, t); } t.deployWant = !!(k[11] & 16); if (t.sp) { t.down = t.deployWant; if (t.puppetFresh === undefined && t.down) t.deploy = 1; } // (an artillery lorry's spade)
     if (k[12] !== undefined && t.applyDamageMask && k[12] !== t.netMask) { t.netMask = k[12]; t.applyDamageMask(k[12]); } // snapped tracks, lost skirts
     if (k[13] !== undefined && t.applyWheelMask && k[13] !== t.netWheels) { t.netWheels = k[13]; t.applyWheelMask(k[13]); } // wheels torn off
     if (k[14] && t.applyTileMask && k[14] !== t.netTiles) { t.netTiles = k[14]; t.applyTileMask(k[14]); } // armour panels knocked off
@@ -392,19 +397,20 @@ export class Coop {
     if (t.puppetFresh === undefined) { t.puppetFresh = false; t.pos.set(k[0], 0, k[2]); t.y = k[1]; t.yaw = k[3]; t.turretYaw = k[6]; t.gunElev = k[7]; }
   }
   poseOf(t) {
-    const fl = (t.alive ? 1 : 0) | (t.fire ? 2 : 0) | (t.catastrophic ? 4 : 0) | (t.engineOn ? 8 : 0) | (t.down && t.deploy > 0 ? 16 : 0) | (Math.max(1, Math.min(63, Math.round((t.steerAng || 0) * 50) + 32)) << 5) | (t.cmdIn ? 2048 : 0) | (t.lw && !t.lw.up ? 4096 : 0) | packGroups(t) << 13; // bits 5-10: how far the wheels are turned (as others see them); 11: the commander is down in his turret
+    const fl = (t.alive ? 1 : 0) | (t.fire ? 2 : 0) | (t.catastrophic ? 4 : 0) | (t.engineOn ? 8 : 0) | (t.down && t.deploy > 0 ? 16 : 0) | (Math.max(1, Math.min(63, Math.round((t.steerAng || 0) * 50) + 32)) << 5) | (t.cmdIn ? 2048 : 0) | (t.lw && !t.lw.up ? 4096 : 0) | packGroups(t) << 13 | (t.gunBits || 0) << 25; // bits 5-10: how far the wheels are turned (as others see them); 11: the commander is down in his turret
     return [r2(t.pos.x), r2(t.y), r2(t.pos.z), r3(t.yaw), r3(t.pitch), r3(t.roll), r3(t.turretYaw), r3(t.gunElev), r2(t.vL), r2(t.vR), r2(t.rpm), fl, t.damageMask ? t.damageMask() : 0, t.wheelMask ? t.wheelMask() : 0, t.tileMask ? t.tileMask() : '', ...(t.rc ? [packReco(t)] : t.M.mis ? [packMis(t)] : [])]; // (last: what a recovery vehicle's crane, plough and cable do)
   }
   // destroyed puppet: same look as knockOut, without scoring/game-over logic on this machine
   puppetDie(t, catastrophic, onHost, why) {
     if (!t.alive) return;
     if (onHost) { // the host must also run its normal kill logic (AI retargeting, objectives)
-      t.knockOut(why || 'Dihancurkan'); if (catastrophic) t.detachTurret(); return;
+      if (t._nfx) { t._nfx.ttl = 0; t._nfx = null; } t.burnSrc = burnSrc(t, catastrophic); if (catastrophic) { t.detachTurret(); t.ammoJet(t.burnSrc); } t.knockOut(why || 'Dihancurkan'); return;
     }
     t.alive = false; t.knocked = true; t.engineOn = false;
     for (const e of t.mats) e.m.color.multiplyScalar(0.28);
-    this.g.fx.fire(t.body, new THREE.Vector3(0, 2.2, -1), 60, 1.6);
-    if (catastrophic) { this.g.fx.explosion(t.root.position.clone().add(new THREE.Vector3(0, 2, 0)), 3.5); this.g.audio.tankDeath(t.root.position, true); t.deathSnd = true; t.detachTurret(); }
+    { const src = burnSrc(t, catastrophic); if (t._nfx) { t._nfx.ttl = 0; t._nfx = null; } t._wsrc = src; }
+    if (catastrophic) { this.g.fx.explosion(t.root.position.clone().add(new THREE.Vector3(0, 2, 0)), 3.5); this.g.audio.tankDeath(t.root.position, true); t.deathSnd = true; t.detachTurret(); t.ammoJet(t._wsrc); }
+    openLid(t); burn(t, t._wsrc, 60, 1.6, true);
   }
   // per frame (after the simulation step)
   update(dt) {

@@ -6,7 +6,7 @@ export const GROUND = [
   { name: 'Lumpur', c: [0.35, 0.29, 0.21] }, { name: 'Batu', c: [0.48, 0.46, 0.43] }, { name: 'Beton/kota', c: [0.64, 0.63, 0.61] }, null,
   { name: 'Jalan tanah', c: [0.47, 0.40, 0.30] },
 ];
-const PLAIN = { desert: '#93805a', nato: '#55613f', urban: '#7d7f80', winter: '#c8ccce', enemy: '#5c5f48' };
+const PLAIN = { desert: '#93805a', nato: '#62704a', urban: '#7d7f80', winter: '#c8ccce', enemy: '#5c5f48' };
 const hex = h => { const n = parseInt(h.slice(1), 16); return [(n >> 16 & 255) / 255, (n >> 8 & 255) / 255, (n & 255) / 255]; };
 // colours of the paint with their share of the surface (pattern colour A covers most of it)
 export function paintColours(paint, camo) {

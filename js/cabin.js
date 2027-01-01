@@ -65,7 +65,7 @@ export function setupCab(t, mk) {
 // d: distance to the camera (0 in the garage). -> whether the inside is drawn
 export function stepCab(t, d) {
   const clear = CFG.gfx.cabin !== 0; if (t.win) { const v = clear && d < GLASSY && (!t.modules || t.alive); if (t.win.visible !== v) t.win.visible = v; }
-  const c = t.cab; if (!c) return false; const far = clear ? NEAR : NEAR_LOW, on = d < (c.on ? far + 4 : far), pane = on && clear; if (c.glass.visible !== pane) c.glass.visible = pane; // (low settings: open windows, no glass to draw)
+  const c = t.cab; if (!c) return false; const far = clear ? NEAR : NEAR_LOW, on = d < (c.on ? far + 4 : far), pane = on && clear && (!t.modules || t.alive); if (c.glass.visible !== pane) c.glass.visible = pane; // (low settings: open windows, no glass to draw)
   if (on !== c.on) { c.on = on; c.in.visible = on; c.shut.visible = !on; }
   if (t.modules && !t.alive && !c.dark) { c.dark = true; c.in.traverse(o => { if (o.isMesh) o.material.color.multiplyScalar(0.25); }); } // burnt out
   return on;

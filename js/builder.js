@@ -554,7 +554,7 @@ export function sanitizeBP(bp0) {
   if (bp.drive !== 'wheel' || !['rear', 'all'].includes(bp.run.dual)) delete bp.run.dual;
   if (ownWings(bp)) bp.run.fender = 'none'; // (its body has its own: a second one would stand in it)
   const O = bp.off && typeof bp.off === 'object' ? bp.off : {}; bp.off = {}; // moved fittings: [left, forward] in metres from their usual place
-  for (const k of ['cup', 'hat', 'sgt', 'box', 'exh', 'trans']) { const q = O[k]; if (Array.isArray(q) && q.length === 2) bp.off[k] = q.map(v => Math.min(6, Math.max(-6, +v || 0))); }
+  for (const k of ['cup', 'hat', 'sgt', 'box', 'exh', 'trans', 'rkR', 'rkH', 'rkE']) { const q = O[k]; if (Array.isArray(q) && q.length === 2) bp.off[k] = q.map(v => Math.min(6, Math.max(-6, +v || 0))); }
   if (Array.isArray(O.gun) && O.gun.length === 3) bp.off.gun = O.gun.map(v => Math.min(3, Math.max(-3, +v || 0))); // gun and mantlet: [left, forward, up]
   if (Array.isArray(O.cam) && O.cam.length === 3) bp.off.cam = O.cam.map((v, i) => Math.min(i === 2 ? 2 : 6, Math.max(i === 2 ? -2 : -6, +v || 0))); // aim camera: [left, forward, up] from the sight
   if (bp.hull.cab === 'm1') for (const k of ['box', 'exh']) delete bp.off[k]; if (bp.tur.type === 'm1') for (const k of ['cup', 'hat', 'sgt', 'gun']) delete bp.off[k]; // (those are where they are on the real one)
@@ -2300,6 +2300,12 @@ export function buildVehicle(bp0, opts = {}) {
   }
   // ---------------- more guns, set by the player (xguns-build.js)
   if (bare) strip();
+  // the ammunition racks: each can be moved inside the hull, or the turret it is in (bp.off.rkR ready, rkH hull, rkE the extra one: [left, forward] from its usual place)
+  for (const [key, id] of [['rkR', 'ammoRack'], ['rkH', 'hullAmmo'], ['rkE', 'hullAmmo2']]) { const m = modules.find(q => q.id === id); if (!m || m.part === 'gun' || m.max[0] - m.min[0] < 0.01) continue;
+    const a = m.min.map(v => v / K), b = m.max.map(v => v / K), T = m.part === 'turret', xm = Math.max(T ? Wt / 2 - 0.12 : xin, Math.abs(a[0]), Math.abs(b[0])), z0 = Math.min(a[2], T ? tz - tu.Lr - Math.max(0, bl) + 0.08 : rear), z1 = Math.max(b[2], T ? tz + tuF - 0.25 : front), x = [-xm - a[0], xm - b[0]], z = [z0 - a[2], z1 - b[2]], q = bp.off[key], v = q ? [clampR(q[0], ...x), clampR(q[1], ...z)] : [0, 0];
+    if (q) { bp.off[key] = v; m.min[0] += v[0] * K; m.max[0] += v[0] * K; m.min[2] += v[1] * K; m.max[2] += v[1] * K; m.moved = true; if (id === 'ammoRack' && T && (a[2] + b[2]) / 2 + v[1] > tz - tu.Lr + 0.1) m.inside = true; // (out of the bustle: no panels over it)
+      if (!T) for (const [o, l] of [['engine', 'mesin'], ['driver', 'kursi pengemudi']]) { const e = modules.find(u => u.id === o); if (e && [0, 1, 2].every(i => Math.min(e.max[i], m.max[i]) - Math.max(e.min[i], m.min[i]) > 0.08)) warn.push(`Rak amunisi menabrak ${l}: geser salah satunya.`); } }
+    mv[key] = { v, x, z, p: [(a[0] + b[0]) / 2 + v[0], (a[1] + b[1]) / 2, (a[2] + b[2]) / 2 + v[1]] }; }
   const xguns = bp.guns ? buildGuns(bp, Q, { K, boxM, cylX, cylY, cylZ, paint, merge, toModel, PAINT, DARK, METAL, mat, parts, hullG, turG, plates, modules, warn, mv, hullTris, turTris, casemate: !!casemate, openTop: !!open || bp.tur.type === 'open', tz, ty0, yt }) : null;
   // ---------------- a rocket launcher besides (or instead of) the gun: over the turret's roof, or on the hull behind the turret on
   // its own turntable. It stands clear of everything the turret carries, is hinged near its tail and is raised to fire. Over a turret

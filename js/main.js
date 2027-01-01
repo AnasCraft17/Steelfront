@@ -183,7 +183,7 @@ class Game {
     this.post = new PostFX(this.renderer, this.scene, this.camera, this.sun);
     this.applyGfx();
     progress(0.35, 'Membangun kota, desa, jembatan…'); await nextFrame();
-    this.fx = new FX(this.scene, CFG.gfx.particles);
+    this.fx = new FX(this.scene, CFG.gfx.particles); this.fx.flames = CFG.gfx.flames !== 0;
     this.audio = new Audio(); this.audio.mute = k => this.deadVoice(k); this.audio.alt = k => this.otherVoice(k);
     this.world = new World(this.scene, this.terrain, this.fx, this.audio, CFG.gfx);
     this.vehicles = new Vehicles(this.world, this.scene); // roadside parking bays + military motor pool
@@ -258,7 +258,7 @@ class Game {
     if (this.world) this.world.gfx = OPEN ? { ...g, view: viewOf(g.view) } : g;
     if (this.scene && this.scene.fog) this.updateFog();
     LUX.uLux.value = g.lux >= 1 ? 1 : 0; if (this.mirror && g.reflection < 2) { this.mirror.dispose(); this.water.material.userData.u.uPlanar.value = 0; }
-    if (this.fx) this.fx.q = g.particles;
+    if (this.fx) { this.fx.q = g.particles; this.fx.flames = g.flames !== 0; }
     if (this.terrainData && (!this.grass || this.grass.q !== g.grass)) { if (this.grass) this.grass.dispose(); this.grass = g.grass > 0 ? new Grass(this.scene, this.terrainData, this.world, HALF, g.grass) : null; if (this.grass) this.grass.q = g.grass; }
     if (this.post && (this.post.level !== g.post || this.post.lux !== g.lux)) { this.post.lux = g.lux; this.post.setLevel(g.post); }
     else if (this.post) this.post.build && this.post.ready && this.post.build();
@@ -1051,6 +1051,7 @@ class Game {
     if (!r.target && r.result !== 'Tembus') return; // misses (ground, air, buildings) are not reported
     let t = r.result.startsWith('Ricochet') ? 'Ricochet' : r.result === 'Tembus' ? 'Tembus' : r.result;
     if (r.modules && r.modules.length) t += ' · ' + r.modules.slice(0, 2).join(', ') + (r.modules.length > 2 ? ' +' + (r.modules.length - 2) : '');
+    if (r.worn >= 10 && r.result !== 'Tembus') t += ` · Armor melemah ${r.worn}%`; // (the same spot again will go through sooner)
     this.hud.hit(t, col);
   }
   playerHit(r, from) {
@@ -1665,7 +1666,7 @@ class Game {
     // ammo rack: per type, rounds in the turret bustle (ready, fast) and in the hull (slow, dangerous if hit)
     const rk = splitRack(CFG.load, CFG.rack), R = rk.ready, H = rk.hull;
     const rt = AMMO_ORDER.reduce((s, k) => s + R[k], 0), ht = AMMO_ORDER.reduce((s, k) => s + H[k], 0);
-    $('rackInfo').innerHTML = `Bustle (siap pakai) <b>${rt}/${RACK_READY}</b> · Lambung <b>${ht}/${RACK_HULL}</b><br>Bustle: isi cepat, bila terkena meledak ke atas lewat panel blow-off (kru selamat, peluru bustle hilang). Lambung: isi ±2x lebih lama; peluru di lambung bisa meledakkan seluruh tank bila terkena. Saat diam, pengisi memindah peluru dari lambung ke bustle (1 per 5 s).<br><span style="color:${ht > HULL_STAGE1 ? '#ff8a6a' : 'var(--dim)'}">Seperti War Thunder: makin banyak peluru, makin besar rak yang bisa terkena dan makin mudah meledak. Lambung lebih dari ${HULL_STAGE1} peluru mengisi rak tambahan di sisi lambung${ht > HULL_STAGE1 ? ' — sekarang terisi ' + (ht - HULL_STAGE1) + ' peluru, rawan!' : ''}. Rak kosong tidak bisa terkena.</span>`;
+    $('rackInfo').innerHTML = `Bustle (siap pakai) <b>${rt}/${RACK_READY}</b> · Lambung <b>${ht}/${RACK_HULL}</b><br>Bustle: isi cepat, bila terkena meledak ke atas lewat panel blow-off (kru selamat, peluru bustle hilang). Lambung: isi ±2x lebih lama; peluru di lambung bisa meledakkan seluruh tank bila terkena. Saat diam, pengisi memindah peluru dari lambung ke bustle (1 per 5 s).<br><span style="color:${ht > HULL_STAGE1 ? '#ff8a6a' : 'var(--dim)'}">Makin banyak peluru, makin besar rak yang bisa terkena dan makin mudah meledak. Lambung lebih dari ${HULL_STAGE1} peluru mengisi rak tambahan di sisi lambung${ht > HULL_STAGE1 ? ' — sekarang terisi ' + (ht - HULL_STAGE1) + ' peluru, rawan!' : ''}. Rak kosong tidak bisa terkena.</span>`;
     const ctl = (k, rack, n, full) => `<span style="display:flex;gap:4px;align-items:center"><small style="color:var(--dim);min-width:46px;text-align:right">${rack === 'r' ? 'Bustle' : 'Lambung'}</small><button data-k="${k}" data-r="${rack}" data-d="-1" ${n <= 0 ? 'disabled style="opacity:.5"' : ''}>−</button><b style="min-width:20px;text-align:center">${n}</b><button data-k="${k}" data-r="${rack}" data-d="1" ${full ? 'disabled style="opacity:.5"' : ''}>+</button></span>`;
     const GT = this.gTank, kinds = k => { const L = GT ? kindsFor(GT.M, k) : [], now = (GT && GT.kinds && GT.kinds[k]) || '', q = L.find(e => e.id === now); return L.length < 2 ? '' : `<span class="kinds" style="flex:1 1 100%">${L.map(e => `<button class="chip ${e.id === now ? 'on' : ''}" data-kind="${k}" data-id="${e.id}">${e.s}</button>`).join('')}<small>${q ? q.d : ''}</small></span>`; };
     $('loadRows').innerHTML = AMMO_ORDER.map(k => `<div class="upg" style="flex-wrap:wrap"><span style="flex:1 1 100%">${GT ? this.roundName(GT, k) : AMMO[k].full} <small style="color:var(--dim)">· ${R[k] + H[k]}</small></span>${kinds(k)}${ctl(k, 'r', R[k], rt >= RACK_READY)}${ctl(k, 'h', H[k], ht >= RACK_HULL)}</div>`).join('');

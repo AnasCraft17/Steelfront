@@ -2,11 +2,11 @@
 const KEY = 'steelfront.v1';
 
 export const PRESETS = {
-  'Very Low': { pixel: 0.6, shadows: 0, view: 450, particles: 0.3, debris: 40, texture: 0, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0, bdebris: 0, lux: 0, tracks: 1, cabin: 0, wheels: 0 },
-  'Low':      { pixel: 0.75, shadows: 0, view: 650, particles: 0.5, debris: 80, texture: 1, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0, bdebris: 1, lux: 0, tracks: 1, cabin: 0, wheels: 0 },
-  'Medium':   { pixel: 1.0, shadows: 1, view: 850, particles: 0.75, debris: 150, texture: 1, reflection: 1, terrainStep: 1, aa: 0, fps: 60, grass: 1, post: 1, bdebris: 2, lux: 1, tracks: 2, cabin: 1, wheels: 0 },
-  'High':     { pixel: 1.25, shadows: 2, view: 1100, particles: 1, debris: 250, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 60, grass: 2, post: 2, bdebris: 2, lux: 2, tracks: 2, cabin: 1, wheels: 0 },
-  'Ultra':    { pixel: 1.6, shadows: 3, view: 1400, particles: 1.4, debris: 400, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 0, grass: 2, post: 3, bdebris: 2, lux: 3, tracks: 2, cabin: 1, wheels: 0 },
+  'Very Low': { pixel: 0.6, shadows: 0, view: 450, particles: 0.3, debris: 40, texture: 0, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0, bdebris: 0, lux: 0, tracks: 1, cabin: 0, flames: 0, wheels: 0 },
+  'Low':      { pixel: 0.75, shadows: 0, view: 650, particles: 0.5, debris: 80, texture: 1, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0, bdebris: 1, lux: 0, tracks: 1, cabin: 0, flames: 0, wheels: 0 },
+  'Medium':   { pixel: 1.0, shadows: 1, view: 850, particles: 0.75, debris: 150, texture: 1, reflection: 1, terrainStep: 1, aa: 0, fps: 60, grass: 1, post: 1, bdebris: 2, lux: 1, tracks: 2, cabin: 1, flames: 1, wheels: 0 },
+  'High':     { pixel: 1.25, shadows: 2, view: 1100, particles: 1, debris: 250, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 60, grass: 2, post: 2, bdebris: 2, lux: 2, tracks: 2, cabin: 1, flames: 1, wheels: 0 },
+  'Ultra':    { pixel: 1.6, shadows: 3, view: 1400, particles: 1.4, debris: 400, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 0, grass: 2, post: 3, bdebris: 2, lux: 3, tracks: 2, cabin: 1, flames: 1, wheels: 0 },
 };
 
 export const GFX_FIELDS = [
@@ -20,6 +20,7 @@ export const GFX_FIELDS = [
   { k: 'grass', label: 'Rumput 3D', opts: [[0, 'Mati'], [1, 'Sedang'], [2, 'Lebat']] },
   { k: 'view', label: 'Jarak pandang', opts: [[450, '450 m'], [650, '650 m'], [850, '850 m'], [1100, '1,1 km'], [1400, '1,4 km']] },
   { k: 'particles', label: 'Partikel', opts: [[0.3, 'Sangat rendah'], [0.5, 'Rendah'], [0.75, 'Sedang'], [1, 'Tinggi'], [1.4, 'Ultra']] },
+  { k: 'flames', label: 'Efek api', opts: [[0, 'Mati (ringan)'], [1, 'Nyala']] },
   { k: 'bdebris', label: 'Partikel bangunan (puing & debu)', opts: [[0, 'Mati'], [1, 'Sedikit'], [2, 'Penuh']] },
   { k: 'tracks', label: 'Jejak roda (bekas track)', opts: [[0, 'Mati'], [1, 'Pendek'], [2, 'Normal']] },
   { k: 'wheels', label: 'Roda kendaraan lain', opts: [[0, 'Sederhana (ringan)'], [1, 'Detail penuh']] },
@@ -82,6 +83,7 @@ try {
       if (typeof S[k] === 'object' && S[k] && !Array.isArray(S[k])) Object.assign(S[k], o[k]);
       else S[k] = o[k];
     }
+    if (o.gfx && o.gfx.flames === undefined) { const P = PRESETS[S.preset]; S.gfx.flames = P ? P.flames : S.gfx.particles > 0.5 ? 1 : 0; }
     if (o.gfx && o.gfx.cabin === undefined) { const P = PRESETS[S.preset]; S.gfx.cabin = P ? P.cabin : S.gfx.shadows ? 1 : 0; }
     // settings saved before the light effects existed: take the preset's values for them
     if (o.gfx && o.gfx.lux === undefined) { const P = PRESETS[S.preset]; S.gfx.lux = P ? P.lux : S.gfx.post >= 3 ? 3 : S.gfx.post >= 2 ? 2 : S.gfx.shadows ? 1 : 0; if (P) S.gfx.reflection = P.reflection; }

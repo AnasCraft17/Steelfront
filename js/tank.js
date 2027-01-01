@@ -1,5 +1,7 @@
 // Tank: model splitting (hull / turret / mantlet / barrel / wheels / tracks), vehicle physics,
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
+import { ventsOf, burn, openLid } from './vents.js';
+import { WRECK, tubeOf, wreckOf, wreckGun, mendGun } from './gunwreck.js';
 import { gun2Update, refill2, setupGun2, short2 } from './gun2.js';
 import { refillX, setupX, shortX, triggerX, updateX } from './xguns.js';
 import { rackHit } from './xguns-load.js';
@@ -884,7 +886,7 @@ if (uLux > 0.0) { vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition), R1 = 
 }
 const CAMOS = {
   desert: { base: [1, 1, 1], name: 'Gurun (asli)' },
-  nato: { base: [0.55, 0.72, 0.48], name: 'Hijau NATO' },
+  nato: { base: [0.74, 0.95, 0.62], name: 'Hijau NATO' },
   urban: { base: [0.78, 0.8, 0.84], name: 'Urban' },
   winter: { base: [1.3, 1.34, 1.4], name: 'Musim dingin' },
   enemy: { base: [0.6, 0.66, 0.52], name: 'Musuh' },
@@ -1044,7 +1046,8 @@ export class Tank {
   applyPaint(p) {
     this.paint = p; for (const m of this.numbers || []) m.visible = !(p && p.num === 0); const U = this.camoU, on = p && PATTERN_ID[p.pattern];
     U.uCamoMode.value = on || 0; U.uCamoScale.value = (p && p.scale) || 1;
-    if (on) { U.uCamoA.value.set(p.cols[0]).convertSRGBToLinear(); U.uCamoB.value.set(p.cols[1]).convertSRGBToLinear(); U.uCamoC.value.set(p.cols[2]).convertSRGBToLinear();
+    // (Color.set already gives linear colours: converted once more they came out almost black)
+    if (on) { [U.uCamoA, U.uCamoB, U.uCamoC].forEach((u, i) => u.value.set(p.cols[i]).multiplyScalar(0.84));
       for (const e of this.mats) if (!(e.track || e.mi === 3)) e.m.color.copy(e.base); }
   }
   // ---------------- convenience ----------------
@@ -2173,7 +2176,7 @@ export class Tank {
       const pl = h.plate; if (pl.type === 'crew') continue; const cos = Math.max(0.05, -dir.dot(h.nW)), a = Math.acos(Math.min(1, cos)) * 57.3;
       const th = pl.t[h.face] * (pl.type === 'main' ? 1 + this.upg.armor * 0.04 : 1) * (A.kind === 'CE' && pl.ceMul ? pl.ceMul : 1), eff = pl.era ? th * Math.min(1.5, 1 / cos) * (A.era ?? 1) : A.flat ? th : th / cos;
       const slick = A.kind !== 'HE' && !(A.kind === 'KE' && th < 12); if (slick && a > A.ricT[1] - 1) return 0; const risky = slick && a > A.ricT[0] + 2;
-      if (pl.type === 'main') { const k = pen / Math.max(1, eff); return k > 1.12 ? risky ? 1 : 2 : k > 0.96 ? 1 : 0; }
+      if (pl.type === 'main') { const k = pen / Math.max(1, eff * this.wornAt(h)); return k > 1.12 ? risky ? 1 : 2 : k > 0.96 ? 1 : 0; }
       best = 0; if (A.kind === 'HE') return 0; if (pl.type === 'ext') pen = A.kind === 'KE' ? pen - eff - 20 : pen * 0.6; else pen = A.kind === 'CE' && !pl.bolt ? pen * (pl.era ? 1 : 0.55) - eff : pen - eff; if (pen <= 0) return 0;
     }
     return best;
@@ -2209,7 +2212,7 @@ export class Tank {
       if (proj.type === 'SMOKE') { if (A.wp && i === 0) this.scorch(null); report.result = 'Asap'; return { stop: true, point, report }; }
       // ricochet check (HE never ricochets: it detonates)
       if (A.kind !== 'HE' && ricochets(A, angle, thick)) {
-        report.result = 'Ricochet';
+        report.result = 'Ricochet'; if (pl.type === 'main') this.wear(h, proj, A, 0.2, report, point, dir);
         const rdir = dir.clone().reflect(h.nW).add(new THREE.Vector3((Math.random() - .5) * 0.1, Math.random() * 0.08, (Math.random() - .5) * 0.1)).normalize();
         this.game.fx.sparks(point, 22, h.nW); this.game.audio.ricochet(point);
         if (A.kind === 'CE') { this.detonateOutside(proj, point, A); report.result = 'Ricochet (sumbu gagal)'; return { stop: true, point, report }; }
@@ -2226,7 +2229,7 @@ export class Tank {
       }
       // on the gun's barrel: each round scars and dents it (~90 of the coax or a roof gun wreck it, a heavy machine gun needs fewer); the mantlet still covers the breech
       if (A.kind === 'MG' && pl.type === 'ext' && pl.module === 'barrel') {
-        const m = this.modules.barrel, was = m.hp; this.game.fx.sparks(point, 5, h.nW); this.damageModule('barrel', hmg ? 1.7 * rapK : 0.9 + Math.random() * 0.4, report);
+        const m = this.modules.barrel, was = m.hp; this.gunHit('MG', h.lp, dir); this.game.fx.sparks(point, 5, h.nW); this.damageModule('barrel', hmg ? 1.7 * rapK : 0.9 + Math.random() * 0.4, report);
         report.result = 'MG'; report.mgTrack = was > 0 && (Math.floor(was / 25) !== Math.floor(m.hp / 25) || m.hp <= 0); return { stop: true, point, report, silent: !report.mgTrack };
       }
       if (A.kind === 'MG' && pl.type !== 'ext') { // (a skirt or a plate that it pierces: on to what is behind)
@@ -2239,7 +2242,7 @@ export class Tank {
       if (pl.type === 'ext') {
         const trk = pl.module === 'trackL' || pl.module === 'trackR';
         const dmg = trk ? (A.kind === 'KE' ? 55 + Math.random() * 30 : A.kind === 'CE' ? 100 * sf : 80) : A.kind === 'KE' ? 45 : A.kind === 'CE' ? 80 * sf : 60;
-        this.damageModule(pl.module, dmg, report);
+        if (pl.module === 'barrel') this.gunHit(A.kind, h.lp, dir, !!proj.hw); this.damageModule(pl.module, dmg, report);
         if (A.kind === 'KE') { proj.pen -= eff + 20; t0 = h.t + 0.05; this.game.fx.sparks(point, 10, h.nW); if (proj.pen <= 0) { report.result = 'Tertahan ' + pl.zone; return { stop: true, point, report }; } continue; }
         if (A.kind === 'CE') { proj.pen *= 0.6; t0 = h.t + 0.05; this.game.fx.explosion(point, 0.5 * (sf < 1 ? 0.6 : 1)); this.game.audio.impact(point, false); continue; }
         this.detonateOutside(proj, point, A, report); report.result = 'Kena ' + pl.zone; return { stop: true, point, report };
@@ -2255,7 +2258,7 @@ export class Tank {
       // main armour: the outer armour package is made of panels; a panel that has been knocked off leaves only the
       // structural backing plate behind it, which most rounds go straight through
       const tile = this.armorTile(h);
-      let effM = eff;
+      const worn = this.wornAt(h); let effM = eff * worn; report.eff = effM; // (struck before at this place: cracked)
       if (tile && tile.gone) { effM = Math.max(15, thick * 0.2) / cos; report.eff = effM; report.zone += ' (armor lepas)'; }
       if (tile && !tile.gone) {
         tile.hp -= A.kind === 'KE' ? 40 + Math.random() * 35 : A.kind === 'CE' ? (60 + Math.random() * 40) * sf : A.kind === 'HE' ? 30 + Math.random() * 20 : 0;
@@ -2271,7 +2274,7 @@ export class Tank {
         if (A.fire && Math.random() < A.fire) this.ignite('engine');
         return { stop: true, point, report };
       }
-      report.result = 'Tidak tembus';
+      report.result = 'Tidak tembus'; this.wear(h, proj, A, proj.pen / Math.max(1, effM), report, point, dir);
       this.game.audio.impact(point, false);
       if (A.kind === 'HE' || A.kind === 'CE') this.detonateOutside(proj, point, A, report);
       else this.game.fx.sparks(point, 16, h.nW);
@@ -2280,6 +2283,16 @@ export class Tank {
     }
     if (manHit && report.result === 'Kru tertembak') return { stop: false, point: manHit, report };
     report.result = report.modules.length ? 'Kena ' + report.zone : 'Meleset'; return { stop: false, report };
+  }
+  // Armour struck again and again at the same place gives way: every blow that does not go through leaves cracks there, the more the closer it came to going through.
+  // wornAt: how much of the thickness still counts at a hit (1 whole .. 0.35)
+  wornAt(h) {
+    if (!this.worn || !h.lp) return 1; let s = 0; for (const w of this.worn) { if (w.part !== h.plate.part) continue; const d = w.p.distanceTo(h.lp) * S / 0.55; if (d < 1) s += w.a * Math.min(1, 1.5 * (1 - d)); } return Math.max(0.35, 1 - s);
+  }
+  wear(h, proj, A, k, report, point, dir) {
+    const q = Math.min(1, Math.max(0, k)) ** 1.5, rapid = proj.xr || proj.owner && proj.owner.M.rap || A.soft < 0.5 ? 0.15 : 1, a = (A.kind === 'KE' ? 0.07 + 0.2 * q : A.kind === 'CE' ? 0.06 + 0.16 * q : A.kind === 'HE' ? proj.hw ? 0.2 : 0.07 : 0) * rapid; if (!a || !h.lp) return;
+    const L = this.worn || (this.worn = []), near = L.find(w => w.part === h.plate.part && w.p.distanceTo(h.lp) * S < 0.12); if (near) near.a += a; else { L.push({ part: h.plate.part, p: h.lp.clone(), a }); if (L.length > 80) L.shift(); }
+    const left = this.wornAt(h); report.worn = Math.round((1 - left) * 100); if (left < 0.8 && rapid === 1) this.addDecal(point, dir, 0.4 + 0.7 * (1 - left), 'bare', false, 3);
   }
   // armour panel (±0.9 m square of one face of a main armour box) under a hit; null for thin faces and weak spots
   armorTile(h) {
@@ -2331,6 +2344,7 @@ export class Tank {
       const c = new THREE.Vector3(THREE.MathUtils.clamp(lp.x, pl.min[0], pl.max[0]), THREE.MathUtils.clamp(lp.y, pl.min[1], pl.max[1]), THREE.MathUtils.clamp(lp.z, pl.min[2], pl.max[2]));
       fr.localToWorld(c);
       const d = c.distanceTo(point), r = (hw ? hw.reach : he ? 3.5 : 2) * (A.reach || 1); near = Math.min(near, d); if (d >= r) continue;
+      if (pl.module === 'barrel') this.gunHit(A.kind === 'CE' && !hw ? 'CE' : 'HE', fr.worldToLocal(c.clone()), c.clone().sub(point), !!hw);
       const k = hw ? Math.min(1.7, 2.3 * (1 - d / r)) : 1 - d / r, trk = pl.module === 'trackL' || pl.module === 'trackR';
       if (pl.skirt) this.damageSkirt(pl.id, (he ? 130 : 60 * sf) * k, report, null, point);
       else this.damageModule(pl.module, (pl.guard ? 1 / (1 + pl.guard / 12) : 1) * (A.prox ? 0.5 : 1) * (he ? (trk ? 110 : 70) : (trk ? 60 : 35) * sf) * k, report);
@@ -2398,12 +2412,19 @@ export class Tank {
     if (dmg > 25) for (const id of this.crewIds()) this.damageModule(id, (dmg - 25) * (0.2 + 0.5 * Math.random()) * (this.mass < 32000 ? 1.5 : 1), report); // thrown about inside
     this.game.fx.sparks(at, 14, new THREE.Vector3(0, 1, 0));
   }
+  // what struck the tube last, where (in its own frame) and from which side: how it will look when it breaks (gunwreck.js)
+  gunHit(k, lp, dir, big) { const d = dir.clone().transformDirection(this.barrelRecoil.matrixWorld.clone().invert()); this._gunHit = { k, z: lp.z, dx: d.x, big, at: this.game.clock || 0 }; }
+  // the deck over a part of the vehicle: where its fire and smoke come out. { obj, p }
+  hotSpot(id) {
+    const m = this.M.modules.find(q => q.id === id); if (!m) return { obj: this.body, p: new THREE.Vector3(0, 2.2, -1) }; const obj = m.part === 'turret' && !this.flyingTurret ? this.turretMesh : this.body, c = new THREE.Vector3((m.min[0] + m.max[0]) / 2, m.max[1], (m.min[2] + m.max[2]) / 2);
+    this.root.updateMatrixWorld(true); const a = obj.localToWorld(c.clone().setY(c.y + 6)), d = obj.localToWorld(c.clone()).sub(a).normalize(), h = this.raycastPlates(a, d, 9).find(q => q.plate.part === m.part && q.plate.type === 'main' && q.lp); if (h && h.lp.y > c.y - 0.6) c.y = h.lp.y; return { obj, p: c };
+  }
   damageModule(id, dmg, report) {
     const m = this.modules[id]; if (!m || dmg <= 0) return;
     const before = m.hp; if (before <= 0) return; if (m.guard && (dmg = Math.max(dmg * 0.1, dmg - m.guard * 1.2)) < 3) return; // (a rack behind plates of its own)
     m.hp = Math.max(0, m.hp - dmg);
     if (report) { report.modules = report.modules.filter(x => !x.startsWith(m.name + ' (')); report.modules.push(m.name + (m.hp <= 0 ? (m.crew ? ' (tewas)' : ' (hancur)') : ' (rusak)')); }
-    const destroyed = m.hp <= 0; if (destroyed && report) { (report.dead || (report.dead = [])).push(id); if (m.crew) (report.men || (report.men = [])).push(m.name); } // for the kill camera
+    const destroyed = m.hp <= 0; if (!m.crew && /^(engine|fuel|hullAmmo|ammoRack|trans)/.test(id)) this.burnSrc = id; if (destroyed && report) { (report.dead || (report.dead = [])).push(id); if (m.crew) (report.men || (report.men = [])).push(m.name); } // for the kill camera
     if (/^xr\d/.test(id)) rackHit(this, id, m, dmg, destroyed, report);
     switch (id) {
       case 'engine': if (Math.random() < 0.3 || destroyed) this.ignite('engine'); if (destroyed) this.engineOn = false; break;
@@ -2413,15 +2434,16 @@ export class Tank {
         // a cook-off needs a fragment to strike a propellant case hard: the penetrator itself nearly always sets a
         // full rack off, a stray fragment rarely sets off a near-empty one
         const p = (dmg >= 100 ? 0.95 : Math.min(0.65, dmg / 80)) * (0.25 + 0.75 * Math.min(1, f));
-        if (n > 0 && dmg > 25 && Math.random() < p) this.cookOff(true);
+        if (n > 0 && dmg > 25 && Math.random() < p) this.cookOff(true, id);
         else if (n > 0 && destroyed) { this.dropHull(n); if (report) report.modules.push('Peluru lambung rusak'); }
         break;
       }
       case 'ammoRack':
         // only a heavy blow sets the ready rack off (a few fragments mostly just damage it): chance grows with damage
         if (destroyed || (dmg > 25 && Math.random() < Math.min(0.6, dmg / 160) * (0.3 + 0.7 * this.rackFill('ready').f))) { // blow-off panels vent the explosion upwards; a full rack goes up more easily
+          const own = this.M.modules.find(q => q.id === 'ammoRack'); if (own && own.inside && this.rackFill('ready').n > 0) { this.cookOff(true, id); break; } // (moved into the turret: nothing vents it)
           m.hp = 0; if (this.M.rocket) { this.rails = 0; this.ripple = false; this.loaded = null; } else for (const k of AMMO_ORDER) this.ammo[k] = 0; // the whole ready rack burns; the hull rack is left
-          this.game.fx.fire(this.turretMesh, this.M.bustle.clone(), 7, 2.2);
+          this.game.fx.jet(this.turretMesh, this.M.bustle.clone(), 5, 1); this.game.fx.fire(this.turretMesh, this.M.bustle.clone(), 9, 1.2);
           this.game.fx.explosion(this.turretMesh.localToWorld(this.M.bustle.clone().setY(this.M.bustle.y + 0.1)), 1);
           this.game.audio.explosion(this.root.position, 1.2);
           if (report) report.modules.push(this.M.rocket ? 'Roket di rel meledak' : 'Panel blow-off terbuka');
@@ -2435,7 +2457,8 @@ export class Tank {
         if (wh) { wh.hp -= dmg * (0.8 + Math.random() * 0.8); if (wh.hp <= 0) { this.detachWheel(wh, null, false); if (report) report.modules.push('Roda ' + (wh.road ? 'jalan' : wh.s === 0 ? 'sprocket' : 'idler') + ' terlepas'); } }
         if (destroyed) this.breakTrack(side);
         break; }
-      case 'barrel': if (destroyed) { this.barrelMesh.rotation.x = 0.04; this.barrelMesh.position.y = -0.15; this.barrelMesh.traverse(o => o.isMesh && o.material.color && o.material.color.multiplyScalar(0.35)); } break;
+      case 'barrel': if (destroyed || before >= 50 && m.hp < 50) { const T = tubeOf(this), H = this._gunHit || { k: 'RAM', z: T.z0 + (T.z1 - T.z0) * 0.7, dx: Math.random() - 0.5 }; wreckGun(this, destroyed ? wreckOf(this, H) : wreckOf(this, { ...H, k: 'MG' }), destroyed); } break;
+      case 'breech': if (destroyed && !(this.modules.barrel && this.modules.barrel.hp <= 0)) wreckGun(this, WRECK.hang); break; // (nothing holds it up)
       case 'optics': if (this.isPlayer && destroyed) this.game.msg('Optik penembak hancur', 3); break;
     }
     if (this.isPlayer && m.crew && destroyed && this.game.crewKilled) this.game.crewKilled(id);
@@ -2455,8 +2478,7 @@ export class Tank {
   }
   ignite(src) {
     if (this.fire || !this.alive && this.catastrophic) return;
-    const pos = src === 'engine' ? new THREE.Vector3(0, 1.6, -2.8) : src === 'fuelL' ? new THREE.Vector3(0.9, 1.6, 2.4) : new THREE.Vector3(-0.9, 1.6, 2.4);
-    this.fire = { t: 0, src, fx: this.game.fx.fire(this.body, pos, 999, 1.4) };
+    this.burnSrc = src; this.fire = { t: 0, src, fx: burn(this, src, 999, 1.4) || {} }; // (it comes out of the openings near that part, vents.js)
     if (this.isPlayer) { this.game.msg('KEBAKARAN! Tekan pemadam (X)', 3); this.game.crewVoice && this.game.crewVoice('fireon'); }
   }
   // seen by the infrared camera (artillery view): the whole vehicle glows by its heat, 0 = ordinary look
@@ -2481,7 +2503,7 @@ export class Tank {
       m.hp = Math.max(m.hp, m.hp <= 0 ? 60 : 85);
     }
     for (const side of ['L', 'R']) this.restoreTrack(side);
-    if (this.barrelMesh) { this.barrelMesh.rotation.x = 0; this.barrelMesh.position.y = 0; }
+    mendGun(this); this._gunHit = null;
     if (this.modules.engine.hp > 0 && !this.engineOn && this.isPlayer) this.engineOn = true;
     if (this.isPlayer) { this.game.msg('Perbaikan selesai', 2.5); this.game.audio.reload && this.game.audio.reload(2); this.game.crewVoice && this.game.crewVoice('repaired'); }
   }
@@ -2516,16 +2538,18 @@ export class Tank {
     if (!(this.tough > 0)) return false; const now = this.game.clock || 0; if (now < (this.toughT || 0)) return true; this.toughT = now + 2; if (--this.tough <= 0) return false;
     if (this.fire) { this.fire.fx.ttl = 0; this.fire = null; } for (const m of Object.values(this.modules)) m.hp = Math.max(m.hp, 70); this.finishRepair(); this.engineOn = true; return true;
   }
-  cookOff(catastrophic) {
+  cookOff(catastrophic, src) {
     if (this.catastrophic || this.spare()) return;
-    this.catastrophic = catastrophic;
+    this.catastrophic = catastrophic; this.burnSrc = src || this.burnSrc || 'hullAmmo';
     const p = this.root.position.clone().add(new THREE.Vector3(0, 2, 0));
     this.game.fx.explosion(p, 3.5); this.game.audio.tankDeath(p, true); this.deathSnd = true;
     this.game.world.explode(p, 8, 380);
-    if (catastrophic) this.detachTurret();
+    if (catastrophic) { this.detachTurret(); this.ammoJet(this.burnSrc); }
     for (const id of this.crewIds()) this.modules[id].hp = 0;
     this.knockOut('Amunisi meledak');
   }
+  // the propellant burns off in one tall, fast flame over the rack
+  ammoJet(id) { const L = ventsOf(this, id, true).filter(v => v.d.y > 0.9), hot = this.hotSpot(id), at = this.flyingTurret && L.length ? L.reduce((a, b) => b.w > a.w ? b : a) : hot; this.game.fx.jet(at.obj, at.p, 6, 1.5); if (!this.flyingTurret) for (const v of L.slice(0, 2)) if (v.p.distanceTo(at.p) > 0.5) this.game.fx.jet(v.obj, v.p, 3.5, 0.7); }
   detachTurret() {
     if (this.sp) { this.game.fx.fire(this.turret, new THREE.Vector3(0, 1.5, 0), 25, 2.5); return; } // (38 t of gun and carriage stay where they are)
     // turret becomes a free rigid body thrown by the blast
@@ -2534,7 +2558,7 @@ export class Tank {
     this.body.remove(t); this.game.scene.add(t);
     t.position.copy(wp); t.quaternion.copy(wq); t.scale.copy(ws);
     this.flyingTurret = { obj: t, v: new THREE.Vector3((Math.random() - .5) * 6, 14 + Math.random() * 6, (Math.random() - .5) * 6), w: new THREE.Vector3((Math.random() - .5) * 4, (Math.random() - .5) * 3, (Math.random() - .5) * 4), rest: false };
-    this.game.fx.fire(null, wp.clone(), 25, 2.5);
+    this.game.fx.fire(null, wp.clone(), 25, 1.4);
   }
   breakTrack(side, quiet) {
     const t = this.tracks[side];
@@ -2685,7 +2709,8 @@ export class Tank {
     if (!this.alive || this.spare()) return;
     this.alive = false; this.knocked = true; this.knockReason = reason; this.engineOn = false;
     for (const e of this.mats) e.m.color.multiplyScalar(0.28);
-    if (!this.fire) this.game.fx.fire(this.body, new THREE.Vector3(0, 2.2, -1), 60, 1.6);
+    { const src = this.fire ? this.fire.src : this.burnSrc || 'engine'; if (this.fire && this.fire.fx) this.fire.fx.ttl = 0; const f = burn(this, src, 60, 1.6, true); if (this.fire) this.fire.fx = f || {}; } // (the glass bursts, the hatches stand open)
+    openLid(this);
     if (!this.deathSnd) { this.deathSnd = true; this.game.audio.tankDeath && this.game.audio.tankDeath(this.root.position.clone().setY(this.y + 1.8), false); }
     this.game.onTankDestroyed && this.game.onTankDestroyed(this, reason);
   }

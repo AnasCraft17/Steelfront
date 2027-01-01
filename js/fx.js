@@ -163,7 +163,7 @@ class PointPool {
 
 export class FX {
   constructor(scene, quality) {
-    this.scene = scene; this.q = quality;
+    this.scene = scene; this.q = quality; this.flames = true; // (false: what burns only smokes, the setting "Efek api")
     const tex = puffSprite();
     this.smoke = new PointPool(scene, Math.round(2600 * quality), false, tex);
     this.glow = new PointPool(scene, Math.round(1400 * quality), true, tex); this.rib = new Ribbons(scene);
@@ -294,6 +294,10 @@ export class FX {
     const f = { obj, local: local.clone(), t: 0, ttl, kind: 'fire', scale };
     this.fires.push(f); return f;
   }
+  // burning propellant: a tall flame that shoots up, and the smoke thrown up with it
+  jet(obj, local, ttl = 5, scale = 1) { const f = this.fire(obj, local, ttl, scale); f.jet = true; f.em = f.es = 0; return f; }
+  // only smoke, from a wrecked gun
+  plume(obj, local, ttl = 8, scale = 0.5) { const f = this.fire(obj, local, ttl, scale); f.thin = true; return f; }
   // everything that burns on a vehicle goes out (the smoke already in the air drifts away)
   douse(root) { let n = 0; for (const f of this.fires) { if (f.kind !== 'fire' || !f.obj) continue; let o = f.obj; while (o && o !== root) o = o.parent; if (o) { f.ttl = 0; n++; } } return n; }
   tracer(color = 0xffaa55, len = 14, w = 1) {
@@ -401,7 +405,17 @@ export class FX {
       }
       if (f.obj) f.obj.localToWorld(tmp.copy(f.local)); else tmp.copy(f.local);
       const s = f.scale;
-      if (Math.random() < 0.8) this.glow.emit(tmp.x + (Math.random() - .5) * s, tmp.y, tmp.z + (Math.random() - .5) * s, 0, 2 + Math.random() * 3, 0, 1.4 * s + Math.random() * s, 1, 0.45 + Math.random() * 0.25, 0.12, 0.9, 0.4 + Math.random() * 0.4, -1, 0.5, -1);
+      if (f.vents) { const R = Math.random, pick = () => { let r = R() * f.sum; for (const v of f.vents) if ((r -= v.w) <= 0) return v; return f.vents[0]; }, at = this._va || (this._va = new THREE.Vector3()), to = this._vd || (this._vd = new THREE.Vector3()), from = v => { v.obj.localToWorld(at.copy(v.p)); v.obj.localToWorld(to.copy(v.p).add(v.d)).sub(at).normalize(); };
+        // flames lick out of the opening and turn upwards; the smoke rolls out after them, thick and close to the wall, and then rises
+        const up = Math.min(1, f.t / 1.5); f.ef += this.flames ? dt * this.n(80) * up : 0; for (; f.ef >= 1; f.ef--) { from(pick()); const v = 1.5 + R() * 2.2; this.glow.emit(at.x + (R() - .5) * 0.3, at.y + (R() - .5) * 0.15, at.z + (R() - .5) * 0.3, to.x * v, to.y * v + 0.4, to.z * v, (0.3 + R() * 0.42) * s, 1, 0.24 + R() * 0.17, 0.05, 0.75, 0.3 + R() * 0.4, -0.55 * s, 0.9, -8); }
+        f.es += dt * this.n(this.flames ? 30 : 16) * (0.3 + 0.7 * up); for (; f.es >= 1; f.es--) { from(pick()); const v = 1.2 + R() * 1.6, g = 0.07 + R() * 0.05; this.smoke.emit(at.x + to.x * 0.3, at.y + to.y * 0.3, at.z + to.z * 0.3, to.x * v, to.y * v + 0.5, to.z * v, (0.5 + R() * 0.4) * s, g, g * 0.95, g * 0.9, 0.62, 3.5 + R() * 3, 1.25 * s, 0.55, -1.5, 0.25); }
+        continue; }
+      if (f.thin) { if (Math.random() < dt * 14 * (1 - f.t / f.ttl)) this.smoke.emit(tmp.x, tmp.y, tmp.z, 0, 1.2 + Math.random(), 0, 0.5 * s, 0.16, 0.155, 0.15, 0.5, 2 + Math.random() * 1.5, 1.1 * s, 0.7, -0.2, 0.2); continue; }
+      if (f.jet) { const u = f.t / f.ttl, p = Math.min(1, f.t / 0.12) * (1 - u * u) * (0.85 + 0.15 * Math.sin(f.t * 31)), R = Math.random;
+        f.em += this.flames ? dt * this.n(95) * (0.4 + 0.6 * p) : 0; for (; f.em >= 1; f.em--) { const v = (13 + 13 * R()) * p * Math.sqrt(s); this.glow.emit(tmp.x + (R() - .5) * 0.5 * s, tmp.y + R() * 0.6, tmp.z + (R() - .5) * 0.5 * s, (R() - .5) * 1.6, v, (R() - .5) * 1.6, (0.55 + R() * 0.6) * s, 1, 0.2 + R() * 0.16, 0.05, 0.6, 0.28 + R() * 0.34, 1.1 * s, 0.9, 0); }
+        f.es += dt * this.n(20); for (; f.es >= 1; f.es--) this.smoke.emit(tmp.x + (R() - .5) * s, tmp.y + (4 + 4 * R()) * p * s, tmp.z + (R() - .5) * s, (R() - .5), (8 + 6 * R()) * (0.4 + 0.6 * p), (R() - .5), 1.1 * s, 0.1, 0.095, 0.09, 0.6, 3 + R() * 2, 1.3 * s, 0.45, -0.2, 0.25);
+        if (this.flames && R() < dt * 30 * p) this.glow.emit(tmp.x, tmp.y + 1, tmp.z, (R() - .5) * 9, 14 + R() * 12, (R() - .5) * 9, 0.22, 1, 0.8, 0.4, 1, 0.8 + R() * 0.7, 0, 0.4, 9.8); continue; }
+      if (this.flames && Math.random() < 0.8) this.glow.emit(tmp.x + (Math.random() - .5) * s, tmp.y, tmp.z + (Math.random() - .5) * s, 0, 2 + Math.random() * 3, 0, 1.4 * s + Math.random() * s, 1, 0.45 + Math.random() * 0.25, 0.12, 0.9, 0.4 + Math.random() * 0.4, -1, 0.5, -1);
       if (Math.random() < 0.6) this.smoke.emit(tmp.x, tmp.y + 1, tmp.z, 0, 3 + Math.random() * 2, 0, 1.5 * s, 0.09, 0.085, 0.08, 0.6, 4 + Math.random() * 3, 2.2 * s, 0.6, -0.4, 0.3);
     }
     this.rib.update(dt, this.wind, camPos || tmp.set(0, 0, 0)); this.smoke.update(dt, this.wind); this.glow.update(dt, this.wind);

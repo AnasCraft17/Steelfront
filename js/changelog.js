@@ -14,6 +14,12 @@ export const CHANGES = [
     "Truk artileri 155 mm memakai ban ganda di dua gandar belakang. Ban ganda juga bisa dipasang di kendaraan beroda lain lewat bengkel, tab Roda.",
     "Bilah nyawa di atas kendaraan diganti enam tanda modul: kru, mesin, roda atau track, turret, meriam, dan amunisi. Kuning berarti rusak, merah berarti mati.",
     "Lampu sorot di atap Technical ZPU-2 kini utuh sampai ke belakang, lengkap dengan dudukan dan kabel.",
+    "Armor yang kena tembak berulang kali di titik yang sama kini melemah, jadi akhirnya bisa ditembus. Persentasenya tampil di laporan tembakan.",
+    "Api ammo rack kini menyembur cepat ke atas. Asap dan api lain keluar dari bagian yang terbakar lewat palka, kaca pecah, pintu samping, atau grill depan.",
+    "Meriam rusak kini terlihat, dengan bentuk sesuai arah, titik kena, dan jenis peluru: terpotong, berlubang, terbakar tembus, mekar di ujung, bengkok, atau lecet.",
+    "Pengaturan grafis baru: Efek api. Pada Low dan Very Low apinya mati dan hanya asap yang tampil, agar lebih ringan.",
+    "Posisi rak amunisi bisa digeser di bengkel, tab Posisi: rak siap pakai, rak lambung, dan rak tambahan.",
+    "Kamuflase gelap dibuat lebih terang, terutama warna hijau hutan dan Hijau NATO.",
     "Menu utama memberi peringatan jelas saat ada versi baru, dan tandanya tetap terlihat sampai Anda memperbarui.",
   ] },
   { id: 238, title: "Bentuk baru delapan mobil technical", items: [
@@ -914,17 +920,17 @@ export const CHANGES = [
   { id: 77, title: 'Logo baru', items: [
     'Logo dan ikon aplikasi baru yang sesuai tema game: M1 Abrams dari game sendiri saat senja, lingkaran garis bidik merah ala sight gunner, tulisan STEEL (baja) & FRONT (amber) dan slogan "Rancang · Tembus · Taklukkan".',
   ] },
-  { id: 76, title: 'Ganti & reset model diperbaiki, suara kru lebih mirip GHPC', items: [
+  { id: 76, title: 'Ganti & reset model diperbaiki, suara kru lebih alami', items: [
     'Tombol model dasar (MBT, kasemat, 8x8, half-track, dst.), Reset model, Bentuk bebas dan Hapus semak kini bekerja di HP: konfirmasinya memakai kotak dialog game sendiri (kotak konfirmasi bawaan tidak muncul di aplikasi Android sehingga tombol tidak berbuat apa-apa).',
     'Suara kru disetel ulang mengikuti video: nada teriakan sekitar 340–390 Hz dengan lengkung naik-turun di tiap kata, suara lebih bersih, dan nada radio yang terpusat di 600–2400 Hz.',
   ] },
-  { id: 75, title: 'Sight gunner gaya GHPC & bullet drop terlihat', items: [
+  { id: 75, title: 'Sight gunner baru & bullet drop terlihat', items: [
     'Sight gunner baru: lensa bulat di rumah hitam, garis bidik merah menyala, jarak laser 4 digit di bawah garis bidik (---- bila tidak ada pantulan, jarak battlesight ditampilkan kecil).',
     'Skala jatuhnya peluru: tanda 10, 15, 20, 25… (ratusan meter) di bawah titik bidik, dihitung dari balistik peluru yang termuat. Pakai tanda itu bila target lebih jauh dari jarak yang diukur.',
     'Peluru meriam meninggalkan jejak bercahaya yang memudar dalam 1,6 detik, jadi lengkung jatuhnya peluru terlihat jelas. Tracer tetap terlihat walau jauh atau saat zoom.',
     'Mode termal kini hijau seperti layar fosfor.',
   ] },
-  { id: 74, title: 'Suara kru lebih ekspresif (gaya GHPC)', items: [
+  { id: 74, title: 'Suara kru lebih ekspresif', items: [
     'Semua suara kru dibuat ulang agar terdengar berteriak lewat interkom: nada lebih tinggi, naik-turun kuat di setiap kata, lebih cepat dan terpotong-potong, dengan desis radio.',
     'Komando tembak ala kru tank AS: komandan "Tank! Two o\'clock!" → "Gunner! Sabot! Tank!" (sesuai peluru yang termuat: Sabot / Heat / H E) → penembak "Identified!" → "On the way!" → pengisi "Up!" → "Target! Cease fire!" atau "Re-engage!".',
     'Kalimat baru dan lebih banyak variasi (107 rekaman, sebelumnya 81), mis. "We\'re hit! We\'re hit!", "Fire! Fire! Fire!", "Left track! We lost the left track!".',
@@ -962,7 +968,7 @@ export const CHANGES = [
     'Jeda › "🔧 Bengkel tank": ubah tank di tengah sesi (sesi tetap berjalan), lalu "Kembali ke medan": tank baru muncul di tempat yang sama dan pemain lain langsung melihat perubahannya.',
     'Bengkel di tengah permainan juga bisa dipakai di Jelajah bebas & Latihan (main sendiri).',
   ] },
-  { id: 68, title: 'Bengkel tank tahap 2: bentuk bebas, armor tambahan, posisi kru · suara kru gaya War Thunder', items: [
+  { id: 68, title: 'Bengkel tank tahap 2: bentuk bebas, armor tambahan, posisi kru · suara kru baru', items: [
     'Tab "Bentuk bebas": lambung & turret jadi rangkaian penampang. Geser titik-titiknya, pindahkan/sisipkan/hapus penampang (maks. 16), dan atur tebal SETIAP pelat (ketuk sisi penampang). Bentuk cekung (sponson, turret berpinggang) boleh.',
     'Peluru dihitung terhadap segitiga pelat yang sebenarnya: sudut & tebal pelat yang kamu bentuk menentukan tembus atau memantul.',
     'Tab "Tambahan": ERA Kontakt-1 / Kontakt-5, armor slat, pelat applique depan, rantai cadangan di glacis, SMB komandan, pelontar asap.',
@@ -984,7 +990,7 @@ export const CHANGES = [
     'Tank berdiri di atas pelat parkir beton (12 cm), tidak lagi masuk ke dalamnya; aspal tidak lagi tergambar menutupi rantai di GPU HP.',
   ] },
   { id: 65, title: 'Rak amunisi bertahap: makin banyak peluru, makin rawan', items: [
-    'Seperti War Thunder: rak amunisi hanya bisa terkena bila berisi peluru, dan makin penuh rak makin besar sasarannya serta makin mudah meledak.',
+    'Rak amunisi hanya bisa terkena bila berisi peluru, dan makin penuh rak makin besar sasarannya serta makin mudah meledak.',
     'Lambung kini punya 2 tahap: peluru 1–10 di rak dekat pengemudi, peluru 11–24 di rak tambahan di sisi lambung (dikosongkan lebih dulu saat dipindah ke bustle).',
     'Uji tembak APFSDS dari samping: muatan 20 peluru → 4% tank hancur, 46 peluru → 13%, 60 peluru penuh → 31% (dari 45°: 6%, 27%, 62%).',
     'Garasi › Modul & kru dan hit camera menampilkan rak sesuai isinya; Rak amunisi memberi peringatan bila rak tambahan terisi.',
@@ -1009,8 +1015,8 @@ export const CHANGES = [
     'Mode Pertempuran: titik spawn tidak acak lagi. Kedua tim muncul di pangkalan tetap di jalan masuk peta (timur/barat atau utara/selatan), menghadap medan, tidak pernah di tepi sungai, di lereng, atau di dalam bangunan.',
     'Mobil di parkiran tidak terbenam lagi ke aspal, dan rumput tidak tumbuh menembus parkiran atau lantai bangunan.',
   ] },
-  { id: 60, title: 'Armor & kerusakan gaya War Thunder, kru di x-ray, desa lebih renggang', items: [
-    'Peluru yang tembus kini jauh lebih mematikan seperti di War Thunder: peluru inti (APFSDS) atau jet HEAT menghancurkan setiap kru dan modul yang dilaluinya, dan semburan serpihan di dalam tank lebih lebar dan lebih kuat.',
+  { id: 60, title: 'Armor & kerusakan baru, kru di x-ray, desa lebih renggang', items: [
+    'Peluru yang tembus kini jauh lebih mematikan: peluru inti (APFSDS) atau jet HEAT menghancurkan setiap kru dan modul yang dilaluinya, dan semburan serpihan di dalam tank lebih lebar dan lebih kuat.',
     'Armor depan turret diturunkan ke nilai yang lebih realistis (±600 mm untuk peluru kinetik), jadi turret bisa ditembus dari depan dengan APFSDS pada jarak dekat.',
     'Amunisi lambung yang terkena langsung oleh peluru inti biasanya meledak.',
     'Garasi › Interior (x-ray) dan Modul & kru: kru tampil sebagai figur orang duduk di posnya, sama seperti di hit camera.',
@@ -1027,7 +1033,7 @@ export const CHANGES = [
     'Kru di dalam tank digambar sebagai figur orang duduk (biru = sehat, kuning = luka, merah = KO), menggantikan kotak polos.',
     'Angka penetrasi negatif tidak lagi ditampilkan.',
   ] },
-  { id: 57, title: 'HUD gaya War Thunder mobile & hit camera', items: [
+  { id: 57, title: 'HUD gaya baru & hit camera', items: [
     'Hit camera di kanan atas: setiap peluru Anda mengenai tank, tampil x-ray tank target dengan lintasan peluru, serpihan (kalau tembus), dan modul/kru berwarna sesuai kondisi (abu = utuh, kuning = rusak, merah = hancur), plus hasil (TEMBUS / TIDAK TEMBUS / RICOCHET), tebal armor vs penetrasi, dan modul yang kena.',
     'Tata letak HUD baru: peta kiri atas, tombol KAMERA & MESIN di kolom kiri, kill feed di kiri tengah, kecepatan + ikon modul rusak di samping joystick, model kerusakan tank di bawah, amunisi di tengah bawah, pemadam/repair di kanan bawah.',
     'Hit camera, kill feed dan bar pemadam/repair bisa dipindah atau disembunyikan lewat HUD Kustom.',
@@ -1124,9 +1130,9 @@ export const CHANGES = [
   { id: 37, title: 'Tank musuh model baru', items: [
     'Semua tank musuh AI sekarang memakai model tank yang baru.',
   ] },
-  { id: 36, title: 'Fisika ala War Thunder', items: [
+  { id: 36, title: 'Fisika baru', items: [
     'Penetrasi APFSDS turun mengikuti kecepatan peluru di jarak jauh (720 mm dekat, ±650 mm di 2 km). HEAT tetap sama di semua jarak.',
-    'Ricochet sekarang berupa peluang sesuai sudut, seperti War Thunder.',
+    'Ricochet sekarang berupa peluang sesuai sudut.',
     'Tembakan sambil melaju atau sambil memutar turret sedikit lebih menyebar.',
     'Lepas gas: tank meluncur pelan-pelan, tidak berhenti mendadak.',
     'Belok tajam di kecepatan tinggi: tank selip dan bergeser ke samping.',
@@ -1209,7 +1215,7 @@ export const CHANGES = [
     'Semak kamuflase lebih rimbun: ditambah gumpalan daun kecil di sekitar inti semak.',
   ] },
   { id: 19, title: 'Indikator status tank', items: [
-    'Lingkaran status tank ala War Thunder di bawah peta mini: tank dilihat dari atas, turret ikut berputar sesuai arah sebenarnya, dan arah kamera ditandai.',
+    'Lingkaran status tank baru di bawah peta mini: tank dilihat dari atas, turret ikut berputar sesuai arah sebenarnya, dan arah kamera ditandai.',
     'Kru dan modul (mesin, transmisi, BBM, amunisi, sungsang, optik, track, laras) diwarnai sesuai kerusakan: hijau baik, kuning rusak, merah hancur; kru yang tewas diberi tanda silang.',
     'Tulisan STAB merah bila stabilizer mati; peringatan API saat terbakar. Bisa dipindah/diubah ukuran lewat HUD Kustom.',
   ] },
