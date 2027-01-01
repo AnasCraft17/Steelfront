@@ -1,6 +1,7 @@
 // Loading the gun, seen from outside: the spent case thrown out through a small ejection port in the turret, and the
 // open howitzer's breech, loading tray and rammer at work. The port is put on the turret by itself wherever its wall is
 // flat and free (findPort) and is as wide as the gun's calibre asks for; the case it throws is that calibre's too.
+import { DKL, poseBig, setupBig } from './bigload.js';
 import { IN_RACK, poseST } from './stload.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -337,6 +338,7 @@ function poseDrum(t, f) {
 }
 // f: 0 the gun has just fired .. 1 loaded
 function poseReload(t, f) {
+  if (t.bl) poseBig(t, f);
   if (t.portFlap) { const P = t.M.port, a = sm(f, 0.1, 0.16) * (1 - sm(f, 0.3, 0.38)); t.portFlap.quaternion.setFromAxisAngle(P.axis, P.sign * a * 1.95); }
   const h = t.hbr; if (!h) return; if (h.D) return poseDrum(t, f); if (h.A) { if (h.A.kind === 'karl') return poseKarl(t, f); if (h.A.kind === 'shelf') return poseShelf(t, f); poseBox(t, f); if (h.A.kind === 'hand') { const g = warp(HAND, f); h.block.position.x = 0.3 * h.K * sm(g, 0.05, 0.1) * (1 - sm(g, 0.71, 0.75)); return; } }
   const u = f; f = warp(TIMES, f); const K = h.K, fed = t.puppet || !!t.loading || !!t.loaded;
@@ -353,16 +355,16 @@ function poseReload(t, f) {
   h.rod.visible = h.head.visible = on && w > 0.5; h.head.position.z = z * K; h.rod.position.z = z * K; h.rod.scale.set(K, K, Math.max(0.02, z + 1.58) * K);
 }
 // the howitzer's crew loads at a low angle; the gun is raised again behind the charge
-export const loadElev = t => t.hbr && !t.hbr.D && t.M.howitzer && t.loading && t.rlF > 0.02 && t.rlF < 0.77 ? (t.M.hbr.karl ? 0 : 8 * D2R) : null;
+export const loadElev = t => t.bl && t.bl.kind === 'dkm44' ? t.loading && t.rlF > 0 && t.rlF < DKL.level ? 0 : null : t.hbr && !t.hbr.D && t.M.howitzer && t.loading && t.rlF > 0.02 && t.rlF < 0.77 ? (t.M.hbr.karl ? 0 : 8 * D2R) : null;
 export const startCycle = t => { t.rl = { t: 0, out: false }; t.rlF = 0; if (t.puppet && t.st) t.fromHull = (t.shotN = (t.shotN || 0) + 1) >= IN_RACK; };
 const _p = new THREE.Vector3(), _n = new THREE.Vector3(), _q = new THREE.Quaternion();
 export function updateReload(t, dt) {
-  if (!t.portFlap && !t.hbr && !t.st) return; if (!t.alive) { if (t.st && t.rlF < 1) { t.rlF = 1; poseST(t, 1, dt); } return; }
+  if (!t.portFlap && !t.hbr && !t.st && !t.bl) return; if (!t.alive) { if (t.st && t.rlF < 1) { t.rlF = 1; poseST(t, 1, dt); } return; }
   const R = t.rl, load = !t.puppet && t.loading; if (!R && !load) { if (t.rlF !== 1) { t.rlF = 1; poseReload(t, 1); poseST(t, 1, dt); } else if (t.hbr && t.hbr.wedge) poseShelf(t, 1); return; }
   const T = t.puppet ? t.M.reload || 6 : t.reloadDuration(); if (R) R.t += dt;
   const f = t.rlF = load ? Math.max(0, Math.min(1, 1 - t.reloadT / T)) : R ? Math.min(1, R.t / T) : 1;
-  const cam = t.game.camera; if (!cam || cam.position.distanceToSquared(t.root.position) < 160 * 160 || f >= 1) { poseReload(t, f); poseST(t, f, dt); }
-  if (R && !R.out && f > (t.hbr ? t.hbr.D ? 0.072 : 0.105 : 0.17)) { R.out = true; if (t.game.casings && !t.st) t.game.casings.throwOut(t); }
+  const cam = t.game.camera; if (!cam || cam.position.distanceToSquared(t.root.position) < (t.bl ? 90000 : 25600) || f >= 1) { poseReload(t, f); poseST(t, f, dt); }
+  if (R && !R.out && f > (t.hbr ? t.hbr.D ? 0.072 : 0.105 : 0.17)) { R.out = true; if (t.game.casings && !t.st && !t.bl) t.game.casings.throwOut(t); }
   if (f >= 1) t.rl = null;
 }
 

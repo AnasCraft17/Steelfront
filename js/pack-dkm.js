@@ -1,5 +1,6 @@
 // "28 cm DKM 44 auf Panther": a railway-sized gun hung between two Panther chassis (a paper project), traced from its drawing (35.4 pixels = 1 m).
 // Both chassis are the Panther hull of pack-de4.js, so everything is given in that drawing's pixels (103 = 1 m): X = 2.91 x - 259.4, Y = 2.91 y + 128.4
+import { half } from './loadkit.js';
 import { V } from './packkit.js';
 import { PANTHER, pantherHull } from './pack-de4.js';
 import { surface } from './pack.js';
@@ -10,7 +11,7 @@ const PI = Math.PI, S2 = [1, -1], X = x => 2.91 * x - 259.4, H = y => 2.91 * y +
 const gap = (x, w, y0, y1) => [X(x), w, H(y0), w + 0.01, H(y0) - 6, w + 0.01, H(y1) + 3, w, H(y1)];
 // setting it down: where the chassis' own geometry ends, their middles, hinges [x, y, z] of the outriggers, the platform's underside, the jacks (metres)
 const my2 = v => (G - v) / 103, mz = v => (C - X(v)) / 103, my = v => (G - H(v)) / 103, HINGE = [333, 464];
-const EMP = { cut: [(C - 697) / 103, (C - 1244.5) / 103], mid: [(C - 381) / 103, (C - 381 - D) / 103], T: my2(433.5), cradle: mz(222), hatch: [0.6, (C - 207) / 103 - (C - 381) / 103], deck: my(130) + 0.015, gate: (mz(392) + mz(419)) / 2, gateW: mz(392) - mz(419), wheel: [1.12, my(99), mz(399)], shell: [1.16, my(129.5) + 0.62, (mz(455) + mz(465)) / 2],
+const EMP = { cut: [(C - 697) / 103, (C - 1244.5) / 103], mid: [(C - 381) / 103, (C - 381 - D) / 103], T: my2(433.5), cradle: mz(222), hatch: [0.6, (C - 207) / 103 - (C - 381) / 103], deck: my(130) + 0.015, gate: (mz(392) + mz(419)) / 2, gateW: mz(392) - mz(419), wheel: [1.12, my(99), mz(399)], shell: [1.17, my(129.5) + 0.62, mz(455)],
   arms: HINGE.flatMap(v => S2.map(s => [s * 1.42, my(150), mz(v)])), foot: my(158), jacks: [336, 462].flatMap(v => S2.map(s => [s * 1.16, mz(v)])), tip: 1.52, run: 0.85, pad: 0.2, fan: 0.66,
   // an outrigger along +x from its hinge: the outer box, the inner beam that slides out of it, the screw jack with its foot; and a platform jack
   parts(k) { const { box, PAINT, METAL, DARK } = k, take = f => { const n = k.o.length; f(); return k.o.splice(n); };
@@ -54,9 +55,9 @@ export const TANDEM = {
         for (const v of [615, 626, 637]) { k0.cylN(V(s * 0.85, y(94), z(v)), V(s, 0, 0), 0.1, 0.05, PAINT, 18); k0.cylN(V(s * 0.88, y(94), z(v)), V(s, 0, 0), 0.04, 0.04, METAL, 8); } }));
       tag(k0, 'up', () => { for (const [v, h] of [[430, 61.5], [500, 61.5], [560, 61.5], [600, 69], [637, 95]]) add(box(1.5, 0.12, 0.16, 0, y(h), z(v), PAINT)); add(box(1.62, 0.12, z(604) - z(642), 0, T + 0.13, z(623), PAINT)); }); tag(k0, 'B', () => k0.lathe([[0.95, 0], [0.95, 0.05], [0.8, 0.07], [0, 0.07]], 0, T, z(623), PAINT, 'y', 40));
       // the loading trough at the level of the breech, with one round on it, the rammer's chain box
-      tag(k0, 'up', () => { const w = y(82.5) - 0.17; k0.lathe([[0.17, z(568) - z(568)], [0.17, z(500) - z(568)]], 0, w + 0.17, z(568), DARK, 'z', 6); for (const s of S2) add(k0.ob(0.03, 0.2, z(498) - z(570), V(s * 0.17, w + 0.05, (z(498) + z(570)) / 2), V(s, -0.7, 0).normalize(), PAINT)); for (const v of [505, 535, 565]) add(box(1.5, 0.08, 0.1, 0, w - 0.07, z(v), PAINT)); shell(k0, V(0, w + 0.17, z(560)), V(0, 0, 1)); add(box(0.5, 0.36, 0.3, 0, w + 0.12, z(577), PAINT), k0.cylX(0.12, 0.56, 0, w + 0.14, z(577), METAL, 18)); });
-      // two shells standing ready in their clamps on each gangway
-      tag(k0, 'up', () => { for (const s of S2) for (const v of [455, 465]) { shell(k0, V(s * 1.16, y(129.5), z(v)), V(0, 1, 0)); add(box(0.3, 0.05, 0.34, s * 1.16, y(129.5) + 0.3, z(v), METAL)); } }); },
+      tag(k0, 'up', () => { const w = y(82.5) - 0.17; half(k0, 0.184, z(500) - z(568), (z(500) + z(568)) / 2, 1.45, METAL, w + 0.17); for (const s of S2) add(box(0.05, 0.1, z(498) - z(570), s * 0.2, w, (z(498) + z(570)) / 2, PAINT)); for (const v of [505, 535, 565]) add(box(1.5, 0.08, 0.1, 0, w - 0.07, z(v), PAINT)); add(box(0.5, 0.36, 0.3, 0, w + 0.12, z(577), PAINT), k0.cylX(0.12, 0.56, 0, w + 0.14, z(577), METAL, 18)); });
+      // the cups on each gangway for a shell and its charge (the rounds: bigload.js)
+      tag(k0, 'up', () => { for (const s of S2) for (const v of [455, 469]) { k0.lathe([[0.15, 0], [0.165, 0], [0.165, 0.09], [0.15, 0.09], [0.15, 0]], s * 1.17, y(129.5) - 0.005, z(v), METAL, 'y', 26); } }); },
     emplace: EMP,
     turret(k) { const { both, add, box, PAINT, METAL, DARK } = k, z = v => (C - X(v)) / 103, y = v => (G - H(v)) / 103;
       both(s => { // cheeks: the trunnion's bearing with its bolted cap, ribs, elevating wheel and gear boxes, ladder rungs
@@ -64,13 +65,10 @@ export const TANDEM = {
         for (const [p, q, r, t] of [[340, 132, 390, 86], [450, 132, 420, 90], [398, 132, 402, 92]]) { const A = V(a + s * 0.02, y(q), z(p)), B = V(a + s * 0.02, y(t), z(r)); k.rod(A, B, 0.045, PAINT, 8); } k.rod(V(a + s * 0.02, y(131), z(340)), V(a + s * 0.02, y(131), z(450)), 0.05, PAINT, 8);
         { const c = V(a + s * 0.12, y(99), z(399)); k.cylN(c, V(s, 0, 0), 0.05, 0.16, PAINT, 16); }
         add(box(0.14, 0.62, 0.42, a + s * 0.07, y(103), z(419), PAINT)); for (const v of [94, 112]) for (const u of [414, 424]) k.hex(V(a + s * 0.14, y(v), z(u)), V(s, 0, 0), 0.02); k.cylN(V(a + s * 0.15, y(98), z(419)), V(s, 0, 0), 0.09, 0.04, METAL, 18); add(box(0.1, 0.24, 0.3, a + s * 0.05, y(113), z(396), PAINT)); for (const v of [104, 111, 118, 125]) k.rod(V(a + s * 0.02, y(v), z(374)), V(a + s * 0.02, y(v), z(366)), 0.014, METAL, 6); k.mark('cross', V(a + s * 0.004, y(126), z(400)), V(s, 0, 0), 0.3); for (let i = 0; i < 9; i++) k.hex(V(a, y(134.5), z(341 + i * 13.4)), V(s, 0, 0), 0.02); });
-      // the commander's step between the cheek and the breech, on two brackets
-      add(box(0.46, 0.025, 0.56, 0.75, 1.47, -0.08, METAL)); for (let i = 0; i < 5; i++) add(box(0.42, 0.008, 0.02, 0.75, 1.487, -0.3 + i * 0.11, DARK)); for (const q of [-0.3, 0.14]) k.rod(V(0.56, 1.46, q), V(0.97, 1.2, q), 0.02, METAL, 8);
       add(box(1.9, 0.12, 0.2, 0, y(133), z(345), PAINT), box(1.9, 0.12, 0.2, 0, y(133), z(447), PAINT)); void DARK; },
     mant(k) { const { both, add, box, PAINT, METAL, DARK } = k, z = v => (C - X(v)) / 103, y = v => (G - H(v)) / 103, c = k.gy; // tips and turns: cradle, trunnions, breech ring with its sliding block, recoil cylinders above and below
-      k.lathe([[0.33, z(395)], [0.42, z(393)], [0.44, z(380)], [0.36, z(376)], [0.35, z(352)], [0.33, z(350)]].map(([r, q]) => [r, q]), 0, c, 0, PAINT, 'z', 36); add(k.cylX(0.17, 1.86, 0, c - 0.02, z(403), METAL, 24), box(0.92, 0.74, z(392) - z(440), 0, c, z(416), PAINT)); add(box(0.96, 0.96, z(440) - z(468), 0, c, z(454), PAINT), box(0.6, 1.0, 0.36, 0, c, z(458), METAL), box(0.88, 0.88, 0.05, 0, c, z(468.5), PAINT)); k.lathe([[0.3, 0], [0.3, 0.05], [0.16, 0.05], [0.15, 0.02], [0, 0.02]], 0, c, z(469.5), METAL, '-z', 30);
+      k.lathe([[0.33, z(395)], [0.42, z(393)], [0.44, z(380)], [0.36, z(376)], [0.35, z(352)], [0.33, z(350)]].map(([r, q]) => [r, q]), 0, c, 0, PAINT, 'z', 36); add(k.cylX(0.17, 1.86, 0, c - 0.02, z(403), METAL, 24), box(0.92, 0.74, z(392) - z(440), 0, c, z(416), PAINT)); add(box(0.96, 0.96, z(440) - z(468), 0, c, z(454), PAINT), box(0.6, 1.0, 0.36, 0, c, z(458), METAL), box(0.88, 0.88, 0.05, 0, c, z(468.5), PAINT)); // (the breech's door: loadkit.js)
       both(s => { for (const h of S2) { k.lathe([[0, 0], [0.085, 0.01], [0.085, 1.0], [0.06, 1.02], [0.06, 1.35], [0, 1.36]], s * 0.32, c + h * 0.46, z(438), h > 0 ? PAINT : METAL, 'z', 20); } for (const v of [444, 464]) for (const h of [-0.36, 0.36]) k.hex(V(s * 0.48, c + h, z(v)), V(s, 0, 0), 0.028); k.rod(V(s * 0.3, c + 0.16, z(469)), V(s * 0.42, c + 0.16, z(471)), 0.03, METAL, 8); });
       k.slab([[z(362), c - 0.32], [z(410), c - 0.36], [z(410), c - 0.52], [z(386), c - 0.52]], -0.3, 0.3); void DARK; },
   },
 };
-function shell(k, p, d) { const at = t => p.clone().addScaledVector(d, t), U = d.y > 0.5 ? 'y' : 'z', o = U === 'y' ? p : p; k.lathe([[0, 0], [0.13, 0], [0.138, 0.03], [0.146, 0.1], [0.146, 0.15], [0.138, 0.16], [0.138, 0.72], [0.12, 0.92], [0.08, 1.1], [0.035, 1.22], [0.02, 1.25], [0, 1.25]], o.x, o.y, o.z, k.METAL, U, 24); void at; }

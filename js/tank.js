@@ -6,6 +6,7 @@ import { rackHit } from './xguns-load.js';
 import { setupReco } from './recovery.js';
 import { rheinRamp } from './rhein.js';
 import { scudPose } from './pack-scud.js';
+import { holdBig, SCL, scudLaid, setupBig } from './bigload.js';
 import { foldStep, poseFold, setupFold } from './foldbed.js';
 import { bendStep, setupCrewGear, setupEmplace, emplaceHeight, emplacePose, emplaceStep, parkLay, chassisOf, MEN, manBoxes, menOut, roomFor, rowOf } from './emplace.js';
 import { S as CFG } from './config.js';
@@ -102,12 +103,15 @@ Object.assign(BOOM, { h170: { ...HW, fx: 3.7, area: 2.05, pow: 2.5, near: 34, re
   h175: { ...HW, fx: 3.8, area: 2.1, pow: 2.6, near: 35, reach: 27, shock: 18.5, crew: 210, ex: 16, exP: 1480, snd: 2.05 },
   h203: { ...HW, fx: 4.4, area: 2.35, pow: 3.1, near: 40, reach: 31, shock: 21, crew: 240, ex: 18.5, exP: 1800, snd: 2.2 } });
 BOOM.h600 = { ...HW, fx: 6.5, area: 3.4, pow: 5, near: 62, reach: 48, shock: 32, crew: 420, ex: 28, exP: 3600, snd: 2.8 }; // Karl-Gerät: 2.2 t
+// the 28 cm DKM 44 and the R-17's warhead of almost a tonne: wider than their size alone would give (asked for by the players); the Scud's is the biggest of all
+BOOM.h280 = { ...HW, fx: 5.6, area: 2.9, pow: 4.2, near: 56, reach: 43, shock: 29, crew: 360, ex: 25, exP: 3000, snd: 2.5 };
+BOOM.scud = { ...HW, fx: 7.5, area: 4.6, pow: 8, near: 96, reach: 73, shock: 50, crew: 620, ex: 42, exP: 6000, snd: 3 };
 BOOM.g40 = { fx: 0.3, area: 1, pow: 1, near: 5, reach: 1.6, shock: 0, crew: 0, ex: 1.2, exP: 40, snd: 0.35 }; // a 40 mm grenade
 BOOM.s5 = { fx: 0.55, area: 1, pow: 1, near: 7, reach: 3.2, shock: 1, crew: 12, ex: 2.2, exP: 110, snd: 0.55 }; // a 57 mm rocket
 // what a vehicle's machine gun goes through at the muzzle [mm of plate, square on]: armour-piercing ball of 7.62 / 7.92 mm, of the .50 cal; an automatic cannon has its own figure
 const TURN = 1.35; // wheels and half-tracks turn this much tighter than the angle of their front wheels alone would (easier to handle on a phone)
 export const MGPEN = { rifle: 18, heavy: 27 }, mgPen = M => !M || !M.mgun ? MGPEN.rifle : M.rap ? M.rap.pen : M.reco ? MGPEN.rifle : MGPEN.heavy;
-export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31, BOOM.h170, BOOM.h175, BOOM.h203, BOOM.h600, BOOM.g40, BOOM.s5]; // as sent over the network (number + 1)
+export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31, BOOM.h170, BOOM.h175, BOOM.h203, BOOM.h600, BOOM.g40, BOOM.s5, BOOM.h280, BOOM.scud]; // as sent over the network (number + 1)
 export const rocketSig = M => M.rk ? M.rk.sig : ROCKET_SIG;
 const MX = new THREE.Matrix4(); export const ERECT = [7, 4.5]; // seconds to raise the Scud, and to lay it down
 export const bigShell = t => t && t.M.rocket ? (t.M.rk && BOOM[t.M.rk.boom]) || HR : t && t.M.howitzer ? BOOM[t.M.boom] || HW : null; // which of the two a vehicle fires
@@ -977,7 +981,7 @@ export class Tank {
       const I = this.rocketMesh = new THREE.InstancedMesh(q.geo, m, P.pos.length), X = new THREE.Matrix4(); P.pos.forEach((v, i) => I.setMatrixAt(P.pos.length - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; this.barrelRecoil.add(I); }
     if (model.parts.clamp0) this.clamps = [0, 1, 2].map(i => { const P = model.parts['clamp' + i], g = new THREE.Group(); g.position.copy(P.pivot); g.userData.open = P.open; g.userData.ax = P.ax; this.mantletMesh.add(g); mk('clamp' + i, g).position.copy(P.pivot).negate(); return g; });
-    this.gunElev = 0; setupRams(this, mk); setupReload(this, model, mk); setupST(this, model, mk); setupReco(this, model, mk); // ejection port, the howitzer's breech
+    this.gunElev = 0; setupRams(this, mk); setupReload(this, model, mk); setupBig(this, model, mk); setupST(this, model, mk); setupReco(this, model, mk); // ejection port, the howitzer's breech
     this.frames = { hull: this.body, turret: this.turretMesh, gun: this.gunFrame, barrel: this.barrelRecoil, ...this.frames0 }; setupHatch(this, mk); setupCab(this, mk); if (this.sp) setupCrewGear(this, mk); this.crewV = new CrewView(this); putNumber(this, model);
     // a rocket launcher added to the tank: on the turret (turns with it) or on the hull (turns by itself), raised about its trunnions
     this.smkN = this.M.smokeL ? 2 : 0; this.smkCd = 0; this.hurt = false; // smoke grenades: salvoes left, wait (smokes.js); hurt: just hit (read by the AI)
@@ -1017,7 +1021,7 @@ export class Tank {
     if (this.M.rocket) { this.rails = this.M.rocket; this.ammo.HE = Math.max(0, this.ammo.HE - this.rails); } this.ripple = false; // starts with full rails
     this.swap = freshCrew(); this.sub = {}; this.reliefT = 0; this._loadK = 0;
     this.selAmmo = this.M.mgun ? 'MG' : this.M.mis ? 'HEAT' : this.M.howitzer ? 'HE' : 'APFSDS'; this.loaded = null; this.reloadT = 0; this.reloadTime = (this.M.reload || 6.0) * (1 - this.upg.reload * 0.075); this.reloadStage = 0;
-    this.kinds = chosen(this.M, opts.kinds); this.startReload(); if (this.M.mis && this.M.mis.one && this.loading) { this.loaded = this.loading; this.loading = null; this.reloadT = 0; } // (its one big rocket lies ready on the ramp)
+    this.kinds = chosen(this.M, opts.kinds); this.startReload(); if ((this.M.mis && this.M.mis.one || this.M.bload) && this.loading) { this.loaded = this.loading; this.loading = null; this.reloadT = 0; } // (its one big rocket lies ready on the ramp; the 28 cm was loaded before it was hung in its cradle: on the road it cannot be)
     this.recoil = 0; this.mgCd = 0; this.mgHeat = 0;
      this.repairT = 0;
     this.decals = [];
@@ -1102,8 +1106,12 @@ export class Tank {
     if (this.rc && this.rc.up > 0 && !this.rc.net) { this.input.throttle = this.input.steer = 0; this.input.brake = true; } // (the crane is up: it stands)
     if (this.sp) return emplaceStep(this, dt);
     if (this.M.mis && this.M.mis.vert) { // Scud-B: standing a moment, the crew raises the missile; to drive on it must come down first
-      const I = this.input, go = Math.abs(I.throttle || 0) + Math.abs(I.steer || 0) > 0.05; this.stillT = go || Math.abs(this.v) > 0.3 || this.airborne ? 0 : (this.stillT || 0) + dt; const want = this.down = this.alive && !go && (this.stillT > 1.2 || this.deploy > 0);
+      const I = this.input, go = Math.abs(I.throttle || 0) + Math.abs(I.steer || 0) > 0.05; this.stillT = go || Math.abs(this.v) > 0.3 || this.airborne ? 0 : (this.stillT || 0) + dt; const want = this.down = this.alive && !go && (this.stillT > 1.2 || this.deploy > 0) && !(this.loading && this.rlF < SCL.up); // (to load it, the cradle is laid down)
       if (this.alive) this.deploy = Math.min(1, Math.max(0, this.deploy + (want ? dt / ERECT[0] : -dt / ERECT[1]))); if (this.deploy > 0) { I.throttle = I.steer = 0; I.brake = true; } else if (!go && Math.abs(this.v) < 4) I.brake = true; return; } // (the parking brake: on a slope it would roll away and never stand up)
+    if (this.jacks && !this.M.howitzer && !this.M.mis) { // (a support vehicle: down and up on the button)
+      const I = this.input; if (this.spadeMan && Math.abs(this.v) > 2) this.spadeMan = false;
+      const want = this.down = !!this.spadeMan && this.alive; if (want && (Math.abs(this.v) < 0.4 && !this.airborne || this.deploy > 0)) this.deploy = Math.min(1, this.deploy + dt / 2.4); else if (!want && this.alive) this.deploy = Math.max(0, this.deploy - dt / 1.8);
+      if (want || this.deploy > 0) { I.throttle = I.steer = 0; I.brake = true; } return; }
     if (!this.M.howitzer) return;
     const turn = this.artyTurn(dt); if (turn && !this.spade) this.deploy = 0;
     const want = this.down = (this.deployWant && !this.spadeOff || this.spadeMan) && this.alive && !turn, still = Math.abs(this.v) < 0.4 && !this.airborne;
@@ -1507,7 +1515,7 @@ export class Tank {
     this.gun.rotation.x = HA - this.gunElev - (this.stab ? (this.vib || 0) * Math.cos(this.turretYaw) : 0); if (this.M.trun) { /* trunnions off the bore's line: the whole piece swings round them */ const [z, y] = this.M.trun, c = Math.cos(this.gun.rotation.x), s = Math.sin(this.gun.rotation.x), g = this.M.gunPivot, P = this.M.turretPivot; this.gun.position.set(g.x - P.x, g.y - P.y + y - (y * c - z * s), g.z - P.z + z - (y * s + z * c)); } if (this.ln && this.ln.rod) this.lnLink(); stepRams(this);
     layWheels(this); if (this.crewV && !this.game.midStep) this.crewV.update(); // (after the gun: his hands go to its wheels and its breech)
     this.barrelRecoil.position.z = -this.recoil; if (this.M.mis && this.M.mis.tilt) { if (this.M.mis.vert) scudPose(this); else rheinRamp(this); }
-    if (this.rocketMesh) this.rocketMesh.count = this.M.mis ? this.puppet ? this.lastShotT && performance.now() / 1000 - this.lastShotT < (this.M.reload || 6) ? 0 : 1 : this.loaded ? 1 : 0 : this.rails;
+    if (this.rocketMesh) this.rocketMesh.count = this.M.mis ? this.puppet ? this.lastShotT && performance.now() / 1000 - this.lastShotT < (this.M.reload || 6) ? this.bl && scudLaid(this) ? 1 : 0 : 1 : this.loaded || this.bl && this.loading && scudLaid(this) ? 1 : 0 : this.rails;
     if (this.sp) emplaceHeight(this);
     this.root.updateMatrix(); this.root.matrixWorld.copy(this.root.matrix); frameChain(this.root); if (this.sp) emplacePose(this); // the frames hits, guns and cameras work in; the meshes follow when they are drawn
     if (this.game.midStep || (!this.root.visible && this.unseen)) return; // wheels and tracks are only for the eye: once per picture, and not for a tank that is off the screen (Game.cullView)
@@ -1766,7 +1774,7 @@ export class Tank {
     const hullPitchAlong = this.pitch * Math.cos(this.turretYaw) + this.roll * Math.sin(this.turretYaw);
     const LK = this.ln && this.ln.on && this.M.addRk.link && this.ln.we !== undefined; // the salvo lays the gun: the rockets are linked to it
     const low = loadElev(this); if (this.hbr && this.loading) erate *= 1.7; // (a howitzer is let down to load it)
-    const desiredElev = THREE.MathUtils.clamp(PK !== null ? PK : Math.min(low === null ? 9 : low, LO === 1 ? 0 : LK ? this.ln.we : AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong), Math.max(way, THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), this.M.cut ? Math.min(this.maxElevAt(this.turretYaw), this.maxElevAt(this.turretYaw + THREE.MathUtils.clamp(dy, -0.4, 0.4))) : THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
+    const desiredElev = THREE.MathUtils.clamp(PK !== null ? PK : this.bl && low !== null ? low : Math.min(low === null ? 9 : low, LO === 1 ? 0 : LK ? this.ln.we : AL ? Math.asin(THREE.MathUtils.clamp(AL.y, -1, 1)) : this.aimPitch - hullPitchAlong), Math.max(way, THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[0] : -90)), this.M.cut ? Math.min(this.maxElevAt(this.turretYaw), this.maxElevAt(this.turretYaw + THREE.MathUtils.clamp(dy, -0.4, 0.4))) : THREE.MathUtils.degToRad(this.M.elev ? this.M.elev[1] : 20));
     let de = THREE.MathUtils.clamp(desiredElev - this.gunElev, -erate * dt, erate * dt);
     if (wall && Math.abs(de) > 1e-5) { const a = this.gunAt(this.turretYaw, this.gunElev), b = this.gunAt(this.turretYaw, this.gunElev + de); if (b && b.pen > (a ? a.pen : 0) + 0.002) de = 0; }
     const MB = this.game.world.mb; // under a roof the muzzle stays below it
@@ -2036,13 +2044,13 @@ export class Tank {
   weaponUpdate(dt) {
     this.gunFx(dt); this.ripUpdate(dt);
     if (this.reloadT > 0 && this.alive) {
-      const wait = holdST(this); if (wait !== !!this._stW) { this._stW = wait; if (wait && this.isPlayer) this.game.msg('Berhenti dulu: roket dimuat dengan derek dari luar', 2.5); }
+      const big = holdBig(this), wait = holdST(this) || !!big; if (wait !== !!this._stW) { this._stW = wait; if (wait && this.isPlayer) this.game.msg(big || 'Berhenti dulu: roket dimuat dengan derek dari luar', 2.5); }
       if (!wait) this.reloadT -= dt;
       const total = this.reloadDuration(), f = 1 - this.reloadT / total;
       if (this.M.rocket) { while (this.railF < this.railN && f * this.railN >= this.railF + 1 - 1e-6) { this.railF++; if (this.ammo.HE > 0) { this.ammo.HE--; this.rails++; } if (this.isPlayer) this.game.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.5, own: true }); } }
       else if (this.craned() && this.fromHull) soundST(this, f, wait);
       else if (this.isPlayer) {
-        const Q = this.hbr ? this.hbr.D ? [0.03, 0.46, 0.78] : this.M.hbr.karl ? [0.03, 0.3, 0.8] : this.M.hbr.bz ? [0.05, 0.46, 0.58] : [0.04, 0.4, 0.78] : [0.15, 0.55, 0.92];
+        const Q = this.bl ? this.bl.kind === 'scud' ? [0.1, 0.5, 0.57] : [0.1, 0.5, 0.92] : this.hbr ? this.hbr.D ? [0.03, 0.46, 0.78] : this.M.hbr.karl ? [0.03, 0.3, 0.8] : this.M.hbr.bz ? [0.05, 0.46, 0.58] : [0.04, 0.4, 0.78] : [0.15, 0.55, 0.92];
         if (this.reloadStage === 0 && f > Q[0]) { this.reloadStage = 1; this.game.audio.reload(0); }
         if (this.reloadStage === 1 && f > Q[1]) { this.reloadStage = 2; this.game.audio.reload(1); }
         if (this.reloadStage === 2 && f > Q[2]) { this.reloadStage = 3; this.game.audio.reload(2); }
@@ -2311,8 +2319,8 @@ export class Tank {
   detonateOutside(proj, point, A, report) {
     this.game.fx.explosion(point, proj.hw ? proj.hw.fx : A.kind === 'HE' ? 1.2 : 0.6); this.game.audio.explosion(point, proj.hw ? proj.hw.snd : A.kind === 'HE' ? 1 : 0.6);
     // blast damages external modules near the impact. A 155 mm shell (about 7 kg of explosive, twice the 120 mm's) breaks
-    // tracks from 13 m away, and its shock reaches the crew: game values, set by feel
-    const hw = A.kind === 'HE' && proj.hw, sf = A.soft || 1; let near = 99;
+    // tracks from 13 m away, and its shock reaches the crew: game values, set by feel. (A ballistic missile's warhead too, though it is filed under HEAT)
+    const hw = (A.kind === 'HE' || proj.mis) && proj.hw, he = A.kind === 'HE' || !!hw, sf = A.soft || 1; let near = 99;
     for (const pl of this.M.plates) {
       if (pl.type !== 'ext' && !pl.skirt) continue;
       if (pl.skirt && this.skirts[pl.id].gone) continue;
@@ -2320,10 +2328,10 @@ export class Tank {
       const fr = this.frames[pl.part]; const lp = fr.worldToLocal(point.clone());
       const c = new THREE.Vector3(THREE.MathUtils.clamp(lp.x, pl.min[0], pl.max[0]), THREE.MathUtils.clamp(lp.y, pl.min[1], pl.max[1]), THREE.MathUtils.clamp(lp.z, pl.min[2], pl.max[2]));
       fr.localToWorld(c);
-      const d = c.distanceTo(point), r = (hw ? hw.reach : A.kind === 'HE' ? 3.5 : 2) * (A.reach || 1); near = Math.min(near, d); if (d >= r) continue;
+      const d = c.distanceTo(point), r = (hw ? hw.reach : he ? 3.5 : 2) * (A.reach || 1); near = Math.min(near, d); if (d >= r) continue;
       const k = hw ? Math.min(1.7, 2.3 * (1 - d / r)) : 1 - d / r, trk = pl.module === 'trackL' || pl.module === 'trackR';
-      if (pl.skirt) this.damageSkirt(pl.id, (A.kind === 'HE' ? 130 : 60 * sf) * k, report, null, point);
-      else this.damageModule(pl.module, (pl.guard ? 1 / (1 + pl.guard / 12) : 1) * (A.prox ? 0.5 : 1) * (A.kind === 'HE' ? (trk ? 110 : 70) : (trk ? 60 : 35) * sf) * k, report);
+      if (pl.skirt) this.damageSkirt(pl.id, (he ? 130 : 60 * sf) * k, report, null, point);
+      else this.damageModule(pl.module, (pl.guard ? 1 / (1 + pl.guard / 12) : 1) * (A.prox ? 0.5 : 1) * (he ? (trk ? 110 : 70) : (trk ? 60 : 35) * sf) * k, report);
     }
     if (hw) { const q = Math.max(0, 1 - near / hw.shock), thin = this.mass < 32000 ? 1.6 : 1; for (const id of this.crewIds()) this.damageModule(id, hw.crew * q * q * thin * (0.4 + Math.random()), report);
       if (near < 4) for (const id of ['engine', 'trans']) this.damageModule(id, 70 * (1 - near / 4) * thin * (0.5 + Math.random()), report); }

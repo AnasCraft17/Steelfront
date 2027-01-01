@@ -4,6 +4,7 @@
 //    CrewView. They can be hit there by a machine gun or a shell: crewBoxes
 //  * everybody, inside too, in the garage's x-ray, the hit camera and the kill camera: crewInner
 // A man's origin is the seat under his hips, or his soles when he stands; metres, z ahead, x to his left.
+import { cupRound } from './bigload.js';
 import * as THREE from 'three';
 import { stepCab } from './cabin.js';
 import { stepControls, driverLimbs } from './controls.js';
@@ -335,9 +336,9 @@ export class CrewView {
   // on foot to a gun on the ground: walks, climbs, then turns his handwheel or has his hands on the next shell while the gun is loaded
   outside(c, s, h) {
     const T = this.t, E = T.sp.E, r = manReal(T, c.q.oi), f = manAt(T, c.q.oi), turn = wrap(r.yaw - (c.yw ?? r.yaw)), w = c.tv = (c.tv || 0) + clamp(clamp(turn * 7, -4.6, 4.6) - (c.tv || 0), -22 * h, 22 * h); c.yw = (c.yw ?? r.yaw) + (Math.abs(w * h) > Math.abs(turn) ? turn : w * h); c.at = r.p; c.st = { w: r.there ? 0.08 : 0, f: 0, hz: 0, dy: 0, walk: !r.there }; c.m.position.copy(r.p).multiplyScalar(K);
-    const mv = (a, b) => a + clamp(b - a, -2.5 * h, 2.5 * h), ready = r.there && Math.abs(turn) < 0.2 && T.alive; c.hold = mv(c.hold || 0, ready && (!r.first || T.loading) ? 1 : 0); c.busy = r.act ? 0.9 : r.walk ? 0.6 : c.hold * (r.first ? 1 : 0.6);
+    const mv = (a, b) => a + clamp(b - a, -2.5 * h, 2.5 * h), ready = r.there && Math.abs(turn) < 0.2 && T.alive; const up = r.first ? cupRound(T, r.m) : 0; c.hold = mv(c.hold || 0, ready && up !== null && up < 0.3 && (!r.first || T.loading) ? 1 : 0); c.busy = r.act ? 0.9 : r.walk ? 0.6 : c.hold * (r.first ? 1 : 0.6);
     const idle = s.jolt > 0.02 ? mix(POSES.stand, POSES.duck, s.jolt * 0.6) : POSES.stand; if (r.act && (c.ce || Math.abs(turn) < 0.7)) { c.ce = 1; return [this.climb(c, r, idle, h), c.yw]; } c.ce = 0; c.lb = null; let P = this.legs(c, idle, s, h, 0, 0); if (c.cw) { c.cw = Math.max(0, c.cw - 3.5 * h); if (c.cP) P = blend(P, c.cP, ease(c.cw)); } if (s.far || c.hold <= 0) return [P, c.yw];
-    let G; if (r.first) G = this.grips(V(r.m * E.shell[0], E.shell[1], E.shell[2]), Q().setFromAxisAngle(X, -Math.PI / 2), 0.146, [[-0.08, 0.16], [-0.08, 0.16]], 0, f.yaw);
+    let G; if (r.first) G = this.grips(V(r.m * E.shell[0], E.shell[1] + 0.33 + Math.min(up === null ? 0.3 : up, 0.3), E.shell[2]), Q().setFromAxisAngle(X, -Math.PI / 2), 0.188, [[-0.05, 0.05], [-0.05, 0.05]], 0, f.yaw);
     else { const w = T.sp.wheels[r.m > 0 ? 0 : 1].rotation.x, l = V(0, 0, r.m), d = l.clone().addScaledVector(V(-r.m, 0, 0), 0.35).normalize(), n = V(0, -1, 0), k = V(r.m * (E.wheel[0] + 0.09), E.wheel[1] - Math.sin(w) * 0.2, E.wheel[2] + r.m * Math.cos(w) * 0.2); G = [null, { w: k.addScaledVector(d, -IN.rod[0]).addScaledVector(n, -IN.rod[1]), d, n, g: GRIP.rod }]; }
     const dy = c.o.drop(P), u = ease(c.hold), dir = v => v.applyAxisAngle(Y, -f.yaw);
     P = c.o.hold(P, G.map((g, i) => { const e = i ? 'R' : 'L', m = i ? -1 : 1, a = P['h' + e], d = P['d' + e], n = P['n' + e], w0 = V(a[0] * m, a[1] + dy, a[2]), d0 = V(d[0] * m, d[1], d[2]), n0 = V(n[0] * m, n[1], n[2]); if (!g) return { w: w0, d: d0, n: n0 }; return { w: w0.lerp(this.toMan(c, g.w, f.p.x, f.p.y, f.p.z, f.yaw), u), d: d0.lerp(dir(g.d), u), n: n0.lerp(dir(g.n), u), p: [1, -0.7, -0.6], g: lerpG(P['g' + e], g.g || GRIP.cup, u) }; }), c, h);

@@ -224,7 +224,7 @@ export class Coop {
   }
   // our tank (or, on the host, an AI's) drove into somebody else's: tell the machine it runs on
   sendRam(tk, by, at, dmg) { const m = { t: 'ram', id: tk.id, o: by.id, d: Math.round(dmg), p: [r2(at.x), r2(at.y), r2(at.z)] }; if (this.host && tk.remote) this.send(tk.remote, m); else if (this.client) this.send(0, m); }
-  forwardBlast(tk, proj, pt) { this.send(tk.remote, { t: 'blast', type: proj.type, s: proj.sh, c: proj.cal, p: [r2(pt.x), r2(pt.y), r2(pt.z)], o: proj.owner ? proj.owner.id : 0, hw: proj.hw ? BOOMS.indexOf(proj.hw) + 1 : undefined }); }
+  forwardBlast(tk, proj, pt) { this.send(tk.remote, { t: 'blast', type: proj.type, s: proj.sh, c: proj.cal, p: [r2(pt.x), r2(pt.y), r2(pt.z)], o: proj.owner ? proj.owner.id : 0, hw: proj.hw ? BOOMS.indexOf(proj.hw) + 1 : undefined, m: proj.mis ? 1 : undefined }); }
   sendReport(owner, rep) {
     const r = { ...rep }; delete r.target; delete r.point; delete r.dir;
     if (rep.target) r.tid = rep.target.id; // the hit camera on the shooter's machine shows that tank
@@ -285,7 +285,7 @@ export class Coop {
       }
       case 'blast': { const P = g.player; if (!P || !P.alive) return; const A = ammoOf(AMMO, { type: m.type, sh: m.s, cal: m.c }); const pt = new THREE.Vector3(...m.p); if (A.wp) { P.scorch(this.byId.get(m.o) || null); return; }
         const rep = { target: P, type: m.type, zone: 'Ledakan dekat', result: 'Kerusakan ledakan', modules: [] };
-        const own = this.byId.get(m.o) || null, by = P.lastHitBy; P.lastHitBy = own || by; P.detonateOutside({ type: m.type, hw: m.hw ? BOOMS[m.hw - 1] || BOOMS[0] : null, pen: A.pen || 0, owner: own }, pt, A, rep); if (P.alive && !rep.modules.length) P.lastHitBy = by; if (rep.modules.length) g.playerHit(rep, null); break; }
+        const own = this.byId.get(m.o) || null, by = P.lastHitBy; P.lastHitBy = own || by; P.detonateOutside({ type: m.type, mis: !!m.m, hw: m.hw ? BOOMS[m.hw - 1] || BOOMS[0] : null, pen: A.pen || 0, owner: own }, pt, A, rep); if (P.alive && !rep.modules.length) P.lastHitBy = by; if (rep.modules.length) g.playerHit(rep, null); break; }
       case 'ram': { const P = g.player; if (P && P.alive) g.ramTake(P, this.byId.get(m.o) || null, new THREE.Vector3(...m.p), m.d); break; }
       case 'rep': { const r = { ...m.r, target: (m.r.tid != null && this.byId && this.byId.get(m.r.tid)) || true };
         if (m.r.p && m.r.d) { r.point = new THREE.Vector3().fromArray(m.r.p); r.dir = new THREE.Vector3().fromArray(m.r.d); } for (const k of ['nrm', 'rdir']) if (r[k]) r[k] = new THREE.Vector3(+r[k].x || 0, +r[k].y || 0, +r[k].z || 0);

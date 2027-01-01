@@ -64,6 +64,7 @@ import { TankLod, drawGeo } from './lod.js';
 import { dropTrack } from './trackstrip.js';
 import { CullViz } from './cullviz.js';
 import { N as TN, CELL } from './terrain.js';
+import { Battery } from './battery.js';
 import { cmdOut, cmdAlive, NEAR0, CMD_NEAR, FAR0, CMD_FAR } from './hatch.js';
 import { CHANGES, unseen } from './changelog.js';
 import { TankPics } from './tankpics.js';
@@ -215,7 +216,7 @@ class Game {
     this.hudEdit = new HudEditor(this.input); this.recoPanel = new RecoPanel(this);
     this.coop = new Coop(this);
     this.parts = new LooseParts(this); this.casings = new Casings(this);
-    this.support = new Support(this); this.recovery = new Recovery(this); this.autoGun = new AutoGunner(this);
+    this.support = new Support(this); this.battery = new Battery(this); this.recovery = new Recovery(this); this.autoGun = new AutoGunner(this);
     this.hud = new HUD(this); this.hud.buildMinimap(this.terrain);
     this.hitCam = new HitCam(this);
     this.coarse = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
@@ -1855,7 +1856,7 @@ class Game {
       if (this.trackMarks) this.trackMarks.update(this.tanks, simDt);
       this.coop.update(simDt);
       this.fx.update(simDt, this.camera.position); this.fx.updateTrails(simDt); this.parts.update(simDt); this.casings.update(simDt);
-      if (this.running) { if (this.b10) this.b10.update(simDt); this.checkObjectives(simDt); this.updateSpotting(simDt); this.updateLaying(simDt); if (this.respawnT > 0) { this.respawnT -= simDt; if (this.respawnT <= 0) this.respawnPlayer(); } }
+      if (this.running) { if (this.b10) this.b10.update(simDt); this.checkObjectives(simDt); this.battery.update(simDt); this.updateSpotting(simDt); this.updateLaying(simDt); if (this.respawnT > 0) { this.respawnT -= simDt; if (this.respawnT <= 0) this.respawnPlayer(); } }
       if (!this.running && this.menuTank) { this.menuTank.input.throttle = 0; }
     }
     if (this.inGarage) { if (this.skyfx) { this.skyfx.vis = 0; this.skyfx.box.style.opacity = '0'; } this.renderGarage(dt); return; }
@@ -1962,10 +1963,10 @@ class Game {
     return (this.homes = this.homes || {})[k] || (this.homes[k] = this.basePlace(this.mode === 'pvp' ? 0 : this.coop.myTeam, 2, ar));
   }
   updateSupply(dt) {
-    const P = this.player, B = this.base = this.basePoint(); let s = null;
-    if (P && P.alive && P.M.smokeL && P.smkN < SMK_SALVOS && (['training', 'test', 'range'].includes(this.mode) || B && Math.abs(P.v) < 2.5 && Math.hypot(P.pos.x - B.x, P.pos.z - B.z) < BASE_R)) { if ((this.smkT = (this.smkT || 0) + dt) > 10) { this.smkT = 0; P.smkN++; } } else this.smkT = 0; // smoke grenades: a salvo every 10 s at the base
+    const P = this.player, B = this.base = this.basePoint(), dep = P && P.alive ? this.battery.depotOf(P) : null; let s = null; // (dep: a support vehicle beside it is as good as the base)
+    if (P && P.alive && P.M.smokeL && P.smkN < SMK_SALVOS && (['training', 'test', 'range'].includes(this.mode) || B && Math.abs(P.v) < 2.5 && (dep || Math.hypot(P.pos.x - B.x, P.pos.z - B.z) < BASE_R))) { if ((this.smkT = (this.smkT || 0) + dt) > 10) { this.smkT = 0; P.smkN++; } } else this.smkT = 0; // smoke grenades: a salvo every 10 s at the base
     if (B && P && P.alive && !this.ended) {
-      const d = this.baseDist = Math.hypot(P.pos.x - B.x, P.pos.z - B.z), short = P.ammoShort(), full = AMMO_ORDER.reduce((a, k) => a + P.fullLoad[k], 0) + (P.ln ? P.M.addRk.n : 0) + (P.g2 ? P.g2.full.APFSDS + P.g2.full.HE : 0) + (P.xg || []).reduce((a, s) => a + s.G.ap + s.G.he + 1, 0);
+      const d = this.baseDist = dep ? 0 : Math.hypot(P.pos.x - B.x, P.pos.z - B.z), short = P.ammoShort(), full = AMMO_ORDER.reduce((a, k) => a + P.fullLoad[k], 0) + (P.ln ? P.M.addRk.n : 0) + (P.g2 ? P.g2.full.APFSDS + P.g2.full.HE : 0) + (P.xg || []).reduce((a, s) => a + s.G.ap + s.G.he + 1, 0);
       // three refills in a round: one starts by itself once a good part is missing, and lasts until full or until the tank leaves
       const U = P.M.rap && !full ? P.M.rap.use : 0, part = n => U ? P.mgAmmo / 2400 : 1 - n / full; const lim = !this.sandboxMode, used = P.refills || 0, need = short >= full * 0.15 || P.mgAmmo < 1200; if (d >= BASE_R) P.refilling = false;
       if (lim && d < BASE_R && !P.refilling && (short > 0 || P.mgAmmo < 2400) && (used >= REFILLS || !need)) { this.supOn = false; s = used >= REFILLS ? { t: `Jatah isi ulang habis (${used}/${REFILLS})`, f: part(short), low: true } : null; }
@@ -1973,7 +1974,7 @@ class Game {
         if (Math.abs(P.v) > 2.5) s = { t: 'BASE · pelankan untuk isi amunisi', f: part(short) };
         else {
           if (lim && !P.refilling) { P.refilling = true; P.refills = used + 1; if (P.refills === REFILLS) this.msg('Isi ulang terakhir untuk kendaraan ini', 3); }
-          if (!this.supOn) { this.supOn = true; if (short > 0) this.msg('Di base: amunisi diisi ulang', 2.5); }
+          if (!this.supOn) { this.supOn = true; if (short > 0) this.msg(dep ? 'Di samping kendaraan pendukung: amunisi diisi ulang' : 'Di base: amunisi diisi ulang', 2.5); }
           this.supT = (this.supT || 0) - dt; if (this.supT <= 0) { this.supT = P.M.rocket ? 19 / P.M.rocket : P.M.howitzer ? 1.2 : Math.min(0.5, 25 / full); if (P.resupply()) this.audio.sfx('thump', null, { vol: 0.25, rate: 1.3, own: true }); }
           const n = P.ammoShort(); if (!n && P.mgAmmo >= 2400) P.refilling = false; s = { t: `ISI ULANG AMUNISI ${U ? P.mgAmmo / U | 0 : full - n}/${U ? 2400 / U : full}` + (lim ? ` · ke-${P.refills} dari ${REFILLS}` : ''), f: part(n), on: true };
           if (!n && this.supOn && short > 0) { this.msg('Amunisi penuh', 2.5); this.crewVoice('restock', 300); }
@@ -1994,7 +1995,7 @@ class Game {
     for (const t of this.tanks) {
       if (t.team === P.team) continue;
       const d = t.pos.distanceTo(P.pos);
-      const usual = d < NEAR0 || this.support.sees(t) || (this.view === 'arty' && Math.hypot(t.pos.x - this.artyT.x, t.pos.z - this.artyT.z) < this.artyH * 0.6) || (d < FAR0 && AI.prototype.hasLOS.call(los, eye, t.root.position.clone().setY(t.y + 1.6)));
+      const usual = d < NEAR0 || this.support.sees(t) || this.battery.sees(t) || (this.view === 'arty' && Math.hypot(t.pos.x - this.artyT.x, t.pos.z - this.artyT.z) < this.artyH * 0.6) || (d < FAR0 && AI.prototype.hasLOS.call(los, eye, t.root.position.clone().setY(t.y + 1.6)));
       const more = !usual && out && d < CMD_FAR && AI.prototype.hasLOS.call(los, high, t.root.position.clone().setY(t.y + 2.2));
       if (usual) t._cmdOnly = false; else if (more && !this.spotted.has(t)) t._cmdOnly = true;
       if (usual || more) {

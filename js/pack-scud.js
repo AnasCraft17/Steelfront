@@ -1,6 +1,7 @@
 // 9P117 "Uragan", the launcher of the R-17 Elbrus missile (SS-1c Scud B) on the MAZ-543 chassis: traced from a sheet with five views, enlarged five
 // times (280.5 pixels = 1 m). The missile lies in its cradle on the march; standing still the crew raises it about the hinge at the tail, lets the
 // two jacks down, opens the clamps, and it leaves straight up (scudPose, missile.js)
+import { scudClamp } from './bigload.js';
 import * as THREE from 'three';
 import { makeKit, conv, V } from './packkit.js';
 import { face, plateLong } from './plate.js';
@@ -156,5 +157,5 @@ export function scudPose(t) {
   const u = Math.min(1, Math.max(0, t.deploy || 0)), e = ease(Math.min(1, Math.max(0, (u - 0.15) / 0.7))) * UPR, P = t.M.gunPivot;
   q1.setFromAxisAngle(AX, t.gunElev).multiply(q2.setFromAxisAngle(AY, -t.turretYaw)).multiply(q2.setFromAxisAngle(AX, -e));
   v0.copy(P).applyQuaternion(q1); for (const m of [t.mantletMesh, t.rocketMesh]) if (m) { m.quaternion.copy(q1); m.position.copy(P).sub(v0); m.updateMatrix(); }
-  if (t.jacks) t.jacks.position.y = -t.jackDrop * ease(Math.min(1, u / 0.2)); if (t.clamps) for (const c of t.clamps) c.rotation[c.userData.ax || 'z'] = c.userData.open * ease(Math.max(0, (u - 0.85) / 0.15));
+  if (t.jacks) t.jacks.position.y = -t.jackDrop * ease(Math.min(1, u / 0.2)); if (t.clamps) for (const c of t.clamps) c.rotation[c.userData.ax || 'z'] = c.userData.open * Math.max(ease(Math.max(0, (u - 0.85) / 0.15)), scudClamp(t));
 }

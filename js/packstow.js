@@ -24,7 +24,7 @@ export const STOW = {
   grilleh: { marks: [['tur', 'cross', 840, 300, 0.34]], num: [1262, 352, 0.24, 0.935, [1, 0.11, -0.178]], deck: 9 }, t28: { tur: 'cast', hull: 'cast', marks: [], deck: 9 },
   lefh39h: { tur: 'rivet', hull: 'rivet', marks: [['tur', 'cross', 470, 112, 0.3]], onTurret(k) { hang(k, 590, 130, () => k.bag(0, -0.1, 0.11, 0, 0.8)); for (const x of [0.28, -0.28]) { const f = k.rear(x, k.Y(135)); k.local(x, f.c.y - 0.15, f.c.z, Math.PI, () => k.jerry(0, 0, 0.2, J)); } } },
   loewe: { marks: [] },
-  bereg: { marks: [], num: [1180, 402, 0.2] },
+  bereg: { marks: [], num: [1180, 402, 0.2] }, beregcp: { marks: [], num: [1108, 150, 0.2, 1.475], deck: 9 }, beregmob: { marks: [], num: [1320, 150, 0.2, 1.475], deck: 9 },
   bohdana: { marks: [], deck: 9 }, koalksh: { marks: [], tnum: [1268, 176, 0.28], deck: 9 }, koalkamaz: { marks: [], tnum: [1385, 122, 0.34], deck: 9 },
   tekzpu2: { marks: [], num: [1020, 385, 0.22, 0.835], deck: 9 }, tek106: { marks: [], num: [1020, 262, 0.2, 0.845], deck: 9 }, tek106b: { marks: [], num: [1035, 356, 0.2, 0.845], deck: 9 }, tekzuf: { marks: [], num: [1035, 356, 0.2, 0.845], deck: 9 }, tekzur: { marks: [], num: [1035, 356, 0.2, 0.845], deck: 9 }, tekdshk: { marks: [], num: [975, 372, 0.2, 0.875], deck: 9 }, tekzpu1: { marks: [], num: [1000, 420, 0.2, 0.85], deck: 9 }, tekub32: { marks: [], num: [1045, 412, 0.19, 0.88], deck: 9 },
   archer: { marks: [], num: [488, 290, 0.24], deck: 9 }, malva: { marks: [], num: [222, 128, 0.2], deck: 9 },
