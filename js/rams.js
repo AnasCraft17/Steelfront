@@ -29,10 +29,12 @@ export function setupRams(t, mk) {
   t.rams = L.map((R, i) => { const g = new THREE.Group(); g.position.copy(R.b).sub(o); t.turret.add(g); return { R, g, t: Array.from({ length: R.n }, (_, j) => mk(`ram${i}_${j + 1}`, g)), c: mk(`ram${i}_0`, g) }; }); stepRams(t);
 }
 // the cylinders of a tail spade: pinned to the hull and to the spade's arm, they push it down and pull it up again (deploy)
-export function setupSpadeRams(t, mk, L) {
-  t.sRams = L && L.length ? L.map((R, i) => { const g = new THREE.Group(); g.position.copy(R.b); t.body.add(g); return { R, g, t: Array.from({ length: R.n }, (_, j) => mk(`sram${i}_${j + 1}`, g)), c: mk(`sram${i}_0`, g) }; }) : null; t._sramA = null; if (t.sRams) stepSpadeRams(t);
+// F: the small ones between the spade's arm and the plate hinged to its end (they ride on the arm)
+export function setupSpadeRams(t, mk, L, F) {
+  const set = (L, name, to, o) => L && L.length ? L.map((R, i) => { const g = new THREE.Group(); g.position.copy(R.b).sub(o); to.add(g); return { R, g, t: Array.from({ length: R.n }, (_, j) => mk(`${name}${i}_${j + 1}`, g)), c: mk(`${name}${i}_0`, g) }; }) : null;
+  t.sRams = set(L, 'sram', t.body, V(0, 0, 0)); t.fRams = set(F, 'fram', t.spade, t.spade.position); t._sramA = null; stepSpadeRams(t);
 }
-export function stepSpadeRams(t) { const a = -t.spade.rotation.x; if (t._sramA === a) return; t._sramA = a; for (const q of t.sRams) lay(q, a); }
+export function stepSpadeRams(t) { const a = -t.spade.rotation.x; if (t._sramA === a) return; t._sramA = a; for (const q of t.sRams || []) lay(q, a); if (t.fRams) for (const q of t.fRams) lay(q, t.spadeFoot ? -t.spadeFoot.rotation.x : 0); }
 function lay({ R, g, t: T }, a) { const d = pin(R, a, v0).sub(R.b), l = d.length(); g.quaternion.setFromUnitVectors(UP, v1.copy(d).divideScalar(l)); T.forEach((q, i) => { q.position.y = R.len + (l - R.len) * (i + 1) / R.n; }); }
 export function stepRams(t) {
   if (!t.rams) return; const a = -t.gun.rotation.x; if (t._ramA === a) return; t._ramA = a;
