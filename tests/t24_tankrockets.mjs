@@ -1,11 +1,14 @@
-// A rocket launcher added to a tank (Tank.ln): every kind, size and place. Run: node tests/t24_tankrockets.mjs
+// A rocket launcher added to a tank (Tank.ln): every kind, size and place. Run: node tests/t24_tankrockets.mjs [1/3]
+// (1/3, 2/3, 3/3: a third of the vehicles each; everything after the vehicles only in the first)
 import { setup } from './harness.js';
 const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; } else console.log('ok', m); };
 const { game } = await setup(), B = await import('../js/builder.js'), { GUNS } = await import('../js/design.js'), { Tank, warhead, BOOM } = await import('../js/tank.js');
 const bpOf = (base, add, f) => { const b = B.newBlueprint(base); b.add = { ...add }; f && f(b); return b; }, mdl = b => B.builderModel(B.sanitizeBP(b)), M = b => mdl(b).prof;
 const mk = b => { const t = new Tank(game, mdl(b), { team: 0, x: 380, z: 520, yaw: 0, player: true, load: { APFSDS: 10, HEAT: 5, HE: 5, SMOKE: 1 } }); t.y = game.world.groundAt(380, 520, 200); t.sync(); return t; };
-let bad = 0, n = 0; for (const base of Object.keys(B.PRESETS)) for (const rk of ['m8', 'm13', 'm13uk', 'm20', 'm31']) for (const rkPos of ['tur', 'hull']) { const b = bpOf(base, { rk, rkPos, rkS: n % 3, rkM: n % 2 ? 'side' : 'mid' }); if (b.tur.type === 'open') continue; n++; const m = M(b), A = m.addRk; if (!A || A.n !== B.addCount(GUNS[rk], b) || A.pos.some(v => ![v.x, v.y, v.z].every(Number.isFinite)) || !(A.pivot.y > 0.8 && A.pivot.y < 6.1) || !Number.isFinite(m.massKg)) { bad++; console.log(base, rk, rkPos, A && A.pivot); } }
+const [pI, pN] = (process.argv[2] || '1/1').split('/').map(Number);
+let bad = 0, n = 0; for (const base of Object.keys(B.PRESETS).filter((_, i) => i % pN === pI - 1)) for (const rk of ['m8', 'm13', 'm13uk', 'm20', 'm31']) for (const rkPos of ['tur', 'hull']) { const b = bpOf(base, { rk, rkPos, rkS: n % 3, rkM: n % 2 ? 'side' : 'mid' }); if (b.tur.type === 'open') continue; n++; const m = M(b), A = m.addRk; if (!A || A.n !== B.addCount(GUNS[rk], b) || A.pos.some(v => ![v.x, v.y, v.z].every(Number.isFinite)) || !(A.pivot.y > 0.8 && A.pivot.y < 6.4 /* (the roof of the E-100 amidships is 3.4 m up) */) || !Number.isFinite(m.massKg)) { bad++; console.log(base, rk, rkPos, A && A.pivot); } }
 ok(!bad && n > 20, `${n} launchers on the presets`);
+if (pI > 1) process.exit();
 for (const [what, add] of [['turret', { rk: 'm8', rkPos: 'tur' }], ['hull', { rk: 'm13', rkPos: 'hull', rkS: 0 }], ['no gun', { rk: 'm31', noGun: true, rkS: 0 }]]) {
   const t = mk(bpOf('mbt', add)), A = t.M.addRk, L = t.ln, G = game.world.groundAt(380, 1000, 200), T = t.pos.clone(); T.z += 450; T.x += what === 'hull' ? -320 : 0; T.y = game.world.groundAt(T.x, T.z, 200); game.aimPoint = T; game.isOwnView = () => true; game.onShot = () => {};
   const sh = [], sp = game.ballistics.spawn; game.ballistics.spawn = function (...a) { const r = sp.apply(this, a); if (a[1] === 'RKT') sh.push(r); return r; };
