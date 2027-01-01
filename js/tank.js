@@ -1613,19 +1613,17 @@ export class Tank {
     this.root.updateMatrixWorld(true);
     const inv = new THREE.Matrix4().copy(this.hull.matrixWorld).invert(), hm = new Map(), A = new THREE.Vector3(), B = new THREE.Vector3(), Cv = new THREE.Vector3(), P = new THREE.Vector3();
     const skip = new Set(); this.turret.traverse(o => skip.add(o)); if (this.tl) this.tl.g.traverse(o => skip.add(o)); if (this.bed) this.bed.root.traverse(o => skip.add(o)); // (the travel lock gives way)
-    const key = (x, z) => Math.round(x / G) + ',' + Math.round(z / G);
+    const key = (x, z) => (Math.round(x / G) + 4096) * 8192 + Math.round(z / G), far = (x, y, z) => Math.sqrt(x * x + y * y + z * z);
+    const placed = (p, M) => { const e = M.elements, W = new Float64Array(p.count * 3), R = p.array instanceof Float32Array && p.itemSize === 3 && !p.isInterleavedBufferAttribute && !p.normalized ? p.array : null; for (let i = 0, j = 0; i < p.count; i++, j += 3) { const x = R ? R[j] : p.getX(i), y = R ? R[j + 1] : p.getY(i), z = R ? R[j + 2] : p.getZ(i); W[j] = e[0] * x + e[4] * y + e[8] * z + e[12]; W[j + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; W[j + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; } return W; }; // (plain numbers: this runs over every corner of the vehicle whenever its design changes)
     this.body.traverse(o => {
       if (!o.isMesh || o.isSkinnedMesh || skip.has(o) || !o.visible || o.material.transparent || o.userData.batch || o.userData.spot && o.userData.spot.cab) return;
-      const pos = o.geometry.attributes.position, idx = o.geometry.index, M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
-      const n = idx ? idx.count : pos.count;
+      const M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), W = placed(o.geometry.attributes.position, M), idx = o.geometry.index, n = idx ? idx.count : W.length / 3, I = idx && idx.array;
       for (let t = 0; t < n; t += 3) {
-        const ia = idx ? idx.getX(t) : t, ib = idx ? idx.getX(t + 1) : t + 1, ic = idx ? idx.getX(t + 2) : t + 2;
-        A.fromBufferAttribute(pos, ia).applyMatrix4(M); B.fromBufferAttribute(pos, ib).applyMatrix4(M); Cv.fromBufferAttribute(pos, ic).applyMatrix4(M);
-        const ea = A.distanceTo(B), eb = B.distanceTo(Cv), ec = Cv.distanceTo(A), e = Math.max(ea, eb, ec); if (Math.min(ea, eb, ec) < 0.035 && Math.max(A.y, B.y, Cv.y) - Math.min(A.y, B.y, Cv.y) > 0.5) continue; // whip antennas bend away
+        const ia = (I ? I[t] : t) * 3, ib = (I ? I[t + 1] : t + 1) * 3, ic = (I ? I[t + 2] : t + 2) * 3, ax = W[ia], ay = W[ia + 1], az = W[ia + 2], bx = W[ib], by = W[ib + 1], bz = W[ib + 2], cx = W[ic], cy = W[ic + 1], cz = W[ic + 2];
+        const ea = far(ax - bx, ay - by, az - bz), eb = far(bx - cx, by - cy, bz - cz), ec = far(cx - ax, cy - ay, cz - az), e = Math.max(ea, eb, ec); if (Math.min(ea, eb, ec) < 0.035 && Math.max(ay, by, cy) - Math.min(ay, by, cy) > 0.5) continue; // whip antennas bend away
         const k = Math.min(60, Math.max(1, Math.ceil(e / G)));
         for (let a = 0; a <= k; a++) for (let b = 0; a + b <= k; b++) {
-          const u = a / k, v = b / k; P.copy(A).multiplyScalar(1 - u - v).addScaledVector(B, u).addScaledVector(Cv, v);
-          const kk = key(P.x, P.z), h = hm.get(kk); if (h === undefined || P.y > h) hm.set(kk, P.y);
+          const u = a / k, v = b / k, w = 1 - u - v, y = ay * w + by * u + cy * v, kk = key(ax * w + bx * u + cx * v, az * w + bz * u + cz * v), h = hm.get(kk); if (h === undefined || y > h) hm.set(kk, y);
         }
       }
     });

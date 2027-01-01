@@ -67,8 +67,10 @@ export class Workshop {
   models(on) { $('wsPanel').classList.toggle('pick', on); setIcon($('wsModel'), on ? 'done' : 'swap', on ? 'Selesai' : 'Ganti model'); $('wsModel').classList.toggle('on', on); $('wsPanel').scrollTop = 0; }
   // the blueprint changed: rebuild the display vehicle (debounced while a slider is dragged)
   changed(full) {
-    clearTimeout(this.t);
+    clearTimeout(this.t); if (full) this.full = true;
+    // while a finger still drags, a slow device waits for a longer rest: no picture freezes in the middle of the movement
     this.t = setTimeout(() => {
+      const t0 = performance.now(); full = !!this.full; this.full = false;
       CFG.bp = sanitizeBP(CFG.bp);
       if (this.g.wsInGame && !CFG.useBp) { CFG.useBp = true; save(); full = true; } // building in the middle of a battle: that design is the one to drive
       if (this.fromM1 && CFG.bp.base === 'm1' && !plainM1(CFG.bp)) { this.fromM1 = false; if (!CFG.useBp) { CFG.useBp = true; save(); full = true; } } // the changed M1 is the one to drive
@@ -76,7 +78,8 @@ export class Workshop {
       this.g.drawGarageTitle(); if (full) this.draw(); else this.drawStats();
       this.highlight();
       if (this.settle) { this.settle = false; clearTimeout(this.ht); this.hist[this.hi] = this.snap(); this.histUI(); } else this.noteSoon();
-    }, 90);
+      this.cost = performance.now() - t0;
+    }, this.down ? Math.min(450, Math.max(90, (this.cost || 0) * 1.5)) : 30);
   }
   // ---- moving parts: sliders and dragging the dots on the model
   mv(id) { const T = this.g.gTank, m = T && T.M.design && T.M.design.mv; return m && m[id]; }

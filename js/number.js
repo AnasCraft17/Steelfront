@@ -5,7 +5,7 @@ import { depth, findPort, GRID } from './breech.js';
 import { PAINT } from './design.js';
 
 const S = 0.92, L = { a: 2, b: 1, d: 0, s: 1, c: 0 }, R = { a: 2, b: 1, d: 0, s: -1, c: 0 };
-const pos = P => P.geos.map(q => Float32Array.from((q.geo.index ? q.geo.toNonIndexed() : q.geo).attributes.position.array, v => v * S));
+const pos = P => P.geos.map(({ geo }) => { const p = geo.attributes.position.array, I = geo.index && geo.index.array, n = I ? I.length : p.length / 3, o = new Float32Array(n * 3); for (let i = 0; i < n; i++) for (let k = 0, j = (I ? I[i] : i) * 3; k < 3; k++) o[i * 3 + k] = p[j + k] * S; return o; });
 const range = (list, k) => { let a = 1e9, b = -1e9; for (const p of list) for (let i = k; i < p.length; i += 3) { if (p[i] < a) a = p[i]; if (p[i] > b) b = p[i]; } return [a, b]; };
 const beltTop = p => Math.max(0, ...((p && p.stations) || []).map(q => (q.y + q.r) * S)) + 0.08; // over the wheels (metres)
 // the paint of the wall there (unless the ray meets a joint or a fitting)

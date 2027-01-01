@@ -137,8 +137,9 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 #scrTech{overflow:hidden;background:rgba(9,13,11,.96)}
 .techTop{display:flex;align-items:center;gap:14px;flex:none;margin-bottom:10px}.techTop .back{margin:0;align-self:center}.techTop h2{margin:0 auto 0 0;font-size:30px}.techTop .bal{font:400 15px Barlow,sans-serif;color:var(--dim);white-space:nowrap}.techTop .bal b{font:700 20px "Barlow Condensed",sans-serif;color:var(--acc)}
 .techWrap{flex:1;min-height:0;display:flex;gap:12px}
-#techMap{flex:1;min-width:0;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y;padding:2px}
-#techBox{position:relative;margin:2px 14px 14px 2px}#techBox svg{position:absolute;inset:0}#techBox path{fill:none;stroke:#3a453b;stroke-width:2}#techBox path.on{stroke:var(--acc)}
+#techMap{flex:1;min-width:0;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:none;padding:2px}
+.zoom{display:flex;flex:none;border:1px solid var(--line);border-radius:7px;overflow:hidden}.zoom button{min-width:44px;height:40px;padding:0 6px;background:#161d18;border:0;color:var(--ink);font:600 22px/1 "Barlow Condensed",sans-serif}.zoom button+button{border-left:1px solid var(--line)}.zoom #techPct{min-width:54px;font-size:16px}.zoom button:disabled{opacity:.4}
+#techPad{margin:2px auto 14px;box-sizing:content-box}#techBox{position:relative;transform-origin:0 0}#techBox svg{position:absolute;inset:0}#techBox path{fill:none;stroke:#3a453b;stroke-width:2}#techBox path.on{stroke:var(--acc)}
 .tn{position:absolute;display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 4px 6px;background:#161d18;border:1px solid var(--line);border-radius:7px;color:var(--ink);text-align:center;overflow:hidden}
 .tn .pic,#techSide .pic{display:block;width:100%;aspect-ratio:1/.52;border-radius:4px;background:#26302a;overflow:hidden}.tn .pic canvas,.tn .pic img,#techSide .pic canvas,#techSide .pic img{width:100%;height:100%;display:block}
 .tn b{font:600 14px/1.1 "Barlow Condensed",sans-serif;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:3px}.tn small{font:400 12px/1.1 Barlow,sans-serif;color:var(--dim)}
@@ -146,7 +147,7 @@ canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 #techSide{flex:0 0 248px;overflow-y:auto;box-sizing:border-box;padding:10px;touch-action:pan-y}#techSide h3{margin:8px 0 0}#techSide .note{margin:0 0 6px}
 #techSide .facts{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font:400 14px Barlow,sans-serif;color:var(--dim)}#techSide .facts b{color:var(--ink);font-weight:600;text-align:right;overflow-wrap:anywhere}
 #techSide .act{display:grid;gap:6px;margin:6px 0 10px}#techSide .mbtn{justify-content:center;text-align:center;font-size:17px;min-height:44px;padding:8px}#techSide .mbtn:disabled{opacity:.5}
-@media (max-width:620px){.techWrap{flex-direction:column}#techSide{flex:0 0 45%}}
+@media (max-width:620px){.techTop{flex-wrap:wrap;gap:8px 12px}.techWrap{flex-direction:column}#techSide{flex:0 0 45%}}
 .tin{font-size:16px;padding:8px;background:#141c17;color:var(--ink);border:1px solid var(--line);border-radius:5px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
 .card h3{margin:0 0 6px;font:700 20px "Barlow Condensed",sans-serif}
@@ -317,7 +318,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 </div>
 
 <div id="scrTech" class="screen hidden">
-  <div class="techTop"><button class="back" data-go="scrMain">← Kembali</button><h2>Tech tree</h2><span class="bal"><b id="techXp">0</b> XP</span><span class="bal"><b id="techCr">0</b> Kr</span></div>
+  <div class="techTop"><button class="back" data-go="scrMain">← Kembali</button><h2>Tech tree</h2><span class="zoom"><button id="techOut" aria-label="Perkecil">−</button><button id="techPct" aria-label="Ukuran normal">100%</button><button id="techIn" aria-label="Perbesar">+</button></span><span class="bal"><b id="techXp">0</b> XP</span><span class="bal"><b id="techCr">0</b> Kr</span></div>
   <div class="techWrap"><div id="techMap"></div><div id="techSide" class="card"></div></div>
 </div>
 

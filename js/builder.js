@@ -671,7 +671,10 @@ const cylX = (r, w, x, y, z, col, seg = 18, r2 = r) => { const g = new THREE.Cyl
 const cylY = (r, h, x, y, z, col, seg = 16) => { const g = new THREE.CylinderGeometry(r, r, h, seg); g.translate(x, y, z); return paint(g, col); };
 const cylZ = (r, l, x, y, z, col, seg = 12) => { const g = new THREE.CylinderGeometry(r, r, l, seg); g.rotateX(Math.PI / 2); g.translate(x, y, z); return paint(g, col); };
 const merge = gs => { const a = gs.filter(Boolean); return a.length ? mergeGeometries(a, false) : null; };
-const toModel = g => { if (g) g.scale(K, K, K); return g; };
+const toModel = g => {
+  const p = g && g.attributes.position; if (!p) return g; if (!(p.array instanceof Float32Array) || p.itemSize !== 3 || p.isInterleavedBufferAttribute || p.normalized || g.attributes.tangent) return g.scale(K, K, K);
+  const a = p.array; for (let i = 0; i < a.length; i++) a[i] *= K; p.needsUpdate = true; if (g.boundingBox) g.computeBoundingBox(); if (g.boundingSphere) g.computeBoundingSphere(); return g; // (the same size every way: the normals stay as they are)
+};
 
 // ---- exhausts. A bent pipe is a real tube: open at the end, dark inside, with a rolled lip and heat-stained steel
 const RUST = [0.13, 0.066, 0.036], HEAT = [0.085, 0.07, 0.062], SOOT = [0.006, 0.006, 0.006];
@@ -780,7 +783,10 @@ function bogieGeo(out, arms, j, s, trackX, tw, hullX, y, z, pair, D, top, sz = 1
   out.push(boxM(hw * 2 + 0.03, h * 0.12, capW * 2, s * trackX, y1 - h * 0.06, z, PAINT)); // cap
   const xo = trackX - hw; out.push(boxM(xo - hullX + 0.06, h * 0.7, pb * 0.4, s * (xo + hullX - 0.06) / 2, y0 + h * 0.6, z, PAINT)); // to the hull
 }
-function roadWheel(r, w, x, y, z, dual, planes, gap = 1, wm = 'dish') {
+// (kept for the workshop: most changes there leave the wheels as they are)
+const wheelsMade = new Map();
+function roadWheel(...a) { const k = JSON.stringify(a); let g = wheelsMade.get(k); if (g) wheelsMade.delete(k); else g = makeRoadWheel(...a); wheelsMade.set(k, g); if (wheelsMade.size > 72) wheelsMade.delete(wheelsMade.keys().next().value); return g.clone(); }
+function makeRoadWheel(r, w, x, y, z, dual, planes, gap = 1, wm = 'dish') {
   const out = [], side = Math.sign(x) || 1;
   const disc = (xc, ww) => wheelDisc(out, wm, r, ww, xc, y, z);
   if (planes) { const pw = w / 4, ww = pw - Math.min(0.035, pw * 0.25), X = i => x + side * (w / 2 - pw * (i + 0.5)); for (const i of planes) disc(X(i), ww); out.push(cylX(Math.max(0.015, Math.min(0.06, gap - 0.01)), Math.abs(X(planes[1]) - X(planes[0])), (X(planes[0]) + X(planes[1])) / 2, y, z, METAL, 10)); }

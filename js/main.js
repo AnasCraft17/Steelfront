@@ -79,7 +79,7 @@ import { CLASSES, classOf, classOfBp, classTabs, foesOf } from './classes.js';
 import { PACK } from './pack.js';
 import { toggleLift } from './liftwheels.js';
 import { riding, steerMis, misCamera, toggleMisCam } from './misview.js';
-import { roster, rest, lost, upload } from './diet.js';
+import { roster, rest, lost, upload, thin } from './diet.js';
 import { detect, rosterSize } from './device.js';
 import { forgetModel, builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, OWNED, bpSlot, plainM1, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
 import { GUNS } from './design.js';
@@ -1417,7 +1417,7 @@ class Game {
   garageScene() {
     if (this.gScene) return; const s = this.gScene = new THREE.Scene(); s.background = new THREE.Color(0x1a1e1f);
     s.add(new THREE.HemisphereLight(0xeef0f4, 0x4a4438, 1.3));
-    const k = new THREE.DirectionalLight(0xffffff, 2.2); k.position.set(8, 14, 10); k.castShadow = true; k.shadow.mapSize.set(1024, 1024); const sc = k.shadow.camera; sc.left = sc.bottom = -8; sc.right = sc.top = 8; s.add(k);
+    const k = new THREE.DirectionalLight(0xffffff, 2.2); k.position.set(8, 14, 10); k.castShadow = true; k.shadow.mapSize.set(1024, 1024); const sc = k.shadow.camera; sc.left = sc.bottom = -8; sc.right = sc.top = 8; s.add(k); this.gSun = k;
     const fill = new THREE.DirectionalLight(0xdfe6f2, 0.9); fill.position.set(-10, 6, -6); s.add(fill);
     this.hangar = new Hangar(this.renderer); s.add(this.hangar.group); this.makeGTank();
   }
@@ -1540,21 +1540,26 @@ class Game {
   drawGarageTitle() { $('garageTitle').textContent = this.gKey() === 'c' ? 'GARASI · ' + ((CFG.bp && CFG.bp.name) || 'RANCANGAN').toUpperCase() : 'GARASI · M1 ABRAMS'; }
   // the garage's display tank (rebuilt when another tank model is chosen)
   makeGTank() {
-    if (this.gTank) { this.gScene.remove(this.gTank.root); this.gTank.dispose && this.gTank.dispose(); }
+    if (this.gTank) { this.gScene.remove(this.gTank.root); this.gTank.dispose && this.gTank.dispose(); (this.gOld || (this.gOld = [])).push(this.gTank.root); }
     this.gTank = new Tank({ ...this, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, this.gKey() === 'c' ? customModel(this) : this.models[CFG.tankModel] || this.models.b, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, rack: CFG.rack });
     this.gTank.root.position.set(0, 0, 0); this.gTank.yaw = 0; this.gTank.sync = this.gTank.sync.bind(this.gTank);
     this.gScene.add(this.gTank.root);
-    this.gOverlay = new THREE.Group(); this.gTank.body.add(this.gOverlay);
+    this.gOverlay = new THREE.Group(); this.gTank.body.add(this.gOverlay); this.gShade = 3;
   }
-  // workshop in the middle of a sandbox game (Sprocket-like): the battle (and the network session) keeps running
-  // behind it; back on the field the player gets a new tank built from the edited design where he stood
+  // the vehicles shown before, off the graphics card (after the first picture of the new one: until then they hold its shaders). What a
+  // battle or an undone step still needs of them is sent again by itself
+  freeOld() {
+    for (const root of this.gOld.splice(0)) root.traverse(o => { if (!o.isMesh) return; if (!thin(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material)) m.dispose(); });
+  }
+  // workshop in the middle of a game (Sprocket-like): the battle waits (an online one keeps running
+  // behind it); back on the field the player gets a new tank built from the edited design where he stood
   openWorkshopInGame() {
     if (!this.running) return;
     const P = this.player;
     if (this.ended || (!this.sandboxMode && (!P || !P.alive))) { this.msg('Bengkel tidak bisa dibuka: tank sudah hancur atau misi selesai', 2.5); return; }
     this.wsInGame = true; $('pause').classList.add('hidden'); this.paused = false; this.wsKey = this.designKey();
-    // a mission waits while the player builds (an online battle cannot); its engine and track sounds stop with it
-    this.wsFreeze = !this.coop.active && !this.sandboxMode;
+    // the battle waits while the player builds, so that the device has all its strength for the workshop (an online battle cannot wait); its engine and track sounds stop with it
+    this.wsFreeze = !this.coop.active;
     if (this.wsFreeze) for (const id of [...this.audio.loops.keys()]) { if (/^(eng|trk)\d/.test(id)) this.audio.stopLoop(id); else if (id.startsWith('own-')) this.audio.setLoop(id, 0); }
     if (P) { P.input.throttle = 0; P.input.steer = 0; P.input.fire = false; P.input.mg = false; }
     // the joystick and touch buttons (#touch) and the HUD go away while the workshop is open
@@ -1682,7 +1687,7 @@ class Game {
     const inv = new THREE.Matrix4().copy(fr.matrixWorld).invert(); n.transformDirection(inv);
     return { p, x: +lp.x.toFixed(3), y: +lp.y.toFixed(3), z: +lp.z.toFixed(3), nx: +n.x.toFixed(3), ny: +n.y.toFixed(3), nz: +n.z.toFixed(3) };
   }
-  bushRebuild() {
+  bushRebuild() { this.gShade = 3;
     if (!this.gTank) return; attachBushes(this.gTank, bushesFor(this.gKey()));
     for (const m of this.gTank.bushMeshes) if (m.userData.net) { if (m.userData.bush === this.gBushSel) { m.material = m.material.clone(); m.material.onBeforeCompile = () => {}; m.material.emissive = new THREE.Color(0x2a3408); } } else m.material = m.userData.bush === this.gBushSel ? (this.gBushHi || (this.gBushHi = (() => { const k = m.material.clone(); k.onBeforeCompile = m.material.onBeforeCompile; k.emissive = new THREE.Color(0x3a4a10); return k; })())) : m.material;
   }
@@ -1715,7 +1720,7 @@ class Game {
     $('bushClear').onclick = async () => { if (!await askConfirm('Hapus semua semak dari tank?', 'Hapus')) return; bushesFor(this.gKey()).length = 0; this.gBushSel = null; save(); this.bushRebuild(); this.drawBushUI(); };
   }
   setInspect(mode) {
-    this.gInspect = mode; if (!this.gTank) return;
+    this.gInspect = mode; this.gShade = 3; if (!this.gTank) return;
     this.gOverlay.clear();
     const xray = mode !== 'normal';
     for (const e of this.gTank.mats) { e.m.transparent = xray; e.m.opacity = xray ? (mode === 'interior' ? 0.12 : 0.35) : 1; e.m.depthWrite = !xray; e.m.needsUpdate = true; }
@@ -1784,7 +1789,9 @@ class Game {
     // the battle exposure (0.5) is set for the strong sun and sky; the garage studio lights need a normal one,
     // or every paint looks near black
     const ex = this.renderer.toneMappingExposure; this.renderer.toneMappingExposure = 1.45;
-    this.renderer.render(this.gScene, cam); this.renderer.toneMappingExposure = ex;
+    // in the workshop the vehicle stands still: its shadow is drawn again only after a change (and now and then, should anything have come late)
+    const sh = this.gSun.shadow, still = this.wsOpen && !lobby && !(this.workshop.steerShow > performance.now()); sh.autoUpdate = !still; if (still && (this.gShade > 0 || (this.gShadeT = (this.gShadeT || 0) + dt) > 0.7)) { sh.needsUpdate = true; this.gShadeT = 0; if (this.gShade > 0) this.gShade--; }
+    this.renderer.render(this.gScene, cam); this.renderer.toneMappingExposure = ex; if (this.gOld && this.gOld.length) this.freeOld();
   }
   // ---------------------------------------------------------------- main loop
   // one picture that fails must not stop the game for good (three.js asks for no further picture then): the next one is tried, and a

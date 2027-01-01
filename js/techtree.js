@@ -5,18 +5,53 @@ import { AMMO } from './tank.js';
 import { builderModel, sanitizeBP, newBlueprint } from './builder.js';
 import { askConfirm } from './confirm.js';
 const $ = id => document.getElementById(id), W = 128, H = 105, GX = 30, GY = 10, num = n => n.toLocaleString(CFG.lang === 'en' ? 'en-GB' : CFG.lang === 'ru' ? 'ru-RU' : 'id-ID');
+const ZMAX = 2;
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
 
 export class TechTree {
-  constructor(g) { this.g = g; this.sel = null; this.facts = new Map(); }
+  constructor(g) { this.g = g; this.sel = null; this.facts = new Map(); this.z = 1; this.touch(); }
   get open() { return !$('scrTech').classList.contains('hidden'); }
   show() {
     const V = this.g.allTanks(); this.V = Object.fromEntries(V.map(v => [v.id, v])); const cur = V.find(v => v.on);
     if (!NODES[this.sel]) this.sel = cur && NODES[cur.id] ? cur.id : 't34';
-    this.draw(); const b = $('techMap').querySelector('.sel'); if (b) b.scrollIntoView({ block: 'nearest', inline: 'center' });
+    this.stop(); this.z = +CFG.techZoom || 1; this.draw(); const b = $('techMap').querySelector('.sel'); if (b) b.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }
+  // ---- zoom: two fingers, the buttons above, or Ctrl + wheel; the point under the fingers stays where it is ----
+  // as far out as the whole tree fits in, but never so small that the pictures cannot be told apart
+  get zMin() { const m = $('techMap'); return Math.min(1, Math.max(0.3, Math.min((m.clientWidth - 6) / this.w, (m.clientHeight - 20) / this.h))); }
+  zoomTo(z, x, y) {
+    const map = $('techMap'), box = $('techBox'); if (!box) return; const M = map.getBoundingClientRect(), a = box.getBoundingClientRect(); x ??= M.left + map.clientWidth / 2; y ??= M.top + map.clientHeight / 2;
+    const u = (x - a.left) / this.z, v = (y - a.top) / this.z; this.size(z); const b = box.getBoundingClientRect(); map.scrollLeft += b.left + u * this.z - x; map.scrollTop += b.top + v * this.z - y;
+  }
+  size(z) {
+    const box = $('techBox'), lo = this.zMin; z = Math.min(ZMAX, Math.max(lo, z)); if (Math.abs(z - 1) < 0.03) z = 1; this.z = z; box.style.transform = z === 1 ? '' : `scale(${z})`; box.parentNode.style.width = this.w * z + 'px'; box.parentNode.style.height = this.h * z + 'px';
+    $('techPct').textContent = Math.round(z * 100) + '%'; $('techOut').disabled = z <= lo + 1e-3; $('techIn').disabled = z >= ZMAX - 1e-3;
+  }
+  keep() { if (CFG.techZoom !== this.z) { CFG.techZoom = this.z; save(); } }
+  stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
+  // the map is moved here by hand: a browser that has begun to scroll with one finger does not hand over the second one
+  touch() {
+    const map = $('techMap'), F = new Map(); let g = null, vx = 0, vy = 0, last = 0, moved = false;
+    const begin = () => { const p = [...F.values()]; g = p.length ? { n: p.length, x: p[0].x, y: p[0].y, l: map.scrollLeft, t: map.scrollTop } : null; if (p.length > 1) { const r = $('techBox').getBoundingClientRect(), [a, b] = p; g.d = Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)); g.z = this.z; g.u = ((a.x + b.x) / 2 - r.left) / this.z; g.v = ((a.y + b.y) / 2 - r.top) / this.z; } };
+    map.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') moved = false; if (e.pointerType === 'mouse' || F.size > 1) return; this.stop(); vx = vy = 0; last = e.timeStamp; moved = F.size > 0; F.set(e.pointerId, { x: e.clientX, y: e.clientY }); begin(); });
+    map.addEventListener('pointermove', e => {
+      const q = F.get(e.pointerId); if (!q || !g) return; const dt = Math.max(1, e.timeStamp - last), k = Math.min(1, dt / 40);
+      if (F.size === 1) { vx += ((q.x - e.clientX) / dt - vx) * k; vy += ((q.y - e.clientY) / dt - vy) * k; } last = e.timeStamp; q.x = e.clientX; q.y = e.clientY; if (Math.hypot(q.x - g.x, q.y - g.y) > 9) moved = true;
+      if (F.size === 1) { map.scrollLeft = g.l + g.x - q.x; map.scrollTop = g.t + g.y - q.y; return; }
+      const [a, b] = [...F.values()], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2; this.size(g.z * Math.hypot(a.x - b.x, a.y - b.y) / g.d); const r = $('techBox').getBoundingClientRect(); map.scrollLeft += r.left + g.u * this.z - x; map.scrollTop += r.top + g.v * this.z - y;
+    });
+    const end = e => {
+      if (!F.delete(e.pointerId)) return; const two = g && g.n > 1; begin(); if (two) { vx = vy = 0; this.keep(); return; } if (e.type !== 'pointerup' || e.timeStamp - last > 90 || Math.hypot(vx, vy) < 0.15) return;
+      let t0 = performance.now(), x = map.scrollLeft, y = map.scrollTop; const run = t => { const h = Math.min(50, Math.max(0, t - t0)), f = Math.exp(-h / 325); t0 = t; map.scrollLeft = x += vx * h; map.scrollTop = y += vy * h; vx *= f; vy *= f; this.raf = this.open && Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(run) : 0; }; this.raf = requestAnimationFrame(run); // (runs on a little)
+    };
+    map.addEventListener('click', e => { if (moved && (e.detail || !e.isTrusted)) { e.stopPropagation(); e.preventDefault(); } }, true); // (the end of a drag or pinch picks no vehicle; input.js clicks for a second finger)
+    for (const n of ['pointerup', 'pointercancel']) addEventListener(n, end);
+    map.addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); this.zoomTo(this.z * Math.exp(-Math.max(-60, Math.min(60, e.deltaY)) * 0.004), e.clientX, e.clientY); this.keep(); }, { passive: false });
+    for (const [id, f] of [['techOut', () => this.z / 1.25], ['techIn', () => this.z * 1.25], ['techPct', () => 1]]) $(id).onclick = () => { this.g.audio.click(); this.stop(); this.zoomTo(f()); this.keep(); };
+    addEventListener('resize', () => { if (this.open) this.size(this.z); });
   }
   draw() {
-    const map = $('techMap'), pos = n => [n.col * (W + GX), n.row * (H + GY)], w = COLS * (W + GX) - GX, h = ROWS * (H + GY) - GY, pics = [];
+    const map = $('techMap'), pos = n => [n.col * (W + GX), n.row * (H + GY)], w = COLS * (W + GX) - GX, h = ROWS * (H + GY) - GY, pics = []; this.w = w; this.h = h;
     $('techXp').textContent = num(CFG.profile.xp); $('techCr').textContent = num(CFG.profile.cr || 0);
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); svg.setAttribute('width', w); svg.setAttribute('height', h); svg.setAttribute('aria-hidden', 'true');
     for (const n of Object.values(NODES)) if (n.from) {
@@ -31,7 +66,7 @@ export class TechTree {
       b.onclick = () => { this.g.audio.click(); this.sel = n.id; for (const e of box.querySelectorAll('.tn')) e.classList.toggle('sel', e === b); this.side(); };
       box.append(b); pics.push([v, pic]);
     }
-    map.replaceChildren(box); this.pics(pics); this.side();
+    const pad = el('div'), sl = map.scrollLeft, st = map.scrollTop; pad.id = 'techPad'; pad.append(box); map.replaceChildren(pad); this.size(this.z); map.scrollLeft = sl; map.scrollTop = st; this.pics(pics); this.side();
   }
   // the pictures: all at once, those in the player's own paint follow one at a time where they are not there yet (tankpics.js)
   pics(L) { const id = this.run = {}, w = v => v.id === this.sel ? 0 : v.on ? 1 : stateOf(CFG, v.id) === 'own' ? 2 : 3; L.sort((a, b) => w(a[0]) - w(b[0])); /* (the player's own first) */ this.g.pics.fill(L, () => this.run === id && this.open, k => { if (k === this.sel) this.sidePic(); }); }

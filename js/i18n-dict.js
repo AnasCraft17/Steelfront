@@ -2053,4 +2053,7 @@ export const DICT = [
   ["Gunner otomatis aktif: membidik dan menembak sendiri", "Auto gunner on: aims and fires by himself", "Автострелок включён: сам целится и стреляет"],
   ["Gunner otomatis mati", "Auto gunner off", "Автострелок выключен"],
   ["Penetrasi senapan mesin", "Machine gun penetration", "Пробитие пулемёта"],
+  ["Perbesar", "Zoom in", "Увеличить"],
+  ["Perkecil", "Zoom out", "Уменьшить"],
+  ["Ukuran normal", "Normal size", "Обычный размер"],
 ];
