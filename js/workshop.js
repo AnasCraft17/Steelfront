@@ -11,6 +11,7 @@ import { has as hasTank } from './tech.js';
 import { quadOf, quadMaxTw } from './o279.js';
 import { GUNS, gunOf, openOnly } from './design.js';
 import { AMMO, mgPen } from './tank.js';
+import { XG_LIM, XG_MAX, roundsOf, xgKind } from './xguns-build.js';
 import { askConfirm } from './confirm.js';
 
 const $ = id => document.getElementById(id);
@@ -25,6 +26,7 @@ const EDGE_H = ['Sisi bawah', 'Sisi sponson (lantai)', 'Sisi atas', 'Atap'], EDG
 export function blueprint() { return CFG.bp ? sanitizeBP(CFG.bp) : newBlueprint('sov'); }
 export function customModel(game) { return builderModel(blueprint(), game.models.b.parts.hull.geos[0].mat); }
 
+const XN = { tur: 'Di turret', hull: 'Di badan' }, TURN = { 0: 'Depan', 90: 'Kiri', '-90': 'Kanan', 180: 'Belakang' };
 export class Workshop {
   constructor(game) { this.g = game; this.tab = 'hull'; this.open = false; this.t = 0; this.part = 'hull'; this.si = 0; this.pi = 1; this.crewSel = 'driver'; this.mvSel = 'tur'; this.rolSel = 0;
     this.hist = []; this.hi = -1; this.settle = false; this.down = 0; // undo / redo: the designs of this session, and the one shown
@@ -85,6 +87,7 @@ export class Workshop {
   mv(id) { const T = this.g.gTank, m = T && T.M.design && T.M.design.mv; return m && m[id]; }
   setMv(id, x, z, y) {
     const bp = CFG.bp, m = this.mv(id); if (!m) return; const c = (v, l) => l ? Math.round(Math.min(l[1], Math.max(l[0], v)) * 100) / 100 : 0; x = c(x, m.x); z = c(z, m.z);
+    if (/^xg/.test(id)) { const g = bp.guns && bp.guns[+id.slice(2)]; if (!g) return; y = c(y === undefined ? m.v[2] : y, m.y); g.x = x; g.z = z; g.y = y; return [x, z, y]; }
     if (/^rol/.test(id)) { this.ownRollers(); bp.run.ro[+id.slice(3)] = z; return [0, z]; }
     if (id === 'tur') bp.tur.z = z; else if (id === 'engine') bp.hull.engZ = z; else if (id === 'driver' || id === 'gunner') (bp.crew.pos || (bp.crew.pos = {}))[id] = [x, z]; else if (id === 'cam' || id === 'gun') { y = c(y === undefined ? m.v[2] : y, m.y); (bp.off || (bp.off = {}))[id] = [x, z, y]; return [x, z, y]; } else (bp.off || (bp.off = {}))[id] = [x, z];
     return [x, z];
@@ -114,27 +117,55 @@ export class Workshop {
     $('wsMvRst').onclick = () => { const id = this.mvSel, bp = CFG.bp; if (id === 'tur') bp.tur.z = PRESETS[bp.base].tur.z; else if (id === 'engine') bp.hull.engZ = 0; else if (id === 'driver' || id === 'gunner') { if (bp.crew.pos) delete bp.crew.pos[id]; } else if (bp.off) delete bp.off[id]; save(); this.changed(true); };
     if ($('wsMvCtr')) $('wsMvCtr').onclick = () => { centreTurret(CFG.bp); save(); this.changed(true); };
   }
+  // ---- more guns (bp.guns, xguns-build.js): a list, and the settings of the chosen one; its dot is dragged on the model
+  xgBody(bp) {
+    const L = bp.guns || [], i = this.xgSel = Math.min(L.length - 1, Math.max(0, this.xgSel || 0)), g = L[i], k = a => `guns.${i}.${a}`, cas = isCas(bp.tur.type);
+    const s = (a, l, u, n) => this.slider(k(a), l, u, n, XG_LIM[a]), head = `<div class="wsl">Meriam tambahan (${L.length}/${XG_MAX})</div><div class="chips wsc">${L.map((q, j) => `<button class="chip ${j === i ? 'on' : ''}" data-xg="${j}">${j + 1} · ${esc(gunOf(q.id).short)}</button>`).join('')}${L.length < XG_MAX ? '<button class="chip" id="xgAdd">+ Tambah meriam</button>' : ''}</div>`;
+    if (!g) return head + '<p class="note">Pasang sampai enam meriam lagi, di mana saja pada turret atau badan kendaraan. Semuanya ikut membidik dan menembak dengan tombol tembak, dan masing-masing mengisi pelurunya sendiri.</p>';
+    const q = gunOf(g.id), list = Object.fromEntries(Object.keys(GUNS).filter(xgKind).map(n => [n, { name: `${gunOf(n).short} · ${gunOf(n).cal} mm`, note: GUNS[n].note || '' }])), [ap, he] = roundsOf(q.cal);
+    return head + `<p class="note">Seret titik kuning di model, atau pakai slider. Meriam yang diletakkan di dalam badan otomatis maju sampai ke pelat; yang di luar diberi dudukan.</p>
+      <div class="chips wsc"><button class="chip ${this.xgUp ? '' : 'on'}" data-xgup="0">Seret: maju & samping</button><button class="chip ${this.xgUp ? 'on' : ''}" data-xgup="1">Seret: naik & samping</button></div>
+      ${s('x', 'Geser kiri (+) / kanan (−)', ' m')}${s('y', 'Naik (+) / turun (−)', ' m')}${s('z', 'Geser maju (+) / mundur (−)', ' m')}
+      ${cas ? '' : this.chips(k('on'), XN, 'Terpasang')}${this.chips(k('r'), TURN, 'Arah hadap')}${s('r', 'Arah hadap', '°', 'kiri (+) / kanan (−)')}${s('lim', 'Busur putar', '°', 'ke tiap sisi; 0 = hanya naik turun')}
+      ${this.chips(k('id'), list, 'Jenis meriam tambahan')}<p class="note">${esc(q.note || '')}</p>${this.slider(k('L'), 'Panjang laras', ' kal.', `${f1(q.cal * g.L / 1000)} m · ${ap} AP + ${he} HE`, [q.Lmin, q.Lmax, 0.5])}
+      ${this.chips(k('brake'), { none: 'Tanpa rem moncong', baffle: 'Rem moncong ganda', multi: 'Rem moncong multi-lubang' }, 'Rem moncong')}
+      ${s('rp', 'Pelat rak amunisi', ' mm', 'melindungi peluru siap pakai dari depan, samping, dan atas')}
+      <div class="chips wsc"><button class="chip" id="xgDemo">Putar animasi isi ulang</button>${L.length < XG_MAX ? '<button class="chip" id="xgCopy">Salin ke sisi lain</button>' : ''}<button class="chip" id="xgDel">Hapus meriam ini</button></div>
+      <div class="wsl">Cara menembak</div><div class="chips wsc"><button class="chip ${bp.gunsSeq ? '' : 'on'}" data-xgq="0">Semua bersamaan</button><button class="chip ${bp.gunsSeq ? 'on' : ''}" data-xgq="1">Bergantian</button></div>`;
+  }
+  wireXg(B) {
+    const bp = CFG.bp, done = () => { save(); this.changed(true); }, c = (id, f) => { const e = $(id); if (e) e.onclick = f; };
+    B.querySelectorAll('[data-xg]').forEach(b => b.onclick = () => { this.xgSel = +b.dataset.xg; const y = B.scrollTop; this.draw(); B.scrollTop = y; this.markers(); });
+    B.querySelectorAll('[data-xgup]').forEach(b => b.onclick = () => { this.xgUp = b.dataset.xgup === '1'; const y = B.scrollTop; this.draw(); B.scrollTop = y; });
+    B.querySelectorAll('[data-xgq]').forEach(b => b.onclick = () => { if (b.dataset.xgq === '1') bp.gunsSeq = true; else delete bp.gunsSeq; done(); });
+    // a new one: beside the main gun, or in the bow where the gun stands in the hull; the next one on the other side, then a little higher
+    c('xgAdd', () => { const L = bp.guns || (bp.guns = []), n = L.length, T = this.g.gTank, cas = isCas(bp.tur.type) || bp.tur.type === 'open', s = n % 2 ? -1 : 1, sh = T && T.M.design && T.M.design.shape, gy = T ? T.M.gunPivot.y * 0.92 : 2, ty0 = T ? T.M.turretPivot.y * 0.92 : 1.5;
+      const id = GUNS[bp.gun.id] && gunOf(bp.gun.id).era === 'ww2' ? 'm6_37' : xgKind('kwk39') ? 'kwk39' : Object.keys(GUNS).find(xgKind); L.push({ id, L: gunOf(id).L, on: cas ? 'hull' : 'tur', x: s * (cas ? 0.7 : Math.max(0.45, bp.tur.W * 0.3)), y: cas ? Math.max(0.6, ty0 - 0.25) : gy - ty0 + Math.floor(n / 2) * 0.3, z: 0, r: 0, lim: 15, brake: 'none' }); this.xgSel = n; done(); });
+    c('xgCopy', () => { const g = bp.guns[this.xgSel]; bp.guns.push({ ...g, x: Math.abs(g.x) < 0.1 ? 0.5 : -g.x, r: Math.abs(g.r) === 180 ? g.r : -g.r }); this.xgSel = bp.guns.length - 1; done(); });
+    c('xgDemo', () => { const T = this.g.gTank; if (!T || !T.xg) return; const G = T.xg[this.xgSel].G; if (!G.see && (this.g.gInspect || 'normal') === 'normal') { this.g.setInspect('interior'); const y = B.scrollTop; this.draw(); B.scrollTop = y; } T.xgDemo = 0; });
+    c('xgDel', () => { bp.guns.splice(this.xgSel, 1); this.xgSel = Math.max(0, this.xgSel - 1); done(); });
+  }
   // dots on the movable parts (always on top, constant size on the screen)
   markers() {
     if (this.dots) { this.dots.forEach(o => { o.parent && o.parent.remove(o); o.material.dispose(); }); this.dots = null; }
-    const T = this.g.gTank; if (!T || !this.open || (this.tab !== 'pos' && this.tab !== 'run') || !T.M.design || !T.M.design.mv) return;
+    const T = this.g.gTank; if (!T || !this.open || !['pos', 'run', 'gun'].includes(this.tab) || !T.M.design || !T.M.design.mv) return;
     if (!this.dotTex) { const c = document.createElement('canvas'); c.width = c.height = 64; const q = c.getContext('2d'); q.fillStyle = 'rgba(10,14,11,.75)'; q.beginPath(); q.arc(32, 32, 30, 0, 7); q.fill(); q.fillStyle = '#fff'; q.beginPath(); q.arc(32, 32, 20, 0, 7); q.fill(); this.dotTex = new THREE.CanvasTexture(c); }
-    this.dots = (this.tab === 'run' ? Object.keys(T.M.design.mv).filter(k => /^rol/.test(k)) : Object.keys(PARTS)).map(id => { const m = T.M.design.mv[id]; if (!m) return null; const sel = id === this.dotSel();
+    this.dots = (this.tab === 'run' || this.tab === 'gun' ? Object.keys(T.M.design.mv).filter(k => (this.tab === 'run' ? /^rol/ : /^xg/).test(k)) : Object.keys(PARTS)).map(id => { const m = T.M.design.mv[id]; if (!m) return null; const sel = id === this.dotSel();
       const o = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.dotTex, color: sel ? 0xffd24a : id === 'cam' ? 0x6cc4ff : 0xc9d4c4, depthTest: false, transparent: true, sizeAttenuation: false })); o.scale.setScalar(sel ? 0.06 : 0.042); o.renderOrder = 20; o.userData.mv = id;
       o.position.set(m.p[0], m.p[1], m.p[2]).multiplyScalar(1 / 0.92); T.frames.hull.add(o); return o; }).filter(Boolean);
   }
-  dotSel() { return this.tab === 'run' ? 'rol' + this.rolSel : this.mvSel; }
+  dotSel() { return this.tab === 'run' ? 'rol' + this.rolSel : this.tab === 'gun' ? 'xg' + (this.xgSel || 0) : this.mvSel; }
   // press on a dot: pick that part up. The finger's movement on the screen is turned into metres over the vehicle
   grab(e) {
-    if ((this.tab !== 'pos' && this.tab !== 'run') || !this.dots) return false;
+    if (!['pos', 'run', 'gun'].includes(this.tab) || !this.dots) return false;
     const r = this.g.renderer.domElement.getBoundingClientRect(), cam = this.g.camera, scr = v => { v.project(cam); return [(v.x + 1) / 2 * r.width + r.left, (1 - v.y) / 2 * r.height + r.top]; };
     this.g.gTank.root.updateMatrixWorld(true);
     let best = null, bd = 34; for (const o of this.dots) { const [x, y] = scr(o.getWorldPosition(new THREE.Vector3())), d = Math.hypot(x - e.clientX, y - e.clientY) - (o.userData.mv === this.dotSel() ? 14 : 0); if (d < bd) { bd = d; best = o; } }
     if (!best) return false;
-    const id = best.userData.mv, m = this.mv(id), F = this.g.gTank.frames.hull, up = id === 'gun', at = (dx, dz) => scr(F.localToWorld(new THREE.Vector3(m.p[0] + dx, m.p[1] + (up ? dz : 0), m.p[2] + (up ? 0 : dz)).multiplyScalar(1 / 0.92)));
+    const id = best.userData.mv, m = this.mv(id), F = this.g.gTank.frames.hull, up = id === 'gun' || this.tab === 'gun' && !!this.xgUp, at = (dx, dz) => scr(F.localToWorld(new THREE.Vector3(m.p[0] + dx, m.p[1] + (up ? dz : 0), m.p[2] + (up ? 0 : dz)).multiplyScalar(1 / 0.92)));
     const o = at(0, 0), X = at(0.5, 0), Z = at(0, 0.5);
     this.dg = { id, up, x0: e.clientX, y0: e.clientY, v: m.v.slice(), p: m.p.slice(), sx: m.x ? [(X[0] - o[0]) * 2, (X[1] - o[1]) * 2] : [0, 0], sz: [(Z[0] - o[0]) * 2, (Z[1] - o[1]) * 2], t: 0, lim: m };
-    if (this.dotSel() !== id) { if (this.tab === 'run') this.rolSel = +id.slice(3); else this.mvSel = id; this.draw(); this.markers(); }
+    if (this.dotSel() !== id) { if (this.tab === 'run') this.rolSel = +id.slice(3); else if (this.tab === 'gun') this.xgSel = +id.slice(2); else this.mvSel = id; this.draw(); this.markers(); }
     return true;
   }
   dragTo(e) {
@@ -143,8 +174,9 @@ export class Workshop {
     const n0 = d.v[0] + (D * u - B * v) / det, n1 = (A * v - B * u) / det, q = d.up ? this.setMv(d.id, n0, d.v[1], d.v[2] + n1) : this.setMv(d.id, n0, d.v[1] + n1); if (!q) return; // the gun is dragged over the turret's front: sideways and up
     const o = this.dots && this.dots.find(o => o.userData.mv === d.id); if (o) { o.position.x = (d.p[0] + q[0] - d.v[0]) / 0.92; o.position.z = (d.p[2] + q[1] - d.v[1]) / 0.92; if (d.up) o.position.y = (d.p[1] + q[2] - d.v[2]) / 0.92; }
     [0, 1, 2].forEach(i => { const el = document.querySelector(`[data-mv="${i}"]`); if (el) { el.value = q[i]; $('wsMv' + i).textContent = q[i].toFixed(2) + ' m'; } });
+    if (/^xg/.test(d.id)) ['x', 'z', 'y'].forEach((a, i) => { const k = `guns.${d.id.slice(2)}.${a}`, el = document.querySelector(`[data-k="${k}"]`); if (el) { el.value = q[i]; $('wsv_' + k.replace(/\./g, '_')).textContent = q[i].toFixed(2) + ' m'; } });
     if (/^rol/.test(d.id)) { const k = d.id.slice(3), el = document.querySelector(`[data-k="run.ro.${k}"]`); if (el) { el.value = q[1]; $('wsv_run_ro_' + k).textContent = q[1].toFixed(2) + ' m'; } }
-    const now = performance.now(); if (now - d.t > 140) { d.t = now; this.g.setInspect('normal'); this.g.makeGTank(); this.g.bushRebuild(); this.highlight(); }
+    const now = performance.now(); if (now - d.t > Math.max(140, (this.cost || 0) * 2.5)) { d.t = now; this.g.setInspect('normal'); this.g.makeGTank(); this.g.bushRebuild(); this.highlight(); }
   }
   drop() { if (!this.dg) return; this.dg = null; save(); this.changed(true); }
   draw() {
@@ -322,8 +354,9 @@ export class Workshop {
         const g = gunOf(bp.gun.id), era = (k) => GUNS[k].era === 'ww2' ? 'PD II' : GUNS[k].era === 'cold' ? 'Perang Dingin' : 'Modern';
         const list = Object.fromEntries(Object.keys(GUNS).filter(k => bp.tur.type === 'open' ? this.rkOnly(bp) ? GUNS[k].rocket : true : !openOnly(GUNS[k])).map(k => [k, { name: `${gunOf(k).short} · ${gunOf(k).cal} mm`, note: era(k) + ': ' + (GUNS[k].note || '') }]));
         const arm = this.armsOf(bp), head = this.armsBody(bp); if (arm === 'tur0') return head; if (arm === 'only') return `${head}${this.chips('gun.id', list, 'Jenis roket')}<p class="note">${esc(g.note || '')}</p>${this.countSlider(gunOf(bp.gun.id), bp)}${this.slider('tur.z', 'Posisi maju/mundur', ' m')}`;
-        if (g.mg) return `${head}${this.chips('gun.id', list, 'Meriam')}<p class="note">${esc(g.note || '')}</p>${bp.hull.cab === 'm3a1' || bp.hull.cab === 'm2' ? '' : this.slider('tur.z', 'Posisi maju/mundur', ' m')}`;
-        return `${head}${this.chips('gun.id', list, 'Meriam')}<p class="note">${esc(g.note || '')}</p>
+        const more = this.xgBody(bp);
+        if (g.mg) return `${more}${head}${this.chips('gun.id', list, 'Meriam')}<p class="note">${esc(g.note || '')}</p>${bp.hull.cab === 'm3a1' || bp.hull.cab === 'm2' ? '' : this.slider('tur.z', 'Posisi maju/mundur', ' m')}`;
+        return `${more}${head}${this.chips('gun.id', list, 'Meriam utama')}<p class="note">${esc(g.note || '')}</p>
           ${this.slider('gun.L', 'Panjang laras', ' kal.', `${f1(g.cal * bp.gun.L / 1000)} m · lebih panjang = lebih cepat & tembus, lebih berat`, [g.Lmin, g.Lmax, 0.5])}
           ${this.chips('gun.brake', { none: 'Tanpa rem moncong', baffle: 'Rem moncong ganda', multi: 'Rem moncong multi-lubang' }, 'Rem moncong (mengurangi rekoil)')}
           ${this.chips('gun.evac', { auto: 'Ekstraktor: bawaan', none: 'Tanpa', concentric: 'Konsentris', eccentric: 'Eksentrik' }, 'Ekstraktor asap (bore evacuator)')}
@@ -374,14 +407,14 @@ export class Workshop {
     B.querySelectorAll('[data-tr]').forEach(b => b.onclick = () => { const o = CFG.bp.off || (CFG.bp.off = {}), m = this.mv('trans'), v = b.dataset.tr; if (v === 'auto') delete o.trans; else o.trans = [0, m ? m.z[v === 'front' ? 1 : 0] : v === 'front' ? 6 : -6]; save(); this.changed(true); });
     const rr = $('wsRolRow'); if (rr) rr.onclick = () => { CFG.bp.run.ro = []; save(); this.changed(true); };
     B.querySelectorAll('[data-rol]').forEach(b => b.onclick = () => { this.rolSel = +b.dataset.rol; const y = B.scrollTop; this.draw(); B.scrollTop = y; this.markers(); });
-    const ga = $('wsGapAuto'); if (ga) ga.onclick = () => { CFG.bp.run.gap = 0; save(); this.changed(true); };
+    this.wireXg(B); const ga = $('wsGapAuto'); if (ga) ga.onclick = () => { CFG.bp.run.gap = 0; save(); this.changed(true); };
     B.querySelectorAll('input[type=range]').forEach(el => {
       el.oninput = () => { const k = el.dataset.k, st = +el.step; if (/^run\.r(gap|z|h$|o\.)/.test(k)) this.ownRollers(); if (k === 'run.rn') CFG.bp.run.ro = []; if (k === 'run.D' && CFG.bp.run.lay === 'bogie' && CFG.bp.run.bpair > 0) CFG.bp.run.bpair *= +el.value / CFG.bp.run.D; setK(CFG.bp, k, +el.value); const lab = $('wsv_' + k.replace(/\./g, '_')); if (lab) lab.textContent = fmt(+el.value, st) + el.dataset.u; this.changed(false); };
       el.onchange = () => { save(); if (/^run\.(ro\.|fw\.|pl\.|bm\.|t[lz]$|b(gap|z|pair|sz)$)/.test(el.dataset.k) || ['run.n', 'run.D', 'run.halfLen', 'run.rn', 'run.rgap', 'run.rz', 'run.rh', 'run.gap', 'run.side', 'gun.L'].includes(el.dataset.k)) this.changed(true); };
     });
     B.querySelectorAll('[data-c]').forEach(b => b.onclick = () => {
       const k = b.dataset.c; let v = b.dataset.v; if (!isNaN(+v) && k !== 'gun.id' && k !== 'eng' && k !== 'trans') v = +v; if (k === 'eng' && this.g && this.g.audio) this.g.audio.tryEngine(v); // (hear it: revved up once)
-      setK(CFG.bp, k, v);
+      setK(CFG.bp, k, v); if (/^guns\.\d\.id$/.test(k)) CFG.bp.guns[+k[5]].L = gunOf(v).L;
       if (k === 'gun.id') CFG.bp.gun.L = gunOf(v).L;
       if (k === 'drive') { if (v === 'wheel') { CFG.bp.run.susp = 'coil'; CFG.bp.run.n = Math.min(CFG.bp.run.n, 4); CFG.bp.run.D = Math.max(CFG.bp.run.D, 1.0); CFG.bp.trans = 'auto6'; } else if (CFG.bp.run.susp === 'coil') CFG.bp.run.susp = 'torsion'; }
       if (k === 'run.lay') { // overlapping needs more axles; back in one row there is only room for wheels side by side
@@ -566,7 +599,7 @@ export class Workshop {
     $('wsSum').innerHTML = `<div class="wsstat"><span><b>${f1(st.massT)} t</b>massa</span><span><b>${Math.round(top)}</b>km/j</span><span><b>${st.losHull}</b>mm depan</span><span><b>${ap}</b>mm tembus</span></div>` +
       (st.warn.length ? `<div class="wswarn">${st.warn.map(w => `⚠ <span>${esc(w)}</span>`).join('<br>')}</div>` : '');
     const full = $('wsStatFull'); if (!full) return;
-    const M = st.mass, rows = [['Armor', M.armour], ['Struktur & peralatan', M.structure + M.misc], ['Mesin', M.engine], ['Transmisi', M.trans], ['Suspensi', M.susp], ['Rantai', M.tracks], ['Roda', M.wheels], ['Meriam', M.gun], ['Peluncur roket', M.launcher || 0], ['Cincin & penggerak turret', M.turret], ['Amunisi (60)', M.ammo], ['BBM', M.fuel], ['Kru', M.crew]].filter(r => r[1] > 0.005);
+    const M = st.mass, rows = [['Armor', M.armour], ['Struktur & peralatan', M.structure + M.misc], ['Mesin', M.engine], ['Transmisi', M.trans], ['Suspensi', M.susp], ['Rantai', M.tracks], ['Roda', M.wheels], ['Meriam', M.gun], ['Meriam tambahan', M.xg || 0], ['Peluncur roket', M.launcher || 0], ['Cincin & penggerak turret', M.turret], ['Amunisi (60)', M.ammo], ['BBM', M.fuel], ['Kru', M.crew]].filter(r => r[1] > 0.005);
     full.innerHTML = `<table class="wst">${[
       ['Massa total', f1(st.massT) + ' t'], ['Tenaga', `${Math.round(st.kW * 1.36)} hp (${Math.round(st.kW)} kW) · ${f1(st.hpT)} hp/t`],
       ['Kecepatan maks', `${Math.round(top)} km/j maju · ${Math.round(-Math.min(...T.GEARS) * 3.6)} km/j mundur · ${T.GEARS.length - 1 - T.NI} gigi`],

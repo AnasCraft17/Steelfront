@@ -29,6 +29,7 @@ import { stKit } from './stkit.js';
 import { OWN_T, ownSecs, ownPlace, ownFront, turretKit, mantKit, hullKit, isMbt, mbtExhaust, mbtCage, hullBars, wedges } from './ww2.js';
 import { PACK, PACK_T, PACK_PRESETS, PACK_WHEELS, isPack, packBarrel, packDisc, packEmplace, packFold, packSpade, packJacks, packEnd, packGun2, packHull, packMap, packPlace, packSecs } from './pack.js';
 import { HATCH } from './pack-rec.js';
+import { buildGuns, cleanGuns } from './xguns-build.js';
 import { RECO, recoMass, recoOpt, bergKit, famoBody, famoKit, mg34Geo } from './recokit.js';
 import { quadOf, quadMaxTw, beamGeo, boatSecs, soften } from './o279.js';
 import { turretCage, tailCage, brickRows, brickRings, hitTris } from './cage.js';
@@ -498,7 +499,7 @@ export function sanitizeBP(bp0) {
   bp.add = { era: ['none', 'k1', 'k5'].includes(A.era) ? A.era : 'none', slat: !!A.slat, app: Math.min(80, Math.max(0, Math.round(+A.app || 0))), spare: A.spare === undefined ? era === 'ww2' : !!A.spare, mg: A.mg === undefined ? true : !!A.mg, det: A.det === undefined ? true : !!A.det, smoke: A.smoke === undefined ? era !== 'ww2' : !!A.smoke,
     // rocket launcher besides the gun: kind, place (on the turret / on the hull behind it), size 0..2, moved forward and up; noGun: the turret has no cannon
     rk: GUNS[A.rk] && GUNS[A.rk].rocket && bp.tur.type !== 'open' ? A.rk : 'none', rkPos: A.rkPos === 'hull' ? 'hull' : 'tur', rkM: A.rkM === 'side' ? 'side' : 'mid', rkS: [0, 1, 2].includes(+A.rkS) && A.rkS !== undefined ? +A.rkS : 1, rkN: +A.rkN > 0 ? Math.min(99, Math.round(+A.rkN)) : null, rkT: +A.rkT > 0 ? Math.min(10, Math.max(1, Math.round(+A.rkT))) : null, rkZ: Math.min(2.5, Math.max(-2.5, +A.rkZ || 0)), rkH: Math.min(0.8, Math.max(0, +A.rkH || 0)) };
-  bp.add.noGun = !!A.noGun && bp.add.rk !== 'none' && !isCas(bp.tur.type);
+  cleanGuns(bp); bp.add.noGun = !!A.noGun && bp.add.rk !== 'none' && !isCas(bp.tur.type);
   if (A.prev && typeof A.prev === 'object' && A.prev.tur && A.prev.gun && bp.tur.type === 'open') bp.add.prev = { tur: A.prev.tur, gun: A.prev.gun }; // (the turret and gun a bare hull launcher replaced: Workshop.setArms)
   bp.crew.radio = !!bp.crew.radio; bp.crew.out = bp.crew.out !== false; // (the commander stands in his open hatch)
   bp.run.rn = Number.isFinite(+bp.run.rn) && bp.run.rn !== null && +bp.run.rn >= 0 ? Math.min(8, Math.round(+bp.run.rn)) : -1; // return rollers, see rollerLayout
@@ -2277,6 +2278,8 @@ export function buildVehicle(bp0, opts = {}) {
     const zs = frontAt(roofY - 0.1) - 0.35 - Math.floor(i / 2) * 0.17, ys = roofY - 0.08 + (i % 2) * 0.11, /* (tubes 9 cm thick, turned out: closer than this they run into each other) */ far = V(s * 6, roofY - 0.14, zs), l = hitTris(far, V(-s, 0, 0), turTris), sx = l === null ? Wt / 2 - 0.05 : Math.max(0.3, 6 - l) + 0.03; // (against the wall, also of a round turret)
     gg.translate(s * sx, ys, zs); tGA.push(paint(gg, DARK)); if (!i) tGA.push(boxM(0.1, 0.05, 0.36, s * (sx - 0.02), roofY - 0.12, zs - 0.085, METAL));
   }
+  // ---------------- more guns, set by the player (xguns-build.js)
+  const xguns = bp.guns ? buildGuns(bp, Q, { K, boxM, cylX, cylY, cylZ, paint, merge, toModel, PAINT, DARK, METAL, mat, parts, hullG, turG, plates, modules, warn, mv, hullTris, turTris, casemate: !!casemate, openTop: !!open || bp.tur.type === 'open', tz, ty0, yt }) : null;
   // ---------------- a rocket launcher besides (or instead of) the gun: over the turret's roof, or on the hull behind the turret on
   // its own turntable. It stands clear of everything the turret carries, is hinged near its tail and is raised to fire. Over a turret
   // with a gun it is linked to the gun as on the T34 Calliope: a rod from the gun's mantlet, both always at the same elevation
@@ -2452,6 +2455,7 @@ export function buildVehicle(bp0, opts = {}) {
   if (karl) mass.misc += 38; // (the real one weighs 124 t: frame, recoil gear and suspension far beyond a tank's)
   mass.ammo = mis ? mis.n * (mis.kg || 0.025) : g.rap ? 0.4 : mgun ? 0.2 : karl ? 8.8 : flak ? 60 * 0.012 : mnt ? 18 * (0.004 + Math.pow(cal * 10, 3) * 0.012) : noGun ? addRk.n * addRk.rk.kg / 1000 : (oT && oT.rounds || 60) * (0.004 + Math.pow(cal * 10, 3) * 0.012); // a 120 mm round ~ 21 kg, 75 mm ~ 6 kg
   if (rkt) { mass.ammo = LN.pos.length * g.rk.kg / 1000; mass.fuel = 0.2; mass.misc -= 0.7; mass.turret += Math.max(0, LN.pos.length / g.rocket - 1) * 0.4; }
+  if (xguns) { mass.xg = xguns.reduce((a, g) => a + g.mass, 0); mass.ammo += xguns.reduce((a, g) => a + g.ammoT, 0); }
   const total = Object.values(mass).reduce((a, b) => a + b, 0);
   const kW = E.kW, hpT = kW * 1.36 / total;
   // a heavy load of rockets makes it slower at the top too, not only in picking up speed (a lorry's usual salvo is what it is built for)
@@ -2483,15 +2487,15 @@ export function buildVehicle(bp0, opts = {}) {
   const armH = mass.armour * hmA / Math.max(1e-6, hmA + tmA), armT = mass.armour - armH;
   const modC = id => { const q = modules.find(q => q.id === id); return q ? [(q.min[2] + q.max[2]) / 2 / K, (q.min[1] + q.max[1]) / 2 / K] : [0, yb + 0.5]; };
   const muzM = br.muzzleZ / K, tube = mass.gun * 0.45, [ez, ey] = modC('engine'), [xz, xy] = modC('trans');
-  const rest = total - mass.armour - mass.engine - mass.trans - mass.gun - mass.turret - (addRk ? addRk.m : 0) - (rkt ? mass.ammo : 0);
-  const W8 = [[armH, hzA, hyA], [armT, tzA, tyA], [mass.engine, ez, ey], [mass.trans, xz, xy], [mass.gun - tube, pivZ, gy], [tube, (pivZ + muzM) / 2, gy], [mass.turret, tz, ty0 + 0.3], ...(rkt ? [[mass.ammo, pivZ, (LN.lo + LN.hi) / 2]] : []), ...(addRk ? [[addRk.m, addRk.z + 0.8, (addRk.py + addRk.top) / 2]] : []), [rest, (zN + zR0) / 2, yb + 0.35]];
+  const rest = total - mass.armour - mass.engine - mass.trans - mass.gun - mass.turret - (addRk ? addRk.m : 0) - (rkt ? mass.ammo : 0) - (mass.xg || 0);
+  const W8 = [[armH, hzA, hyA], [armT, tzA, tyA], [mass.engine, ez, ey], [mass.trans, xz, xy], [mass.gun - tube, pivZ, gy], [tube, (pivZ + muzM) / 2, gy], [mass.turret, tz, ty0 + 0.3], ...(rkt ? [[mass.ammo, pivZ, (LN.lo + LN.hi) / 2]] : []), ...(addRk ? [[addRk.m, addRk.z + 0.8, (addRk.py + addRk.top) / 2]] : []), ...(xguns || []).map(g => [g.mass, g.p0.z + Math.cos(g.yaw) * g.len * 0.3, g.p0.y]), [rest, (zN + zR0) / 2, yb + 0.35]];
   const cgZ = W8.reduce((a, [m, z]) => a + m * z, 0) / total, cgY = W8.reduce((a, [m, , y]) => a + m * y, 0) / total;
   // pitch / roll inertia per kg (m^2) of a box of the vehicle's size, plus the gun's overhang
   const Lv = Math.max(zN, muzM * 0.6) - zR0, Hv = yt + (casemate ? 0 : tu.H) - 0.2, Wv = 2 * (trackX + tw / 2);
   const Ip = (Lv * Lv + Hv * Hv) / 12 + mass.gun * 0.45 / total * Math.pow((pivZ + muzM) / 2 - cgZ, 2);
   const Ir = (Wv * Wv + Hv * Hv) / 12;
   // recoil: the momentum of shot + gases (M1 120 mm ~ 25 kN·s) acts at the gun's height above the CG
-  const J = noGun || mis ? 0 : 25000 * (gs.recoil || 0), armR = Math.max(0.2, gy - cgY), kick = J * armR / (total * 1000 * Ip) * (spade && !truck ? 0.4 : 1); // rad/s of hull pitch
+  const J = (noGun || mis ? 0 : 25000 * (gs.recoil || 0)) + (bp.gunsSeq ? 0 : (xguns || []).reduce((a, g) => a + Math.abs(Math.cos(g.yaw)) * 25000 * g.stats.recoil, 0)), armR = Math.max(0.2, gy - cgY), kick = J * armR / (total * 1000 * Ip) * (spade && !truck ? 0.4 : 1); // rad/s of hull pitch
   const roadZs = stations.filter(q => q.road).map(q => q.z), zfW = Math.max(...roadZs), zrW = Math.min(...roadZs);
   // an M1 Abrams gets ~0.066 rad/s; from ~0.14 the front road wheels leave the ground
   if (kick > 0.12) warn.push(`Rekoil terlalu besar untuk lambung ini (${(kick / 0.066).toFixed(1)}× M1 Abrams): bagian depan akan terangkat setiap kali menembak lurus ke depan, dan kendaraan bergoyang keras bila menembak ke samping. Perpanjang lambung, tambah bobot, atau pilih meriam lebih kecil / dengan rem moncong.`);
@@ -2520,7 +2524,7 @@ export function buildVehicle(bp0, opts = {}) {
     gears, gearN: nR, gearNames, eng: { kW, type: E.type }, tcStall: TR.tc, eff: TR.eff, pivot: TR.pivot,
     massKg: total * 1000, cgZ: cgZ * K, cgY, Ip, Ir, gunH: gy, susp: { name: SU.name, f: SU.f, z: SU.z, bump: strv ? 0.46 : SU.bump, droop: strv ? 0.52 : SU.droop }, groundY: 0,
     hl: Math.max(L / 2, zN, -zR0, FW ? FW.z + FW.r - 0.1 : 0) * K, hw: Math.max(trackX + tw / 2, FW ? FW.x + FW.w / 2 : 0) * K, hh: (yt + H + 0.3) * K,
-    trav, hullAim: strv, inWall: !!casemate, slot: !!(pk && pk.slot), cut: f88 && f88.cut || null, travLim: pk && pk.tlim && TU0.type === h.cab ? pk.tlim * D2R : strv ? 1 * D2R : casemate ? (pk && pk.trav || 12) * D2R : karl ? 1 * D2R : mnt ? f88 ? f88.lim ? f88.lim * D2R : null : g.lim * D2R : rkt ? 110 * D2R : addRk && addRk.lim || null, elev: elevR, yaw0: pk && pk.yaw0 || 0, fold: fold ? foldProf(fold) : null, rams, howitzer: !!g.howitzer, rocket: rkt ? LN.pos.length : 0, rk: rkt ? g.rk : null, ripple: rkt ? rkPace(g, LN.pos.length).ripple : 0, rails: rkt ? br.pos : null, addRk, gun2, noGun: noGun || held, mgun: held, rap, mis, boom: g.boom || null, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
+    trav, hullAim: strv, inWall: !!casemate, slot: !!(pk && pk.slot), cut: f88 && f88.cut || null, travLim: pk && pk.tlim && TU0.type === h.cab ? pk.tlim * D2R : strv ? 1 * D2R : casemate ? (pk && pk.trav || 12) * D2R : karl ? 1 * D2R : mnt ? f88 ? f88.lim ? f88.lim * D2R : null : g.lim * D2R : rkt ? 110 * D2R : addRk && addRk.lim || null, elev: elevR, yaw0: pk && pk.yaw0 || 0, fold: fold ? foldProf(fold) : null, rams, howitzer: !!g.howitzer, rocket: rkt ? LN.pos.length : 0, rk: rkt ? g.rk : null, ripple: rkt ? rkPace(g, LN.pos.length).ripple : 0, rails: rkt ? br.pos : null, addRk, gun2, xguns, xgSeq: !!bp.gunsSeq, noGun: noGun || held, mgun: held, rap, mis, boom: g.boom || null, exhausts: outlets.map(o => ({ p: o.p.clone().multiplyScalar(K), d: o.d, r: o.r })), reload, recoil: gs.recoil,
     steering: steerGeo, casing, port, portHull: casemate, hbr: casing && open ? { cal, drum: drum ? drumDims(cal) : null, rack: rackAt, bz: f88 ? f88.bz : flak ? FLAK_BZ : 0, karl } : casing && shelf ? { cal, shelf: true, bz: loadAt.rear + 0.3 } : null, laying, loadAt, helpers, hullTurn: strv || karl,
     wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.fr), fixed = st.filter(q => !q.fr); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr) * K; })(),
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan', ...(rkt ? { barrel: 'Rel roket', optics: 'Panorama bidik' } : {}) } : null,

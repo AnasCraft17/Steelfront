@@ -10,7 +10,7 @@ const S = 0.92, D2R = Math.PI / 180;
 const BRASS = [0.52, 0.34, 0.1], STEEL = [0.22, 0.21, 0.19], DARK = [0.02, 0.02, 0.018], OLIVE = [0.09, 0.105, 0.045];
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const sm = (f, a, b) => { const t = Math.max(0, Math.min(1, (f - a) / (b - a))); return t * t * (3 - 2 * t); };
-function tint(g, col) {
+export function tint(g, col) {
   g = g.index ? g.toNonIndexed() : g; if (g.attributes.uv) g.deleteAttribute('uv');
   const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set(col, i * 3);
   g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
@@ -154,7 +154,7 @@ export function drumGeo(what, cal, paint, metal, q = {}) {
     return out;
   }
 }
-const FREE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.55 }), FREE_IN = FREE.clone(); // (its own for the instanced ones: see roadside.js)
+export const FREE = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.55 }), FREE_IN = FREE.clone(); // (its own for the instanced ones: see roadside.js)
 const GEO = new Map(), geo = (k, f) => GEO.get(k) || (GEO.set(k, f()), GEO.get(k));
 const caseGeo = c => geo('c' + [c.r, c.len, c.brass], () => { const { r, len } = c, col = c.brass ? BRASS : STEEL, h = len / 2, neck = c.full ? c.cal * 0.52 : r * 0.96, sh = c.full ? h - len * 0.24 : h - 0.01;
   const inner = turn([[neck * 0.93, h], [neck * 0.93, h - Math.min(0.16, len * 0.5)], [0.001, h - Math.min(0.16, len * 0.5)]], DARK);
@@ -370,13 +370,18 @@ export function updateReload(t, dt) {
 const MAX = 24, LIFE = 60;
 export class Casings {
   constructor(game) { this.game = game; this.list = []; }
+  // o: {back: out of an open breech, roof: up through the roof}
   throwOut(t) {
     const c = t.M.casing, g = this.game, cam = g.camera; if (!c || !g.scene || cam && cam.position.distanceToSquared(t.root.position) > 220 * 220) return;
     const p = new THREE.Vector3(), n = new THREE.Vector3(), H = t.hbr;
     if (H) { const m = t.gunFrame; m.updateWorldMatrix(true, false); p.copy(t.M.gunPivot); p.z -= (H.karl ? 2 : 0.3 - (H.bz || 0)) / S; m.localToWorld(p); n.set(0, 0, -1).transformDirection(m.matrixWorld); }
     else { const P = t.M.port, m = t.portAt; m.updateWorldMatrix(true, false); m.localToWorld(p.copy(P.p)); n.copy(P.n).transformDirection(m.matrixWorld); p.addScaledVector(n, -c.len / 2); }
+    this.toss(t, c, p, n, { back: !!H, roof: !H && !!t.M.port.roof });
+  }
+  toss(t, c, p, n, { back: H = false, roof = false } = {}) {
+    const g = this.game, cam = g.camera; if (!g.scene || cam && cam.position.distanceToSquared(t.root.position) > 220 * 220) return;
     const m = new THREE.Mesh(caseGeo(c), FREE), sp = H ? 3.4 : c.full ? 3 : 2.6; m.castShadow = true; m.position.copy(p); m.quaternion.setFromUnitVectors(V(0, 0, H ? -1 : 1), n); if (H) m.quaternion.multiply(_q.setFromAxisAngle(V(0, 1, 0), 0));
-    const right = V(0, 1, 0).cross(n).normalize(), v = n.clone().multiplyScalar(sp * (0.9 + Math.random() * 0.25)); if (!H && t.M.port.roof) v.addScaledVector(_n.set(1, 0, 0).transformDirection(t.portAt.matrixWorld), 2.8); if (t.forward) v.addScaledVector(t.forward, t.v || 0);
+    const right = V(0, 1, 0).cross(n).normalize(), v = n.clone().multiplyScalar(sp * (0.9 + Math.random() * 0.25)); if (roof) v.addScaledVector(_n.set(1, 0, 0).transformDirection((t.portAt || t.turret).matrixWorld), 2.8); if (t.forward) v.addScaledVector(t.forward, t.v || 0);
     g.scene.add(m); this.list.push({ m, v, w: right.multiplyScalar((H ? 5 : 3.5) * (0.6 + Math.random() * 0.7)).add(V(0, (Math.random() - 0.5) * 3, 0)), c, t: 0, free: (c.len + (H ? 0.45 : 0.05)) / sp, own: t, hits: 0, rest: false });
     while (this.list.length > MAX) g.scene.remove(this.list.shift().m);
     if (g.fx && g.fx.wisp) for (let i = 0; i < 3; i++) g.fx.wisp(p.clone().addScaledVector(n, c.len / 2 + 0.1 + i * 0.12), 0.75);

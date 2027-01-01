@@ -1,5 +1,7 @@
 // Steel Front — game bootstrap, render loop, cameras, modes, menus and garage.
 import { fire2 } from './gun2.js';
+import { fillX, triggerX } from './xguns.js';
+import { demoLoad, seeLoad } from './xguns-load.js';
 import { buildRoads } from './roads.js';
 import { Vehicles } from './vehicles.js';
 import { TrackMarks } from './trackmarks.js';
@@ -959,7 +961,7 @@ class Game {
         }
       }
     }
-    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') { if (P.ln) P.ln.res = P.M.addRk.n; if (P.g2) for (const k of ['APFSDS', 'HE']) P.g2.ammo[k] = Math.max(P.g2.ammo[k], 5); if (!P.M.noGun) for (const k of AMMO_ORDER) if (P.M.mis ? k === 'HEAT' : !P.M.howitzer || k === 'HE' || (k === 'SMOKE' && !P.M.rocket)) P.ammo[k] = Math.max(P.ammo[k], P.M.rocket || 5); }
+    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') { if (P.ln) P.ln.res = P.M.addRk.n; if (P.g2) for (const k of ['APFSDS', 'HE']) P.g2.ammo[k] = Math.max(P.g2.ammo[k], 5); fillX(P, 5); if (!P.M.noGun) for (const k of AMMO_ORDER) if (P.M.mis ? k === 'HEAT' : !P.M.howitzer || k === 'HE' || (k === 'SMOKE' && !P.M.rocket)) P.ammo[k] = Math.max(P.ammo[k], P.M.rocket || 5); }
   }
   finish(win, draw = false) {
     if (this.hitCam) this.hitCam.hide();
@@ -1076,7 +1078,7 @@ class Game {
       if (e === 'pause') { if (this.hudEdit.on) this.hudEdit.setEditing(false); else this.setPaused(!this.paused); continue; }
       if (this.paused || !P) continue;
       switch (e) {
-        case 'fire': if (P.M.mgun) { if (P.alive && P.mgAmmo <= 0) this.audio.click(); break; } if (this.view !== 'free' && this.view !== 'loader') { if (P.fireMain()) { this.crewVoice('fire'); } else if (P.alive && !P.loaded) this.audio.click(); } break;
+        case 'fire': if (P.M.mgun) { if (this.view !== 'free') triggerX(P, () => false); if (P.alive && P.mgAmmo <= 0) this.audio.click(); break; } if (this.view !== 'free' && this.view !== 'loader') { if (triggerX(P, () => P.fireMain())) { this.crewVoice('fire'); } else if (P.alive && !P.loaded) this.audio.click(); } break;
         case 'sight': if (P.M.howitzer) { this.setView(this.view === 'arty' || this.view === 'gunner' ? 'third' : 'arty'); break; } this.setView(this.view === 'gunner' ? 'third' : 'gunner'); break;
         case 'cam': case 'view': if (this.view === 'arty') { CFG.artyCam = CFG.artyCam === 'drone' ? 'ir' : 'drone'; save(); this.audio.click(); this.msg(CFG.artyCam === 'drone' ? 'Kamera drone analog' : 'Kamera inframerah', 1.5); break; } if (P.M.howitzer) { this.setView(this.view === 'gunner' ? 'arty' : 'gunner'); break; } this.setView(this.view === 'gunner' || this.view === 'arty' ? 'third' : 'gunner'); break; // only third person + aim (gunner sight)
         case 'look': if (this.look) this.endLook(); else this.startLook(P); this.audio.click(); break;
@@ -1092,7 +1094,7 @@ class Game {
         case 'lift': { const up = toggleLift(P); if (up === null) break; this.audio.sfx('metal_fall', null, { vol: 0.12, rate: 0.8, own: true }); this.msg(up ? 'Roda tengah naik · cepat di jalan' : 'Roda tengah turun · cengkeraman kuat di tanah lunak', 2.2); break; }
         case 'swap': this.openSwitch(); return;
         case 'smk': { const r = this.smokes.use(P), m = { ok: 'Granat asap!', wait: 'Pelontar asap belum siap', empty: 'Granat asap habis · isi ulang di markas', none: 'Tank ini tidak punya pelontar asap' }[r]; if (m) this.msg(m, 1.6); if (r === 'empty') this.audio.click(); break; }
-        case 'rkt': if (P.g2) { fire2(P); break; } if (P.ln) P.lnFire(P.ln.aim || this.aimPoint); break;
+        case 'rkt': if (P.g2) { fire2(P); break; } if (P.xg && !P.ln) { triggerX(P, () => false); break; } if (P.ln) P.lnFire(P.ln.aim || this.aimPoint); break;
         case 'reload': if (P.M.noGun) break; P.manualReload(); this.msg('Isi ulang: ' + AMMO[P.selAmmo].name, 1.5); break;
         case 'engine': P.toggleEngine(); break;
         case 'autogun': CFG.autoGun = CFG.autoGun === false; save(); this.msg(CFG.autoGun ? 'Gunner otomatis aktif: membidik dan menembak sendiri' : 'Gunner otomatis mati', 2); break;
@@ -1598,7 +1600,7 @@ class Game {
   closeSwitch() { if (!this.swOpen) return; this.swOpen = false; $('pick10X').classList.add('hidden'); $('pick10').classList.add('hidden'); this.setPaused(false); this.last = performance.now(); }
   switchTo(id) {
     const P = this.player, was = this.ownTanks().find(v => v.on); this.closeSwitch(); if (!this.running || this.ended || !P || !P.alive) return;
-    const keep = { modules: Object.fromEntries(Object.entries(P.modules).map(([k, m]) => [k, { hp: m.hp, max: m.max }])), ammo: { ...P.ammo }, hullAmmo: { ...P.hullAmmo }, ln: P.ln ? { n: P.ln.n, res: P.ln.res } : null, g2: P.g2 ? { ammo: { ...P.g2.ammo } } : null, M: { rocket: P.M.rocket }, rails: P.rails, engineOn: true, turretYaw: 0, hits: P.hits, lastHitBy: null, parked: true };
+    const keep = { modules: Object.fromEntries(Object.entries(P.modules).map(([k, m]) => [k, { hp: m.hp, max: m.max }])), ammo: { ...P.ammo }, hullAmmo: { ...P.hullAmmo }, ln: P.ln ? { n: P.ln.n, res: P.ln.res } : null, g2: P.g2 ? { ammo: { ...P.g2.ammo } } : null, xg: P.xg ? P.xg.map(s => ({ ammo: { ...s.ammo } })) : null, M: { rocket: P.M.rocket }, rails: P.rails, engineOn: true, turretYaw: 0, hits: P.hits, lastHitBy: null, parked: true };
     for (const k of [...KEEP, 'refills', 'loaded']) keep[k] = P[k]; if (was) this.parked[was.id] = keep;
     this.pickVehicle(id); save(); const from = this.parked[id] || null; delete this.parked[id];
     this.respawnPlayer(false, this.sandboxMode ? null : from, true); this.msg('Kendaraan diganti · mulai dari base', 2.5);
@@ -1733,14 +1735,14 @@ class Game {
       const parent = part === 'hull' ? this.gOverlay : this.gTank.frames[part] || this.gOverlay; if (parent !== this.gOverlay) { m.userData.extra = true; this.gExtra = this.gExtra || []; this.gExtra.push(m); } parent.add(m);
     };
     if (this.gExtra) { for (const m of this.gExtra) m.parent && m.parent.remove(m); this.gExtra = []; }
-    this.armorSkin(mode === 'armor');
+    this.armorSkin(mode === 'armor'); seeLoad(this.gTank, xray && mode !== 'armor');
     if (mode === 'armor') {
       leg.innerHTML = '<b>Armor (mm RHA ekuivalen, per sisi)</b><div style="height:9px;margin:5px 0 2px;border-radius:2px;background:linear-gradient(90deg,' + ARMOR_STOPS.map(([t, c]) => `rgb(${c.map(v => Math.round(v * 255)).join(',')}) ${Math.round(t / 8)}%`).join(',') + ')"></div><div style="display:flex;justify-content:space-between;font-size:11px"><span>0</span><span>200</span><span>400</span><span>600</span><span>800</span></div><span style="color:#9aa69c">■</span> modul eksternal (track, laras, optik) · <span style="color:#5a5f5a">■</span> roda & detail<br>' + (this.gTank.M.design ? `Garis pandang depan: lambung ${this.gTank.M.design.stats.losHull} mm · turret ${this.gTank.M.design.stats.losTur} mm` : 'Depan turret 800 · glacis 600 · sisi lambung 65 + skirt 75');
     }
     if (mode === 'modules' || mode === 'interior') {
       for (const M0 of this.gTank.M.modules) {
         const M = this.gTank.moduleBox(M0); if (!M) continue; // ammo racks as full as the loadout (empty ones not shown)
-        if (!M.crew) { box(M.min, M.max, M.id.includes('mmo') ? 0xff3b2f : M.id.startsWith('fuel') ? 0xffa53a : 0x7dff8a, M.part, mode === 'interior' ? 0.6 : 0.45); continue; }
+        if (!M.crew) { box(M.min, M.max, M.id.includes('mmo') || M.xr !== undefined ? 0xff3b2f : M.id.startsWith('fuel') ? 0xffa53a : 0x7dff8a, M.part, mode === 'interior' ? 0.6 : 0.45); continue; }
         // crew: a seated figure in his station (the station box only as a faint outline)
         box(M.min, M.max, 0x4aa3ff, M.part, 0.06);
         const f = crewInner(this.gTank.M, M.id, 'crew', true); if (!f || (this.gTank.crewV && this.gTank.crewV.list.some(c => c.q.id === M.id))) continue; // (who stands outside is drawn already)
@@ -1775,6 +1777,7 @@ class Game {
   }
   // lobby: the main menu, the camera going slowly round the vehicle
   renderGarage(dt, lobby = false) {
+    if (this.gTank && demoLoad(this.gTank, Math.min(dt, 0.1))) this.gShade = 3;
     if (lobby) { this.garageScene(); if (this.gStale) { this.gStale = false; this.makeGTank(); this.gTank.applyCamo(CFG.camo); this.bushRebuild(); } this.menuT += dt * 0.08; }
     if (!lobby && this.gPicL && this.gPicL.length && !this.wsOpen && (this.gPicT -= dt) <= 0) { const [v, e] = this.gPicL.shift(); try { this.pics.draw(v, e); } catch (x) { console.warn('picture of ' + v.id, x); } }
     const c = lobby ? { yaw: this.menuT + 0.7, pitch: 0.17, dist: 12.4, pan: { x: 0, y: 0.2, z: 0 } } : this.gCam, cam = this.camera; this.gTank.turretYaw = (this.gTank.M.yaw0 || 0) + (this.gBushMode || this.wsOpen ? 0 : 1) * Math.sin(performance.now() / 3000) * Math.min(0.4, this.gTank.M.travLim || 9); this.gTank.steerAng = this.wsOpen && this.workshop.steerShow > performance.now() ? Math.sin((this.workshop.steerShow - performance.now()) / 7000 * Math.PI * 4) * 0.6 : 0; /* the steering just set is shown moving */ this.gTank.restGun(); this.gTank.sync();
@@ -1943,7 +1946,7 @@ class Game {
     const P = this.player, B = this.base = this.basePoint(); let s = null;
     if (P && P.alive && P.M.smokeL && P.smkN < SMK_SALVOS && (['training', 'test', 'range'].includes(this.mode) || B && Math.abs(P.v) < 2.5 && Math.hypot(P.pos.x - B.x, P.pos.z - B.z) < BASE_R)) { if ((this.smkT = (this.smkT || 0) + dt) > 10) { this.smkT = 0; P.smkN++; } } else this.smkT = 0; // smoke grenades: a salvo every 10 s at the base
     if (B && P && P.alive && !this.ended) {
-      const d = this.baseDist = Math.hypot(P.pos.x - B.x, P.pos.z - B.z), short = P.ammoShort(), full = AMMO_ORDER.reduce((a, k) => a + P.fullLoad[k], 0) + (P.ln ? P.M.addRk.n : 0) + (P.g2 ? P.g2.full.APFSDS + P.g2.full.HE : 0);
+      const d = this.baseDist = Math.hypot(P.pos.x - B.x, P.pos.z - B.z), short = P.ammoShort(), full = AMMO_ORDER.reduce((a, k) => a + P.fullLoad[k], 0) + (P.ln ? P.M.addRk.n : 0) + (P.g2 ? P.g2.full.APFSDS + P.g2.full.HE : 0) + (P.xg || []).reduce((a, s) => a + s.G.ap + s.G.he + 1, 0);
       // three refills in a round: one starts by itself once a good part is missing, and lasts until full or until the tank leaves
       const U = P.M.rap && !full ? P.M.rap.use : 0, part = n => U ? P.mgAmmo / 2400 : 1 - n / full; const lim = !this.sandboxMode, used = P.refills || 0, need = short >= full * 0.15 || P.mgAmmo < 1200; if (d >= BASE_R) P.refilling = false;
       if (lim && d < BASE_R && !P.refilling && (short > 0 || P.mgAmmo < 2400) && (used >= REFILLS || !need)) { this.supOn = false; s = used >= REFILLS ? { t: `Jatah isi ulang habis (${used}/${REFILLS})`, f: part(short), low: true } : null; }
@@ -2127,6 +2130,7 @@ class Game {
       for (const [id, m] of Object.entries(np.modules)) { const o = from.modules[id]; if (o) m.hp = m.max * Math.max(0, o.hp / (o.max || 100)); }
       for (const k of AMMO_ORDER) { np.ammo[k] = Math.min(np.ammo[k], from.ammo[k]); np.hullAmmo[k] = Math.min(np.hullAmmo[k], from.hullAmmo[k]); }
       if (np.g2 && from.g2) for (const k of ['APFSDS', 'HE']) np.g2.ammo[k] = Math.min(np.g2.ammo[k], from.g2.ammo[k]);
+      if (np.xg && from.xg) np.xg.forEach((s, i) => { const o = from.xg[i]; for (const k of ['APFSDS', 'HE']) s.ammo[k] = Math.min(s.ammo[k], o ? o.ammo[k] : 0); }); else if (np.xg) for (const s of np.xg) s.ammo = { APFSDS: 0, HE: 0 }; // (rebuilding is no free supply)
       if (np.ln && from.ln) { np.ln.n = Math.min(np.ln.n, from.ln.n); np.ln.res = Math.min(np.ln.res, from.ln.res); }
       if (np.M.rocket && from.M.rocket) { np.rails = from.rails; np.loaded = np.loading = null; np.reloadT = 0; np.startReload(); }
       if (from.parked && !from.loaded && !np.M.rocket && np.loaded) { np.loaded = null; np.startReload(); }

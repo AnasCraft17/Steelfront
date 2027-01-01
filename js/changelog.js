@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 228, title: "Meriam tambahan di mode rakit tank", items: [
+    "Di tab Meriam Anda bisa menambah sampai enam meriam lagi dan menaruhnya bebas: seret titiknya di model atau pakai slider, di turret maupun di badan, menghadap ke mana saja.",
+    "Semua meriam ikut membidik dan menembak dengan tombol tembak, bersamaan atau bergantian. Bobot, rekoil, dan peluru tiap meriam ikut dihitung.",
+    "Tiap meriam tambahan punya rak peluru sendiri dan animasi isi ulang: sungsang terbuka, selongsong terlempar, peluru diambil dari rak dan isinya berkurang. Raknya bisa meledak bila tertembak, dan bisa diberi pelat sampai 100 mm.",
+  ] },
   { id: 227, title: "Gunner kendaraan derek dan belok lebih tajam", items: [
     "Saat derek terpasang atau menarik tank rusak, gunner membidik dan menembak musuh sendiri. Tahan tombol tembak untuk mengambil alih, atau matikan dengan tombol Gunner otomatis.",
     "Senapan mesin di dudukan terbuka kini bisa menembak hampir tegak ke atas dan jauh ke bawah, dan tidak lagi menembus badan gunner.",

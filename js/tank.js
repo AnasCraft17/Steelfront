@@ -1,6 +1,8 @@
 // Tank: model splitting (hull / turret / mantlet / barrel / wheels / tracks), vehicle physics,
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
 import { gun2Update, refill2, setupGun2, short2 } from './gun2.js';
+import { refillX, setupX, shortX, triggerX, updateX } from './xguns.js';
+import { rackHit } from './xguns-load.js';
 import { setupReco } from './recovery.js';
 import { rheinRamp } from './rhein.js';
 import { scudPose } from './pack-scud.js';
@@ -976,7 +978,7 @@ export class Tank {
       L.G = new THREE.Group(); L.G.position.copy(A.pivot).sub(o); on.add(L.G); const tw = mk('lnT', L.G); tw.position.copy(A.pivot).negate(); L.E = new THREE.Group(); L.G.add(L.E); L.F = new THREE.Group(); L.F.position.copy(A.pivot).negate(); L.E.add(L.F); mk('lnF', L.F); if (A.link) { L.rod = new THREE.Group(); on.add(L.rod); L.rod0 = this.M.turretPivot.clone().negate(); mk('lnL', L.rod); }
       const q = model.parts.lnR.geos[0], m = q.mat.clone(), X = new THREE.Matrix4(); this.mats.push({ m, mi: 8, base: q.mat.color.clone(), track: true }); const I = L.mesh = new THREE.InstancedMesh(q.geo, m, A.n); A.pos.forEach((v, i) => I.setMatrixAt(A.n - 1 - i, X.makeTranslation(v.x, v.y, v.z)));
       I.castShadow = I.receiveShadow = true; I.frustumCulled = false; I.userData.extra = true; L.F.add(I); this.frames.launcher = L.F; }
-    setupGun2(this, mk);
+    setupGun2(this, mk); setupX(this, mk);
     this.applyCamo(this.camo);
     // ---- state ----
     this.pos = new THREE.Vector3(opts.x || 0, 0, opts.z || 0);
@@ -994,6 +996,7 @@ export class Tank {
     for (const m of this.M.helpers || []) this.modules[m.id] = { id: m.id, name: m.name, crew: true, helper: true, hp: 100, max: 100 }; // (more men at the gun: each one lost makes loading slower)
     for (const k of Object.keys(EXT_MODULES)) this.modules[k] = { id: k, name: (this.M.extNames && this.M.extNames[k]) || EXT_MODULES[k], hp: 100, max: 100, ext: true };
     if (this.M.gun2) this.modules.gun2 = { id: 'gun2', name: this.M.gun2.name, hp: 100, max: 100, ext: true };
+    for (const G of this.M.xguns || []) this.modules[G.id] = { id: G.id, name: G.name, hp: 100, max: 100, ext: true }; for (const G of this.M.xguns || []) if (!G.inside) this.modules[G.rack] = { id: G.rack, name: G.rackName, hp: 60, max: 60, ext: true };
     if (this.M.addRk) this.modules.launcher = { id: 'launcher', name: 'Peluncur roket', hp: 100, max: 100, ext: true };
     this.fire = null; this.extinguishers = 2; this.autoHalon = true; this.repairKits = 2; this.repairing = 0;
     const L = this.M.noGun ? { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } : { ...(opts.load || { APFSDS: 30, HEAT: 14, HE: 10, SMOKE: 6 }) };
@@ -1801,6 +1804,7 @@ export class Tank {
   // the box an internal module occupies now: an ammo rack shrinks with the rounds in it (rounds are stowed along
   // its length) and an empty rack is not there at all (null)
   moduleBox(M) {
+    if (M.xr !== undefined && this.xg) { const s = this.xg[M.xr]; if (!s || s.mag <= 0) return null; const max = M.max.slice(); max[1] = M.min[1] + (max[1] - M.min[1]) * s.mag / s.G.D.n; return { ...M, max }; } // (only as high as its rounds stand)
     if (this.sp && M.crew && MEN.some((q, i) => q.id === M.id && menOut(this, i))) return null; // (out at the gun)
     if (!M.rack || !this.ammo) return M;
     const { n, f } = this.rackFill(M.rack); if (n <= 0) return null;
@@ -1978,7 +1982,7 @@ export class Tank {
   }
   // barrel run-out & counter-recoil and the lingering bore smoke; also used for network puppets
   gunFx(dt) {
-    this.lnUpdate(dt); gun2Update(this, dt); updateReload(this, dt); if (this.bed) foldStep(this, dt); if (this.tl) this.lockFx(dt);
+    this.lnUpdate(dt); gun2Update(this, dt); updateX(this, dt); updateReload(this, dt); if (this.bed) foldStep(this, dt); if (this.tl) this.lockFx(dt);
     if (this.puppet && this.rails < this.M.rocket) { this.railIdle = (this.railIdle || 0) + dt; if (this.railIdle > 6) { this.railIdle -= this.M.reload || 2.2; this.rails++; } } // another player's lorry: about when its rails fill again
     if (this.recoilT !== undefined && this.recoilT < 1.2) {
       this.recoilT += dt; const t = this.recoilT, L = this.hbr ? Math.min(0.8, Math.max(0.2, 0.85 / Math.max(0.1, Math.sin(this.gunElev)) - 0.7)) : this.M.howitzer ? 0.8 : 0.36; // model units (~0.33 m stroke; a raised howitzer's is shorter, clear of the bed)
@@ -2033,15 +2037,16 @@ export class Tank {
       if (rap && rap.gren) { this.game.fx.flash(mz, 12, 0.05, 0xffd9a0); this.game.fx.wisp(mz, 0.8); } // (a low-pressure round: a thump and a wisp, hardly a flash)
       else if (rap || Math.random() < 0.5) this.game.fx.muzzle(mz, this.gunDirWorld(), false);
     }
-    if (this.input.fire) { this.input.fire = false; this.fireMain(); }
+    if (this.input.fire) { this.input.fire = false; triggerX(this, () => this.fireMain()); }
   }
   // resupply at the base: one round of what is missing from the load it set out with, null when full
-  ammoShort() { let n = 0; for (const k of AMMO_ORDER) n += Math.max(0, this.short(k)); return n + (this.ln ? this.M.addRk.n - this.ln.res : 0) + short2(this); }
+  ammoShort() { let n = 0; for (const k of AMMO_ORDER) n += Math.max(0, this.short(k)); return n + (this.ln ? this.M.addRk.n - this.ln.res : 0) + short2(this) + shortX(this); }
   short(k) { return (this.fullLoad[k] || 0) - (this.ammo[k] || 0) - (this.hullAmmo[k] || 0) - (this.M.rocket ? k === 'HE' ? this.rails : 0 : this.loaded === k || this.loading === k ? 1 : 0); }
   resupply() {
     const k = this.short(this.selAmmo) > 0 ? this.selAmmo : AMMO_ORDER.reduce((a, b) => this.short(b) > (a ? this.short(a) : 0) ? b : a, null);
     if (this.mgAmmo < 2400 && !(this.M.mis && this.M.mis.vert)) this.mgAmmo = Math.min(2400, this.mgAmmo + 120);
     if (this.g2 && short2(this) > 0 && (!k || Math.random() < 0.3)) { refill2(this); return 'G2'; }
+    if (this.xg && shortX(this) > 0 && (!k || Math.random() < 0.4)) { refillX(this); return 'G2'; }
     if (!k || this.ln && this.ln.res < this.M.addRk.n && Math.random() < 0.5) { if (this.ln && this.ln.res < this.M.addRk.n) { this.ln.res++; return 'RKT'; } return null; }
     if (this.M.howitzer) this.ammo[k]++; else this.stowRound(k);
     this._lowSaid = false; if (!this.loaded && !this.loading) this.startReload();
@@ -2284,7 +2289,7 @@ export class Tank {
       const d = c.distanceTo(point), r = hw ? hw.reach : A.kind === 'HE' ? 3.5 : 2; near = Math.min(near, d); if (d >= r) continue;
       const k = hw ? Math.min(1.7, 2.3 * (1 - d / r)) : 1 - d / r, trk = pl.module === 'trackL' || pl.module === 'trackR';
       if (pl.skirt) this.damageSkirt(pl.id, (A.kind === 'HE' ? 130 : 60 * sf) * k, report, null, point);
-      else this.damageModule(pl.module, (A.kind === 'HE' ? (trk ? 110 : 70) : (trk ? 60 : 35) * sf) * k, report);
+      else this.damageModule(pl.module, (pl.guard ? 1 / (1 + pl.guard / 12) : 1) * (A.kind === 'HE' ? (trk ? 110 : 70) : (trk ? 60 : 35) * sf) * k, report);
     }
     if (hw) { const q = Math.max(0, 1 - near / hw.shock), thin = this.mass < 32000 ? 1.6 : 1; for (const id of this.crewIds()) this.damageModule(id, hw.crew * q * q * thin * (0.4 + Math.random()), report);
       if (near < 4) for (const id of ['engine', 'trans']) this.damageModule(id, 70 * (1 - near / 4) * thin * (0.5 + Math.random()), report); }
@@ -2343,7 +2348,7 @@ export class Tank {
       const fr = this.frames[pl.part], c = fr.worldToLocal(at.clone()); c.set(THREE.MathUtils.clamp(c.x, pl.min[0], pl.max[0]), THREE.MathUtils.clamp(c.y, pl.min[1], pl.max[1]), THREE.MathUtils.clamp(c.z, pl.min[2], pl.max[2])); fr.localToWorld(c);
       const k = 1 - c.distanceTo(at) / 1.7; if (k <= 0) continue;
       if (pl.skirt) this.damageSkirt(pl.id, dmg * 1.3 * k, report, null, at);
-      else this.damageModule(pl.module, dmg * (pl.module === 'trackL' || pl.module === 'trackR' ? 1.15 : 0.8) * k, report);
+      else this.damageModule(pl.module, dmg * (pl.module === 'trackL' || pl.module === 'trackR' ? 1.15 : 0.8) * k * (pl.guard ? 1 / (1 + pl.guard / 12) : 1), report);
     }
     if (lz < -0.55 * R) for (const id of ['engine', 'trans']) this.damageModule(id, dmg * 0.55, report); // rammed in the engine bay
     if (dmg > 25) for (const id of this.crewIds()) this.damageModule(id, (dmg - 25) * (0.2 + 0.5 * Math.random()) * (this.mass < 32000 ? 1.5 : 1), report); // thrown about inside
@@ -2351,10 +2356,11 @@ export class Tank {
   }
   damageModule(id, dmg, report) {
     const m = this.modules[id]; if (!m || dmg <= 0) return;
-    const before = m.hp; if (before <= 0) return;
+    const before = m.hp; if (before <= 0) return; if (m.guard && (dmg = Math.max(dmg * 0.1, dmg - m.guard * 1.2)) < 3) return; // (a rack behind plates of its own)
     m.hp = Math.max(0, m.hp - dmg);
     if (report) { report.modules = report.modules.filter(x => !x.startsWith(m.name + ' (')); report.modules.push(m.name + (m.hp <= 0 ? (m.crew ? ' (tewas)' : ' (hancur)') : ' (rusak)')); }
     const destroyed = m.hp <= 0; if (destroyed && report) { (report.dead || (report.dead = [])).push(id); if (m.crew) (report.men || (report.men = [])).push(m.name); } // for the kill camera
+    if (/^xr\d/.test(id)) rackHit(this, id, m, dmg, destroyed, report);
     switch (id) {
       case 'engine': if (Math.random() < 0.3 || destroyed) this.ignite('engine'); if (destroyed) this.engineOn = false; break;
       case 'fuelL': case 'fuelR': if (Math.random() < 0.45) this.ignite(id); break;

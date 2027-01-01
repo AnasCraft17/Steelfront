@@ -7,6 +7,7 @@
 // hits from the host's shells on a client's tank are forwarded to that client and resolved there.
 import { UP, DOWN } from './emplace.js';
 import { away2, baseKind } from './gun2.js';
+import { awayX, xgType } from './xguns.js';
 import { packReco, readReco } from './recovery.js';
 import { COOL } from './support.js';
 import { MAP_ID, hasMap, go as goMap } from './maps.js';
@@ -155,7 +156,7 @@ export class Coop {
       case 'fire': { const t = P.tank; if (!t || ![...m.p, ...m.v].every(Number.isFinite)) return; const pos = new THREE.Vector3(m.p[0], m.p[1], m.p[2]), vel = new THREE.Vector3(m.v[0], m.v[1], m.v[2]);
         if (m.type === 'SMK') { if (t.alive) g.smokes.salvo(t, pos, vel); break; }
         g.ballistics.spawn(t, m.type, pos, vel, m.tr !== 0);
-        if (m.type === 'RKT') t.lnAway(pos, vel.clone().normalize()); else if (baseKind(m.type)) away2(t, pos, vel.clone().normalize()); else if (t.M.rocket && m.type !== 'MG') t.rocketAway(pos, vel.clone().normalize()); else if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false, !!t.M.howitzer); if (t.recoilImpulse) t.recoilImpulse(); } else if (m.tr) g.audio.mg(pos, false);
+        if (m.type === 'RKT') t.lnAway(pos, vel.clone().normalize()); else if (xgType(m.type)) awayX(t, xgType(m.type).i, pos, vel.clone().normalize()); else if (baseKind(m.type)) away2(t, pos, vel.clone().normalize()); else if (t.M.rocket && m.type !== 'MG') t.rocketAway(pos, vel.clone().normalize()); else if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false, !!t.M.howitzer); if (t.recoilImpulse) t.recoilImpulse(); } else if (m.tr) g.audio.mg(pos, false);
         break; }
       case 'w': this.hostWorldReq(m); break;
       case 'sup': this.hostSup(peer, P, m); break;
@@ -340,6 +341,7 @@ export class Coop {
     if (type === 'SMK') { this._spawning = true; g.smokes.salvo(owner, pos, vel); this._spawning = false; return; }
     this._spawning = true; g.ballistics.spawn(owner, type, pos, vel, e[9] === 1); this._spawning = false;
     if (type === 'RKT') { if (owner && owner.ln) owner.lnAway(pos, vel.clone().normalize()); }
+    else if (xgType(type)) { if (owner) awayX(owner, xgType(type).i, pos, vel.clone().normalize()); }
     else if (baseKind(type)) { if (owner && owner.g2) away2(owner, pos, vel.clone().normalize()); }
     else if (type !== 'MG' && owner && owner.M.rocket) owner.rocketAway(pos, vel.clone().normalize());
     else if (type === 'MG') { if (owner && owner.crewV) owner._mgSeen = owner.crewV.now; }

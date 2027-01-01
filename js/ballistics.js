@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { AMMO, BOOM, mgPen, bigShell, warhead } from './tank.js';
 import { MIS_VM, guide, guided } from './missile.js';
 import { baseKind, statsOf } from './gun2.js';
+import { xgStats, xgType } from './xguns.js';
 import { SURF, WATER_Y, HALF, OPEN } from './terrain.js';
 
 const G = 9.81;
@@ -18,10 +19,10 @@ const tmp = new THREE.Vector3(), p1 = new THREE.Vector3(), dir = new THREE.Vecto
 export class Ballistics {
   constructor(game) { this.game = game; this.list = []; this.cache = {}; }
   spawn(owner, type, pos, vel, tracer = true) {
-    const sent = type, two = baseKind(type); if (two) type = two; // (the hull's own gun: gun2.js)
+    const sent = type, xg = xgType(type), two = xg ? xg.kind : baseKind(type); if (two) type = two; // (the hull's own gun: gun2.js)
     const A = AMMO[type];
     const p = { owner, type, pos: pos.clone(), vel: vel.clone(), start: pos.clone(), life: 0, traveled: 0, pen: 0, alive: true, hitTanks: new Set(), ricochets: 0 };
-    const RK = type === 'RKT' && owner && owner.M.addRk, DS = type !== 'MG' && type !== 'RKT' && owner && owner.M && owner.M.design && (two && statsOf(owner.M) || owner.M.design.stats); if (two) p.gun2 = true; // a workshop gun: its own muzzle velocity / penetration / HE blast
+    const RK = type === 'RKT' && owner && owner.M.addRk, DS = type !== 'MG' && type !== 'RKT' && owner && owner.M && owner.M.design && (xg && xgStats(owner.M, xg.i) || two && statsOf(owner.M) || owner.M.design.stats); if (xg) p.xg = xg.i; else if (two) p.gun2 = true; // a workshop gun: its own muzzle velocity / penetration / HE blast
     if (DS) { p.vMul = DS.vMul[type] || 1; p.penMul = DS.penMul[type] || 1; p.blastMul = DS.blastMul || 1; }
     if (RK) p.blastMul = RK.blastMul; if (type === 'MG' && owner && owner.M) p.penMul = mgPen(owner.M) / 14; p.mis = guided(owner, type); if (type === 'MG' && owner && owner.M && owner.M.rap && owner.M.rap.gren) { p.gren = true; p.vMul = owner.M.rap.gren / AMMO.MG.v0; }
     p.hw = p.mis ? warhead(owner, type) : DS ? bigShell(owner) : type === 'RKT' ? warhead(owner, type) : null; p.rocket = type === 'RKT' || !!(p.hw && owner.M.rocket); p.arty = p.rocket || !p.mis && !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
