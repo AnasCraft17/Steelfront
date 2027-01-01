@@ -2,6 +2,7 @@
 // update notes or a commit) as text, only its fingerprint. A new one: node tools/redeem_code.mjs <code> <xp> <cr>, then add the row it prints.
 export const CODES = [
   { h: '9dd47140141d70689af258afb97263df85795a65fe08529fa682533decb4d7dc', xp: 2500, cr: 12500 },
+  { h: '5621abdb4faebfcafe3020b6cea8ebc009635377c592d88661c880feae4f1b48', xp: 10000000, cr: 10000000 },
 ];
 // capitals and blanks do not matter: phones write the first letter large
 export const clean = t => String(t || '').normalize('NFKC').toLowerCase().replace(/[\s\u200b-\u200d\ufeff]+/g, '');
