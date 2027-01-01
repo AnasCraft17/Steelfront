@@ -21,6 +21,7 @@ export const STOW = {
   ...Object.fromEntries(['pz4h', 'pz4h333', 'pz4h722', 'pz4h712'].map((id, i) => [id, { onHull(k) { if (i % 2 === 0) lay(k, 0.86, 547, () => k.roll(0, 0, 0, 0.6, 0.08, J)); if (i % 2) lay(k, -0.8, 548, () => k.crate(0, 0, 0, 0.3, 0.16, 0.5)); }, onTurret(k) { if (i !== 1) k.roll(0, k.Y(122) + 0.32, k.Z(528), 1.2, 0.1); } }])),
   t3440: { marks: [], tur: 'weld', onHull(k) { lay(k, 0, 575, () => k.roll(0, 0, 0, 0.8, 0.09)); } },
   sturer: { tur: 'rivet', marks: [['tur', 'cross', 520, 134, 0.36]], onHull(k) { nose(k, 212, 9, 0.24); const z = k.Z(690); k.roll(0, k.Y(212) + 0.06, z, 0.9, 0.11); }, onTurret(k) { hang(k, 600, 172, () => { k.bag(0, -0.1, 0.12, 0, 0.8); }); } },
+  grilleh: { marks: [['tur', 'cross', 840, 300, 0.34]], num: [1010, 300, 0.24, 0.972], deck: 9 }, t28: { tur: 'cast', hull: 'cast', marks: [], deck: 9 },
   lefh39h: { tur: 'rivet', hull: 'rivet', marks: [['tur', 'cross', 470, 112, 0.3]], onTurret(k) { hang(k, 590, 130, () => k.bag(0, -0.1, 0.11, 0, 0.8)); for (const x of [0.28, -0.28]) { const f = k.rear(x, k.Y(135)); k.local(x, f.c.y - 0.15, f.c.z, Math.PI, () => k.jerry(0, 0, 0.2, J)); } } },
   loewe: { marks: [] },
   bereg: { marks: [], num: [1180, 402, 0.2] },
