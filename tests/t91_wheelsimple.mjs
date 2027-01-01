@@ -1,0 +1,21 @@
+// The simple wheels of everybody else's vehicles (js/wheelsimple.js): the same outline and place as the real ones, far fewer triangles, and only for
+// those who are not the player. Run: node tests/t91_wheelsimple.mjs [id]
+import { setup } from './harness.js';
+const { game } = await setup(), { Tank } = await import('../js/tank.js'), B = await import('../js/builder.js'), P = await import('../js/pack.js'), { simpleWheel } = await import('../js/wheelsimple.js'), { S } = await import('../js/config.js');
+let bad = 0, full = 0, light = 0, done = 0, ms = 0, worst = 0; const ok = (c, m) => { if (!c) { bad++; console.log('BAD', m); } }, tri = l => l.reduce((s, { geo }) => s + (geo.index || geo.attributes.position).count / 3, 0);
+const box = (l, p) => { let r = 0, x0 = 1e9, x1 = -1e9; for (const { geo } of l) { const a = geo.attributes.position; for (let i = 0; i < a.count; i++) { r = Math.max(r, Math.hypot(a.getY(i) - p.y, a.getZ(i) - p.z)); x0 = Math.min(x0, a.getX(i)); x1 = Math.max(x1, a.getX(i)); } } return [r, x0, x1]; };
+const only = process.argv[2], ids = Object.keys(P.PACK).filter((id, i) => only ? id === only : i % 3 === 0 || ['t34', 'tiger1', 'kv2', 'hetzer'].includes(id));
+for (const id of ids) { const V = B.builderModel(B.sanitizeBP(B.newBlueprint(id))), ks = Object.keys(V.parts).filter(k => /^wheel/.test(k) && V.parts[k].pivot && !V.parts[k].tyre), t0 = performance.now(); let any = false;
+  for (const k of ks) { const p = V.parts[k], s = simpleWheel(p, V.parts); if (!s) continue; any = true; done++; const a = box(p.geos, p.pivot), b = box(s, p.pivot), n = tri(s); full += tri(p.geos); light += n;
+    ok(n <= 400, `${id} ${k} ${n} triangles`); ok(b[0] <= a[0] * 1.001 && b[0] > a[0] * 0.7, `${id} ${k} radius ${b[0].toFixed(3)} of ${a[0].toFixed(3)}`); ok(b[1] >= a[1] - 0.002 && b[2] <= a[2] + 0.002, `${id} ${k} sticks out`); ok(b[2] - b[1] > (a[2] - a[1]) * 0.45, `${id} ${k} too thin`);
+    for (const { geo } of s) { const A = geo.attributes, q = A.position.count; for (const c of Object.keys(A)) { ok(A[c].count === q, `${id} ${k} ${c}`); ok(A[c].array.every(Number.isFinite), `${id} ${k} ${c} numbers`); }
+      // the faces look the way their light does
+      let turned = 0; for (let i = 0; i < q; i += 3) { const v = j => [A.position.getX(i + j), A.position.getY(i + j), A.position.getZ(i + j)], [u, w, z] = [v(0), v(1), v(2)], e = w.map((c, j) => c - u[j]), f = z.map((c, j) => c - u[j]), m = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; if (m[0] * A.normal.getX(i) + m[1] * A.normal.getY(i) + m[2] * A.normal.getZ(i) < -1e-9) turned++; } ok(!turned, `${id} ${k} ${turned} faces inside out`); } }
+  const d = performance.now() - t0; ms += d; worst = Math.max(worst, d); }
+console.log(ids.length, 'vehicles', done, 'wheels: triangles', Math.round(full), '->', Math.round(light), 'ms per vehicle', (ms / ids.length).toFixed(0), 'worst', worst.toFixed(0)); if (!only) ok(done > 300 && light < full * 0.3, 'much lighter');
+// in the field: the player's own wheels stay whole, the others' are simple unless the setting says otherwise
+const V = B.builderModel(B.sanitizeBP(B.newBlueprint('t34'))), put = (player, w) => { S.gfx.wheels = w; const t = new Tank(game, V, { team: player ? 0 : 1, x: 400, z: 300, yaw: 0, player, load: { APFSDS: 5 } }); t.makeBatch(V); S.gfx.wheels = 0; return t; }, cnt = t => t.batch ? t.batch.meshes.reduce((s, m) => s + (m.geometry.userData.lod ? m.geometry.userData.lod[0][1] : (m.geometry.index || m.geometry.attributes.position).count) / 3, 0) : 0;
+const me = cnt(put(true, 0)), foe = cnt(put(false, 0)), all = cnt(put(false, 1)); ok(me > 10000 && all === me, `own ${me}, with full detail ${all}`); ok(foe < me * 0.3, `others ${foe}`);
+// a wheel that is hit or torn off is drawn by itself, and that one is the real one
+{ const t = put(false, 0), p = t.batch.parts.find(q => q.wh), o = []; p.holder.traverse(m => { if (m.isMesh) o.push(m); }); t.batch.free(p); ok(o.length && o.every(m => m.layers.mask & 1) && Math.abs(tri(o.map(m => ({ geo: m.geometry }))) - tri(V.parts[p.key].geos)) < 1, 'a freed wheel is the real one'); }
+if (!bad) console.log('ok wheelsimple'); process.exit(bad ? 1 : 0);

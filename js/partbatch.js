@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 import { drawOnly } from './lod.js';
+import { simpleWheel } from './wheelsimple.js';
 
 const MAX = 48, OFF = 7; // parts per tank; the layer of the parts drawn by their batch
 const PARS = `attribute vec4 aWh; attribute float aPi; uniform vec4 uPp[${MAX}];
@@ -17,12 +18,12 @@ const POS = `
   r.yz = ptRot(r.yz, q.z); if (q.w != 0.0) r.zx = ptRot(r.zx, q.w); transformed = c + r; transformed.yz += q.xy; } }`;
 
 // the merged geometry of a model's parts, per material: [{ geo, mat, mi, shadow }]
-function build(model, keys) { return group(model, keys).map((e, i) => ({ geo: drawOnly(() => mergeGeometries(group(model, keys)[i].gs)), mat: e.mat, mi: e.mi, shadow: e.shadow })); }
-function group(model, keys) {
+function build(model, keys, plain) { return group(model, keys, plain).map((e, i) => ({ geo: drawOnly(() => mergeGeometries(group(model, keys, plain)[i].gs)), mat: e.mat, mi: e.mi, shadow: e.shadow })); }
+function group(model, keys, plain) {
   const by = new Map();
   keys.forEach((key, pi) => {
     const P = model.parts[key], wh = key.startsWith('wheel') && P.pivot ? [P.pivot.y, P.pivot.z, P.rad || 0.4, P.pivot.x] : [0, 0, 0, 0];
-    for (const { geo, mat, mi, noShadow } of P.geos) {
+    for (const { geo, mat, mi, noShadow } of plain && key.startsWith('wheel') && simpleWheel(P, model.parts) || P.geos) {
       const names = Object.keys(geo.attributes).sort(), k = [mat.uuid, mi, !!noShadow, !!geo.index, ...names.map(n => { const a = geo.attributes[n]; return n + a.itemSize + a.normalized + a.array.constructor.name; })].join();
       let e = by.get(k); if (!e) by.set(k, e = { gs: [], mat, mi, shadow: !noShadow });
       const g = new THREE.BufferGeometry(), n = geo.attributes.position.count, w = new Float32Array(n * 4), id = new Float32Array(n).fill(pi); for (let i = 0; i < n; i++) w.set(wh, i * 4);
@@ -36,9 +37,9 @@ const DEPTH = new WeakMap(); // uniform array -> its shadow material
 
 export class PartBatch {
   // parts: [{ key, holder (the group that moves), wh (Tank.wheels entry) or null }]; paint(mat) adds the tank's own shader
-  constructor(tank, model, parts, paint, parent = tank.body) {
+  constructor(tank, model, parts, paint, parent = tank.body, plain = false) { // plain: the simple wheels (wheelsimple.js)
     this.t = tank; this.parts = parts; this.u = { value: Array.from({ length: MAX }, () => new THREE.Vector4()) }; this.meshes = [];
-    const key = parts.map(p => p.key).join(), C = model._batch || (model._batch = new Map()); let L = C.get(key); if (!L) C.set(key, L = build(model, parts.map(p => p.key)));
+    const key = (plain ? 'plain,' : '') + parts.map(p => p.key).join(), C = model._batch || (model._batch = new Map()); let L = C.get(key); if (!L) C.set(key, L = build(model, parts.map(p => p.key), plain));
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }); this.patch(depth, 'partDepth', false); DEPTH.set(this.u, depth);
     for (const { geo, mat, mi, shadow } of L) {
       const m = mat.clone(); paint(m); this.patch(m, 'tankcamoBatch', true);

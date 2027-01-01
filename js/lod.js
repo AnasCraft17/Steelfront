@@ -107,7 +107,7 @@ export class TankLod {
     for (const t of g.tanks) {
       if (!t.root.visible || t.netHidden) continue; const l = this.list(t), p = t.root.position, d = p.distanceTo(cam.position);
       const seen = !vc || !vc.on || vc.seen(p, 6.5), lv = t.isPlayer && K < 1.5 ? 0 : Math.min(t.isPlayer ? 1 : 9, levelAt(ppm, d - 5, t._lv || 0)), cast = Math.hypot(p.x - focus.x, p.z - focus.z) < 150; t._lv = lv;
-      for (const o of l) { const L = drawGeo(o.geometry); if (!L) continue; const u = o.userData; u.lv = u.batch && (K > 1.5 ? d > 4 : K > 1.1 && d > 20) ? Math.min(4, lv + 1) : lv; /* (wheels: half hidden by the track and in the shade) */ u.lvS = seen ? Math.max(2, Math.min(3, lv)) : 3; o.castShadow = u.cs && cast; this.on.push(o, o.geometry); o.geometry = L.g; }
+      for (const o of l) { const L = drawGeo(o.geometry); if (!L) continue; const u = o.userData; u.lv = u.batch && (K > 1.5 ? d > 4 : K > 1.1 && d > 20) ? Math.min(4, lv + 1) : lv; /* (wheels: half hidden by the track and in the shade) */ u.lvS = t.isPlayer ? 2 : seen && d < 30 ? 3 : 4; o.castShadow = u.cs && cast; this.on.push(o, o.geometry); o.geometry = L.g; }
       if (d > 25 && !t.isPlayer) for (const o of this.parts(t)) if (o.visible && o.geometry.boundingSphere.radius * 2 * ppm < d * 0.9) { o.visible = false; this.off.push(o); }
     }
   }

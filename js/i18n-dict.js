@@ -2043,4 +2043,7 @@ export const DICT = [
   ["Menyiapkan medan perang…", "Preparing the battlefield…", "Подготовка поля боя…"],
   ["Pertempuran gagal dimuat. Silakan coba lagi.", "The battle could not be loaded. Please try again.", "Не удалось загрузить бой. Попробуйте ещё раз."],
   ["Tutup", "Close", "Закрыть"],
+  ["Roda kendaraan lain", "Wheels of other vehicles", "Колёса других машин"],
+  ["Sederhana (ringan)", "Simple (light)", "Простые (легче)"],
+  ["Detail penuh", "Full detail", "Полная детализация"],
 ];

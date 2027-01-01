@@ -2738,9 +2738,9 @@ export class Tank {
     for (const wh of this.wheels) if (!wh.gone && ok(wh.key)) L.push({ key: wh.key, holder: wh.pivot, wh });
     for (const id of SKIRT_IDS) { const s = this.skirts[id]; if (s.g && !s.gone && ok(id)) L.push({ key: id, holder: s.g, wh: null }); }
     if (L.length < 3 || L.length > PartBatch.MAX || this.decals.length) return;
-    const pt = m => camoShader(m, this.camoU, null, null, 0);
-    if (this.sp) { const B = this.sp.ch.map(c => new PartBatch(this, model, L.filter(p => p.wh && chassisOf(this, p.wh.rest.z) === c), pt, c.g)); this.batch = { parts: B.flatMap(b => b.parts), update() { for (const b of B) b.update(); }, free(p) { for (const b of B) if (b.parts.includes(p)) b.free(p); }, dispose() { for (const b of B) b.dispose(); } }; }
-    else this.batch = new PartBatch(this, model, L, pt); this.batch.update();
+    const pt = m => camoShader(m, this.camoU, null, null, 0), plain = !this.isPlayer && !CFG.gfx.wheels; // (only the player's own wheels are drawn in full)
+    if (this.sp) { const B = this.sp.ch.map(c => new PartBatch(this, model, L.filter(p => p.wh && chassisOf(this, p.wh.rest.z) === c), pt, c.g, plain)); this.batch = { parts: B.flatMap(b => b.parts), update() { for (const b of B) b.update(); }, free(p) { for (const b of B) if (b.parts.includes(p)) b.free(p); }, dispose() { for (const b of B) b.dispose(); } }; }
+    else this.batch = new PartBatch(this, model, L, pt, undefined, plain); this.batch.update();
   }
   dispose() { for (const s in this.tracks) { const g = this.tracks[s].g; if (g) g.traverse(o => { if (o.isMesh && o.material.map) o.material.map.dispose(); }); } // (each belt scrolls its own copy of the picture)
     this.game.scene.remove(this.root); if (this.crewV) this.crewV.dispose(); if (this.batch) this.batch.dispose(); if (this.flyingTurret) this.game.scene.remove(this.flyingTurret.obj); }

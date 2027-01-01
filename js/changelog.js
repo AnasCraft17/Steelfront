@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 226, title: "Roda musuh dan tim lebih ringan", items: [
+    "Roda kendaraan musuh dan tim sekarang digambar lebih sederhana, dengan bentuk dan warna yang sama. Hanya kendaraan Anda sendiri yang rodanya detail penuh.",
+    "Dalam pertempuran 10 lawan 10, beban gambar turun sekitar seperempat.",
+    "Ingin semua roda tetap detail? Pengaturan, bagian grafis: Roda kendaraan lain.",
+  ] },
   { id: 225, title: "Loading pertempuran tidak macet lagi", items: [
     "Saat masuk pertempuran, layar loading tetap tampil dengan persentase sampai medan perang siap. Dulu layar berhenti di hanggar dengan tombol yang tidak bisa dipakai.",
     "Musuh baru mulai bergerak setelah gambar siap. Kalau pertempuran gagal dimuat, game kembali ke menu utama.",
