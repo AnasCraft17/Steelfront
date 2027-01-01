@@ -7,7 +7,7 @@ export const CHANGES = [
     "A-222 Bereg: truk meriam delapan roda Uni Soviet, hampir 44 ton dengan panjang sekitar 12 m. Bentuknya mengikuti blueprint, lengkap dengan kabin di kiri dan rumah pembangkit listrik.",
     "Meriam 130 mm diisi otomatis: siap menembak lagi dalam 6 detik. Peluru HE dan asap, bisa ditembakkan lurus atau melengkung sampai 50 derajat.",
     "Turretnya berputar penuh. Empat kaki penahan turun ke tanah saat menembak, naik lagi sebelum jalan, dan laras rebah di saluran tengah.",
-    "Peringatan update di dalam game: saat versi baru rilis, pemberitahuan muncul di tengah pertempuran dan di menu Jeda, lengkap dengan tombolnya.",
+    "Di lobi: pemberitahuan saat versi baru sudah rilis, lengkap dengan tombol update, dan tombol Kode redeem untuk menukar kode hadiah.",
   ] },
   { id: 221, title: "9P117 Scud-B, rudal setinggi rumah", items: [
     "9P117 Scud-B: truk peluncur delapan roda Uni Soviet dengan rudal balistik R-17 sepanjang 11 m. Ada di pohon tank Uni Soviet setelah Strela-10.",

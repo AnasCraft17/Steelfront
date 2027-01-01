@@ -364,11 +364,14 @@ class Game {
     drawPad();
     // account
     $('inpName').value = CFG.profile.name; $('inpName').oninput = e => { CFG.profile.name = e.target.value || 'Tamu'; save(); this.drawAccount(); };
-    $('giftForm').onsubmit = e => { // a gift code (redeem.js)
-      e.preventDefault(); const r = redeem(CFG, $('inpGift').value), n = x => x.toLocaleString(CFG.lang === 'en' ? 'en-GB' : CFG.lang === 'ru' ? 'ru-RU' : 'id-ID'), s = $('giftStatus'); s.style.color = r.ok ? 'var(--acc)' : 'var(--warn)';
+    const gift = (form, inp, st) => { $(form).onsubmit = e => { // a gift code (redeem.js)
+      e.preventDefault(); const r = redeem(CFG, $(inp).value), n = x => x.toLocaleString(CFG.lang === 'en' ? 'en-GB' : CFG.lang === 'ru' ? 'ru-RU' : 'id-ID'), s = $(st); s.style.color = r.ok ? 'var(--acc)' : 'var(--warn)';
       s.textContent = r.ok ? `Berhasil! Anda mendapat ${n(r.xp)} XP dan ${n(r.cr)} Kr.` : { empty: 'Isi kodenya dulu.', unknown: 'Kode tidak dikenal. Periksa lagi ejaannya.', used: 'Kode ini sudah pernah dipakai di profil ini.' }[r.why];
-      this.audio.click(); if (r.ok) { save(); $('inpGift').value = ''; $('inpGift').blur(); this.drawAccount(); }
-    };
+      this.audio.click(); if (r.ok) { save(); $(inp).value = ''; $(inp).blur(); this.drawAccount(); this.menuRefresh(); }
+    }; };
+    gift('giftForm', 'inpGift', 'giftStatus'); gift('gpForm', 'gpCode', 'gpStatus');
+    $('btnGiftPop').onclick = () => { this.audio.click(); $('gpStatus').textContent = ''; $('giftPop').classList.remove('hidden'); $('gpCode').focus(); };
+    $('gpClose').onclick = () => { $('gpCode').blur(); $('giftPop').classList.add('hidden'); }; $('giftPop').onclick = e => { if (e.target === $('giftPop')) $('gpClose').onclick(); };
     $('shopGift').onclick = () => { this.audio.click(); this.showScreen('scrAccount'); $('giftCard').scrollIntoView({ block: 'center' }); };
     this.drawAccount();
     this.bindCloud();
@@ -411,7 +414,7 @@ class Game {
     show(unseen(seen), 'Yang baru di update ini');
     try { localStorage.setItem(KEY, String(CHANGES[0].id)); } catch (e) {}
   }
-  // a newer version is out (update.js): the box in the main menu, a strip over the battle and a line in the pause menu
+  // a newer version is out (update.js): the box in the main menu only, a battle is left alone
   checkUpdate() {
     const A = window.Android, APK = GH + 'apk-latest/SteelFront.apk';
     watchUpdate(window, u => {
@@ -419,9 +422,8 @@ class Game {
       $('updTxt').textContent = `Versi baru tersedia${n}. Progres Anda tidak hilang saat update.`;
       // the CI puts the newest changelog entry into the release notes, in each language (relnotes.js)
       this.showNotes = () => { const items = u.items(CFG.lang); $('updList').innerHTML = ''; for (const t of items) { const li = document.createElement('li'); li.textContent = t; $('updList').appendChild(li); } $('updList').classList.toggle('hidden', !items.length); };
-      this.showNotes(); $('updBox').classList.remove('hidden'); $('pUpd').classList.remove('hidden'); if (this.running) this.updStrip();
+      this.showNotes(); $('updBox').classList.remove('hidden');
     });
-    $('pUpd').onclick = () => { this.setPaused(false); this.endGame(); this.showScreen('scrMain'); $('updBox').classList.remove('hidden'); };
     let poll = 0;
     window.onUpdateState = r => {
       if (!r) return;
@@ -435,10 +437,6 @@ class Game {
       if (k === 'web') { location.reload(); return; } if (k === 'win') { window.open(GH + 'windows-latest/SteelFront-Setup.exe'); return; } if (k === 'play') { if (A.openUrl) A.openUrl(PLAY); return; }
       if (A && A.downloadUpdate) { $('btnUpdate').disabled = true; A.downloadUpdate(APK); } };
     $('btnUpdLater').onclick = () => $('updBox').classList.add('hidden');
-  }
-  // the strip over the battle: seen for a while, never in the way of a finger
-  updStrip() {
-    const e = $('updStrip'), u = this.upd; if (!u) return; e.textContent = `Versi baru game sudah rilis${u.v ? ' (' + u.v + ')' : ''}. Buka Jeda, lalu Update game.`; e.classList.remove('hidden'); clearTimeout(this.updT); this.updT = setTimeout(() => e.classList.add('hidden'), 12000);
   }
   // cloud account (Firebase): Google or email sign-in; progress uploads a few seconds after every save
   bindCloud() {
@@ -765,7 +763,7 @@ class Game {
     $('tbMode').textContent = (this.b10 ? '10 vs 10' : MODES.find(m => m.id === mode).name) + (mode === 'campaign' ? ' · ' + MISSIONS[missionIdx].name : '');
     this.hideScreens(); $('hud').classList.remove('hidden'); $('ctl').classList.remove('hidden'); $('garageUI').classList.add('hidden');
     this.input.setTouchVisible(this.coarse); this.input.enabled = true;
-    this.running = true; this.paused = false; this.inGarage = false; clearTimeout(this.updT); if (this.upd) this.updT = setTimeout(() => this.running && this.updStrip(), 8000);
+    this.running = true; this.paused = false; this.inGarage = false;
     (this.warm || (this.warm = new Warm(this))).start(); if (this.roster) this.dropModels(this.roster); // everything that turns up during the battle is prepared now (see warm.js)
     if (this.hitCam) this.hitCam.warm(this.renderer); // pre-compile its shaders: no freeze on the first hit
     if (mode === 'training') this.msg('Sight · Bidik · Tembak (jarak diukur otomatis)', 3);
@@ -981,7 +979,6 @@ class Game {
     this.showScreen('scrEnd');
   }
   endGame() {
-    clearTimeout(this.updT); $('updStrip').classList.add('hidden');
     if (this.b10) { this.b10.hide(); this.b10 = null; }
     this.leaveWorkshop();
     if (this.coop.active) { this.coop.stop(); this.clearTanks(); }
