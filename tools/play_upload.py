@@ -70,6 +70,18 @@ def main(pkg, aab, track, notes):
             call('POST', f'{E}:commit?changesNotSentForReview=true')
             print('::warning::Google Play: tekan "Kirim untuk ditinjau" di Play Console (Ringkasan publikasi).')
 
+    def report():  # only reads: what every track holds now, and for which countries (testers see nothing when theirs is missing)
+        R = f"{base}/{call('POST', base, {})['id']}"
+        for t in call('GET', f'{R}/tracks').get('tracks', []):
+            rel = ', '.join(f"{'/'.join(x.get('versionCodes', [])) or '-'} {x.get('status')}" for x in t.get('releases', [])) or 'kosong'
+            try:
+                c = call('GET', f"{R}/countryAvailability/{t['track']}")
+                land = f"{len(c.get('countries', []))} negara{' + sisanya' if c.get('restOfWorld') else ''}, Indonesia {'ya' if any(x.get('countryCode') == 'ID' for x in c.get('countries', [])) else 'TIDAK'}"
+            except Refused:
+                land = 'negara tidak terbaca'
+            print(f"Jalur {t['track']}: {rel} ({land})")
+        call('DELETE', R)
+
     try:
         release('completed')
         print(f'Google Play: versionCode {code} dirilis di jalur "{track}".')
@@ -78,6 +90,10 @@ def main(pkg, aab, track, notes):
             raise
         release('draft')
         print(f'::warning::Google Play: versionCode {code} disimpan sebagai DRAF di jalur "{track}", karena aplikasi belum pernah dirilis. Rilis sekali secara manual di Play Console.')
+    try:
+        report()
+    except Exception as e:  # the release is out already: a report that fails must not turn it red
+        print(f'Laporan jalur tidak terbaca: {e}')
 
 
 if __name__ == '__main__':

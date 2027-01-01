@@ -1992,4 +1992,9 @@ export const DICT = [
   ["Jagdpanzer E-100 (kabin depan)", "Jagdpanzer E-100 (casemate in front)", "Jagdpanzer E-100 (рубка спереди)"],
   ["Jagdpanzer E-100 (kabin tengah)", "Jagdpanzer E-100 (casemate amidships)", "Jagdpanzer E-100 (рубка посередине)"],
   ["Meriam 17 cm Jagdpanzer E-100 (rancangan di atas kertas). Peluru sekitar 70 kg: menembus hampir semua tank Perang Dunia II dari jauh, tetapi isi ulangnya 26 detik.", "The 17 cm gun of the Jagdpanzer E-100 (a paper project). Shells of about 70 kg: goes through nearly every Second World War tank from afar, but takes 26 seconds to reload.", "17-см орудие Jagdpanzer E-100 (бумажный проект). Снаряды около 70 кг: издали пробивает почти любой танк Второй мировой, но перезаряжается 26 секунд."],
+  ["Harimau (medium tank)", "Harimau medium tank", "Харимау (средний танк)"],
+  ["Diesel turbo 6 silinder 12,5 L di tank Harimau.", "Turbocharged 12.5 L six-cylinder diesel of the Harimau tank.", "Шестицилиндровый турбодизель 12,5 л танка «Харимау»."],
+  ["Otomatis X300 (4M/2R)", "Automatic X300 (4F/2R)", "Автомат X300 (4В/2Н)"],
+  ["Transmisi otomatis lintas-kemudi untuk tank sedang, bisa berputar di tempat.", "Automatic cross-drive transmission for medium tanks; can turn on the spot.", "Автоматическая трансмиссия для средних танков, разворот на месте."],
+  ["Meriam tank Harimau dengan pengisi otomatis di belakang turret. Bisa mendongak sampai 42 derajat.", "The Harimau's gun with its autoloader in the rear of the turret. Lifts to 42 degrees.", "Пушка «Харимау» с автоматом заряжания в корме башни. Поднимается до 42 градусов."],
 ];

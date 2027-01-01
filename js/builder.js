@@ -62,6 +62,7 @@ export const ENGINES = {
   midr: { name: 'Renault MIDR 06.20.45 (diesel, 320 hp)', kW: 239, rpm: 2500, t: 0.75, type: 'diesel', note: 'Diesel turbo 6 silinder Pindad Anoa.' },
   bf12: { name: 'Deutz BF12L513FC (diesel, 525 hp)', kW: 391, rpm: 2300, t: 1.15, type: 'diesel', note: 'Diesel V12 berpendingin udara G6 Rhino.' },
   white160: { name: 'White 160AX (bensin, 147 hp)', kW: 110, rpm: 3000, t: 0.5, type: 'petrol', note: 'Mesin 6 silinder half-track M3.' },
+  c13: { name: 'Caterpillar C13 (diesel, 711 hp)', kW: 530, rpm: 2100, t: 1.3, type: 'diesel', note: 'Diesel turbo 6 silinder 12,5 L di tank Harimau.' },
   yamz238: { name: 'YaMZ-238V V8 (diesel, 240 hp)', kW: 176, rpm: 2100, t: 1.08, type: 'diesel', note: 'Diesel V8 pengangkut lapis baja MT-LB.' },
   c7: { name: 'Caterpillar C7 (diesel, 350 hp)', kW: 261, rpm: 2400, t: 0.6, type: 'diesel', note: 'Diesel 6 silinder kendaraan roda 8x8 ringan (Stryker).' },
   r975: { name: 'Continental R-975 radial (bensin, 400 hp)', kW: 298, rpm: 2400, t: 0.52, type: 'petrol', note: 'Mesin radial 9 silinder pesawat, di M4 dan M4A1 Sherman.' },
@@ -110,6 +111,7 @@ export const TRANS = {
   bkp7: { name: 'BKP planet 7M/1R (T-72)', f: 7, r: 1, span: 8.2, tc: 1, eff: 0.86, t: 1.7, pivot: 0.7, note: 'Dua gearbox planet di sisi mesin: kemudi dengan beda gigi.' },
   hswl354: { name: 'Renk HSWL 354 4M/2R', f: 4, r: 2, span: 6, tc: 2.0, eff: 0.76, t: 2.3, pivot: 1, note: 'Powershift hidrostatik (Leopard 2).' },
   gm3: { name: 'Hidromekanik 3M/1R (Object 279)', f: 3, r: 1, span: 4.4, tc: 2.1, eff: 0.76, t: 2.0, pivot: 1, note: 'Tiga gigi dengan konverter torsi. Massa perkiraan.' },
+  x300: { name: 'Otomatis X300 (4M/2R)', f: 4, r: 2, span: 5, tc: 2.3, eff: 0.85, t: 1.4, pivot: 1, note: 'Transmisi otomatis lintas-kemudi untuk tank sedang, bisa berputar di tempat.' },
   auto6: { name: 'Otomatis 6M/1R (kendaraan roda)', f: 6, r: 1, span: 8, tc: 1.8, eff: 0.84, t: 0.45, pivot: 0, note: 'Transmisi otomatis untuk kendaraan roda / half-track.' },
 };
 // f = natural frequency Hz, z = damping ratio, bump / droop = wheel travel m, kg = mass per wheel station, dmg
@@ -439,7 +441,7 @@ export function rollerLayout(bp) {
   const bSpan = zB - zA - pair, bMax = m > 1 ? bSpan / (m - 1) : 0, bMin = Math.min(bMax, pair + sp), bGap = r.bgap > 0 ? Math.min(bMax, Math.max(bMin, r.bgap)) : bMax, bRoom = m ? Math.max(0, (bSpan - bGap * (m - 1)) / 2) : 0, bOff = Math.min(bRoom, Math.max(-bRoom, r.bz || 0));
   for (let i = 0; i < m; i++) { const c = (zA + zB) / 2 + bOff + bGap * (i - (m - 1) / 2); bogies.push(c); road.push(c - pair / 2, c + pair / 2); }
   const fits = !m || zB - zA >= (2 * m - 1) * sp - 1e-6;
-  if (!m) for (let i = 0; i < r.n; i++) { const g1 = r.n > 2 && r.g1 > 0 ? Math.min(r.g1, Math.max(0, zB - zA - (r.n - 1) * (r.D + 0.01))) : 0; road.push(r.n === 1 ? (zA + zB) / 2 : i === r.n - 1 ? zB : zA + (zB - zA - g1) * i / (r.n - 1)); } // (g1: a wider space behind the first wheel, T-54)
+  if (!m) for (let i = 0; i < r.n; i++) { const g1 = r.n > 2 && r.g1 > 0 ? Math.min(r.g1, Math.max(0, zB - zA - (r.n - 1) * (r.D + 0.01))) : 0, gm = r.n > 3 && r.gm > 0 ? Math.min(r.gm, Math.max(0, zB - zA - (r.n - 1) * (r.D + 0.01))) : 0; road.push(r.n === 1 ? (zA + zB) / 2 : i === r.n - 1 ? zB : zA + (zB - zA - g1 - gm) * i / (r.n - 1) + (i >= r.n / 2 ? gm : 0)); } // gm: a wider space in the middle (Harimau); (g1: a wider space behind the first wheel, T-54)
   const circ = [{ z: zF, y: sprFront ? yS : yI, r: sprFront ? rs : ri }, { z: zR, y: sprFront ? yI : yS, r: sprFront ? ri : rs }], [f, b] = circ, top = z => b.y + b.r + (f.y + f.r - b.y - b.r) * (z - zR) / (zF - zR);
   const auto = !(r.rn >= 0), n = auto ? Math.max(top(zF), top(zR)) - (TRACK_T + 2 * wR) > 0.12 ? m || Math.max(2, Math.min(4, Math.round((zF - zR) / 1.6))) : 0 : r.rn;
   const z0 = zR + b.r + ROLLER_R, z1 = zF - f.r - ROLLER_R, min = 2 * ROLLER_R + 0.03, max = n > 1 ? Math.max(min, (z1 - z0) / (n - 1)) : 0, even = (zF - zR) / (n + 1);
@@ -722,6 +724,22 @@ function wheelDisc(out, wm, r, ww, xc, y, z) {
 // Sherman-type bogie: a bracket on the hull side, two volute springs in it and an arm to each wheel, on both sides of the wheels.
 // arms + springs go to their own part, whose vertices follow the wheels' travel (armShader in tank.js): aArm = [wheel, how much of
 // its travel], wheel = 2 * (road wheel from the rear) + (0 left, 1 right). j = the bogie's number from the rear
+// torsion bars, drawn (run.arms): housing of the bar on the hull, trailing arm from it down to the wheel's axle, bump stop above; the first two wheels and
+// the last also have a damper from the arm up to the hull. z0, y0: the wheel's axle; i: its number for armShader; xw: inner face of the wheel, xh: a place inside the hull
+function torsionArm(out, arms, i, s, xw, xh, y0, z0, damp) {
+  const dz = 0.4, dy = 0.17, a = 0.055, x = s * (xw - 0.085 - a / 2), l = Math.hypot(dz, dy), tilt = Math.atan2(dy, dz), N = 20;
+  const moving = (g, f) => { const P = g.attributes.position, w = new Float32Array(P.count * 2); for (let k = 0; k < P.count; k++) { w[k * 2] = i; w[k * 2 + 1] = typeof f === 'number' ? f : Math.max(0, Math.min(1, f(P.getY(k), P.getZ(k)))); } g.setAttribute('aArm', new THREE.BufferAttribute(w, 2)); arms.push(g); }, near = (y, z) => (z0 + dz - z) / dz;
+  // the arm: a forged bar, thick at the pivot and slender at the wheel
+  const q = n => Array.from({ length: n }, (_, j) => j / (n - 1) * Math.PI), sh = new THREE.Shape([...q(9).map(t => new THREE.Vector2(Math.sin(t) * 0.095, Math.cos(t) * 0.095)), ...q(9).map(t => new THREE.Vector2(-l - Math.sin(t) * 0.072, -Math.cos(t) * 0.072))]), g = new THREE.ExtrudeGeometry(sh, { depth: a, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 1, curveSegments: 1 });
+  g.translate(0, 0, -a / 2); g.rotateZ(tilt); g.rotateY(-Math.PI / 2); g.translate(x, y0 + dy, z0 + dz); moving(paint(g, PAINT), near);
+  moving(cylX(0.05, 0.2, x + s * 0.08, y0, z0, METAL, 16), 1); moving(cylX(0.06, 0.02, x - s * (a / 2 + 0.014), y0, z0, METAL, 16), 1);
+  const X = x - s * (a / 2 + 0.01); out.push(cylX(0.118, 0.1, X - s * 0.05, y0 + dy, z0 + dz, PAINT, N), cylX(0.1, Math.abs(X) - xh, s * (Math.abs(X) + xh) / 2, y0 + dy, z0 + dz, PAINT, N), cylX(0.06, 0.02, x + s * (a / 2 + 0.014), y0 + dy, z0 + dz, METAL, N));
+  for (let k = 0; k < 8; k++) { const t = k / 8 * 2 * Math.PI; out.push(cylX(0.012, 0.014, X - s * 0.002, y0 + dy + Math.cos(t) * 0.104, z0 + dz + Math.sin(t) * 0.104, METAL, 6)); }
+  out.push(boxM(Math.abs(x) + a / 2 - xh, 0.07, 0.11, s * (Math.abs(x) + a / 2 + xh) / 2, y0 + dy + 0.13, z0 + 0.02, PAINT), boxM(0.07, 0.05, 0.09, x, y0 + dy + 0.075, z0 + 0.02, DARK)); // (bump stop: a bracket with its rubber)
+  if (!damp) return;
+  const A = [y0 + dy * 0.42, z0 + dz * 0.42], B = [y0 + 0.5, z0 - 0.06], L = Math.hypot(B[0] - A[0], B[1] - A[1]), t = Math.atan2(B[1] - A[1], B[0] - A[0]), xd = x - s * 0.085, rod = (r, u, v, c) => { const k = (u + v) / 2; const h = cylY(r, L * (v - u), 0, 0, 0, c, 14); h.rotateX(t); h.translate(xd, A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k); return h; }, f = y => 0.58 * (1 - (y - A[0]) / (B[0] - A[0]));
+  moving(rod(0.024, 0, 0.6, METAL), f); moving(rod(0.045, 0.45, 1, PAINT), f); moving(cylX(0.036, 0.15, x - s * 0.05, A[0], A[1], METAL, 12), 0.58); out.push(cylX(0.045, Math.abs(xd) + 0.06 - xh, s * (Math.abs(xd) + 0.06 + xh) / 2, B[0], B[1], PAINT, 12));
+}
 function bogieGeo(out, arms, j, s, trackX, tw, hullX, y, z, pair, D, top, sz = 1, kind = '') {
   const R = D / 2, hw = tw * 0.3, a0 = Math.max(0.02, Math.min(0.045, tw * 0.09)), a = sz === 1 ? a0 : Math.min(a0 * sz, Math.max(a0, (tw * 0.2 + 0.018) / 1.8)), y0 = y + R * 0.2, y1 = Math.max(y0 + 0.12, sz < 1 ? y0 + (top - y0) * (0.4 + 0.6 * sz) : top), h = y1 - y0;
   // pb = width of the frame (a wide pair gets longer arms, not a stretched frame); what lies between the wheels keeps clear of them
@@ -1310,6 +1328,7 @@ export function buildVehicle(bp0, opts = {}) {
     for (const [j, zc] of bogies.entries()) for (const s of [1, -1]) { // its head stays under the belt's top run and its own roller
       const under = Math.min(...ends.map(q => q.y + q.r)) - 0.1, top = rollers.reduce((v, q) => Math.abs(q.z - zc) < q.r + pair * 0.3 ? Math.min(v, q.y - q.r - 0.015) : v, under);
       bogieGeo(hullG, armG, j, s, trackX, tw, W / 2, trackT + wheelR, zc, pair, r.D, Math.min(top, trackT + r.D + (r.bk === 'hv' ? 0.1 : 0.3) * r.bsz), r.bsz, r.bk); }
+    if (r.arms && !quad && r.lay === 'single') for (const s of [1, -1]) for (const [j, z] of roadZ.entries()) torsionArm(hullG, armG, 2 * j + (s > 0 ? 0 : 1), s, trackX - tw * 0.3, W * 0.27, trackT + wheelR, z, j === 0 || j >= roadZ.length - 2);
     const bL = beltGeo(belt.circ, trackX, tw, trackT, 0.17); runTop = bL.top; beltLen = bL.len;
     if (quad) hullG.push(...beamGeo({ cylX, paint, PAINT, METAL }, { x: beamX, beam: quad.beam, y0: trackT + wheelR * 0.55, y1: h.clr, yb: h.clr, zR, zF, road: roadZ, wy: trackT + wheelR, rs: ends[0].r, rr: ends[1].r }));
     mass.tracks = 2 * beltLen * tw * 0.3; mass.wheels = 2 * (r.n * (0.06 + 0.25 * r.D * r.D) + 0.2 + 0.6 * r.D * r.D);

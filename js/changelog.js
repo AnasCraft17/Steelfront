@@ -3,6 +3,12 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 219, title: "Tank Harimau buatan Indonesia", items: [
+    "Harimau: tank medium Pindad 32 ton, tiga awak, 70 km/jam, dengan rok baja tinggi di kedua sisi. Ada di pohon tank Indonesia setelah Kalajengking.",
+    "Suspensinya digambar lengkap: lengan tiap roda ikut naik turun, dengan batang torsi dan peredam kejut.",
+    "Meriam 105 mm dengan pengisi otomatis: siap lagi sekitar 7 detik dan bisa mendongak sampai 42 derajat, enak untuk musuh di atas bukit.",
+    "Armornya sedang: bagian depan tahan autocannon, tetapi tidak tahan peluru tank tempur utama. Manfaatkan kecepatan dan tembak dari samping.",
+  ] },
   { id: 218, title: "E-100 dan senapan mesin perusak meriam", items: [
     "Jagdpanzer E-100 dalam tiga bentuk: kabin belakang, tengah, dan depan. Pemburu tank Jerman 120 ton lebih yang hanya sampai di atas kertas.",
     "Meriam 17 cm di kabin: menembus hampir semua tank Perang Dunia II dari jauh. Arahnya terbatas dan isi ulangnya 26 detik.",

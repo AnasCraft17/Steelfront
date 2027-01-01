@@ -24,6 +24,7 @@ import { CARS } from './pack-car.js';
 import { LIGHT } from './pack-hmv.js';
 import { AIRDEF } from './pack-strela.js';
 import { E100 } from './pack-e100.js';
+import { HARIMAU } from './pack-harimau.js';
 export { PACK_WHEELS, packDisc, packEnd } from './packkit.js';
 const lerp = (a, b, u) => a + (b - a) * u, R3 = v => Math.round(v * 1000) / 1000;
 
@@ -44,12 +45,12 @@ function gearOf(p, G) {
   const { Z, Y } = conv(p.px), L = p.L, sf = G.sf === undefined ? 1 : G.sf, F = { z: Z(G.F[0]), y: Y(G.F[1]), r: G.F[2] }, B = { z: Z(G.R[0]), y: Y(G.R[1]), r: G.R[2] }, w = G.w.map(Z), rs = sf ? F.r : B.r, ri = sf ? B.r : F.r;
   const half = p.drive === 'half', zF0 = half ? L * 0.1 : L / 2 - 0.12 - rs * 0.4, zR0 = -(L / 2 - 0.12 - ri * 0.4); // (rollerLayout's own places, from which tl and tz count)
   const fw = half ? { fw: { D: G.fw.D, w: G.fw.w, z: R3(Z(G.fw.z) - L / 2 + Math.max(0.5, L * 0.13)), x: G.fw.x || 0 }, tt: G.fw.tt || 'block', tr: G.fw.tr || 'holes' } : {}; // (a half-track's front wheel: its middle read off the drawing)
-  return { ...fw, n: G.n, D: G.D, tw: G.tw, susp: G.susp || 'torsion', steerAx: 1, halfLen: 0.6, lay: G.lay || 'single', wm: G.wm, rn: G.rn === undefined ? 0 : G.rn, ...(G.ro ? { ro: G.ro } : {}), ...(G.rgap ? { rgap: G.rgap } : {}), ...(G.rh ? { rh: G.rh } : {}), ...(G.bpair ? { bpair: G.bpair } : {}), ...(G.bgap ? { bgap: G.bgap } : {}), ...(G.bsz ? { bsz: G.bsz } : {}), ...(G.bk ? { bk: G.bk } : {}), ...(G.g1 ? { g1: G.g1 } : {}), kit: 'none', fender: 'none', pl: { k: 'none', bx: 0 }, tl: R3(F.z - B.z), tz: R3((F.z + B.z) / 2 - (zF0 + zR0) / 2),
+  return { ...fw, n: G.n, D: G.D, tw: G.tw, susp: G.susp || 'torsion', steerAx: 1, halfLen: 0.6, lay: G.lay || 'single', wm: G.wm, rn: G.rn === undefined ? 0 : G.rn, ...(G.ro ? { ro: G.ro } : {}), ...(G.rgap ? { rgap: G.rgap } : {}), ...(G.rh ? { rh: G.rh } : {}), ...(G.bpair ? { bpair: G.bpair } : {}), ...(G.bgap ? { bgap: G.bgap } : {}), ...(G.bsz ? { bsz: G.bsz } : {}), ...(G.bk ? { bk: G.bk } : {}), ...(G.g1 ? { g1: G.g1 } : {}), ...(G.gm ? { gm: G.gm } : {}), ...(G.arms ? { arms: true } : {}), kit: 'none', fender: 'none', pl: { k: 'none', bx: 0 }, tl: R3(F.z - B.z), tz: R3((F.z + B.z) / 2 - (zF0 + zR0) / 2),
     se: { rs, ri, ys: R3(sf ? F.y : B.y), yi: R3(sf ? B.y : F.y), sf, f: R3(F.z - w[0]), r: R3(w[1] - B.z), ...(G.ov ? { ov: 1 } : {}) } };
 }
 const hullOf = (id, p, wheel) => ({ L: p.L, W: p.w, H: R3(p.yt - p.yb), clr: R3(p.yb), nose: 0.5, rnose: 0.5, ufA: 30, lfA: 30, urA: 10, lrA: 30, sideA: 0, spon: !wheel && !!p.spon, mat: 'rha', t: p.arm.hull, skirt: p.sk ? p.sk.t : 0, engFront: false, cab: id });
 export const PACK = {}, PACK_T = {}, PACK_PRESETS = {};
-for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...GERMAN3, ...GERMAN4, ...ALLIED, ...ALLIED2, ...SHERMANS, ...ALLIED3, ...RECOVERY, ...WHEELED, ...HALFTRACKS, ...GUNCARRIERS, ...RADIO, ...COLDWAR, ...IFVS, ...TRACKED, ...CARS, ...LIGHT, ...AIRDEF, ...E100, ...TANDEM })) {
+for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...GERMAN3, ...GERMAN4, ...ALLIED, ...ALLIED2, ...SHERMANS, ...ALLIED3, ...RECOVERY, ...WHEELED, ...HALFTRACKS, ...GUNCARRIERS, ...RADIO, ...COLDWAR, ...IFVS, ...TRACKED, ...CARS, ...LIGHT, ...AIRDEF, ...E100, ...HARIMAU, ...TANDEM })) {
   p.id = id; const px = p.px, { Z, Y } = conv(px), S = hullSec(px, p.sec), wheel = p.drive === 'wheel', sh = p.sq ? p.sq[0] : v => v, st = p.sq ? p.sq[1] : v => v; p.hs = S; p.surf = surface(S); p.hq = p.sq ? S.map(q => ({ ...q, p: q.p.map(([x, y]) => [x, sh(y)]) })) : S; // (sq: heights as drawn, for the hull and the turret, where the fittings are given in the real ones)
   const ys = p.hq.flatMap(q => q.p.map(v => v[1])); p.yb = Math.min(...ys); p.yt = Math.max(...ys); p.W = p.w; p.E = p.w / 2 + 0.04 + (wheel ? p.run.tw : p.gear.tw);
   if (wheel && p.run.ax) { p.run = { kit: 'none', fender: 'none', ...p.run, az: p.run.ax.map(a => Math.round(Z(a) / p.L * 1e4) / 1e4) }; delete p.run.ax; } const run = wheel ? p.run : gearOf(p, p.gear);
