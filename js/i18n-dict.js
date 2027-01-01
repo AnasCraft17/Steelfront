@@ -2091,4 +2091,5 @@ export const DICT = [
   ["Rak amunisi meledak", "Ammo rack exploded", "Боеукладка взорвалась"],
   ["Rak amunisi meriam tambahan # meledak", "Ammo rack of extra gun # exploded", "Боеукладка доп. орудия # взорвалась"],
   ["Rak amunisi meriam tambahan # mengenai badan kendaraan: naikkan atau geser ke depan.", "The ammo rack of extra gun # touches the vehicle: raise it or move it forward.", "Боеукладка доп. орудия # задевает машину: поднимите или сдвиньте вперёд."],
+  ["Rak di dalam habis: roket dimuat dengan derek dari luar", "Racks inside are empty: loading a rocket by crane from outside", "Стеллажи внутри пусты: ракету грузят краном снаружи"],
 ];

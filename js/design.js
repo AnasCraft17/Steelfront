@@ -54,7 +54,7 @@ export const GUNS = {
   k40_128: { name: '128 mm K 40 (L/61)', short: 'K 40', cal: 128, L: 61, Lmin: 55, Lmax: 66, v: [880, 700, 880], ap: 255, heatP: 0.5, heP: 1.4, mass: 4.4, reload: 16, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'Meriam Sturer Emil, turunan meriam antipesawat 128 mm.' },
   sig33: { name: '150 mm sIG 33 (L/11)', short: 'sIG 33', cal: 150, L: 11.4, Lmin: 10, Lmax: 15, v: [240, 280, 240], ap: 60, heatP: 0.6, heP: 1.9, mass: 1.15, reload: 15, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'Meriam infanteri berat 15 cm di Grille: peluru HE 38 kg, laras pendek, lintasan melengkung.' },
   stuh43: { name: '150 mm StuH 43 (L/12)', short: 'StuH 43', cal: 150, L: 12, Lmin: 10, Lmax: 15, v: [240, 280, 240], ap: 60, heatP: 0.6, heP: 1.9, mass: 1.1, reload: 14, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'Howitzer serbu Brummbär: peluru HE 38 kg.' },
-  rw61: { name: '380 mm RW 61 (L/5,4)', short: 'RW 61', cal: 380, L: 5.4, Lmin: 5.4, Lmax: 5.4, v: [250, 250, 250], ap: 150, heatP: 1, heP: 5.2, mass: 3.6, reload: 28, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'Mortir roket Sturmtiger: roket 345 kg. Ledakan sangat besar, isi ulang sangat lama.' },
+  rw61: { name: '380 mm RW 61 (L/5,4)', short: 'RW 61', cal: 380, L: 5.4, Lmin: 5.4, Lmax: 5.4, v: [250, 250, 250], ap: 280, heatP: 1.6, heP: 5.2, hePen: 8, mass: 3.6, reload: 28, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'Mortir roket Sturmtiger: roket 345 kg. Ledakan sangat besar, isi ulang sangat lama.' },
   kwk40: { name: '75 mm KwK 40 (L/48)', short: 'KwK 40', cal: 75, L: 48, Lmin: 43, Lmax: 70, v: [750, 450, 550], ap: 135, heatP: 0.16, heP: 0.42, mass: 0.7, reload: 4.5, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'Laras 3,6 m (L/48), APCBC Pzgr. 39: 750 m/s (Panzer IV akhir).' },
   m4_105: { name: '105 mm M4 (howitzer L/24,5)', short: 'M4 105', cal: 105, L: 24.5, Lmin: 20, Lmax: 30, v: [472, 381, 472], ap: 60, heatP: 0.4, heP: 0.85, mass: 0.75, reload: 7, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'Howitzer 105 mm di turret Sherman (M4A3 105): HE berat untuk membantu infanteri, HEAT M67 untuk tank.' },
   m1_76: { name: '76 mm M1 (L/52)', short: 'M1 76', cal: 76.2, L: 52, Lmin: 45, Lmax: 60, v: [792, 450, 820], ap: 125, heatP: 0.16, heP: 0.4, mass: 0.55, reload: 4.5, evac: 'none', evacPos: 0.5, sleeve: false, mrs: false, era: 'ww2', note: 'APC M62: 792 m/s (Sherman 76).' },
@@ -178,7 +178,7 @@ export function gunStats(d) {
   const base = { APFSDS: 1650, HEAT: 1140, HE: 900, SMOKE: 420 };
   const vMul = {}; for (const k in v) vMul[k] = v[k] / base[k];
   // long-rod penetration ~ v^1.43 at the same calibre; shaped charge and HE do not depend on velocity
-  const penMul = { APFSDS: g.keP * Math.pow(v.APFSDS / g.v[0], 1.43) * Math.pow(g.v[0] / 1650, 1.43), HEAT: g.heatP, HE: g.heP, SMOKE: 1 };
+  const penMul = { APFSDS: g.keP * Math.pow(v.APFSDS / g.v[0], 1.43) * Math.pow(g.v[0] / 1650, 1.43), HEAT: g.heatP, HE: g.hePen || g.heP, SMOKE: 1 };
   const brake = d.brake === 'baffle' ? 0.7 : d.brake === 'multi' ? 0.62 : 1;
   const recoil = g.rocket ? 0 : Math.pow(g.cal / 120, 3) * Math.pow(v.APFSDS / 1650, 2) * brake;
   const mass = g.mass * (0.55 + 0.45 * lr) + (d.brake !== 'none' ? 0.12 : 0) + (d.sleeve ? 0.05 : 0);

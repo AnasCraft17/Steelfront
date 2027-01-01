@@ -3,6 +3,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 229, title: "Grille Ausf. H, T28, dan palka besar Sturmtiger", items: [
+    "Dua kendaraan baru di tech tree: Grille Ausf. H (Jerman) dengan meriam 150 mm, dan T28 (Amerika), penghancur tank berlapis baja sangat tebal.",
+    "Sturmtiger memakai enam roket di rak dalam dulu dengan palka tertutup, juga sambil jalan. Setelah rak benar-benar kosong, barulah derek mengambil roket dari luar.",
+    "Roket Sturmtiger diangkat mendatar dan masuk mendatar lewat palka atap baru sepanjang 154 cm.",
+    "Kru Sturmtiger keluar masuk palka dengan gerakan lebih nyata dan tidak lagi saling bertabrakan atau menembus baja. Celah di atas track sudah ditutup.",
+    "Daya tembus roket Sturmtiger naik: AP 280 mm, HEAT 960 mm.",
+  ] },
   { id: 228, title: "Meriam tambahan di mode rakit tank", items: [
     "Di tab Meriam Anda bisa menambah sampai enam meriam lagi dan menaruhnya bebas: seret titiknya di model atau pakai slider, di turret maupun di badan, menghadap ke mana saja.",
     "Semua meriam ikut membidik dan menembak dengan tombol tembak, bersamaan atau bergantian. Bobot, rekoil, dan peluru tiap meriam ikut dihitung.",

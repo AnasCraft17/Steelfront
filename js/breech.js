@@ -1,7 +1,7 @@
 // Loading the gun, seen from outside: the spent case thrown out through a small ejection port in the turret, and the
 // open howitzer's breech, loading tray and rammer at work. The port is put on the turret by itself wherever its wall is
 // flat and free (findPort) and is as wide as the gun's calibre asks for; the case it throws is that calibre's too.
-import { poseST } from './stload.js';
+import { IN_RACK, poseST } from './stload.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { TILT } from './spg2.js';
@@ -354,7 +354,7 @@ function poseReload(t, f) {
 }
 // the howitzer's crew loads at a low angle; the gun is raised again behind the charge
 export const loadElev = t => t.hbr && !t.hbr.D && t.M.howitzer && t.loading && t.rlF > 0.02 && t.rlF < 0.77 ? (t.M.hbr.karl ? 0 : 8 * D2R) : null;
-export const startCycle = t => { t.rl = { t: 0, out: false }; t.rlF = 0; };
+export const startCycle = t => { t.rl = { t: 0, out: false }; t.rlF = 0; if (t.puppet && t.st) t.fromHull = (t.shotN = (t.shotN || 0) + 1) >= IN_RACK; };
 const _p = new THREE.Vector3(), _n = new THREE.Vector3(), _q = new THREE.Quaternion();
 export function updateReload(t, dt) {
   if (!t.portFlap && !t.hbr && !t.st) return; if (!t.alive) { if (t.st && t.rlF < 1) { t.rlF = 1; poseST(t, 1, dt); } return; }

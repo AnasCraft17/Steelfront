@@ -11,7 +11,7 @@ import { bendStep, setupCrewGear, setupEmplace, emplaceHeight, emplacePose, empl
 import { S as CFG } from './config.js';
 import { setupLift, stepLift, riseOf, muMul, rrMul, turnMul } from './liftwheels.js';
 import { shotOf } from './rounds.js';
-import { holdST, setupST, soundST } from './stload.js';
+import { holdST, IN_RACK, setupST, soundST, stowST } from './stload.js';
 import { crewStep, freshCrew, backAtPost, manned, loadFactor, turretFactor, driveFactor } from './relief.js';
 import { setStock } from './m1.js';
 import { addPort, setupReload, startCycle, updateReload, loadElev, layWheels } from './breech.js';
@@ -1002,7 +1002,7 @@ export class Tank {
     const L = this.M.noGun ? { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } : { ...(opts.load || { APFSDS: 30, HEAT: 14, HE: 10, SMOKE: 6 }) };
     if (this.M.mis) { L.HEAT = this.M.mis.n; L.APFSDS = L.HE = L.SMOKE = 0; } // (a missile carrier: nothing else)
     if (this.M.howitzer) { this.howitzerLoad(L); }
-    const rk = this.M.howitzer ? { ready: { APFSDS: 0, HEAT: 0, HE: this.hLoad.HE, SMOKE: this.hLoad.SMOKE }, hull: { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } } : splitRack(L, opts.rack); this.ammo = rk.ready; this.hullAmmo = rk.hull; this.mgAmmo = this.M.mis && this.M.mis.vert ? 0 : 2400; this.xferT = 0;
+    const rk = this.M.howitzer ? { ready: { APFSDS: 0, HEAT: 0, HE: this.hLoad.HE, SMOKE: this.hLoad.SMOKE }, hull: { APFSDS: 0, HEAT: 0, HE: 0, SMOKE: 0 } } : splitRack(L, opts.rack); if (this.st && this.st.play) stowST(rk); this.ammo = rk.ready; this.hullAmmo = rk.hull; this.mgAmmo = this.M.mis && this.M.mis.vert ? 0 : 2400; this.xferT = 0;
     this.fullLoad = {}; for (const k of AMMO_ORDER) this.fullLoad[k] = (rk.ready[k] || 0) + (rk.hull[k] || 0); // what the base fills it up to
     // bought equipment brought into this battle (player only)
     const X = opts.extra || {};
@@ -1768,17 +1768,18 @@ export class Tank {
     // selected type from the bustle; else the same type from the hull rack (slow); else any type
     const H = this.hullAmmo || {}; let a = this.selAmmo, hull = false;
     if (!this.ammo[a]) { if (H[a] > 0) hull = true; else { a = AMMO_ORDER.find(k => this.ammo[k] > 0); if (!a) { a = AMMO_ORDER.find(k => H[k] > 0); hull = !!a; } } }
+    if (hull && this.craned() && this.readyCount() > 0) { a = AMMO_ORDER.find(k => this.ammo[k] > 0); hull = false; } // (the crane only once the racks inside are quite empty)
     if (!a) { this.loaded = null; this.reloadT = 0; return; }
     this.loading = a; this.fromHull = hull; if (hull) H[a]--; else this.ammo[a]--;
     this.reloadT = this.reloadDuration(); this._loadK = loadFactor(this); this.reloadStage = 0; this.loaded = null;
-    if (hull && this.isPlayer) this.game.msg('Isi dari rak lambung (lambat)', 1.8);
+    if (hull && this.isPlayer) this.game.msg(this.craned() ? 'Rak di dalam habis: roket dimuat dengan derek dari luar' : 'Isi dari rak lambung (lambat)', this.craned() ? 3 : 1.8);
   }
   reloadDuration() {
     let t = this.reloadTime;
     t *= loadFactor(this); for (const m of this.M.helpers || []) if (this.modules[m.id].hp <= 0) t *= 1.35;
     if (this.modules.breech.hp < 50) t *= 1.5;
     if (this.M.rocket) t *= this.railN || 1; // reloadTime is one rocket's
-    if (this.fromHull) t *= 2.2; // loader reaches down into the hull rack
+    if (this.craned()) { if (!this.fromHull) t *= 0.7; } else if (this.fromHull) t *= 2.2; // loader reaches down into the hull rack
     return t;
   }
   manualReload() { // unload current round and load the selected type
@@ -1787,9 +1788,11 @@ export class Tank {
     const back = this.loaded || this.loading; if (back) this.stowRound(back);
     this.loaded = null; this.startReload();
   }
+  craned() { return !!(this.st && this.st.play); } // the Sturmtiger: its hull rounds are the rockets brought up outside, lifted in with the crane
+  rackMax() { return this.craned() ? IN_RACK : RACK_READY; }
   // put a round back: into the bustle if it has room (and is intact), else the hull rack
   stowRound(k) {
-    if (this.modules.ammoRack.hp > 0 && this.readyCount() < RACK_READY) this.ammo[k]++; else this.hullAmmo[k] = (this.hullAmmo[k] || 0) + 1;
+    if (this.modules.ammoRack.hp > 0 && this.readyCount() < this.rackMax()) this.ammo[k]++; else this.hullAmmo[k] = (this.hullAmmo[k] || 0) + 1;
   }
   readyCount() { return AMMO_ORDER.reduce((s, k) => s + (this.ammo[k] || 0), 0); }
   hullCount() { return AMMO_ORDER.reduce((s, k) => s + (this.hullAmmo[k] || 0), 0); }
@@ -1797,7 +1800,8 @@ export class Tank {
   // filled last and emptied first, so carrying fewer rounds leaves them empty
   rackFill(rack) {
     if (rack === 'ready' && this.M.rocket) return { n: this.rails, f: this.rails / this.M.rocket };
-    if (rack === 'ready') { const n = this.readyCount(); return { n, f: n / RACK_READY }; }
+    if (rack === 'ready') { const n = this.readyCount(); return { n, f: n / this.rackMax() }; }
+    if (this.craned()) return { n: 0, f: 0 }; // (they lie outside)
     const h = this.hullCount(), n = rack === 'hull1' ? Math.min(h, HULL_STAGE1) : Math.max(0, h - HULL_STAGE1);
     return { n, f: n / (rack === 'hull1' ? HULL_STAGE1 : RACK_HULL - HULL_STAGE1) };
   }
@@ -2007,7 +2011,7 @@ export class Tank {
       if (!wait) this.reloadT -= dt;
       const total = this.reloadDuration(), f = 1 - this.reloadT / total;
       if (this.M.rocket) { while (this.railF < this.railN && f * this.railN >= this.railF + 1 - 1e-6) { this.railF++; if (this.ammo.HE > 0) { this.ammo.HE--; this.rails++; } if (this.isPlayer) this.game.audio.sfx('metal_fall', null, { vol: 0.16, rate: 1.5, own: true }); } }
-      else if (this.st && this.st.play) soundST(this, f, wait);
+      else if (this.craned() && this.fromHull) soundST(this, f, wait);
       else if (this.isPlayer) {
         const Q = this.hbr ? this.hbr.D ? [0.03, 0.46, 0.78] : this.M.hbr.karl ? [0.03, 0.3, 0.8] : this.M.hbr.bz ? [0.05, 0.46, 0.58] : [0.04, 0.4, 0.78] : [0.15, 0.55, 0.92];
         if (this.reloadStage === 0 && f > Q[0]) { this.reloadStage = 1; this.game.audio.reload(0); }
@@ -2679,7 +2683,7 @@ export class Tank {
     // first-aid kit in progress
     if (this.healing > 0 && this.alive) { this.healing -= dt; if (this.healing <= 0) this.finishMed(); }
     // stationary and not shooting: the loader moves rounds from the hull rack up into the bustle (one per 5 s)
-    if (this.alive && this.hullAmmo && Math.abs(this.v) < 0.6 && this.modules.loader.hp > 0 && loadFactor(this) === 1 && this.modules.ammoRack.hp > 0 && this.reloadT <= 0 && this.readyCount() < RACK_READY && this.hullCount() > 0) {
+    if (this.alive && this.hullAmmo && !this.craned() && Math.abs(this.v) < 0.6 && this.modules.loader.hp > 0 && loadFactor(this) === 1 && this.modules.ammoRack.hp > 0 && this.reloadT <= 0 && this.readyCount() < RACK_READY && this.hullCount() > 0) {
       this.xferT += dt;
       if (this.xferT > 5) {
         this.xferT = 0; const H = this.hullAmmo, k = H[this.selAmmo] > 0 ? this.selAmmo : AMMO_ORDER.find(q => H[q] > 0);

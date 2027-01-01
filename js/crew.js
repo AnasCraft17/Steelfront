@@ -40,7 +40,7 @@ export function setRig(x, G) {
     ax('f1a' + s, 'f1a' + s, 'f1b' + s, palm); ax('f1b' + s, 'f1b' + s, 'f1t' + s, S.clone().negate().addScaledVector(palm, 0.12)); }
   RIG = { fin, bones: x.bones, J, inv: x.bones.map(b => new THREE.Matrix4().makeTranslation(-J[b].x, -J[b].y, -J[b].z)) };
 }
-export const crewReady = () => !!RIG;
+export const crewReady = () => !!RIG, restOf = n => RIG.J[n];
 
 // ---------------------------------------------------------------- poses. Hands: h = place of the wrist, p = where the elbow points, d = direction of
 // the hand, n = way the palm faces, for the left; the right hand's are mirrored. rel: the hands hang from the shoulders
@@ -81,7 +81,7 @@ export class Man {
     const J = RIG.J, w = this.W[n].copy(this.W[PAR[n]]); v0.copy(J[tip]).sub(J[n]).normalize().applyQuaternion(w); return w.premultiply(q0.setFromUnitVectors(v0, v1.copy(dir).normalize()));
   }
   spine(P) {
-    const W = this.W, J0 = RIG.J.root; this.P.root.set(J0.x + (P.hx || 0), J0.y, J0.z + (P.hz || 0)); W.root.identity(); let q = W.spA.identity(); spin(q, X, P.lean / 2); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spA'); q = W.spB.copy(W.spA); spin(q, X, P.lean / 2); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spB');
+    const W = this.W, J0 = RIG.J.root; this.P.root.set(J0.x + (P.hx || 0), J0.y, J0.z + (P.hz || 0)); W.root.identity(); if (P.pel) spin(W.root, X, P.pel); /* (on all fours the pelvis lies with the back) */ const ln = (P.lean - (P.pel || 0)) / 2; let q = W.spA.copy(W.root); spin(q, X, ln); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spA'); q = W.spB.copy(W.spA); spin(q, X, ln); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spB');
   }
   // how far he is shifted up (seat) or down (bent legs): what set() adds after the arms
   drop(P) {
@@ -116,7 +116,7 @@ export class Man {
       v2.set(pl[0] * m, pl[1], pl[2]); v2.addScaledVector(T, -v2.dot(T)).normalize().multiplyScalar(y).addScaledVector(T, x); this.turnTo(u, f, v2); this.joint(f); v2.copy(T).multiplyScalar(d).add(o).sub(S[f]); this.turnTo(f, h, v2); this.joint(h);
       const dd = P['d' + c], nn = P['n' + c], w = this.turnTo(h, 'fin' + s, v2.set(dd[0] * m, dd[1], dd[2])); v2.normalize(); v3.copy(J['side' + s]).sub(J[h]).applyQuaternion(w); const n0 = v0.crossVectors(v2, v3).multiplyScalar(m); n0.addScaledVector(v2, -n0.dot(v2)); const n1 = v1.set(nn[0] * m, nn[1], nn[2]); n1.addScaledVector(v2, -n1.dot(v2)); w.premultiply(q0.setFromAxisAngle(v2, Math.atan2(v3.crossVectors(n0, n1).dot(v2), n0.dot(n1))));
       this.hands[i].copy(J['fin' + s]).sub(J[h]).applyQuaternion(w).add(S[h]); }
-    const dy = this.dy = F ? dy0 : (this.seat ? 0.115 - J.root.y : J['ft.L'].y - low) + P.dy; B.root.position.set(J.root.x + (P.hx || 0), J.root.y + dy, J.root.z + (P.hz || 0)); this.hands[0].y += dy; this.hands[1].y += dy;
+    const dy = this.dy = F ? dy0 : (this.seat ? 0.115 - J.root.y : J['ft.L'].y - low) + P.dy; B.root.position.set(J.root.x + (P.hx || 0), J.root.y + dy, J.root.z + (P.hz || 0)); B.root.quaternion.copy(W.root); this.hands[0].y += dy; this.hands[1].y += dy;
     for (const n of RIG.bones) { const p = PAR[n]; if (p && !(n[0] === 'f' && n[2] !== '.')) B[n].quaternion.copy(q1.copy(W[p]).invert()).multiply(W[n]); }
     for (const [n, a] of RIG.fin) B[n].quaternion.setFromAxisAngle(a, P[n[4] === 'R' ? 'gR' : 'gL'][n[1] === '1' ? (n[2] === 'a' ? 2 : 3) : n[2] === 'a' ? 0 : 1] * D2R);
   }
