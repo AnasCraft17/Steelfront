@@ -2,7 +2,7 @@
 // looks the same for every player.
 // 28 cm DKM 44: the barrel is laid level and the breech's door swung open; a gantry on the girders lifts a shell out of its cup on the gangway, runs back
 // with it, tips it level and lets it down into the trough; the chain rammer pushes it home; then the charge the same way; door shut, barrel up again.
-// Scud-B: the empty cradle is laid down, a loader lorry drives up beside it, its two arms lift the new missile over and lay it in the cradle, it drives on.
+// Scud-B: the empty cradle is laid down, a loader lorry drives up beside it, its two cranes carry the new missile over under their jibs and lay it in the cradle, it drives on.
 import * as THREE from 'three';
 import { DK, TZM } from './loadkit.js';
 const K = 1 / 0.92, V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = v => Math.min(1, Math.max(0, v)), sm = (f, a, b) => { const u = clamp((f - a) / (b - a)); return u * u * (3 - 2 * u); }, mix = (a, b, u) => a + (b - a) * u;
@@ -42,12 +42,12 @@ function poseDK(t, b, f) {
 export function cupRound(t, m) { const b = t.bl; if (!b || b.kind !== 'dkm44') return 0; const f = b.f; if (f >= 1 || b.side !== m) return b.cups[m > 0 ? 0 : 1].sh.visible ? 0 : null; if (f < 0.215) return Math.max(0, roundsAt(f, m)[0].p.y - YS); return f > DKL.refill[1] + 0.01 ? 0 : null; }
 
 // ---- Scud-B
-export const SCL = { come: [0.07, 0.26], jaw0: [0.27, 0.295], lift: [0.3, 0.37], over: [0.37, 0.47], down: [0.475, 0.535], laid: 0.54, jaw1: [0.545, 0.57], back: [0.575, 0.65], go: [0.655, 0.82], up: 0.82, lie: 0.13 };
+export const SCL = { come: [0.07, 0.26], jaw0: [0.27, 0.295], lift: [0.3, 0.37], over: [0.37, 0.47], down: [0.475, 0.535], laid: 0.54, jaw1: [0.545, 0.57], back: [0.575, 0.65], mast: [0.2, 0.27], low: [0.625, 0.675], go: [0.67, 0.83], up: 0.83, lie: 0.13 };
 const X0 = 3.75, MID = 5.45, FAR = 48; // the lorry's distance from the launcher's middle; the missile's middle from its tail; how far off it appears and is gone
 function setupScud(t, mk) {
   const b = { kind: 'scud', on: false, wheels: [], arms: [] }, N = new THREE.Group(); b.g = N; const g = (n, par = N, ...p) => { const q = new THREE.Group(); q.position.set(...(p.length ? p : [0, 0, 0])).multiplyScalar(K); par.add(q); mk('ld_' + n, q); return q; };
   g('trk'); for (const z of TZM.wheels) for (const s of [1, -1]) { const p = new THREE.Group(); p.position.set(s * TZM.wx, TZM.wy, z).multiplyScalar(K); N.add(p); b.wheels.push(g('tw', p)); }
-  for (const z of TZM.arm) { const a = { z, a1: g('a1', N, TZM.px, TZM.py, z), r1: g('r1', N, TZM.rx, TZM.ry, z + 0.02), r2: g('r2'), hk: g('hk') }; a.a2 = g('a2', a.a1); a.a3 = g('a3', a.a1); a.jaws = [0, 1].map(i => { const h = new THREE.Group(); h.position.set((i ? -1 : 1) * TZM.jaw[0], -TZM.chain - 0.44 + TZM.jaw[1], 0).multiplyScalar(K); h.rotation.y = i * Math.PI; a.hk.add(h); return g('hj', h); }); b.arms.push(a); }
+  for (const z of TZM.arm) { const a = { z, hk: g('hk') }; for (const n of ['m2', 'j1', 'j2', 'j3', 'tl', 'cb']) a[n] = g(n); a.jaws = [0, 1].map(i => { const h = new THREE.Group(); h.position.set((i ? -1 : 1) * TZM.jaw[0], -TZM.chain - 0.44 + TZM.jaw[1], 0).multiplyScalar(K); h.rotation.y = i * Math.PI; a.hk.add(h); return g('hj', h); }); b.arms.push(a); }
   // the missile on the lorry: the launcher's own, about its middle
   const R = t.rocketMesh; b.rk = new THREE.Group(); b.m = new THREE.Mesh(R.geometry, R.material); b.m.castShadow = true; b.m.matrixAutoUpdate = false; b.m.userData.extra = true; b.rk.add(b.m); N.add(b.rk); b.C = null; N.traverse(o => { o.frustumCulled = false; }); return b;
 }
@@ -66,10 +66,11 @@ function poseScud(t, b, f) {
   const G = M2.copy(N.matrix).invert().multiply(L), e = V().setFromMatrixPosition(G).divideScalar(K), qe = new THREE.Quaternion().setFromRotationMatrix(G), go = sm(f, ...SCL.over), top = Math.max(TZM.y, e.y) + 1.0, up = sm(f, ...SCL.lift), dn = sm(f, ...SCL.down), bk = sm(f, ...SCL.back), p = V(mix(0, e.x, go), f < SCL.over[1] ? mix(TZM.y, top, up) : mix(top, e.y, dn), mix(0, e.z, go)); void E;
   b.rk.visible = f < SCL.laid; b.rk.position.copy(p).multiplyScalar(K); b.rk.quaternion.identity().slerp(qe, go);
   const jaw = 1 - sm(f, ...SCL.jaw0) + sm(f, ...SCL.jaw1), ax = V(0, 0, 1).applyQuaternion(b.rk.quaternion);
-  for (const a of b.arms) { const c = f < SCL.laid ? p.clone().addScaledVector(ax, a.z) : e.clone().addScaledVector(V(0, 0, 1).applyQuaternion(qe), a.z); // (over the missile's middle line)
-    if (f >= SCL.laid) { const k = sm(f, SCL.jaw1[1], SCL.jaw1[1] + 0.03); c.y = mix(c.y, top + 0.2, k) - Math.max(0, bk - 0.55) / 0.45 * (top + 0.2 - TZM.y - 0.3); c.x = mix(c.x, 0, bk); } c.z = a.z;
-    const H = V(c.x, c.y + TZM.chain + 0.44, a.z), dx = H.x - TZM.px, dy = H.y - TZM.py, l = Math.hypot(dx, dy), th = Math.atan2(-dx, dy); a.a1.rotation.z = th; a.a2.position.y = Math.max(0.03, (l - TZM.L) / 2) * K; a.a3.position.y = (l - TZM.L) * K; a.hk.position.copy(H).multiplyScalar(K);
-    a.jaws.forEach(j => { j.rotation.z = jaw * 1.1; }); const r0 = V(TZM.rx, TZM.ry, a.z + 0.02), r1 = V(0.12, 0.85, 0.02).applyAxisAngle(V(0, 0, 1), th).add(V(TZM.px, TZM.py, a.z)), rz = Math.atan2(-(r1.x - r0.x), r1.y - r0.y); a.r1.rotation.z = a.r2.rotation.z = rz; a.r2.position.copy(r1).multiplyScalar(K); }
+  // the cranes: masts up, the trolley always straight above the missile, the jib slid out just past it. The missile hangs under the jib all the way
+  const J = mix(TZM.park, top + 1.15 + TZM.hang, sm(f, ...SCL.mast) * (1 - sm(f, ...SCL.low))), qa = V(0, 0, 1).applyQuaternion(qe);
+  for (const a of b.arms) { const c = f < SCL.laid ? p.clone().addScaledVector(ax, a.z) : e.clone().addScaledVector(qa, a.z); if (f >= SCL.laid) { c.y = mix(c.y, top, sm(f, SCL.jaw1[1], SCL.jaw1[1] + 0.03)); c.x = mix(c.x, 0, bk); }
+    const hy = Math.min(c.y + 0.94, J - TZM.hang), x0 = TZM.mx - TZM.back, out = Math.max(0, c.x + 0.2 - x0 - TZM.S), at = (o, x, y) => o.position.set(x, y, a.z).multiplyScalar(K);
+    at(a.m2, TZM.mx, J); at(a.j1, TZM.mx, J); at(a.j2, x0 + 0.03 + out / 2, J); at(a.j3, x0 + 0.03 + out, J); at(a.tl, c.x, J); at(a.cb, c.x, J - 0.2); a.cb.scale.y = J - 0.2 - hy; at(a.hk, c.x, hy); a.jaws.forEach(q => { q.rotation.z = jaw * 1.1; }); }
 }
 export function setupBig(t, model, mk) { t.bl = null; const k = t.M.bload; if (!k || !model.parts['ld_' + (k === 'scud' ? 'trk' : 'gb')]) return; t.bl = k === 'scud' ? setupScud(t, mk) : setupDK(t, mk); poseBig(t, 1); }
 export function poseBig(t, f) { const b = t.bl; if (!b) return; if (t.sp && t.deploy < 1) f = 1; if (b.kind === 'scud') poseScud(t, b, f); else poseDK(t, b, f); }

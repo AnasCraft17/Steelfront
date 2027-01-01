@@ -7,7 +7,7 @@ export const CHANGES = [
     "Awak DKM 44 tidak lagi berdiri menembus meriam. Keempatnya sekarang bekerja di dua bordes samping.",
     "Radius ledakan diperbesar: DKM 44 sekitar 40 persen lebih luas. Ledakan Scud-B kini merusak tank di sekitarnya (sebelumnya tidak) dan menjadi yang terbesar di game.",
     "Isi ulang DKM 44: laras diratakan, derek mengangkat peluru dan isian, lalu pendorong rantai memasukkannya ke laras.",
-    "Isi ulang Scud-B: truk pemuat datang, dua lengannya memindahkan rudal baru, lalu rudal ditegakkan lagi. Tetap diam sampai selesai.",
+    "Isi ulang Scud-B: truk pemuat datang, dua dereknya mengangkat rudal baru ke peluncur, lalu rudal ditegakkan lagi. Tetap diam sampai selesai.",
     "Dua kendaraan baru di baterai Bereg: pos komando (menandai musuh untuk tim saat diam) dan MOBD (isi amunisi dan perbaikan untuk tim saat kakinya turun).",
   ] },
   { id: 235, title: "Delapan mobil technical", items: [
