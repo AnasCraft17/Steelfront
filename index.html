@@ -215,7 +215,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 <div id="scrPlay" class="screen hidden">
   <button class="back" data-go="scrMain">← Kembali</button>
   <h2>Pilih mode</h2>
-  <p class="sub">Pilih peta, cuaca dan waktu di bawah. Latihan dan Kampanye selalu memakai Lembah sungai.</p>
+  <p class="sub">Pilih peta, cuaca dan waktu di bawah. Tutorial, Latihan dan Kampanye selalu memakai Lembah sungai.</p>
   <div class="grid2" id="modeCards"></div>
   <div class="card" style="max-width:900px;margin-top:10px">
     <div class="row"><label for="selMap">Peta</label><select id="selMap"></select></div>
@@ -568,6 +568,13 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 .cons.alert{border-color:#ff6a3d;animation:pulse .8s infinite alternate}
 @keyframes pulse{to{box-shadow:inset 0 0 0 100px rgba(255,106,61,.4)}}
 #qchat{position:absolute;right:calc(var(--si-r) + calc(14*var(--u)));top:calc(var(--si-t) + calc(252*var(--u)));width:calc(250*var(--u));display:grid;grid-template-columns:1fr 1fr;gap:calc(6*var(--u));padding:calc(8*var(--u));box-sizing:border-box;background:rgba(10,12,10,.86);border:1px solid #6d7766;border-radius:calc(6*var(--u));z-index:3}#qchat.hidden{display:none}
+#tutBox{position:absolute;left:calc(50% - 52*var(--u));top:calc(var(--si-t) + 62*var(--u));transform:translateX(-50%);width:max(290px,calc(520*var(--u)));box-sizing:border-box;padding:calc(8*var(--u)) calc(14*var(--u)) calc(11*var(--u));background:rgba(10,13,10,.84);border-left:3px solid var(--ha);border-radius:4px;color:var(--hi);pointer-events:none;transition:border-color .2s,background .2s}
+#tutBox.ok{border-color:#8fd04a;background:rgba(24,48,18,.88)}#tutBox.hidden{display:none}#tutBox .tutH{display:flex;align-items:center;gap:8px}#tutBox .tutH b{flex:1;color:var(--ha);font-size:max(12px,calc(16*var(--u)))}#tutBox.ok .tutH b::after{content:" ✓";color:#b9f27a}
+#tutBox button{pointer-events:auto;min-height:32px;padding:0 12px;border:1px solid rgba(233,236,226,.38);border-radius:4px;background:var(--btn);color:var(--hi);font:600 max(12px,calc(15*var(--u)))/1 var(--hf);touch-action:manipulation}
+#tutBox p{margin:calc(5*var(--u)) 0 calc(7*var(--u));font-size:max(14px,calc(20*var(--u)));line-height:1.2}#tutBox .tutP{height:4px;background:rgba(255,255,255,.18)}#tutBox .tutP i{display:block;height:100%;width:0;background:var(--ha)}#tutBox.ok .tutP i{background:#8fd04a}
+#tutMark{position:fixed;transform:translate(-50%,-100%);color:#ffcf5a;font-size:30px;line-height:1;text-shadow:0 0 4px #000,0 0 9px #000;pointer-events:none}#tutMark.hidden{display:none}
+.tutHi{animation:tutHi .7s infinite alternate!important;border-radius:calc(6*var(--u))}#touch .tb.tutHi,#joyBase.tutHi{border-radius:50%}@keyframes tutHi{from{box-shadow:0 0 0 2px #ffcf5a,0 0 6px #ffcf5a}to{box-shadow:0 0 0 6px #ffcf5a,0 0 26px #ffcf5a}}
+.tut #tbMode,.tut #tbObj{display:none}.tut #msg{top:calc(var(--si-t) + 345*var(--u))}.tut #hitlog{top:calc(var(--si-t) + max(190px,216*var(--u)))}
 #qchat button{height:max(30px,calc(46*var(--u)));font-size:max(11px,calc(15*var(--u)))}
 </style>
 <div id="hud" class="hidden">

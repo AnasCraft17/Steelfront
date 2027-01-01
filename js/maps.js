@@ -12,7 +12,7 @@ const known = id => MAPS.some(m => m.id === id) ? id : MAPS[0].id;
 // everybody starts on the main map once after it became the main one; what the player chooses from then on is kept
 const read = () => { try { if (globalThis.__sfMap) return globalThis.__sfMap; if (!localStorage.getItem(MAIN)) { localStorage.setItem(MAIN, MAPS[0].id); if (!sessionStorage.getItem(GO)) localStorage.removeItem(KEY); } return localStorage.getItem(KEY); } catch (e) { return null; } };
 export const MAP_ID = known(read());
-export const ownMap = mode => mode === 'campaign' || mode === 'training' ? 'lembah' : null; // modes laid out for one map
+export const ownMap = mode => mode === 'campaign' || mode === 'training' || mode === 'tutor' ? 'lembah' : null; // modes laid out for one map
 export const hasMap = id => MAPS.some(m => m.id === id);
 let want = MAP_ID;
 export const wanted = () => want;

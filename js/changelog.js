@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 223, title: "Tutorial untuk pemain baru", items: [
+    "Tutorial di daftar mode: sebelas langkah singkat untuk belajar mengemudi, membidik, menembak, ganti peluru, memperbaiki rantai dan memadamkan api.",
+    "Tombol yang harus ditekan menyala dan sasaran diberi tanda. Setiap langkah bisa dilewati.",
+    "Pemain baru ditawari tutorial sekali, saat pertama kali membuka Main.",
+  ] },
   { id: 222, title: "A-222 Bereg, meriam penjaga pantai", items: [
     "A-222 Bereg: truk meriam delapan roda Uni Soviet, hampir 44 ton dengan panjang sekitar 12 m. Bentuknya mengikuti blueprint, lengkap dengan kabin di kiri dan rumah pembangkit listrik.",
     "Meriam 130 mm diisi otomatis: siap menembak lagi dalam 6 detik. Peluru HE dan asap, bisa ditembakkan lurus atau melengkung sampai 50 derajat.",

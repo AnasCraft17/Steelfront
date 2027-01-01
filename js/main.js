@@ -84,6 +84,7 @@ import { forgetModel, builderModel, sanitizeBP, newBlueprint, addCount, rkTiers,
 import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
 import { redeem } from './redeem.js';
+import { Tutor, offer, offerTutor } from './tutor.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
 import { ContactShadows } from './contact.js';
 const engOf = t => t.M.design && t.M.design.bp ? t.M.design.bp.eng : 'mb873'; // whose sound its engine makes
@@ -106,6 +107,7 @@ const MISSIONS = [
     player: [470, 120, -Math.PI / 2], enemies: [[60, 60, Math.PI / 2, 1], [-40, 90, Math.PI / 2, 0], [80, -70, Math.PI / 2, 1], [-90, -40, Math.PI / 2, 0], [20, -150, 0, 0]] },
 ];
 const MODES = [
+  { id: 'tutor', name: 'Tutorial', desc: 'Belajar mengemudi, membidik, menembak dan memperbaiki tank, langkah demi langkah. Sekitar 3 menit.' },
   { id: 'training', name: 'Latihan', desc: 'Lapangan tembak dengan target statis di 150, 300, 500 dan 800 m. Amunisi tak terbatas.' },
   { id: 'free', name: 'Jelajah bebas', desc: 'Tanpa musuh. Kendarai ke mana saja, uji fisika dan hancurkan lingkungan.' },
   { id: 'combat', name: 'Misi tempur', desc: 'Pertempuran cepat: empat tank musuh menyerang dari arah acak.' },
@@ -324,7 +326,7 @@ class Game {
   }
   // ---------------------------------------------------------------- UI
   initUI() {
-    document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { this.audio.resume(); this.audio.click(); const t = b.dataset.go; if (t === 'garage') this.openGarage(); else this.showScreen(t); }));
+    document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { this.audio.resume(); this.audio.click(); const t = b.dataset.go; if (t === 'garage') this.openGarage(); else this.showScreen(t); if (t === 'scrPlay' && offer()) offerTutor(this); }));
     $('modeCards').innerHTML = MODES.filter(m => !m.hidden).map(m => `<button class="card mbtn" style="flex-direction:column;align-items:flex-start;gap:4px;min-height:96px" data-mode="${m.id}"><span style="font-size:22px">${m.name}</span><small>${m.desc}</small></button>`).join('');
     $('modeCards').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { this.audio.resume(); this.launch(b.dataset.mode); });
     // settings
@@ -702,15 +704,16 @@ class Game {
   }
   // ---------------------------------------------------------------- modes
   // what to start again: 10 vs 10 is PvP with every place filled
-  get modeKey() { return this.b10 && !this.b10.client ? 'b10' : this.mode; }
+  get modeKey() { return this.b10 && !this.b10.client ? 'b10' : this.tutor ? 'tutor' : this.mode; }
   startMode(mode, missionIdx = 0) {
     if (this.hitCam) this.hitCam.hide();
+    this.endTutor(); const tut = mode === 'tutor'; if (tut) mode = 'training'; // (the tutorial runs on the training ground)
     const ten = mode === 'b10'; if (ten) mode = 'pvp'; if (this.b10) { this.b10.hide(); this.b10 = null; }
     this.audio.resume(); this.audio.bgm('battle');
     if (this.test) { this.test.dispose(); this.test = null; }
     this.mode = mode; this.missionIdx = missionIdx;
     this.diff = +$('selDiff').value;
-    let hour = +$('selTime').value, weather = $('selWeather').value; this.cycle = $('chkCycle').checked;
+    let hour = +$('selTime').value, weather = $('selWeather').value; this.cycle = $('chkCycle').checked; if (tut) { hour = 10; weather = 'clear'; this.cycle = false; }
     if (mode === 'campaign') { missionIdx = Math.min(missionIdx, MISSIONS.length - 1); this.missionIdx = missionIdx; const M = MISSIONS[missionIdx]; hour = M.time; weather = M.weather;
       if (!this.briefed) { this.briefed = true; $('briefTitle').textContent = `Misi ${missionIdx + 1}: ${M.name}`; $('briefText').textContent = M.text; $('briefGo').onclick = () => this.launch('campaign', missionIdx); this.showScreen('scrBrief'); return; }
     }
@@ -735,12 +738,12 @@ class Game {
     else if (!CI && mode !== 'pvp') { const p = this.spawnSpot(ps[0], ps[1]); ps = [p.x, p.z, ps[2]]; } // clear of water, slopes and buildings
     this.home = { x: ps[0], z: ps[1], yaw: ps[2] }; this.parked = {}; // parked: vehicles left at the base (switchTo)
     this.homes = null; this.supOn = false; // the base of the modes without teams: where the player started
-    const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: this.playerModel(mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: this.takeExtra(), name: CFG.profile.name });
-    P.manual = CFG.gearMode === 'manual'; this.player = P; this.stress = 0; this.audio.mood = 'c'; this.crewVoice('ready', 1200);
+    const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: tut ? 'b' : this.playerModel(mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, extra: tut ? (this.extra = {}) : this.takeExtra(), name: CFG.profile.name });
+    P.manual = CFG.gearMode === 'manual' && !tut; this.player = P; this.stress = 0; this.audio.mood = 'c'; this.crewVoice('ready', 1200);
     this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1; this.look = null; this.support.reset();
     if (mode === 'training') {
       this.targets = [[180, 512], [30, 528], [-170, 515], [-470, 525]].map(([x, z]) => this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }));
-      this.objective = () => `Target tersisa: ${this.tanks.filter(t => t.team === 1 && t.alive).length}/4 · amunisi tak terbatas`;
+      this.objective = () => `Target tersisa: ${this.tanks.filter(t => t.team === 1 && t.alive).length}/4 · amunisi tak terbatas`; if (tut) { this.tutor = new Tutor(this); this.objective = () => ''; }
     } else if (mode === 'free') this.objective = () => '';
     else if (mode === 'rescue') { this.rescue.begin(); this.objective = () => this.rescue ? this.rescue.text() : ''; }
     else if (mode === 'test' || mode === 'range') { this.test = new TestMode(this, mode === 'test' ? 'susp' : 'range'); this.test.start(); this.objective = () => mode === 'test' ? '' : 'Amunisi tak terbatas'; }
@@ -760,13 +763,13 @@ class Game {
       if (M.waves) { this.waveDefs = M.waves; this.wave = 0; this.waveT = 4; }
       this.objective = () => M.waves ? `Gelombang ${this.wave}/${M.waves.length} · musuh ${this.enemiesAlive()}` : `Musuh tersisa: ${this.enemiesAlive()}`;
     }
-    $('tbMode').textContent = (this.b10 ? '10 vs 10' : MODES.find(m => m.id === mode).name) + (mode === 'campaign' ? ' · ' + MISSIONS[missionIdx].name : '');
+    $('tbMode').textContent = tut ? '' : (this.b10 ? '10 vs 10' : MODES.find(m => m.id === mode).name) + (mode === 'campaign' ? ' · ' + MISSIONS[missionIdx].name : '');
     this.hideScreens(); $('hud').classList.remove('hidden'); $('ctl').classList.remove('hidden'); $('garageUI').classList.add('hidden');
     this.input.setTouchVisible(this.coarse); this.input.enabled = true;
     this.running = true; this.paused = false; this.inGarage = false;
     (this.warm || (this.warm = new Warm(this))).start(); if (this.roster) this.dropModels(this.roster); // everything that turns up during the battle is prepared now (see warm.js)
     if (this.hitCam) this.hitCam.warm(this.renderer); // pre-compile its shaders: no freeze on the first hit
-    if (mode === 'training') this.msg('Sight · Bidik · Tembak (jarak diukur otomatis)', 3);
+    if (mode === 'training' && !tut) this.msg('Sight · Bidik · Tembak (jarak diukur otomatis)', 3);
     // mode name: shown at the start, then fades out by itself
     const tb = $('tbMode'); tb.classList.remove('gone', 'hide'); clearTimeout(this._tbT); clearTimeout(this._tbT2);
     this._tbT = setTimeout(() => tb.classList.add('gone'), 4000); this._tbT2 = setTimeout(() => tb.classList.add('hide'), 5300);
@@ -930,7 +933,9 @@ class Game {
       if (this.mode === 'training') setTimeout(() => { const i = this.tanks.indexOf(t); if (i >= 0 && this.running && this.mode === 'training') { const x = t.pos.x, z = t.pos.z; t.dispose(); this.tanks.splice(i, 1); this.ais = this.ais.filter(a => a.t !== t); this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }); } }, 6000);
     }
   }
+  endTutor() { if (this.tutor) { this.tutor.dispose(); this.tutor = null; } }
   checkObjectives(dt) {
+    if (this.tutor) this.tutor.update(dt);
     if (this.ended || this.mode === 'coopc') return;
     if (this.b10) return;
     if (this.mode === 'pvp') { const S = this.pvpState; if (this.clock >= S.end) this.pvpEnd(S.score[0] > S.score[1] ? 0 : S.score[1] > S.score[0] ? 1 : -1); return; }
@@ -979,6 +984,7 @@ class Game {
     this.showScreen('scrEnd');
   }
   endGame() {
+    this.endTutor();
     if (this.b10) { this.b10.hide(); this.b10 = null; }
     this.leaveWorkshop();
     if (this.coop.active) { this.coop.stop(); this.clearTanks(); }
