@@ -62,7 +62,7 @@ export class HUD {
     if (P.xg && !P.g2 && !P.ln) { const q = readyX(P), w = P.xg.filter(s => !s.loaded).map(s => s.reloadT), l = q || !w.length ? 0 : Math.max(0, Math.min(...w)); cool(B.rkt, 'rkt', 'gun2', 'MERIAM TAMBAHAN', q + '/' + P.xg.length, l, l ? P.xg.find(s => !s.loaded && s.reloadT === l)?.dur || 1 : 1); n('rkt', P.xg.reduce((a, s) => a + s.ammo.APFSDS + s.ammo.HE + (s.loaded ? 1 : 0), 0)); on('rkt', q > 0); }
     if (P.g2) { const q = P.g2, k = q.loaded || q.loading; cool(B.rkt, 'rkt', 'gun2', P.M.gun2.name.toUpperCase(), (k === 'HE' ? 'HE ' : 'AP ') + '75', q.loaded ? 0 : Math.max(0, q.reloadT), q.dur || 1); n('rkt', q.ammo.APFSDS + q.ammo.HE + (q.loaded ? 1 : 0)); on('rkt', q.loaded && q.laid && P.modules.gun2.hp > 0); } else if (P.ln) { setIcon(B.rkt, P.ln.on ? 'stop' : 'rocket', P.ln.on ? 'STOP' : 'ROKET', P.ln.on ? 'Stop' : 'Roket'); n('rkt', P.ln.n + '+' + P.ln.res); on('rkt', P.ln.on); }
     show('sight', hw); if (hw) setIcon(B.sight, arty ? 'back' : 'arty', arty ? 'KEMBALI' : 'BIDIK DARI ATAS', arty ? 'Kembali' : 'Bidik peta');
-    setIcon(B.zoom, 'zoom', 'ZOOM', V === 'gunner' ? `Zoom ${g.zoom.toFixed(0)}×` : 'Zoom'); on('zoom', V === 'gunner'); show('lock', !arty && !P.M.noGun); on('lock', sup.lock);
+    setIcon(B.zoom, 'zoom', 'ZOOM', V === 'gunner' ? `Zoom ${g.zoom.toFixed(0)}×` : 'Zoom'); on('zoom', V === 'gunner'); show('unzoom', V === 'gunner' || V === 'commander'); show('lock', !arty && !P.M.noGun); on('lock', sup.lock);
     cool(B.art, 'art', 'strike', 'ARTILERI', 'Artileri'); cool(B.air, 'air', 'plane', 'SERANGAN UDARA', 'Udara'); cool(B.drone, 'drone', 'quad', 'DRONE PENGINTAI', 'Drone'); on('drone', sup.scoutT > 0);
     const team = !(g.terrain && g.terrain.zone); for (const k of ['chat', 'mark', 'help', 'art', 'air', 'drone']) show(k, team); cool(B.help, 'help', 'flag', 'MINTA BANTUAN', 'Bantuan');
     // driving and the row at the top
@@ -157,7 +157,10 @@ export class HUD {
     const rel = reliefIn(P), warn = [], add = (id, lbl) => { const m = M[id]; if (m && m.hp < 50) warn.push(`<span class="${m.hp <= 0 ? 'bad' : 'warn'}">${lbl}</span>`); };
     if (P.fire) warn.push('<span class="bad">API</span>'); if (P.drowned) warn.push('<span class="bad">AIR</span>'); if (P.waterT !== undefined && P.waterT < 20 && P.inWater > 1.2 && !P.drowned) warn.push(`<span class="bad">TENGGELAM ${Math.ceil(P.waterT)} s</span>`);
     if (rel) warn.push(`<span class="warn">KRU ${rel} dtk</span>`); add('trans', 'TRANSMISI'); add('turretDrive', 'TURRET'); add('optics', 'OPTIK');
-    const html = `<div class="ln"><b>${cond}</b><small>% kondisi</small></div><div class="cb${cond < 40 ? ' x' : cond < 75 ? ' d' : ''}"><i style="width:${cond}%"></i></div>` +
+    // short: speed and gear, and a warning only when something is wrong (the tank picture beside it shows the damage by colour)
+    const full = CFG_S.hudInfo === 'full'; if (this._teleF !== full) { this._teleF = full; this.tele.classList.toggle('mini', !full); }
+    const html = !full ? `<div class="ln sp"><b>${sp.toFixed(0)}</b><small>km/jam</small></div><div class="dim"><span>Gigi ${(P.gearNames || GEAR_NAMES)[P.gear]}${P.manual ? ' M' : ''}</span></div>` +
+      (P.engineOn ? '' : `<div class="ln">${P.startT > 0 ? '<span class="dim">menyalakan…</span>' : '<span class="bad">MESIN MATI</span>'}</div>`) + (warn.length ? `<div class="ln">${warn.slice(0, 2).join(' ')}</div>` : '') : `<div class="ln"><b>${cond}</b><small>% kondisi</small></div><div class="cb${cond < 40 ? ' x' : cond < 75 ? ' d' : ''}"><i style="width:${cond}%"></i></div>` +
       `<div class="mods">${mod('Meriam', low('barrel', 'breech'))}${mod('Mesin', low('engine'))}${mod('Rantai', low('trackL', 'trackR'))}${mod('Awak', low(...crew))}</div>` +
       `<div class="ln sp"><b>${sp.toFixed(0)}</b><small>km/jam</small></div><div class="dim"><span>Gigi ${(P.gearNames || GEAR_NAMES)[P.gear]}${P.manual ? ' M' : ''}</span> · <span>${eng}</span></div>` +
       `<div class="ln">${warn.slice(0, 2).join(' ') || `<span class="dim" title="Torsi mesin">${P.engineOn ? num(Math.round(P.engTorque)) + ' N·m' : '—'}</span>`}</div>`;

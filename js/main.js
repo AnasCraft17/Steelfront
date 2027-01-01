@@ -349,6 +349,7 @@ class Game {
     $('selGear').value = CFG.gearMode; $('selGear').onchange = e => { CFG.gearMode = e.target.value; save(); if (this.player) this.player.manual = CFG.gearMode === 'manual'; this.input.setGearButtons(CFG.gearMode === 'manual'); };
     for (const id of ['selLang', 'mainLang']) { const el = $(id); el.setAttribute('translate', 'no'); el.innerHTML = LANGS.map(([k, n]) => `<option value="${k}">${n}</option>`).join(''); el.value = CFG.lang; el.onchange = () => { setLang(el.value, true); $('selLang').value = $('mainLang').value = CFG.lang; this.showNotes && this.showNotes(); }; }
     $('selVoice').value = String(CFG.voice ?? 1); $('selVoice').onchange = e => { CFG.voice = +e.target.value; save(); this.audio.resume(); this.audio.voice('ack'); };
+    $('selInfo').value = CFG.hudInfo === 'full' ? 'full' : 'mini'; $('selInfo').onchange = e => { CFG.hudInfo = e.target.value; save(); };
     $('selReal').value = CFG.realistic === 1 ? '1' : '0'; $('selReal').onchange = e => { CFG.realistic = +e.target.value; if (CFG.realistic) CFG.cmdDir = 1; $('selCmdDir').value = '1'; save(); };
     $('selRadio').value = CFG.radio === 0 ? '0' : '1'; $('selRadio').onchange = e => { CFG.radio = +e.target.value; save(); this.audio.setRadio(CFG.radio !== 0); };
     $('selCmdDir').value = CFG.cmdDir === 0 ? '0' : '1'; $('selCmdDir').onchange = e => { CFG.cmdDir = +e.target.value; save(); };
@@ -1086,6 +1087,7 @@ class Game {
         case 'nitro': case 'fuel': case 'art': case 'air': case 'drone': case 'mark': case 'help': this.support.use(e); break; case 'chat': this.support.chatPanel(); break;
         case 'cruise1': this.support.setCruise(1); break; case 'cruise0': this.support.setCruise(0); break; case 'cruise2': this.support.setCruise(2); break;
         case 'zoom': if (this.view === 'arty') { this.artyH = this.artyH > 200 ? 130 : this.artyH > 100 ? 70 : 240; break; } if (this.view === 'gunner') { const n = aimSteps(P).find(z => z > this.zoom + 0.5); if (n) this.zoom = n; else this.setView('third'); } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.setView('gunner'); break; // third person, then every step of the sight, then back
+        case 'unzoom': if (this.view === 'gunner' || this.view === 'commander') this.setView('third'); break; // out of the sight at once
         case 'zoomIn': if (this.view === 'arty') { this.artyH = Math.max(60, this.artyH * 0.88); break; } if (this.view === 'gunner') this.zoom = Math.min(aimSteps(P).at(-1), this.zoom + 1); else this.camDist = Math.max(6, this.camDist - 1.2); break;
         case 'zoomOut': if (this.view === 'arty') { this.artyH = Math.min(260, this.artyH / 0.88); break; } if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(26, this.camDist + 1.2); break;
         case 'ammo': if (P.M.noGun) break; { const i = AMMO_ORDER.indexOf(P.selAmmo); for (let k = 1; k <= 4; k++) { const n = AMMO_ORDER[(i + k) % 4]; if (P.ammo[n] > 0) { P.selAmmo = n; break; } } this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); this.audio.click(); break; }

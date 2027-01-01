@@ -10,6 +10,7 @@ export const insets = () => { if (!probe) { probe = document.createElement('div'
 export const BUTTONS = [
   { id: 'fire', label: 'TEMBAK', big: true, sz: 138, p: [1189, 505], r: 1 },
   { id: 'zoom', label: 'ZOOM', icon: 'zoom', text: 'Zoom', sz: 72, p: [1187, 380], r: 1 },
+  { id: 'unzoom', label: 'TUTUP BIDIKAN', icon: 'unzoom', text: 'Tutup', sz: 62, p: [1240, 306], r: 1 }, // out of the sight at once, whatever the zoom (only shown in the sight)
   { id: 'lock', label: 'KUNCI TARGET', icon: 'lock', text: 'Kunci', sz: 72, p: [1098, 411], r: 1 },
   { id: 'mg', label: 'MG', icon: 'mg2', text: 'Senapan', hold: true, sz: 72, p: [1064, 501], r: 1 },
   { id: 'smk', label: 'ASAP', icon: 'cloud', text: 'Asap', sz: 72, p: [974, 526], r: 1 }, // smoke grenades (only shown with launchers)
@@ -31,14 +32,14 @@ export const BUTTONS = [
   { id: 'nitro', label: 'NITRO', icon: 'nitro', text: 'Nitro', sq: true, sz: 64, h: 58, p: [68, 329] },
   { id: 'hullLock', label: 'KUNCI BODI', icon: 'padlock', text: 'Kunci bodi', sq: true, sz: 64, h: 58, p: [140, 329] },
   { id: 'fire2', act: 'fire', label: 'TEMBAK (KIRI)', big: true, sz: 78, p: [275, 333] },
-  { id: 'cruise1', label: 'MAJU TERUS', icon: 'up', text: 'Maju', sq: true, sz: 66, h: 54, p: [275, 419] },
-  { id: 'cruise0', label: 'REM', icon: 'stop', text: 'Rem', sq: true, sz: 66, h: 54, p: [275, 479] },
-  { id: 'cruise2', label: 'MUNDUR TERUS', icon: 'down', text: 'Mundur', sq: true, sz: 66, h: 54, p: [275, 539] },
-  { id: 'gearUp', label: 'GIGI +', icon: 'gearUp', text: 'Gigi +', sq: true, sz: 60, h: 54, p: [342, 419] },
-  { id: 'gearDown', label: 'GIGI −', icon: 'gearDown', text: 'Gigi −', sq: true, sz: 60, h: 54, p: [342, 479] },
+  { id: 'cruise1', label: 'MAJU TERUS', icon: 'up', text: 'Maju', sq: true, sz: 52, h: 46, p: [268, 443], pad: 1 },
+  { id: 'cruise0', label: 'REM', icon: 'stop', text: 'Rem', sq: true, sz: 52, h: 46, p: [268, 492], pad: 1 },
+  { id: 'cruise2', label: 'MUNDUR TERUS', icon: 'down', text: 'Mundur', sq: true, sz: 52, h: 46, p: [268, 541], pad: 1 },
+  { id: 'gearUp', label: 'GIGI +', icon: 'gearUp', text: 'Gigi +', sq: true, sz: 52, h: 46, p: [338, 443], pad: 1 },
+  { id: 'gearDown', label: 'GIGI −', icon: 'gearDown', text: 'Gigi −', sq: true, sz: 52, h: 46, p: [338, 492], pad: 1 },
 ];
 export const PAD_ACTIONS = [
-  ['fire', 'Tembak'], ['zoom', 'Zoom / sight'], ['mg', 'Senapan mesin'], ['ammo', 'Ganti amunisi'], ['cam', 'Kamera / aim'], ['look', 'Kamera bebas'], ['brake', 'Rem'], ['rkt', 'Roket / meriam kedua'], ['smk', 'Granat asap'],
+  ['fire', 'Tembak'], ['zoom', 'Zoom / sight'], ['mg', 'Senapan mesin'], ['ammo', 'Ganti amunisi'], ['cam', 'Kamera / aim'], ['look', 'Kamera bebas'], ['unzoom', 'Tutup bidikan'], ['brake', 'Rem'], ['rkt', 'Roket / meriam kedua'], ['smk', 'Granat asap'],
   ['reload', 'Isi ulang'], ['pause', 'Jeda'], ['ext', 'Pemadam'], ['repair', 'Repair kit'], ['med', 'P3K'], ['gearUp', 'Gigi naik'], ['gearDown', 'Gigi turun'], ['cmd', 'Komandan masuk / keluar'], ['spade', 'Kaki penahan'], ['lift', 'Roda tengah naik / turun'], ['mcam', 'Kamera rudal'], ['lock', 'Kunci target'], ['nitro', 'Nitro'], ['art', 'Serangan artileri'], ['air', 'Serangan udara'], ['drone', 'Drone pengintai'],
 ];
 
@@ -74,7 +75,7 @@ export class Input {
     const root = document.getElementById('touch');
     this.btnEls = {};
     for (const b of BUTTONS) {
-      const el = document.createElement('button'); el.className = 'tb' + (b.big ? ' big' : '') + (b.sq ? ' sq' : ''); el.style.setProperty('--sz', (b.sz || 58) + 'px'); el.dataset.id = b.id; if (b.icon) setIcon(el, b.icon, b.label, b.text || ''); else { el.setAttribute('aria-label', b.label); el.classList.add('fb'); el.innerHTML = '<span class="fbIn"><svg viewBox="0 0 114 114" aria-hidden="true"><circle cx="57" cy="57" r="52"/><circle class="rl" cx="57" cy="57" r="52" pathLength="100" stroke-dasharray="100 200" transform="rotate(-90 57 57)"/></svg><img alt=""><b></b></span>'; }
+      const el = document.createElement('button'); el.className = 'tb' + (b.big ? ' big' : '') + (b.sq ? ' sq' : '') + (b.pad ? ' pad' : ''); el.style.setProperty('--sz', (b.sz || 58) + 'px'); el.dataset.id = b.id; if (b.icon) setIcon(el, b.icon, b.label, b.text || ''); else { el.setAttribute('aria-label', b.label); el.classList.add('fb'); el.innerHTML = '<span class="fbIn"><svg viewBox="0 0 114 114" aria-hidden="true"><circle cx="57" cy="57" r="52"/><circle class="rl" cx="57" cy="57" r="52" pathLength="100" stroke-dasharray="100 200" transform="rotate(-90 57 57)"/></svg><img alt=""><b></b></span>'; }
       root.appendChild(el); this.btnEls[b.id] = el;
       el.addEventListener('pointerdown', e => {
         e.preventDefault(); e.stopPropagation(); this.touchUsed = true;

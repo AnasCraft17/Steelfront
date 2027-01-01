@@ -2092,4 +2092,9 @@ export const DICT = [
   ["Rak amunisi meriam tambahan # meledak", "Ammo rack of extra gun # exploded", "Боеукладка доп. орудия # взорвалась"],
   ["Rak amunisi meriam tambahan # mengenai badan kendaraan: naikkan atau geser ke depan.", "The ammo rack of extra gun # touches the vehicle: raise it or move it forward.", "Боеукладка доп. орудия # задевает машину: поднимите или сдвиньте вперёд."],
   ["Rak di dalam habis: roket dimuat dengan derek dari luar", "Racks inside are empty: loading a rocket by crane from outside", "Стеллажи внутри пусты: ракету грузят краном снаружи"],
+  ["Ketuk tombol Tutup di atas Zoom untuk kembali ke belakang tank.", "Tap Close above Zoom to return behind the tank.", "Нажмите «Закрыть» над кнопкой зума, чтобы вернуться за танк."],
+  ["TUTUP BIDIKAN", "CLOSE SIGHT", "ЗАКРЫТЬ ПРИЦЕЛ"],
+  ["Tutup bidikan", "Close the sight", "Закрыть прицел"],
+  ["Info kondisi tank", "Tank condition panel", "Панель состояния танка"],
+  ["Ringkas", "Short", "Кратко"],
 ];

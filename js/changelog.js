@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 230, title: "Layar pertempuran lebih lega", items: [
+    "Tombol Tutup baru di atas Zoom langsung keluar dari bidikan pada perbesaran berapa pun.",
+    "Info di samping gambar tank kini ringkas: kecepatan, gigi, dan peringatan saat ada yang rusak. Kerusakan terlihat dari warna pada gambar tank. Tampilan lama: Pengaturan > Info kondisi tank > Lengkap.",
+    "Tombol Maju, Rem, dan Mundur lebih kecil dan rapat; area sentuhnya dibuat lebih lebar dari gambarnya.",
+  ] },
   { id: 229, title: "Grille Ausf. H, T28, dan palka besar Sturmtiger", items: [
     "Dua kendaraan baru di tech tree: Grille Ausf. H (Jerman) dengan meriam 150 mm, dan T28 (Amerika), penghancur tank berlapis baja sangat tebal.",
     "Sturmtiger memakai enam roket di rak dalam dulu dengan palka tertutup, juga sambil jalan. Setelah rak benar-benar kosong, barulah derek mengambil roket dari luar.",

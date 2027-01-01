@@ -26,7 +26,7 @@ export const STEPS = [
     begin: T => { T.n0 = T.g.stats.hits; }, at: (T, P) => { if (T.g.stats.hits >= T.n0 + 3 && T.g.stats.kills === T.k0) { const t = T.near(P); if (t) t.cookOff(false); } return +(T.g.stats.kills > T.k0); } }, // (a round into the track does not get through: three more hits are enough for a learner)
   { t: 'Ganti peluru: ketuk kartu lain di bawah. AP untuk lapis baja, HE untuk bangunan dan kendaraan ringan.', k: 'Ganti peluru dengan tombol 1 sampai 4. AP untuk lapis baja, HE untuk bangunan dan kendaraan ringan.', hi: ['#shells'],
     begin: (T, P) => { T.sel = P.selAmmo; }, at: (T, P) => +(P.selAmmo !== T.sel) },
-  { t: 'Ketuk Zoom beberapa kali sampai kamera kembali ke belakang tank.', k: 'Klik kanan lagi untuk menutup bidikan.', hi: ['zoom'],
+  { t: 'Ketuk tombol Tutup di atas Zoom untuk kembali ke belakang tank.', k: 'Klik kanan lagi untuk menutup bidikan.', hi: ['unzoom'],
     at: T => +(T.g.view === 'third') },
   { t: 'Rantai kiri putus! Tetap diam, lalu ketuk Perbaiki dan tunggu kru selesai.', k: 'Rantai kiri putus! Tetap diam, lalu tekan H dan tunggu kru selesai.', hi: ['#btnRep'],
     begin: (T, P) => { P.repairKits = Math.max(1, P.repairKits); P.modules.trackL.hp = 0; P.breakTrack('L'); T.n0 = P.repairKits; }, at: (T, P) => P.repairKits >= T.n0 ? 0 : P.repairing > 0 ? Math.min(0.97, 1 - P.repairing / 8) : (heal(P), 1) },

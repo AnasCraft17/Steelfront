@@ -6,6 +6,7 @@ const P = {
   sight: '<circle cx="12" cy="12" r="7"/><path d="M12 2.5v6M12 15.5v6M2.5 12h6M15.5 12h6"/><circle cx="12" cy="12" r=".9" fill="currentColor"/>',
   arty: '<path d="M3.5 18.5C5 8 13.5 4.5 18 12.5" stroke-dasharray="2.6 2"/><path d="m18.6 8.6-.4 4.3-4-1.5"/><ellipse cx="18" cy="18" rx="4" ry="2"/><path d="M18 14.8v3.2"/>',
   back: '<path d="M9 5 4 10l5 5"/><path d="M4 10h10a5.5 5.5 0 0 1 0 11h-4"/>',
+  unzoom: '<circle cx="12" cy="12" r="8.6"/><path d="m8.8 8.8 6.4 6.4M15.2 8.8l-6.4 6.4"/>',
   zoom: '<circle cx="10.3" cy="10.3" r="6.3"/><path d="m15 15 6 6M10.3 7.4v5.8M7.4 10.3h5.8"/>',
   engine: '<path d="M6.5 9h2.8l1.7-1.8h4.5L18 9.7v2h1.8V10H22v8h-2.2v-1.8H18V19H10l-2.3-2.5H6.5zM6.5 12.8H3M3 10v5.6M12.8 7.2V4.5M10 4.5h5.6"/>',
   cmdIn: '<circle cx="8.6" cy="6" r="2.6"/><path d="M3.8 16v-1.8a4.8 4.8 0 0 1 9.6 0V16"/><path d="M2 16.5h5M10.2 16.5h5M2 20h13.2"/><path d="M19 5v9M16 11.2l3 3 3-3"/>',

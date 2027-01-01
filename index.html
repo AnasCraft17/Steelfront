@@ -343,6 +343,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
     <div class="card"><h3>Kontrol</h3>
       <div class="row"><label for="sSens">Sensitivitas bidik</label><input type="range" id="sSens" min="0.3" max="2.5" step="0.1"></div>
       <div class="row"><label for="sBtn">Ukuran tombol</label><input type="range" id="sBtn" min="0.7" max="1.4" step="0.05"></div>
+      <div class="row"><label for="selInfo">Info kondisi tank</label><select id="selInfo"><option value="mini">Ringkas</option><option value="full">Lengkap</option></select></div>
       <div class="row"><label for="chkInvert">Balik sumbu vertikal</label><input type="checkbox" id="chkInvert" style="width:24px;height:24px"></div>
       <div class="row"><label for="chkFree">Kamera bebas setelah keluar dari bidikan</label><input type="checkbox" id="chkFree" style="width:24px;height:24px"></div>
       <div class="row"><label for="selGear">Transmisi</label><select id="selGear"><option value="auto">Otomatis</option><option value="manual">Manual</option></select></div>
@@ -528,7 +529,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 @keyframes fade{0%,70%{opacity:1}100%{opacity:0}}
 #minimap{position:absolute;right:calc(var(--si-r) + calc(14*var(--u)));top:calc(var(--si-t) + calc(14*var(--u)));width:calc(172*var(--u));height:calc(172*var(--u));box-sizing:border-box;border:1px solid rgba(233,236,226,.55);outline:calc(3*var(--u)) solid rgba(8,10,8,.55);background:rgba(8,10,8,.5)}
 #tele{position:absolute;left:0;top:calc(var(--si-t) + calc(66*var(--u)));width:calc(var(--si-l) + calc(300*var(--u)));height:calc(176*var(--u));box-sizing:border-box;padding:calc(10*var(--u)) 0 0 calc(var(--si-l) + calc(124*var(--u)));background:linear-gradient(90deg,rgba(8,10,8,.74) 0,rgba(8,10,8,.5) 62%,rgba(8,10,8,0) 100%);display:flex;flex-direction:column;gap:calc(5*var(--u));font-size:max(9px,calc(13*var(--u)));text-shadow:var(--sh);white-space:nowrap;font-variant-numeric:tabular-nums}
-#tele .ln{display:flex;gap:calc(6*var(--u));align-items:baseline}#tele b{font-size:calc(28*var(--u));font-weight:700;line-height:1}#tele .sp b{font-size:calc(30*var(--u))}#tele small{color:var(--hd);font-size:inherit;font-weight:600}
+#tele.mini{background:none}#tele .ln{display:flex;gap:calc(6*var(--u));align-items:baseline}#tele b{font-size:calc(28*var(--u));font-weight:700;line-height:1}#tele .sp b{font-size:calc(30*var(--u))}#tele small{color:var(--hd);font-size:inherit;font-weight:600}
 #tele .cb{width:calc(134*var(--u));height:calc(5*var(--u));background:rgba(0,0,0,.65);outline:1px solid rgba(233,236,226,.25)}#tele .cb i{display:block;height:100%;background:#a9bf6a}#tele .cb.d i{background:#f5b045}#tele .cb.x i{background:#e0583a}
 #tele .mods{display:grid;grid-template-columns:repeat(2,calc(66*var(--u)));gap:calc(2*var(--u)) calc(6*var(--u))}#tele .mods i{font-style:normal;color:#d5dacb;display:flex;align-items:center;gap:calc(5*var(--u))}#tele .mods i::before{content:"";width:calc(6*var(--u));height:calc(6*var(--u));background:currentColor}
 #tele .mods i.d,#tele .warn{color:#f5b045}#tele .mods i.x,#tele .bad{color:#ff6a4a}#tele .dim{color:var(--hd)}
@@ -605,7 +606,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 <style>
 #touch{position:fixed;inset:0;z-index:12;pointer-events:none}
 #touch .tb{position:absolute;overflow:hidden;pointer-events:auto;box-sizing:border-box;padding:0;border-radius:50%;border:1px solid rgba(233,236,226,.38);background:var(--btn);color:var(--hi);box-shadow:var(--bsh);font:600 max(9px,calc(12*var(--k,var(--u))))/1.05 var(--hf);text-shadow:0 1px 2px #000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center;touch-action:none}
-#touch .tb.sq{border-radius:calc(4*var(--k,var(--u)))}#touch .tb>*{position:relative;pointer-events:none}
+#touch .tb.pad{overflow:visible}#touch .tb.pad::after{content:"";position:absolute;inset:calc(-1.5*var(--u)) calc(-10*var(--u));pointer-events:auto}#touch .tb.sq{border-radius:calc(4*var(--k,var(--u)))}#touch .tb>*{position:relative;pointer-events:none}
 #touch .tb svg{width:calc(27*var(--k,var(--u)));height:calc(27*var(--k,var(--u)));display:block}#touch .tb.sq svg{width:calc(22*var(--k,var(--u)));height:calc(22*var(--k,var(--u)))}#touch .tb small{font:inherit;white-space:nowrap}
 #touch .tb.on{background:var(--btnOn);color:#ffe0a3;border-color:var(--ha);box-shadow:inset 0 0 0 calc(2*var(--u)) rgba(8,10,8,.3),inset 0 0 calc(14*var(--k,var(--u))) rgba(242,184,75,.35),0 2px calc(7*var(--k,var(--u))) rgba(0,0,0,.45)}
 #touch .tb.off{color:#f5b045}#touch .tb.hot{color:#ff7a50;border-color:#ff7a50}
