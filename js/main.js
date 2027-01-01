@@ -78,7 +78,7 @@ import { Smokes, SMK_SALVOS } from './smokes.js';
 import { begin as techBegin, has as hasTank, openNow } from './tech.js';
 import { TechTree } from './techtree.js';
 import { k17Night } from './k17.js';
-import { CLASSES, classOf, classOfBp, classTabs, foesOf } from './classes.js';
+import { CLASSES, classOf, classOfBp, classTabs, eraOfBp, foesOf } from './classes.js';
 import { PACK } from './pack.js';
 import { toggleLift } from './liftwheels.js';
 import { riding, steerMis, misCamera, toggleMisCam } from './misview.js';
@@ -669,8 +669,8 @@ class Game {
   // the types the AI drives in this battle: a random part of all of its class (another one every time), so that a phone holds a dozen or two models
   // instead of all of them; the models no battle needs any more are let go
   newRoster() {
-    const cls = classOfBp(CFG.useBp ? CFG.bp : null), of = c => foesOf(c, ['m1', ...this.foeTypes()]).map(k => k === 'm1' ? 'b' : k);
-    this.roster = roster(of(cls), rosterSize()); for (const c in CLASSES) if (c !== cls) this.roster.push(...roster(of(c), 4)); // (should the player change to a vehicle of another class during the battle)
+    const cls = eraOfBp(CFG.useBp ? CFG.bp : null), of = c => foesOf(c, ['m1', ...this.foeTypes()]).map(k => k === 'm1' ? 'b' : k);
+    this.roster = roster(of(cls), rosterSize()); for (const c of ['modern', 'old']) if (c !== cls) this.roster.push(...roster(of(c), 4)); // (should the player change to a vehicle of another class during the battle)
     this.dropModels(this.roster); return this.roster;
   }
   dropModels(keep) {
@@ -696,7 +696,7 @@ class Game {
     for (const id of ['eng' + t.id, 'trk' + t.id]) this.audio.stopLoop(id);
   }
   // the class of the vehicle the player (the host, in an online battle) is driving now: the AI, friend and foe, comes in the same one
-  battleClass() { const P = this.player, bp = P && this.tanks.includes(P) ? P.netBp : CFG.useBp ? CFG.bp : null; return classOfBp(bp); }
+  battleClass() { const P = this.player, bp = P && this.tanks.includes(P) ? P.netBp : CFG.useBp ? CFG.bp : null; return eraOfBp(bp); }
   // the AI's vehicles: every type of that class the workshop offers (its preset designs), the standard tank being a modern one
   enemyType() {
     const ids = foesOf(this.battleClass(), ['m1', ...this.foeTypes()]).map(k => k === 'm1' ? 'b' : k); // (the AI fights in the line of sight: no artillery)
@@ -1497,7 +1497,7 @@ class Game {
   allTanks() {
     const isA = this.artyChosen(), own = CFG.bp && !OWNED.includes(CFG.bp.base) ? CFG.bp : CFG.bpOwn, now = k => CFG.bp && CFG.bp.base === k, lorry = (id, name) => ({ id, name, far: LORRIES.includes(id), on: !!CFG.useBp && now(id), bp: now(id) ? CFG.bp : CFG[bpSlot(id)] || newBlueprint(id) });
     const m1 = this.m1Design(), m1On = !CFG.useBp || now('m1');
-    return [{ id: 'm1', name: 'M1 Abrams', on: m1On, bp: m1On && !CFG.useBp ? null : m1 }, lorry('kv2', 'KV-2'), lorry('t34', 'T-34/76'), lorry('o279', 'Object 279'), lorry('t62', 'T-62'), lorry('t72', 'T-72B3'), lorry('leo2', 'Leopard 2A4'), ...Object.keys(PACK).map(id => lorry(id, PACK[id].name)), lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), lorry('bm8', 'Katyusha BM-8-48'), lorry('bm31', 'Katyusha BM-31-12'), ...FLEET.slice(4).map(id => lorry(id, BP_PRESETS[id].name)), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && own === CFG.bp }] : [])].map(v => ({ ...v, cls: v.id === 'own' ? classOfBp(own) : classOf(v.id) }));
+    return [{ id: 'm1', name: 'M1 Abrams', on: m1On, bp: m1On && !CFG.useBp ? null : m1 }, lorry('kv2', 'KV-2'), lorry('t34', 'T-34/76'), lorry('o279', 'Object 279'), lorry('t62', 'T-62'), lorry('t72', 'T-72B3'), lorry('leo2', 'Leopard 2A4'), ...Object.keys(PACK).map(id => lorry(id, PACK[id].name)), lorry('arty', 'Truk artileri 155 mm'), lorry('katyusha', 'Katyusha BM-13'), lorry('bm8', 'Katyusha BM-8-48'), lorry('bm31', 'Katyusha BM-31-12'), ...FLEET.slice(4).filter(id => !PACK[id]).map(id => lorry(id, BP_PRESETS[id].name)), ...(own ? [{ id: 'own', bp: own, name: 'Bengkel: ' + own.name, on: !!CFG.useBp && own === CFG.bp }] : [])].map(v => ({ ...v, cls: v.id === 'own' ? classOfBp(own) : classOf(v.id) }));
   }
   // a picture (canvas) of a vehicle in the player's paint, drawn in a corner of the game's own canvas just before the frame
   // that covers it again; kept until the design or the paint changes

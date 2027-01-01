@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 232, title: "Kelas Artileri dan kru yang lebih hidup", items: [
+    "Kelas baru Artileri di garasi, bengkel, dan saat ganti kendaraan: howitzer, roket, rudal, dan 28 cm DKM 44. Lawan tetap dari zaman yang sama.",
+    "28 cm DKM 44 kini menembak melengkung lewat tombol Artileri setelah meriamnya diturunkan. Pelurunya HE dan asap.",
+    "Kru DKM 44 memanjat keluar palka, turun di sisi bodi, berjalan dengan ayunan lengan, lalu naik tangga sambil memegang pagar.",
+  ] },
   { id: 231, title: "14 jenis peluru baru", items: [
     "Untuk baja: AP, APHE, APCR, APDS, API, APFSDS uranium dan batang panjang, HEAT tandem dan serbaguna. Lainnya: HESH, HE sumbu tunda, HE ledak udara, kanister, fosfor putih.",
     "Tahan kartu peluru saat bertempur, atau buka muatan amunisi di garasi, untuk memilih jenisnya. Pilihan disimpan untuk tiap meriam.",

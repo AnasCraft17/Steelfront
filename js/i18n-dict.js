@@ -1463,8 +1463,8 @@ export const DICT = [
   ["Atap lambung naik # cm agar muat di atas empat rantai.", "The hull roof goes up # cm to fit above four tracks.", "Крыша корпуса поднята на # см, чтобы он поместился над четырьмя гусеницами."],
   ["Object # cor pipih (bentuk asli)", "Object # flat cast (real shape)", "Объект #, приплюснутая литая (настоящая форма)"],
   ["Bodi perahu Object # (bentuk asli)", "Object # shield hull (real shape)", "Объект #, корпус-«тарелка» (настоящая форма)"],
-  ["Tank modern", "Modern tanks", "Современные танки"],
-  ["Tank lama", "Old tanks", "Старые танки"],
+  ["Tank modern", "Modern tanks", "Современные"],
+  ["Tank lama", "Old tanks", "Старые"],
   ["V-#V V# (diesel, # hp)", "V-#V V# (diesel, # hp)", "В-#В V# (дизель, # л.с.)"],
   ["Diesel V# T-#, turunan V-#.", "V# diesel of the T-#, derived from the V-#.", "Дизель V# танка Т-#, развитие В-#."],
   ["BKP planet #M/#R (T-#)", "BKP planetary #F/#R (T-#)", "Планетарная БКП #/# (Т-#)"],
@@ -2134,4 +2134,5 @@ export const DICT = [
   ["Fosfor", "Phosphorus", "Фосфор"],
   ["HEAT (muatan berbentuk)", "HEAT (shaped charge)", "Кумулятивный"],
   ["HE (ledak tinggi)", "HE (high explosive)", "Осколочно-фугасный"],
+  ["Meriam raksasa 28 cm yang digantung di antara dua sasis Panther (rancangan di atas kertas). Satu peluru meratakan apa pun; isi ulangnya 40 detik dan arah sampingnya hanya 22 derajat. Hanya HE dan asap; bisa menembak langsung atau melengkung.", "A giant 28 cm gun slung between two Panther chassis (a design on paper). One shell flattens anything; reloading takes 40 seconds and it swings only 22 degrees to the side. HE and smoke only; it can fire directly or lob its shells.", "Гигантское 28-см орудие между двумя шасси «Пантеры» (бумажный проект). Один снаряд сносит всё; перезарядка 40 секунд, наводка вбок всего 22 градуса. Только фугасные и дымовые; стреляет прямо или навесом."],
 ];

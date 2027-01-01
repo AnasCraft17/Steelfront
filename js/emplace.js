@@ -3,8 +3,9 @@
 // chassis stop beside it, the front one on the right, the rear one on the left. Everything follows from one number, Tank.deploy (0 = on the
 // road, 1 = ready), so that it also runs backwards and looks the same for every player.
 import * as THREE from 'three';
+import { bodyAt, CLIMB } from './crewout.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), K = 1 / 0.92, sm = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, ph = (u, a, b) => sm((u - a) / (b - a));
-export const MOVE = 16, CREW = 11, UP = MOVE + CREW, DOWN = 23; // seconds: the gun down and the chassis beside it, then the crew out to it; to take it all up again
+export const MOVE = 16, CREW = 14.2, UP = MOVE + CREW, DOWN = 27; // seconds: the gun down and the chassis beside it, then the crew out to it; to take it all up again
 const mv = u => Math.min(1, u * UP / MOVE), cs = u => Math.max(0, u * UP - MOVE); // how far the machinery is (0..1), the crew's own clock (s)
 export const SIDE = 5.9, STAND = -0.4, PARK = 9 * Math.PI / 180, FREE = [0, 30]; // where the chassis stop beside the gun (m); the barrel's lay while they come and go
 
@@ -101,16 +102,25 @@ export function emplacePose(t) {
 // ---- the crew: out of the four hatches, down beside the chassis, over to the gun and up its ladders: at each side one man to the shells, one to the
 // handwheel. A man: { side, first: goes to the shells, id: whose health he has }. -> what each is doing, metres in the platform's frame
 export const MEN = [{ e: 1, first: true, id: 'driver' }, { e: 1, first: false, id: 'gunner' }, { e: -1, first: true, id: 'loader' }, { e: -1, first: false, id: 'driver' }];
-const _w = V(0, 0, 0), START = i => MEN[i].first ? 0.7 : 3.6;
+const _w = V(0, 0, 0), START = i => MEN[i].first ? 0.7 : 2.9;
 export const menOut = (t, i) => !!t.sp && cs(t.deploy) > START(i) + 0.05;
+const EDGE = 1.14, OFF = 2.12, FOOT = 2.25, walk = u => 0.45 * u + 0.55 * sm(u); // (m from a chassis' middle: where he turns at the roof's edge, where he stands beside it; from the gun's: the foot of its ladder)
+// -> { p: his soles, yaw, there: at his post, act: the climb he is in (crewout.js): { k, u, at } }
 export function manAt(t, i) {
-  const S = t.sp, E = S.E, M = MEN[i], c = S.ch[M.e > 0 ? 0 : 1], m = -M.e, g = M.e, s = cs(t.deploy) - START(i), hx = (M.first ? 1 : -1) * g * E.hatch[0], hz = E.hatch[1], back = hz - 0.55; // (m: his side of the gun, g: from the chassis towards it)
-  const C = (x, y, z) => { _w.set(x, y, c.zc + z).multiplyScalar(K).applyMatrix4(c.g.matrix).divideScalar(K); return [_w.x, _w.y, _w.z]; }, inv = _i.copy(t.body.matrixWorld).invert(), G = (x, z) => [x, groundAt(t, x, z, inv, 0), z], R = E.T, L = C(g * 2.2, R, back), D = E.deck;
-  const W = [[0, C(hx, R - 1.75, hz)], [1.6, C(hx, R, hz)], [0.5, C(hx, R, back)], [M.first ? 0.6 : 1.5, C(g * 1.28, R, back)], [0.55, G(L[0], L[2]), 1], [1.2, G(m * 2.4, E.gate)], [1.1, [m * 1.74, D, E.gate], 2], M.first ? [1.2, [m * 1.72, D, E.shell[2]]] : [0.4, [m * 1.66, D, E.wheel[2]]]];
-  let a = 0, k = 1; while (k < W.length - 1 && s > a + W[k][0]) a += W[k++][0]; const p = W[k - 1][1], q = W[k][1], u = Math.min(1, Math.max(0, (s - a) / W[k][0])), kind = W[k][2], y = kind === 1 ? p[1] + (q[1] - p[1]) * u * u : kind === 2 ? p[1] + (q[1] - p[1]) * Math.min(1, u * 1.35) : p[1] + (q[1] - p[1]) * u, o = V(p[0] + (q[0] - p[0]) * u, y, p[2] + (q[2] - p[2]) * u);
-  if (kind === 2) o.x = p[0] + (q[0] - p[0]) * (u < 0.7 ? u * 0.55 : 0.385 + (u - 0.7) * 2.05); // (up the ladder first, then onto the deck)
-  const there = k === W.length - 1 && u >= 1, post = -m * Math.PI / 2, dir = k === 1 ? g * Math.PI / 2 : Math.atan2(q[0] - p[0], q[2] - p[2]); let yaw = there ? post : dir + (t.down || k === 1 || kind === 2 ? 0 : Math.PI);
-  return { p: o, yaw, there, m, first: M.first, id: M.id, on: k >= W.length - 1 || kind === 2 }; }
+  const S = t.sp, E = S.E, M = MEN[i], c = S.ch[M.e > 0 ? 0 : 1], m = -M.e, g = M.e, hx = (M.first ? 1 : -1) * g * E.hatch[0], hz = E.hatch[1], back = hz - 0.55, R = E.T, D = E.deck, H = CLIMB; // (m: his side of the gun, g: from the chassis towards it)
+  const C = (x, y, z) => { _w.set(x, y, c.zc + z).multiplyScalar(K).applyMatrix4(c.g.matrix).divideScalar(K); return V(_w.x, _w.y, _w.z); }, inv = _i.copy(t.body.matrixWorld).invert(), G = (x, z) => V(x, groundAt(t, x, z, inv, 0), z), flat = (a, b) => Math.atan2(b.x - a.x, b.z - a.z);
+  const edge = C(g * EDGE, R, back), L0 = C(g * OFF, R, back), L = G(L0.x, L0.z), foot = G(m * FOOT, E.gate), post = V(m * (M.first ? 1.72 : 1.66), D, M.first ? E.shell[2] : E.wheel[2]), top = V(m * (FOOT - 0.51), D, E.gate);
+  const T = [H.hatch.time, M.first ? 0.75 : 1.5, H.side.time, 1.35, H.ladder.time, M.first ? 1.3 : 0.5]; let s = cs(t.deploy) - START(i), k = 0; while (k < 5 && s > T[k]) s -= T[k++]; const u = Math.min(1, Math.max(0, s / T[k])), go = t.down ? 0 : Math.PI, base = { m, first: M.first, id: M.id, on: k >= 4, there: k === 5 && u >= 1, act: null };
+  // a climb: its frame stands at o, looks along yaw; h: his height there, hy: that of a hand-hold
+  const climb = (name, o, yaw, h, hy = h) => { const x = Math.sin(yaw), z = Math.cos(yaw), at = (l, y, f, hand) => V(o.x + z * l + x * f, hand ? hy(y) : h(y), o.z - x * l + z * f), [f, y] = bodyAt(name, u); return { ...base, p: at(0, y, f), yaw, act: { k: name, u, at } }; };
+  const stroll = (a, b, v = walk(u)) => ({ ...base, p: a.clone().lerp(b, v), yaw: (base.there ? -m * Math.PI / 2 : flat(a, b) + go), walk: !base.there });
+  if (k === 0) { const o = C(hx, R, hz); return climb('hatch', o, flat(o, C(hx, R, back)), y => o.y + y); }
+  if (k === 1) return stroll(C(hx, R, back), edge);
+  if (k === 2) { const q = (edge.y - L.y) / 1.93; return climb('side', L, flat(L, edge), y => L.y + y * q); }
+  if (k === 3) return stroll(L, foot);
+  if (k === 4) return climb('ladder', foot, -m * Math.PI / 2, y => foot.y + y * (D - foot.y), () => D + 0.64);
+  return stroll(top, post);
+}
 // where he really is: on the deck he goes round with the gun
 export function manReal(t, i) { const o = manAt(t, i); if (!o.on || !t.turretYaw) return o; const z = t.M.turretPivot.z / K, s = Math.sin(t.turretYaw), q = Math.cos(t.turretYaw), x = o.p.x, w = o.p.z - z; o.p.x = q * x + s * w; o.p.z = z - s * x + q * w; o.yaw += t.turretYaw; return o; }
 // chest and head of the men outside, for hits
@@ -119,7 +129,7 @@ export const manBoxes = t => { const L = []; MEN.forEach((M, i) => { if (!menOut
 function crewGear(t) {
   const S = t.sp, s = cs(t.deploy), out = sm(s / 1.2), dn = sm((s - 1) / 0.8), gt = sm((s - 1.6) / 0.7);
   for (const w of S.gw) { w.g.position.x = w.s * (1.32 + 0.55 * out) * K; w.q.rotation.y = -w.s * 1.7 * gt; w.l.rotation.z = -w.s * Math.PI / 2 * (1 - dn); w.l.visible = out > 0.3; }
-  for (const l of S.lids) { const g = l.e, first = l.s === g, u = sm((s - (first ? 0 : 2.9)) / 0.8); l.h.position.y = (S.E.T + 0.13 * Math.min(1, u * 4)) * K; l.h.rotation.y = (l.s > 0 ? 0 : Math.PI) + l.s * 1.75 * u; }
+  for (const l of S.lids) { const g = l.e, first = l.s === g, u = sm((s - (first ? 0 : 2.1)) / 0.8); l.h.position.y = (S.E.T + 0.13 * Math.min(1, u * 4)) * K; l.h.rotation.y = (l.s > 0 ? 0 : Math.PI) + l.s * 1.75 * u; }
   S.wheels[0].rotation.x = t.gunElev * 34; S.wheels[1].rotation.x = t.turretYaw * 30;
 }
 // may the gun move now? What it is laid on while the chassis come and go; null: as the gunner wants

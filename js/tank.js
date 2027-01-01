@@ -1830,6 +1830,7 @@ export class Tank {
   artyWait() {
     const S = this.artyAim; if (!S) return this.artyWhy || 'Di luar jangkauan';
     if (this.aTurn) return 'Kendaraan berputar ke arah sasaran';
+    if (this.sp && this.deploy < 1) return this.spadeMan ? 'Meriam sedang dipasang' : 'Turunkan meriam ke tanah dulu (tombol kaki penahan)';
     if (S.direct || (this.M.rocket && !this.down && !(this.deployWant && !this.spadeOff))) { if (Math.abs(this.v) > 1.5) return 'Berhenti dulu'; } // (rockets can be let off without the jacks, less evenly; so can a howitzer at a target near by)
     else if (this.deploy < 1 && this.spadeOff) return 'Kaki penahan masih terangkat';
     else if (this.deploy < 1) return Math.abs(this.v) > 0.4 ? 'Berhenti dulu' : this.spade ? 'Menurunkan kaki penahan' : 'Menyiapkan tembakan';

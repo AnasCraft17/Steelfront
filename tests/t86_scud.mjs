@@ -3,7 +3,7 @@
 import { setup } from './harness.js';
 const { game, THREE } = await setup(), { Tank } = await import('../js/tank.js'), B = await import('../js/builder.js'), C = await import('../js/classes.js');
 let bad = 0; const ok = (c, m) => { if (!c) bad++; console.log(c ? 'ok ' : 'BAD', m); }, V = (x, y, z) => new THREE.Vector3(x, y, z), D = Math.PI / 180;
-const bp = B.sanitizeBP(B.newBlueprint('scud')), M0 = B.builderModel(bp), s = M0.prof.design.stats; ok(s.massT > 34 && s.massT < 41, `weight ${s.massT.toFixed(1)} t (37.4 in the books)`); ok(C.classOf('scud') === 'modern', 'its class');
+const bp = B.sanitizeBP(B.newBlueprint('scud')), M0 = B.builderModel(bp), s = M0.prof.design.stats; ok(s.massT > 34 && s.massT < 41, `weight ${s.massT.toFixed(1)} t (37.4 in the books)`); ok(C.classOf('scud') === 'art', 'its class');
 game.world.groundAt = () => 10; game.world.T.surfaceAt = () => 1;
 const make = (id, x, z, team, player) => { const t = new Tank(game, B.builderModel(B.sanitizeBP(B.newBlueprint(id))), { yaw: 0, team, x, z, player }); t.y = 10; t.sync(); game.scene.add(t.root); game.tanks.push(t); return t; }, B0 = game.ballistics;
 game.tanks.length = 0; const t = make('scud', 400, 300, 0, true); game.player = t; const run = (n, f) => { for (let i = 0; i < n; i++) { f && f(i); t.update(1 / 60); } };

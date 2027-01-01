@@ -1,0 +1,24 @@
+// The 28 cm DKM 44 as artillery: its class, its rounds, a lobbed shot that lands where it is aimed; and the climbs of its crew (js/crewout.js): hands and
+// feet move no faster than a man's, go back the way they came, and every foot ends on a hold. Run: node tests/t96_dkmarty.mjs
+import { setup } from './harness.js';
+const { game, THREE, terrain } = await setup(), { Tank } = await import('../js/tank.js'), B = await import('../js/builder.js'), C = await import('../js/classes.js'), W = await import('../js/crewout.js'), E = await import('../js/emplace.js'), { NODES } = await import('../js/tech.js');
+let bad = 0; const ok = (c, m) => { if (!c) { bad++; process.exitCode = 1; } console.log(c ? 'ok ' : 'FAIL', m); }, V = (x, y, z) => new THREE.Vector3(x, y, z), D = Math.PI / 180; terrain.h.fill(20);
+// classes
+ok(C.classOf('dkm44') === 'art' && C.eraOf('dkm44') === 'old' && C.classOf('tiger1') === 'old' && C.classOf('harimau') === 'modern' && Object.keys(C.CLASSES).length === 3, 'an artillery class; it still meets the tanks of its time');
+for (const id of ['m1', ...Object.keys(NODES)]) { const M = B.builderModel(B.sanitizeBP(B.newBlueprint(id))).prof; if (M.howitzer && C.classOf(id) !== 'art') ok(false, id + ' lobs its shells but is not under artillery'); }
+{ const { readFileSync } = await import('fs'), s = readFileSync(new URL('../js/main.js', import.meta.url), 'utf8'); ok(/FLEET\.slice\(4\)\.filter\(id => !PACK\[id\]\)/.test(s), 'no vehicle stands in the list twice'); }
+// the shot
+const t = new Tank(game, B.builderModel(B.sanitizeBP(B.newBlueprint('dkm44'))), { yaw: 0.3, team: 0, x: 400, z: 300, player: true }); t.y = 20; t.sync(); game.tanks.push(t); game.player = t; game.step(0.5);
+ok(t.M.howitzer && t.loading !== 'APFSDS' && !t.ammo.APFSDS && !t.hullAmmo.APFSDS && t.ammo.HE > 0, `carries ${t.ammo.HE} HE and ${t.ammo.SMOKE} smoke`);
+const B2 = game.ballistics, maxE = t.M.elev[1] * D; { let first = 0, far = 0, gap = 0; for (let R = 120; R < 4300; R += 20) { const s = B2.indirect(R, 0, 9, false, maxE); if (s.why) { if (first && s.why !== 'Di luar jangkauan') gap++; continue; } first = first || R; far = R; } ok(!gap && far > 2500, `lobs from ${first} to ${far} m, ${gap} gaps`); }
+const lay = R => { const o = t.gun.getWorldPosition(V(0, 0, 0)), b = t.yaw + 0.1, T = V(o.x + Math.sin(b) * R, 20, o.z + Math.cos(b) * R), s = B2.indirect(R, 20 - o.y, t.M.muzzle.clone().sub(t.M.gunPivot).length() * 0.92, false, maxE); s.dir = V(Math.sin(b) * Math.cos(s.elev), Math.sin(s.elev), Math.cos(b) * Math.cos(s.elev)); s.at = T; s.yaw = b; return s; };
+t.artyAim = lay(900); t.indirect = true; ok(/Turunkan/.test(t.artyWait()), 'on the road it says: set the gun down first');
+t.toggleSpade(); let w = 0; while ((t.artyWait() || !t.loaded) && w < 110) { const s = t.artyAim = lay(900); t.aimYaw = s.yaw; t.aimPitch = s.elev; game.step(0.1); w += 0.1; } ok(!t.artyWait(), `ready after ${w.toFixed(0)} s ${t.artyWait() || ''}`);
+{ const s = t.artyAim = lay(900), L = B2.list; L.length = 0; ok(t.fireMain() && L.length === 1, 'fires'); const p = L[0]; let n = 0; while (p.alive && n++ < 9000) B2.step(p, 1 / 120); const off = Math.hypot(p.pos.x - s.at.x, p.pos.z - s.at.z); ok(off < 45, `a 28 cm shell lands ${off.toFixed(0)} m from the mark at 900 m`); }
+// the climbs, each in a frame of its own (heights as in the tables)
+for (const k in W.CLIMB) { const at = (x, y, z) => V(x, y, z), H = W.CLIMB[k].time, rise = k === 'ladder' ? 0.81 : 1, real = p => V(p.x, p.y * rise, p.z), n = 200; let vf = 0, vb = 0, was = null, far = 0;
+  for (let i = 0; i <= n; i++) { const u = i / n, L = W.limbs(k, u, at), [z, y] = W.bodyAt(k, u), now = [...L.feet.map(f => real(f.p)), real(V(0, y, z))]; if (was) { now.forEach((p, j) => { const v = p.distanceTo(was[j]) / (H / n); if (j < 2) vf = Math.max(vf, v); else vb = Math.max(vb, v); }); } was = now; for (const p of now.slice(0, 2)) { const hip = V(p.x, y * rise + 0.93, z); far = Math.max(far, hip.distanceTo(p)); } }
+  ok(vf < 5 && vb < 2.6, `${k}: feet up to ${vf.toFixed(1)}, body ${vb.toFixed(1)} m/s`); ok(far < 1.22, `${k}: no foot further than ${far.toFixed(2)} m from the hip`); const e = W.limbs(k, 1, at), b = W.bodyAt(k, 1); ok(e.feet.every(f => Math.abs(f.p.y - b[1]) < 0.01 && Math.abs(f.p.z - b[0]) < 0.2) && e.hands.every(h => h.w === 0), k + ': ends standing on both feet, hands free'); }
+// the whole way of every man: no jump, out and back
+for (const down of [true, false]) { t.down = down; let worst = 0, was = null; const N = 900; for (let i = 0; i <= N; i++) { t.deploy = down ? i / N : 1 - i / N; t.sync(); const q = E.MEN.map((_, j) => E.manAt(t, j).p); if (was) q.forEach((p, j) => { worst = Math.max(worst, p.distanceTo(was[j]) / ((down ? E.UP : E.DOWN) / N)); }); was = q; } ok(worst < 4.2, `${down ? 'out' : 'back in'}: at most ${worst.toFixed(1)} m/s`); }
+if (!bad) console.log('ok dkm artillery'); process.exit(process.exitCode || 0);

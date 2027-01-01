@@ -9,6 +9,7 @@ import { stepCab } from './cabin.js';
 import { stepControls, driverLimbs } from './controls.js';
 import { stepFeet } from './feet.js';
 import { MEN, manAt, manReal, menOut } from './emplace.js';
+import { limbs } from './crewout.js';
 import { GRIP, IN } from './grip.js';
 import { kitGeo, kitOf, setKitModel } from './crewkit.js';
 import { sinkAt, lidOpen, grasp, stepHatch, HANDLE } from './hatch.js';
@@ -65,9 +66,16 @@ export const POSES = {
 POSES.loader = POSES.stand;
 export function mix(A, B, u) { if (u <= 0) return A; if (u >= 1) return B; const P = {}; for (const k in A) { const a = A[k], b = B[k]; if (k === 'feet') { P.feet = a; P.fw = (A.fw ?? 1) * (1 - u); continue; } if (k === 'fw') continue; if (b === undefined) { P[k] = typeof a === 'number' ? a * (1 - u) : a; continue; } P[k] = typeof a === 'number' ? a + (b - a) * u : a.map((v, i) => v + (b[i] - v) * u); } if (A.rel !== B.rel) P.mixRel = [A, B, u]; return P; }
 
+const blend = (A, B, u) => { const P = { ...A }; for (const k of ['lean', 'side', 'tw']) P[k] = A[k] + (B[k] - A[k]) * u; for (const k of ['hL', 'hR', 'dL', 'dR', 'nL', 'nR', 'pL', 'pR', 'neck', 'gL', 'gR']) P[k] = lerpG(A[k], B[k], u); return P; }; // (the arms and the back; the legs are A's)
 const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), q0 = Q(), q1 = Q(), v0 = V(), v1 = V(), v2 = V(), v3 = V(), v4 = V(), v5 = V(), v6 = V(), v7 = V();
 const ramp = (f, a, b) => ease((f - a) / (b - a));
 const spin = (q, ax, deg) => q.premultiply(q0.setFromAxisAngle(ax, deg * D2R));
+// walking: each arm swings with the opposite leg, the shoulders against the hips, the body leans into it. How much: c.gt, by his speed
+function gait(P, F, c, h) {
+  const w = c.gt = (c.gt || 0) + clamp(clamp((F.v - 0.2) / 0.6, 0, 1) - (c.gt || 0), -4 * h, 4 * h), want = clamp((F.ahead[0] - F.ahead[1]) * 1.1, -0.5, 0.5), d = c.sw = (c.sw || 0) + (want - (c.sw || 0)) * Math.min(1, h * 11); if (w <= 0) return P;
+  const arm = (a, z) => [a[0] - 0.01 * w, a[1] + w * (0.05 + 0.22 * Math.abs(z) + 0.1 * Math.max(0, z)), a[2] + w * (z * 0.62 - 0.02)], dir = (a, z) => [a[0], a[1], a[2] + w * (0.5 + 1.4 * z)]; // (behind him the arm is straight, ahead the elbow bends)
+  return { ...P, hL: arm(P.hL, -d), hR: arm(P.hR, d), dL: dir(P.dL, -d), dR: dir(P.dR, d), tw: P.tw + 16 * d * w, side: P.side + 2.5 * d * w, lean: P.lean + w * (3 + 2.5 * clamp(F.fwd, -1, 2)) };
+}
 export class Man {
   // seat: his origin is the seat (else the soles); kit: what he wears (crewkit.js)
   constructor(seat, material, kit = 'de') {
@@ -255,6 +263,7 @@ export class CrewView {
     if (!SEATED.has(q.pose)) {
       if (cf > 0) { c.ft = null; return P; } const ld = q.pose === 'loader', at = ld ? c.at : c.home || (c.home = V(...q.p).divideScalar(K)), yaw = ld ? c.yw : q.yaw + by, st = ld && c.st || { w: 0, f: q.pose === 'mg' ? 0.2 : 0, hz: 0, dy: 0 };
       const F = stepFeet(c, h, at, yaw, k, st), sway = st.f || st.w || F.go ? 0 : 0.028 * clamp(1.6 * Math.sin(s.now * 0.45 + id), -1, 1); c.sway = (c.sway || 0) + clamp(sway - (c.sway || 0), -0.06 * h, 0.06 * h);
+      if (st.walk) P = gait(P, F, c, h);
       return { ...P, feet: F.feet.map(f => ({ p: this.toMan(c, f.p, at.x, at.y, at.z, yaw), t: f.t.applyAxisAngle(Y, -yaw), k: f.k.applyAxisAngle(Y, -yaw) })), hx: c.sway + F.hx + (st.hx || 0), hz: st.hz + (P.lean > 20 ? -0.0025 * (P.lean - 20) : 0), dy: P.dy + st.dy - 0.05 * s.jolt - F.dip };
     }
     const w = (e, r) => { const u = (s.now * r + id + e * 0.43) % 1; return u < 0.06 ? ease(u / 0.06) : u < 0.5 ? 1 : u < 0.56 ? 1 - ease((u - 0.5) / 0.06) : 0; }, tap = e => { const u = (s.now * 0.09 + id * 0.7 + e * 0.5) % 1; return u < 0.12 ? Math.max(0, Math.sin(u / 0.12 * Math.PI * 6)) : 0; }, R = { ...P }, tr = q.pose === 'gunner' && s.since < 0.35 ? 1 : 0;
@@ -312,14 +321,23 @@ export class CrewView {
   }
   // on foot to a gun on the ground: walks, climbs, then turns his handwheel or has his hands on the next shell while the gun is loaded
   outside(c, s, h) {
-    const T = this.t, E = T.sp.E, r = manReal(T, c.q.oi), f = manAt(T, c.q.oi), turn = wrap(r.yaw - (c.yw ?? r.yaw)); c.yw = (c.yw ?? r.yaw) + clamp(turn, -5 * h, 5 * h); c.at = r.p; c.st = { w: r.there ? 0.08 : 0, f: 0, hz: 0, dy: 0 }; c.m.position.copy(r.p).multiplyScalar(K);
-    const mv = (a, b) => a + clamp(b - a, -2.5 * h, 2.5 * h), ready = r.there && Math.abs(turn) < 0.2 && T.alive; c.hold = mv(c.hold || 0, ready && (!r.first || T.loading) ? 1 : 0); c.busy = c.hold * (r.first ? 1 : 0.6);
-    const idle = s.jolt > 0.02 ? mix(POSES.stand, POSES.duck, s.jolt * 0.6) : POSES.stand; let P = s.far ? idle : this.legs(c, idle, s, h, 0, 0); if (s.far || c.hold <= 0) return [P, c.yw];
+    const T = this.t, E = T.sp.E, r = manReal(T, c.q.oi), f = manAt(T, c.q.oi), turn = wrap(r.yaw - (c.yw ?? r.yaw)), w = c.tv = (c.tv || 0) + clamp(clamp(turn * 7, -4.6, 4.6) - (c.tv || 0), -22 * h, 22 * h); c.yw = (c.yw ?? r.yaw) + (Math.abs(w * h) > Math.abs(turn) ? turn : w * h); c.at = r.p; c.st = { w: r.there ? 0.08 : 0, f: 0, hz: 0, dy: 0, walk: !r.there }; c.m.position.copy(r.p).multiplyScalar(K);
+    const mv = (a, b) => a + clamp(b - a, -2.5 * h, 2.5 * h), ready = r.there && Math.abs(turn) < 0.2 && T.alive; c.hold = mv(c.hold || 0, ready && (!r.first || T.loading) ? 1 : 0); c.busy = r.act ? 0.9 : r.walk ? 0.6 : c.hold * (r.first ? 1 : 0.6);
+    const idle = s.jolt > 0.02 ? mix(POSES.stand, POSES.duck, s.jolt * 0.6) : POSES.stand; if (r.act && (c.ce || Math.abs(turn) < 0.7)) { c.ce = 1; return [this.climb(c, r, idle, h), c.yw]; } c.ce = 0; c.lb = null; let P = this.legs(c, idle, s, h, 0, 0); if (c.cw) { c.cw = Math.max(0, c.cw - 3.5 * h); if (c.cP) P = blend(P, c.cP, ease(c.cw)); } if (s.far || c.hold <= 0) return [P, c.yw];
     let G; if (r.first) G = this.grips(V(r.m * E.shell[0], E.shell[1], E.shell[2]), Q().setFromAxisAngle(X, -Math.PI / 2), 0.146, [[-0.08, 0.16], [-0.08, 0.16]], 0, f.yaw);
     else { const w = T.sp.wheels[r.m > 0 ? 0 : 1].rotation.x, l = V(0, 0, r.m), d = l.clone().addScaledVector(V(-r.m, 0, 0), 0.35).normalize(), n = V(0, -1, 0), k = V(r.m * (E.wheel[0] + 0.09), E.wheel[1] - Math.sin(w) * 0.2, E.wheel[2] + r.m * Math.cos(w) * 0.2); G = [null, { w: k.addScaledVector(d, -IN.rod[0]).addScaledVector(n, -IN.rod[1]), d, n, g: GRIP.rod }]; }
     const dy = c.o.drop(P), u = ease(c.hold), dir = v => v.applyAxisAngle(Y, -f.yaw);
     P = c.o.hold(P, G.map((g, i) => { const e = i ? 'R' : 'L', m = i ? -1 : 1, a = P['h' + e], d = P['d' + e], n = P['n' + e], w0 = V(a[0] * m, a[1] + dy, a[2]), d0 = V(d[0] * m, d[1], d[2]), n0 = V(n[0] * m, n[1], n[2]); if (!g) return { w: w0, d: d0, n: n0 }; return { w: w0.lerp(this.toMan(c, g.w, f.p.x, f.p.y, f.p.z, f.yaw), u), d: d0.lerp(dir(g.d), u), n: n0.lerp(dir(g.n), u), p: [1, -0.7, -0.6], g: lerpG(P['g' + e], g.g || GRIP.cup, u) }; }), c, h);
     return [P, c.yw];
+  }
+  // in a climb (crewout.js): hands and feet on their holds, the back bent as far as it takes
+  climb(c, r, idle, h) {
+    const { k, u, at } = r.act, L = limbs(k, u, at), yaw = c.yw, man = p => this.toMan(c, p, r.p.x, r.p.y, r.p.z, yaw), s = Math.sin(yaw), cs = Math.cos(yaw), B = c.lb || (c.lb = L.feet.map((f, i) => c.ft && u > 0.02 && c.ft.L[i] ? V(c.ft.L[i].x, r.p.y, c.ft.L[i].z) : f.p.clone()));
+    L.feet.forEach((f, i) => { const d = f.p.clone().sub(B[i]), m = 3.6 * h, l = d.length(); B[i].add(l > m ? d.multiplyScalar(m / l) : d); }); // (from where he stood to the first hold no faster than a leg moves)
+    c.ft = { at: r.p.clone(), yaw, vx: 0, vz: 0, wait: 0, L: B.map((p, i) => ({ x: p.x, z: p.z, a: yaw + (i ? -0.14 : 0.14), u: 1 })) };
+    const feet = B.map((p, i) => { const y = -0.3 + L.feet[i].tip, n = Math.hypot(1, y), q = man(p); q.y += 0.0962; return { p: q, t: V(0, y / n, 1 / n), k: V((i ? -1 : 1) * (0.25 + 1.5 * clamp((q.y - 0.3) / 0.35, 0, 1)), 0.1, 1) }; }), P = { ...idle, feet, lean: L.lean, neck: [idle.neck[0] - L.lean * 0.25 + 8, 0, 0], tw: 0 }, dy = c.o.drop(P);
+    L.hands.forEach((H, i) => { if (H.w <= 0) return; const e = i ? 'R' : 'L', m = i ? -1 : 1, top = k === 'ladder', w = man(H.p), to = (a, b) => a.map((v, j) => v + (b[j] - v) * H.w), d = top ? [0.25, 0.1, 1] : [-0.1, 0.1, 1]; w.z -= 0.08; w.y += 0.025; P['h' + e] = to(P['h' + e], [w.x * m, w.y - dy, w.z]); P['d' + e] = to(P['d' + e], d); P['n' + e] = to(P['n' + e], top ? [-0.6, -0.7, 0] : [0, -1, 0.1]); P['p' + e] = to(P['p' + e], [0.8, -0.5, -0.8]); P['g' + e] = lerpG(P['g' + e], top ? GRIP.rod : GRIP.flat, H.w); });
+    c.cw = 1; c.cP = P; c.gt = c.sw = 0; return P;
   }
   // both hands on a round at p, turned by r, radius rad: standing (flat 0) held at its sides, lying (1) carried from below; off: [left, right] along its axis, standing and lying
   grips(p, r, rad, off, flat, yaw, end = 0) { // end 0..1: he stands at its end, a hand on either side
