@@ -25,6 +25,8 @@ export const STOW = {
   lefh39h: { tur: 'rivet', hull: 'rivet', marks: [['tur', 'cross', 470, 112, 0.3]], onTurret(k) { hang(k, 590, 130, () => k.bag(0, -0.1, 0.11, 0, 0.8)); for (const x of [0.28, -0.28]) { const f = k.rear(x, k.Y(135)); k.local(x, f.c.y - 0.15, f.c.z, Math.PI, () => k.jerry(0, 0, 0.2, J)); } } },
   loewe: { marks: [] },
   bereg: { marks: [], num: [1180, 402, 0.2] },
+  bohdana: { marks: [], deck: 9 }, koalksh: { marks: [], tnum: [1268, 176, 0.28], deck: 9 }, koalkamaz: { marks: [], tnum: [1385, 122, 0.34], deck: 9 },
+  archer: { marks: [], num: [488, 290, 0.24], deck: 9 }, malva: { marks: [], num: [222, 128, 0.2], deck: 9 },
   scud: { num: [1270, 425, 0.3] },
   tiger2p: { marks: [['tur', 'cross', 408, 67, 0.24]], onHull(k) { lay(k, 0, 645, () => k.pail(0, 0, 0)); }, onTurret(k) { lay(k, -0.25, 530, () => k.roll(0, 0, 0, 0.6, 0.09)); lay(k, 0.2, 536, () => k.helmet(0, 0, 0)); } },
   grille17: { hull: 'weld', marks: [['tur', 'cross', 500, 58, 0.4]], deck: 1.6, onHull(k) { nose(k, 141, 9, 0.24); }, onTurret(k) { for (const s of [1, -1]) for (const q of [0, 0.19]) k.jerry(s * (0.6 + q), k.Y(110) + 0.03, k.Z(640)); hang(k, 640, 88, () => k.bag(0, -0.2, 0.08, 0, 0.9)); k.roll(1.2, k.Y(110) + 0.43, k.Z(615), 0.5, 0.11, J); k.crate(-1.2, k.Y(110) + 0.43, k.Z(610), 0.36, 0.24, 0.6); } },

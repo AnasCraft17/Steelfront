@@ -26,5 +26,6 @@ export function fineHull(k, p, { skirt }) {
 export function fineTurret(k, p) {
   const X = STOW[p.id] || {}, S = p.tsurf.S, st = X.tur || (p.tur.cast ? 'cast' : 'weld'); if (st !== 'cast') edges(k, S, st, 1, !!p.tur.back);
   if (X.onTurret) X.onTurret(k, { p });
+  if (X.tnum) { const [z, y, h] = X.tnum, f = k.side(k.Z(z), k.Y(y), 1); k.tnum = { c: f.c, n: f.n, h }; } // (the number on the turret's wall)
   for (const m of X.marks || []) if (m[0] === 'tur') { const [, kind, z, y, h, out = 0] = m; for (const s of [1, -1]) { const f = k.side(k.Z(z), k.Y(y), s); if (out === 'skirt') k.mark(kind, V(s * (X.sx || 1.2), k.Y(y), k.Z(z)), V(s, 0, 0), h); else k.mark(kind, f.c.addScaledVector(f.n, 0.004), f.n, h); } }
 }

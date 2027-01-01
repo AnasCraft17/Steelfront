@@ -69,6 +69,7 @@ const AGILITY = 1.3; // game handling: more drive force than the strict drivetra
 const LOW_TORQUE = 0.25, CLIMB_TORQUE = 0.6, CLIMB_MU = 0.72, CLIMB_RR = 0.06;
 export { RPM_MAX };
 
+const Q0 = new THREE.Quaternion();
 export const ROCKET_SIG = { v: 0.012, az: 0.011 }; // rockets scatter far more (with the jacks down; a third more without)
 export const ARTY_SIG = { v: 0.0025, az: 0.0012 }; // howitzer: spread of the muzzle velocity (fraction) and of the lay (rad), one sigma
 export const AMMO = {
@@ -955,8 +956,9 @@ export class Tank {
     // an artillery lorry's rear spade: folded up on the move, let down on the ground to fire (deploy 0..1)
     setupLift(this); // the EBR's steel wheels
     this.deploy = 0; this.deployWant = this.spadeMan = this.spadeOff = this.down = false; this.artyAim = null;
-    if (model.parts.spade) { const P = model.parts.spade; this.spade = new THREE.Group(); this.spade.position.copy(P.pivot); this.body.add(this.spade); mk('spade', this.spade).position.copy(P.pivot).negate(); this.spadeDown = P.down; }
-    if (model.parts.jacks) { this.jacks = mk('jacks', this.body); this.jackDrop = model.parts.jacks.drop; if (!(this.M.mis && this.M.mis.vert)) { this.spade = this.jacks; this.spadeDown = 0; } } // (Bereg: its four jacks take the place of a spade)
+    if (model.parts.spade) { const P = model.parts.spade; this.spade = new THREE.Group(); this.spade.position.copy(P.pivot); this.body.add(this.spade); mk('spade', this.spade).position.copy(P.pivot).negate(); this.spadeDown = P.down; const F = model.parts.spadeFoot; if (F) { const g = this.spadeFoot = new THREE.Group(); g.position.copy(F.pivot).sub(P.pivot); g.flat = F.flat; this.spade.add(g); mk('spadeFoot', g).position.copy(F.pivot).negate(); } }
+    if (model.parts.leg0) { this.legs = [0, 1, 2, 3].map(i => { const P = model.parts['leg' + i], F = model.parts['foot' + i], g = new THREE.Group(), f = new THREE.Group(); g.position.copy(P.pivot); this.body.add(g); mk('leg' + i, g).position.copy(P.pivot).negate(); f.position.copy(F.pivot).sub(P.pivot); g.add(f); mk('foot' + i, f).position.copy(F.pivot).negate(); return { g, f, q: P.q, r: F.q }; }); this.spade = this.legs[0].g; this.spadeDown = 0; } // (four legs that swing out from the sides)
+    if (model.parts.jacks) { this.jacks = mk('jacks', this.body); this.jackDrop = model.parts.jacks.drop; if (!(this.M.mis && this.M.mis.vert) && !this.spade) { this.spade = this.jacks; this.spadeDown = 0; } } // (Bereg: its four jacks take the place of a spade)
     // the barrel's travel lock on the front plate: up 1 = it holds the barrel, 0 = folded down
     if (model.parts.tlock) { const P = model.parts.tlock, g = new THREE.Group(), c = new THREE.Group(); g.position.copy(P.pivot); this.body.add(g); mk('tlock', g).position.copy(P.pivot).negate(); c.position.copy(P.hinge).sub(P.pivot); g.add(c); mk('tlcap', c).position.copy(P.hinge).negate(); this.tl = { g, c, down: P.down, on: true, up: 1, still: 0, fire: 0, ref: null }; }
     // turret & gun
@@ -1487,7 +1489,8 @@ export class Tank {
   }
   sync() {
     if (!this.gunSet) { this.gunSet = true; if (this.depressionAt(this.turretYaw) > this.gunElev) this.restGun(); } // clear of the cab from the very first picture on
-    if (this.spade) { const u = this.deploy, e = u * u * (3 - 2 * u); if (this.spade === this.jacks) this.jacks.position.y = -this.jackDrop * e; else this.spade.rotation.x = this.spadeDown * e; }
+    if (this.legs) { const u = this.deploy, a = Math.min(1, u * 1.5), b = Math.max(0, u * 1.8 - 0.8), e = a * a * (3 - 2 * a), c = b * b * (3 - 2 * b); for (const L of this.legs) { L.g.quaternion.copy(L.q).slerp(Q0, e); L.f.quaternion.copy(L.r).slerp(Q0, c); } }
+    else if (this.spade) { const u = this.deploy, e = u * u * (3 - 2 * u); if (this.spade === this.jacks) this.jacks.position.y = -this.jackDrop * e; else { this.spade.rotation.x = this.spadeDown * e; if (this.spadeFoot) this.spadeFoot.rotation.x = this.spadeFoot.flat * e + Math.sin(u * 15.7) * u * (1 - u) * 0.55; /* (the plate hangs on its hinge, swings as the arms move and lies flat on the ground) */ if (this.jacks && this.jackDrop) this.jacks.position.y = -this.jackDrop * e; } }
     this.root.position.set(this.pos.x, this.y, this.pos.z);
     this.root.rotation.set(0, this.yaw, 0);
     const HA = this.M.hullAim ? this.gunElev : 0; // (Strv 103: the gun is fixed, the suspension tips the whole hull)
@@ -1496,7 +1499,7 @@ export class Tank {
     this.turret.rotation.y = this.turretYaw;
     // the stabiliser also holds the gun against the hull vibration (the part along the gun's line), so the
     // barrel stays steady in the world while the hull rumbles; without stabiliser it shakes with the hull
-    this.gun.rotation.x = HA - this.gunElev - (this.stab ? (this.vib || 0) * Math.cos(this.turretYaw) : 0); if (this.ln && this.ln.rod) this.lnLink(); stepRams(this);
+    this.gun.rotation.x = HA - this.gunElev - (this.stab ? (this.vib || 0) * Math.cos(this.turretYaw) : 0); if (this.M.trun) { /* trunnions off the bore's line: the whole piece swings round them */ const [z, y] = this.M.trun, c = Math.cos(this.gun.rotation.x), s = Math.sin(this.gun.rotation.x), g = this.M.gunPivot, P = this.M.turretPivot; this.gun.position.set(g.x - P.x, g.y - P.y + y - (y * c - z * s), g.z - P.z + z - (y * s + z * c)); } if (this.ln && this.ln.rod) this.lnLink(); stepRams(this);
     layWheels(this); if (this.crewV) this.crewV.update(); // (after the gun: his hands go to its wheels and its breech)
     this.barrelRecoil.position.z = -this.recoil; if (this.M.mis && this.M.mis.tilt) { if (this.M.mis.vert) scudPose(this); else rheinRamp(this); }
     if (this.rocketMesh) this.rocketMesh.count = this.M.mis ? this.puppet ? this.lastShotT && performance.now() / 1000 - this.lastShotT < (this.M.reload || 6) ? 0 : 1 : this.loaded ? 1 : 0 : this.rails;

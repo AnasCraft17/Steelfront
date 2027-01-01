@@ -30,6 +30,11 @@ import { SCUD } from './pack-scud.js';
 import { ARTY_T } from './pack-art.js';
 import { SUPER } from './pack-t28.js';
 import { BEREG } from './pack-bereg.js';
+import { ARCHER } from './pack-archer.js';
+import { MALVA } from './pack-malva.js';
+import { BOHDANA } from './pack-bohdana.js';
+import { KOAL } from './pack-koal.js';
+import { KOALK } from './pack-koalk.js';
 export { PACK_WHEELS, packDisc, packEnd } from './packkit.js';
 const lerp = (a, b, u) => a + (b - a) * u, R3 = v => Math.round(v * 1000) / 1000;
 
@@ -55,7 +60,7 @@ function gearOf(p, G) {
 }
 const hullOf = (id, p, wheel) => ({ L: p.L, W: p.w, H: R3(p.yt - p.yb), clr: R3(p.yb), nose: 0.5, rnose: 0.5, ufA: 30, lfA: 30, urA: 10, lrA: 30, sideA: 0, spon: !wheel && !!p.spon, mat: 'rha', t: p.arm.hull, skirt: p.sk ? p.sk.t : 0, engFront: false, cab: id });
 export const PACK = {}, PACK_T = {}, PACK_PRESETS = {};
-for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...GERMAN3, ...GERMAN4, ...ALLIED, ...ALLIED2, ...SHERMANS, ...ALLIED3, ...RECOVERY, ...WHEELED, ...HALFTRACKS, ...GUNCARRIERS, ...RADIO, ...COLDWAR, ...IFVS, ...TRACKED, ...CARS, ...LIGHT, ...AIRDEF, ...E100, ...HARIMAU, ...LOEWE, ...SCUD, ...BEREG, ...ARTY_T, ...SUPER, ...TANDEM })) {
+for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...GERMAN3, ...GERMAN4, ...ALLIED, ...ALLIED2, ...SHERMANS, ...ALLIED3, ...RECOVERY, ...WHEELED, ...HALFTRACKS, ...GUNCARRIERS, ...RADIO, ...COLDWAR, ...IFVS, ...TRACKED, ...CARS, ...LIGHT, ...AIRDEF, ...E100, ...HARIMAU, ...LOEWE, ...SCUD, ...BEREG, ...ARCHER, ...MALVA, ...BOHDANA, ...KOAL, ...KOALK, ...ARTY_T, ...SUPER, ...TANDEM })) {
   p.id = id; const px = p.px, { Z, Y } = conv(px), S = hullSec(px, p.sec), wheel = p.drive === 'wheel', sh = p.sq ? p.sq[0] : v => v, st = p.sq ? p.sq[1] : v => v; p.hs = S; p.surf = surface(S); p.hq = p.sq ? S.map(q => ({ ...q, p: q.p.map(([x, y]) => [x, sh(y)]) })) : S; // (sq: heights as drawn, for the hull and the turret, where the fittings are given in the real ones)
   const ys = p.hq.flatMap(q => q.p.map(v => v[1])); p.yb = Math.min(...ys); p.yt = Math.max(...ys); p.W = p.w; p.E = p.w / 2 + 0.04 + (wheel ? p.run.tw : p.gear.tw + (p.gear.quad ? p.gear.tw + p.gear.quad : 0));
   if (wheel && p.run.ax) { p.run = { kit: 'none', fender: 'none', ...p.run, az: p.run.ax.map(a => Math.round(Z(a) / p.L * 1e4) / 1e4) }; delete p.run.ax; } const run = wheel ? p.run : gearOf(p, p.gear);
@@ -63,7 +68,7 @@ for (const [id, p] of Object.entries({ ...GERMAN, ...GERMAN2, ...GERMAN3, ...GER
     gun: { id: p.nt.gun, L: p.nt.L || 79, brake: 'none', evac: 'none', sleeve: false, mrs: false }, crew: p.crew, add: { mg: false, spare: false, det: false, smoke: false } }; continue; } // (no turret of its own: only a machine gun on the roof)
   const t = p.tur, tz = Z(t.z), ty = topOf(p.hq)(tz), TS = t.sec.map(([z, ...q]) => [Z(z) - tz, ...[0, 1, 2].map(i => [q[i * 2], st(Y(q[i * 2 + 1])) - ty])]).sort((a, b) => b[0] - a[0]), W = 2 * Math.max(...TS.flatMap(q => q.slice(1).map(v => v[0]))), H = Math.max(...TS.map(q => q[3][1]));
   const at = v => [v[0], Z(v[1]) - tz, v[2] === undefined ? 0.3 : v[2]], gy = Y(t.gun);
-  PACK_T[id] = { W: R3(W), Lf: R3(TS[0][0]), Lr: R3(-TS[TS.length - 1][0]), H: R3(H), gun: (st(gy) - ty) / H, mw: t.mw, mh: t.mh, out: t.out, ...(t.ballZ ? { ballZ: t.ballZ } : {}), cast: !!t.cast, walk: true, cas: !!t.cas, open: !!t.open, ...(t.back ? { back: true } : {}), ...(t.front ? { front: true } : {}), pack: id, ...(p.rounds ? { rounds: p.rounds } : {}), rim: t.rim || [0.31, 0.26, 0.09], cup: at(t.cup), hat: at(t.hat || t.cup), sgt: at(t.sgt || t.cup), sec: TS };
+  PACK_T[id] = { W: R3(W), Lf: R3(TS[0][0]), Lr: R3(-TS[TS.length - 1][0]), H: R3(H), gun: (st(gy) - ty) / H, mw: t.mw, mh: t.mh, out: t.out, ...(t.ballZ ? { ballZ: t.ballZ } : {}), cast: !!t.cast, walk: true, cas: !!t.cas, open: !!t.open, ...(t.seal ? { seal: true } : {}), ...(t.back ? { back: true } : {}), ...(t.front ? { front: true } : {}), pack: id, ...(p.rounds ? { rounds: p.rounds } : {}), rim: t.rim || [0.31, 0.26, 0.09], cup: at(t.cup), hat: at(t.hat || t.cup), sgt: at(t.sgt || t.cup), sec: TS };
   p.tz = tz; p.ty = ty; p.gy = gy; p.tsurf = surface(t.sec.map(([z, ...q]) => ({ z: Z(z), p: [0, 1, 2].map(i => [q[i * 2], Y(q[i * 2 + 1])]) })).sort((a, b) => b.z - a.z));
   const O = PACK_T[id], a = p.arm;
   PACK_PRESETS[id] = { name: p.name, drive: p.drive || 'track', hull: hullOf(id, p, wheel), run, eng: p.eng, trans: p.trans, vmax: p.vmax,
@@ -91,8 +96,10 @@ export function packHull(Q, id, h, E, skirt) {
 export function packEmplace(Q, id) { const p = PACK[id]; return p.emplace.parts(kitOf(Q, p, p.surf)); }
 // the parts of a bed that folds down (foldbed.js): { name: { geo round its hinge, p: the hinge, metres } }, in the present place
 // a carrier's own rear spade, drawn folded up: its parts in the hull's frame, its hinge and how far it turns down
-export function packSpade(Q, id, h, E) { const p = PACK[id], f = packPlace(id, h, E), k = kitOf(Q, p, p.surf), r = p.spade(k); return { g: mapGeo(k.o, f), at: f(...r.at), down: r.down }; }
+export function packSpade(Q, id, h, E) { const p = PACK[id], f = packPlace(id, h, E), k = kitOf(Q, p, p.surf), r = p.spade(k); return { g: mapGeo(k.o, f), at: f(...r.at), down: r.down, ...(r.foot ? { foot: { g: mapGeo(r.foot.g, f), at: f(...r.foot.at), flat: r.foot.flat } } : {}) }; } // (foot: a plate on a hinge at the spade's end, flat: how far it turns on it to lie on the ground)
 // the legs of jacks that come down when the vehicle stands (tank.js): their parts drawn up, and how far they drop
+// one leg at a time, drawn standing on the ground: its beam and its foot, and how it turns when it is laid along the side (quaternions)
+export function packLegs(Q, id, h, E) { const p = PACK[id], f = packPlace(id, h, E), q = (A, B, C, D) => { const m = (x, y) => { const z = x.clone().cross(y).normalize(); return new THREE.Matrix4().makeBasis(x, y.clone().addScaledVector(x, -x.dot(y)).normalize(), z); }; return new THREE.Quaternion().setFromRotationMatrix(m(C, D).multiply(m(A, B).transpose())); }; return [0, 1, 2, 3].map(i => { const L = p.legs(kitOf(Q, p, p.surf), i), side = new THREE.Vector3(0, 1, 0), qL = q(L.dir, side, L.lie, side), qF = q(L.fn, new THREE.Vector3(L.dir.x, 0, L.dir.z).normalize(), L.flat, L.lie); return { leg: mapGeo(L.leg, f), foot: mapGeo(L.foot, f), at: f(L.at.x, L.at.y, L.at.z), end: f(L.end.x, L.end.y, L.end.z), q: qL, f: qL.clone().invert().multiply(qF) }; }); }
 export function packJacks(Q, id, h, E) { const p = PACK[id], f = packPlace(id, h, E), k = kitOf(Q, p, p.surf), y = p.jacks(k); return { g: mapGeo(k.o, f), drop: f(0, y, 0)[1] }; }
 export function packFold(Q, id, h, E) { const p = PACK[id], m = hullMap(p, h, E), f = (x, y, z) => [x * m.kx, m.dy + (y - m.y0) * m.ky, z * m.kz], P = p.fold(kitOf(Q, p, p.surf)), free = k => k === 'foot' || k === 'screw' || k === 'hinge'; for (const k in P) { const v = P[k]; if (k === 'hinge') mapGeo(v.geo, f); if (free(k)) continue; mapGeo(v.geo, f); v.p = f(...v.p); if (v.l) { v.l *= m.kz; v.drop *= m.ky; } for (const g of v.geo) g.translate(-v.p[0], -v.p[1], -v.p[2]); } return P; }
 // the gun in the hull that moves by itself (gun2.js): what turns, what tips with the barrel, what runs back; and its two axes, in the present place
@@ -101,7 +108,7 @@ export function packGun2(Q, id, h, E) {
   return { T: part(G.shield), E: part(G.rotor), B: part(G.tube), yawAt: at(G.x, G.y, G.zc), elAt: at(G.x, G.y, G.zt), muzzle: at(G.x, G.y, G.zm) };
 }
 export function packTurret(Q, tu, { ty0, tz }) {
-  const p = PACK[tu.type], O = PACK_T[tu.type], k = kitOf(Q, p, p.tsurf); p.turret(k); fineTurret(k, p); if (p.emplace) for (const g of k.o) g.userData.grp = 'up';
+  const p = PACK[tu.type], O = PACK_T[tu.type], k = kitOf(Q, p, p.tsurf); p.turret(k); fineTurret(k, p); if (k.tnum) { const N = k.tnum, [x, y, z] = packMap(tu, { ty0, tz })(N.c.x, N.c.y, N.c.z); Q.turNum = { part: 'turret', x, y, z, n: N.n, h: N.h }; } if (p.emplace) for (const g of k.o) g.userData.grp = 'up';
   return mapGeo(squash(k.o, p.sq && p.sq[1]), packMap(tu, { ty0, tz }));
 }
 // from the drawing's place to the present one

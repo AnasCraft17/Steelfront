@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 233, title: "Lima truk meriam modern", items: [
+    "Kendaraan baru di kelas Artileri: Archer, 2S22 Bohdana, 2S43 Malva, 2S35-1 Koalitsiya-KSh, dan Koalitsiya-SV di sasis KamAZ.",
+    "Spade, dongkrak, atau empat kaki penahan turun sendiri saat akan menembak. Pelat spade Bohdana berayun di engselnya dan rebah rata di tanah.",
+    "Archer, Bohdana, dan Malva menembak ke depan dengan sudut samping terbatas; kedua Koalitsiya berputar penuh. Semuanya membawa HE dan asap.",
+  ] },
   { id: 232, title: "Kelas Artileri dan kru yang lebih hidup", items: [
     "Kelas baru Artileri di garasi, bengkel, dan saat ganti kendaraan: howitzer, roket, rudal, dan 28 cm DKM 44. Lawan tetap dari zaman yang sama.",
     "28 cm DKM 44 kini menembak melengkung lewat tombol Artileri setelah meriamnya diturunkan. Pelurunya HE dan asap.",
