@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 225, title: "Loading pertempuran tidak macet lagi", items: [
+    "Saat masuk pertempuran, layar loading tetap tampil dengan persentase sampai medan perang siap. Dulu layar berhenti di hanggar dengan tombol yang tidak bisa dipakai.",
+    "Musuh baru mulai bergerak setelah gambar siap. Kalau pertempuran gagal dimuat, game kembali ke menu utama.",
+  ] },
   { id: 224, title: "Tombol lebih transparan", items: [
     "Semua tombol di layar pertempuran, stik, dan tombol tembak sekarang jauh lebih tembus pandang, sehingga medan perang lebih terlihat. Ikon dan tulisannya tetap terang.",
     "Mau lebih tipis lagi? Buka Jeda, lalu HUD Kustom, dan geser opasitas Semua.",

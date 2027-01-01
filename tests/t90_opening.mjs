@@ -1,0 +1,7 @@
+// The first pictures of a battle: a few kinds of things more each time, nothing lost, every layer mask as before. Run: node tests/t90_opening.mjs
+import assert from 'assert'; import * as THREE from 'three'; const { Opening, kindOf } = await import('../js/opening.js');
+const S = new THREE.Scene(), box = new THREE.BoxGeometry(), mats = Array.from({ length: 60 }, (_, i) => new THREE.ShaderMaterial({ name: 's' + i })), all = mats.flatMap(m => [new THREE.Mesh(box, m), new THREE.Mesh(box, m)]); S.add(...all, new THREE.DirectionalLight()); all[5].layers.enable(3); all[7].visible = false; const mask = all.map(o => o.layers.mask);
+assert.equal(kindOf(all[0]), kindOf(all[1])); assert.notEqual(kindOf(all[0]), kindOf(all[2])); assert.equal(kindOf(new THREE.Mesh(box, new THREE.MeshStandardMaterial({ color: 1 }))), kindOf(new THREE.Mesh(box, new THREE.MeshStandardMaterial({ color: 2 }))));
+for (const ms of [10, 100, 400]) { let t = 0, pics = 0, was = 0, f = 0; const o = new Opening(() => t), cost = []; while (!o.done) { o.hide(S); const n = all.filter(q => q.visible && q.layers.mask).length; assert(n >= was, 'nothing goes away again'); cost.push((n - was) / 2); was = n; assert(o.f >= f); f = o.f; t += ms; o.show(); assert.deepEqual(all.map(q => q.layers.mask), mask); assert(++pics < 90); }
+  assert.equal(was, 119); assert.equal(f, 1); assert(cost[0] <= 3); if (ms === 400) assert(Math.max(...cost) <= 3, 'slow phone: few at a time'); if (ms === 10) assert(pics < 14, 'quick one: soon there'); }
+console.log('ok opening');

@@ -41,7 +41,7 @@ export class Warm {
   }
   // before every picture: the samples are in front of the camera (and in the shadow map) for the first ones only
   frame() {
-    if (this.n <= 0) return; if (--this.n === 0) { this.stop(); return; }
+    if (this.n <= 0) return; if (!this.g.opening && --this.n === 0) { this.stop(); return; }
     const g = this.g, P = g.player ? g.player.root.position : g.camera.position; this.group.position.set(P.x, P.y + 1, P.z); this.group.updateMatrixWorld(true);
   }
   stop() { if (this.group) { this.g.scene.remove(this.group); this.keep = this.group.children.slice(); this.group = null; } this.n = 0; }

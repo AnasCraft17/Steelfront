@@ -85,6 +85,7 @@ import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
 import { redeem } from './redeem.js';
 import { Tutor, offer, offerTutor } from './tutor.js';
+import { Opening } from './opening.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
 import { ContactShadows } from './contact.js';
 const engOf = t => t.M.design && t.M.design.bp ? t.M.design.bp.eng : 'mb873'; // whose sound its engine makes
@@ -222,7 +223,7 @@ class Game {
     setTimeout(() => this.pics.load(this.allTanks().map(v => v.id)), 200);
     for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => this.audio.resume(), { once: true }); // browsers start audio on the first touch
     this.last = performance.now();
-    this.renderer.setAnimationLoop(t => this.frame(t)); this.resumeOnMap();
+    this.renderer.setAnimationLoop(t => this.tick(t)); this.resumeOnMap();
   }
   applyGfx() {
     const g = CFG.gfx, r = this.renderer; setLite(!g.post);
@@ -642,10 +643,11 @@ class Game {
     const l = this.hasWaves(mode, idx) ? [...(mode === 'rescue' ? ['bergepz4', 'sdkfz9'] : []), ...this.newRoster()].filter(id => id !== 'b' && !this.readyTypes.has(id)) : (this.newRoster(), []); if (!l.length) return;
     const el = $('boot'); el.classList.remove('hidden');
     for (let i = 0; i < l.length; i++) { progress((i + 0.5) / l.length * 0.99, 'Menyiapkan kendaraan tempur…'); await nextFrame(); this.readyModel(l[i]); }
-    el.classList.add('hidden');
   }
   async launch(mode, idx = 0) { if (this.launching) return;
-    const map = this.mapFor(mode); if (map && goMap(map, { do: 'mode', mode, idx, briefed: this.briefed, ...this.playOpts() })) return; this.launching = true; try { await this.prepare(mode, idx); } catch (e) { console.warn('prepare', e); $('boot').classList.add('hidden'); } this.launching = false; this.startMode(mode, idx); }
+    const map = this.mapFor(mode); if (map && goMap(map, { do: 'mode', mode, idx, briefed: this.briefed, ...this.playOpts() })) return; this.launching = true; try { await this.prepare(mode, idx); } catch (e) { console.warn('prepare', e); }
+    if (mode !== 'campaign' || this.briefed) { progress(0, 'Menyiapkan medan perang…'); $('boot').classList.remove('hidden'); await nextFrame(); await nextFrame(); } // (the loading screen is really on the screen before the long work)
+    this.launching = false; try { this.startMode(mode, idx); } catch (e) { this.failed(e); setTimeout(() => { throw e; }); return; } if (this.running && !(mode === 'campaign' && this.briefed)) this.open(); else $('boot').classList.add('hidden'); }
   // another map than the loaded one is wanted for this mode: its name (the shooting range and the test course lie outside every map)
   mapFor(mode) { const w = ownMap(mode) || (mode === 'test' || mode === 'range' ? MAP_ID : wanted()); return w !== MAP_ID ? w : null; }
   playOpts() { return { opts: { selTime: $('selTime').value, selWeather: $('selWeather').value, selDiff: $('selDiff').value }, cycle: $('chkCycle').checked }; }
@@ -771,8 +773,8 @@ class Game {
     if (this.hitCam) this.hitCam.warm(this.renderer); // pre-compile its shaders: no freeze on the first hit
     if (mode === 'training' && !tut) this.msg('Sight · Bidik · Tembak (jarak diukur otomatis)', 3);
     // mode name: shown at the start, then fades out by itself
-    const tb = $('tbMode'); tb.classList.remove('gone', 'hide'); clearTimeout(this._tbT); clearTimeout(this._tbT2);
-    this._tbT = setTimeout(() => tb.classList.add('gone'), 4000); this._tbT2 = setTimeout(() => tb.classList.add('hide'), 5300);
+    (this.modeShown = () => { const tb = $('tbMode'); tb.classList.remove('gone', 'hide'); clearTimeout(this._tbT); clearTimeout(this._tbT2);
+      this._tbT = setTimeout(() => tb.classList.add('gone'), 4000); this._tbT2 = setTimeout(() => tb.classList.add('hide'), 5300); })();
     clearInterval(this.audio.tryT); this.audio.stopLoop('own-try');
     this.audio.loop('own-track', 'track'); this.audio.loop('own-motor', 'motor');
   }
@@ -795,7 +797,7 @@ class Game {
     kindSel.onchange = fillMax;
     maxSel.onchange = () => { saved[kindSel.value] = +maxSel.value; saved.kind = kindSel.value; localStorage.setItem('steelfront.room', JSON.stringify(saved)); };
     const room = () => ({ kind: kindSel.value, max: +maxSel.value, target: +$('mpTarget').value });
-    const hostGame = () => { const R = room(); Object.assign(this.coop, R); if (R.kind === 'pvp10') this.coop.kind = 'pvp'; saved.kind = R.kind; saved[R.kind] = R.max; localStorage.setItem('steelfront.room', JSON.stringify(saved)); this.audio.resume(); this.startMode(R.kind === 'sandbox' ? 'sbox' : R.kind === 'pvp10' ? 'b10' : R.kind); return R; };
+    const hostGame = () => { const R = room(); Object.assign(this.coop, R); if (R.kind === 'pvp10') this.coop.kind = 'pvp'; saved.kind = R.kind; saved[R.kind] = R.max; localStorage.setItem('steelfront.room', JSON.stringify(saved)); this.audio.resume(); this.startMode(R.kind === 'sandbox' ? 'sbox' : R.kind === 'pvp10' ? 'b10' : R.kind); this.open(); return R; };
     const elsewhere = btn => { const m = this.mapFor(kindSel.value); return !!m && goMap(m, { do: 'host', btn, ...room(), room: $('mpRoom').value, ...this.playOpts() }); }; // another map: the page starts again and then opens the room
     $('mpLanHost').onclick = async () => { if (elsewhere('mpLanHost')) return;
       await this.prepare(kindSel.value); const T = new AndroidLan(), R = hostGame();
@@ -889,7 +891,7 @@ class Game {
   }
   netFeed(m) { const e = x => String(x).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[c]), c = i => m.q[i] === this.coop.myTeam ? 'a' : 'k'; this.hud.feed(m.k ? `<span class="${c(0)}">${e(m.k)}</span> <i>menghancurkan</i> <span class="${c(1)}">${e(m.v)}</span>` : `<span class="${c(1)}">${e(m.v)}</span> hancur`); }
   pvpEnd(w) { this.ended = true; this.coop.send(-1, { t: 'end', w }); this.msg(w < 0 ? 'Seri' : `Tim ${w === 0 ? 'Biru' : 'Merah'} menang`, 3); setTimeout(() => this.finish(w === 0, w < 0), 2500); }
-  startCoopClient(m) { this._coopInit = m; this.startMode('coopc'); this._coopInit = null; }
+  startCoopClient(m) { this._coopInit = m; this.startMode('coopc'); this._coopInit = null; this.open(); }
   selectShell(k) {
     const P = this.player; if (!P || !this.running) return;
     if (P.selAmmo === k) { P.manualReload(); this.msg('Isi ulang: ' + AMMO[k].name, 1.4); }
@@ -1779,6 +1781,21 @@ class Game {
     this.renderer.render(this.gScene, cam); this.renderer.toneMappingExposure = ex;
   }
   // ---------------------------------------------------------------- main loop
+  // one picture that fails must not stop the game for good (three.js asks for no further picture then): the next one is tried, and a
+  // battle that keeps failing is given up instead of standing still
+  tick(now) {
+    if (this.opening && !this.running) this.opened();
+    try { this.frame(now); this.bad = 0; } catch (e) {
+      this.bad = (this.bad || 0) + 1; if (this.bad === 1) setTimeout(() => { throw e; }); // (still reported)
+      if (this.bad > 40 && this.running) { this.bad = 0; this.failed(e); } }
+  }
+  failed(e) { console.warn('battle given up', e); this.opened(); try { this.endGame(); } catch (q) { console.warn(q); this.running = false; this.showScreen('scrMain'); } askConfirm('Pertempuran gagal dimuat. Silakan coba lagi.', 'OK', 'Tutup'); }
+  // a battle begins behind the loading screen (opening.js); opened: it is complete, off goes the screen
+  open() { if (!this.running) return; this.opening = new Opening(); this.drawOpening(); $('boot').classList.remove('hidden'); }
+  drawOpening() { progress(Math.min(0.99, this.opening.f), 'Menyiapkan medan perang…'); }
+  opened() {
+    this.opening = null; $('boot').classList.add('hidden'); this.input.consume(); this.last = performance.now(); if (this.running && this.modeShown) this.modeShown();
+  }
   frame(now) {
     const lim = CFG.gfx.fps; const el = (now - this.last) / 1000;
     if (lim && el < 1 / lim - 0.002) return;
@@ -1790,8 +1807,8 @@ class Game {
     this.audio.setHush(this.inGarage); // no crew talk while building, though the battle goes on behind the workshop
     const garageOnly = this.inGarage && !(this.wsInGame && this.running && !this.wsFreeze); // in-game workshop: the world keeps simulating
     if (garageOnly) { if (this.skyfx) { this.skyfx.vis = 0; this.skyfx.box.style.opacity = '0'; } this.renderGarage(dt); return; }
-    if (!this.inGarage) this.handleInput(dt);
-    const simDt = this.paused && !this.coop.active ? 0 : dt; // a co-op session keeps running behind the pause menu
+    if (!this.inGarage && !this.opening) this.handleInput(dt);
+    const simDt = (this.paused || this.opening) && !this.coop.active ? 0 : dt; // a co-op session keeps running behind the pause menu
     if (simDt > 0) {
       if (this.cycle && this.running) { this.hour += simDt / 60 * 0.5; this.setTimeThrottled(); }
       for (const ai of this.ais) ai.update(simDt);
@@ -1823,17 +1840,19 @@ class Game {
     this.updateEnv();
     try { this.updateAudio(); } catch (e) { if (!this.audioErr) { this.audioErr = true; console.warn('audio update', e); } } // sound must never stop the game
     if (this.test) this.test.update(this.paused ? 0 : dt);
-    if (this.running) { this.hud.update(dt); this.updateSupply(this.paused ? 0 : dt); this.scoreboard(); }
+    if (this.running) { this.hud.update(this.opening ? 0 : dt); this.updateSupply(this.paused || this.opening ? 0 : dt); this.scoreboard(); }
     if (this.grass) { const off = !!this.terrain.zone || this.view === 'arty'; /* (nor in the infrared picture from above) */ if (this.grass.group || this.grass.mesh) (this.grass.group || this.grass.mesh).visible = !off; if (!off) this.grass.update(dt, this.camera, this.vcull); } // no tufts on the test maps
     (this.tankLod || (this.tankLod = new TankLod(this))).begin(focus);
+    const op = this.opening, viz = this.cviz || (this.cviz = new CullViz(this)); if (op) op.hide(this.scene); try {
     this.updateLight(this.paused ? 0 : dt);
-    const viz = this.cviz || (this.cviz = new CullViz(this)); const vOn = CFG.gfx.cullviz >= 1 && this.running && !this.paused; if (vOn !== viz.on) viz.setOn(vOn); viz.mode = CFG.gfx.cullviz | 0;
+    const vOn = CFG.gfx.cullviz >= 1 && this.running && !this.paused; if (vOn !== viz.on) viz.setOn(vOn); viz.mode = CFG.gfx.cullviz | 0;
     viz.begin(this.renderer);
     if (this.contact) { this.contact.update(this.tanks); if ((this.contactT = (this.contactT || 0) - dt) < 0) { this.contactT = 2; this.contact.refreshVehicles && this.contact.cars && this.contact.refreshVehicles(); } }
     const drone = this.running && this.sightMode && this.sightMode.startsWith('dr'); if (this.post) this.post.drone = drone;
     if (!(this.post && this.post.render(dt, this.night))) this.renderer.render(this.scene, this.camera);
     if (drone) (this.droneLook || (this.droneLook = new DroneLook())).render(this.renderer, dt, this.night);
     if (this.running && this.hitCam) this.hitCam.render(this.renderer, this.paused ? 0 : dt);
+    } finally { if (op) { op.show(); if (op.done) this.opened(); else this.drawOpening(); } }
     this.tankLod.end();
     viz.end(this.renderer); viz.render3D(this.renderer, this.scene, this.camera); viz.draw();
   }

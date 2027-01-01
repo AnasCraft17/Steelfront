@@ -2040,4 +2040,7 @@ export const DICT = [
   ["Lewati", "Skip", "Пропустить"],
   ["Bertempur", "To battle", "В бой"],
   ["Tutorial", "Tutorial", "Обучение"],
+  ["Menyiapkan medan perang…", "Preparing the battlefield…", "Подготовка поля боя…"],
+  ["Pertempuran gagal dimuat. Silakan coba lagi.", "The battle could not be loaded. Please try again.", "Не удалось загрузить бой. Попробуйте ещё раз."],
+  ["Tutup", "Close", "Закрыть"],
 ];
