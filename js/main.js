@@ -92,6 +92,7 @@ import { askConfirm } from './confirm.js';
 import { redeem } from './redeem.js';
 import { Tutor, offer, offerTutor } from './tutor.js';
 import { Opening } from './opening.js';
+import { ARTM, ArtyMission, artTypes, isGun, loaner, stars } from './artymis.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
 import { ContactShadows } from './contact.js';
 const engOf = t => t.M.design && t.M.design.bp ? t.M.design.bp.eng : 'mb873'; // whose sound its engine makes
@@ -122,6 +123,7 @@ const MODES = [
   { id: 'combat', name: 'Misi tempur', desc: 'Pertempuran cepat: empat tank musuh menyerang dari arah acak.' },
   { id: 'b10', name: '10 vs 10', desc: 'Pertempuran dua tim. Kursi kosong diisi AI. Setiap peserta punya 3 kesempatan, dan Anda memilih tank untuk tiap kesempatan.' },
   { id: 'rescue', name: 'Kawal kendaraan derek', desc: 'Lindungi Bergepanzer IV atau Sd.Kfz. 9/1 yang menarik tank rusak sampai ke markas. Bila Anda sendiri mengendarai kendaraan derek, Anda yang menarik dan dua sekutu mengawal.' },
+  { id: 'artm', name: 'Misi artileri', desc: 'Lima misi khusus meriam howitzer, roket dan rudal: sasaran diam, konvoi, duel artileri, garis depan, panggilan tembak.' },
   { id: 'survival', name: 'Bertahan hidup', desc: 'Gelombang musuh tanpa akhir, makin banyak tiap gelombang.' },
   { id: 'test', name: 'Tes suspensi', desc: 'Peta khusus lintasan uji suspensi: gelombang, gundukan, tangga, batang kayu, lompatan, tanjakan 20–40°.' },
   { id: 'range', name: 'Lapangan tembak', desc: 'Peta khusus uji tembak armor: semua jenis tank sebagai target, jarak 100–2000 m, sudut 0–180°.' },
@@ -338,7 +340,7 @@ class Game {
   initUI() {
     document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { this.audio.resume(); this.audio.click(); const t = b.dataset.go; if (t === 'garage') this.openGarage(); else this.showScreen(t); if (t === 'scrPlay' && offer()) offerTutor(this); }));
     $('modeCards').innerHTML = MODES.filter(m => !m.hidden).map(m => `<button class="card mbtn" style="flex-direction:column;align-items:flex-start;gap:4px;min-height:96px" data-mode="${m.id}"><span style="font-size:22px">${m.name}</span><small>${m.desc}</small></button>`).join('');
-    $('modeCards').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { this.audio.resume(); this.launch(b.dataset.mode); });
+    $('modeCards').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { this.audio.resume(); if (b.dataset.mode === 'artm') { this.audio.click(); this.drawArtm(); this.showScreen('scrArtm'); } else this.launch(b.dataset.mode); });
     // settings
     const pc = $('presetChips');
     const drawPresets = () => { pc.innerHTML = Object.keys(PRESETS).map(k => `<button class="chip ${CFG.preset === k ? 'on' : ''}" data-p="${k}">${k}</button>`).join(''); pc.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { applyPreset(b.dataset.p); this.applyGfx(); drawPresets(); drawRows(); }); };
@@ -626,7 +628,7 @@ class Game {
   clearTanks() {
     for (const t of this.tanks) t.dispose(); this.parts.clear(); this.casings.clear();
     for (const id of [...this.audio.loops.keys()]) if (!id.startsWith('amb')) this.audio.stopLoop(id);
-    if (this.recovery) this.recovery.clear(); this.rescue = null;
+    if (this.recovery) this.recovery.clear(); this.rescue = null; this.artm = null;
     if (this.smokes) { this.smokes.clear(); this.fx.fires = this.fx.fires.filter(f => f.kind !== 'screen'); } // (no smoke left over from the last round)
     this.tanks = []; this.ais = []; this.player = null; this.ballistics && (this.ballistics.list.forEach(p => p.tracer && this.fx.removeTracer(p.tracer)), this.ballistics.list = []);
     this.spotted.clear();
@@ -649,9 +651,9 @@ class Game {
   // The modes whose enemies arrive in waves, or that fill two teams: every type of vehicle is built behind the loading
   // screen, one per frame, instead of stopping the battle when the first of its kind drives in.
   foeTypes() { return Object.keys(BP_PRESETS).filter(k => !NO_AI.includes(k)); }
-  hasWaves(mode, idx = 0) { return mode === 'survival' || mode === 'rescue' || mode === 'coop' || mode === 'b10' || mode === 'pvp10' || (mode === 'campaign' && !!(MISSIONS[idx] && MISSIONS[idx].waves)); }
+  hasWaves(mode, idx = 0) { return mode === 'artm' || mode === 'survival' || mode === 'rescue' || mode === 'coop' || mode === 'b10' || mode === 'pvp10' || (mode === 'campaign' && !!(MISSIONS[idx] && MISSIONS[idx].waves)); }
   async prepare(mode, idx) {
-    const l = this.hasWaves(mode, idx) ? [...(mode === 'rescue' ? ['bergepz4', 'sdkfz9'] : []), ...this.newRoster()].filter(id => id !== 'b' && !this.readyTypes.has(id)) : (this.newRoster(), []); if (!l.length) return;
+    const l = this.hasWaves(mode, idx) ? [...(mode === 'rescue' ? ['bergepz4', 'sdkfz9'] : []), ...(R => mode === 'artm' && artTypes(idx) || R)(this.newRoster())].filter(id => id !== 'b' && !this.readyTypes.has(id)) : (this.newRoster(), []); if (!l.length) return;
     const el = $('boot'); el.classList.remove('hidden');
     for (let i = 0; i < l.length; i++) { progress((i + 0.5) / l.length * 0.99, 'Menyiapkan kendaraan tempur…'); await nextFrame(); this.readyModel(l[i]); }
   }
@@ -715,6 +717,12 @@ class Game {
     t.manual = false; const ai = new AI(this, t, { skill: this.diff * (opts.skill || 1), ...opts }); t.ai = ai; this.ais.push(ai);
     return t;
   }
+  palAI(t) { const a = new AI(this, t, { skill: 0.35 }); a.hold = true; return a; } // (stands where he is, aims and fires)
+  // the list of artillery missions, with the stars won and the vehicle that will drive out
+  drawArtm() {
+    const own = CFG.useBp && isGun(CFG.bp), B = CFG.artm || {}; $('artmCar').textContent = own ? `Kendaraan: ${CFG.bp.name || (BP_PRESETS[CFG.bp.base] || {}).name || ''}` : 'Kendaraan Anda bukan artileri, jadi dipinjami truk artileri 155 mm. Pilih artileri sendiri di Garasi.';
+    $('artmList').innerHTML = ARTM.map((m, i) => `<button class="card mbtn artm" data-i="${i}"><b>${i + 1}</b><span><em>${m.name}</em><small>${m.text}</small></span><i>${stars(B[m.id] || 0)}</i></button>`).join(''); $('artmList').querySelectorAll('button').forEach(b => b.onclick = () => { this.audio.resume(); this.launch('artm', +b.dataset.i); });
+  }
   // ---------------------------------------------------------------- modes
   // what to start again: 10 vs 10 is PvP with every place filled
   get modeKey() { return this.b10 && !this.b10.client ? 'b10' : this.tutor ? 'tutor' : this.mode; }
@@ -749,15 +757,17 @@ class Game {
     if (CI) ps = [CI.x, CI.z, CI.yaw];
     if (mode === 'campaign') ps = MISSIONS[missionIdx].player;
     else if (!CI && mode !== 'pvp') { const p = this.spawnSpot(ps[0], ps[1]); ps = [p.x, p.z, ps[2]]; } // clear of water, slopes and buildings
+    this.artm = mode === 'artm' ? new ArtyMission(this, COMBAT_BASES, missionIdx) : null; if (this.artm) ps = this.artm.start; const lent = this.artm ? loaner(CFG.useBp ? CFG.bp : null) : null;
     this.home = { x: ps[0], z: ps[1], yaw: ps[2] }; this.parked = {}; // parked: vehicles left at the base (switchTo)
     this.homes = null; this.supOn = false; // the base of the modes without teams: where the player started
-    const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: tut ? 'b' : this.playerModel(mode), upg: CFG.upg, load: CFG.load, rack: CFG.rack, kinds: CFG.kinds, extra: tut ? (this.extra = {}) : this.takeExtra(), name: CFG.profile.name });
+    const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: tut ? 'b' : lent ? 'c' : this.playerModel(mode), bp: lent || undefined, upg: CFG.upg, load: CFG.load, rack: CFG.rack, kinds: CFG.kinds, extra: tut ? (this.extra = {}) : this.takeExtra(), name: CFG.profile.name });
     P.manual = CFG.gearMode === 'manual' && !tut; this.player = P; this.stress = 0; this.audio.mood = 'c'; this.crewVoice('ready', 1200);
     this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1; this.look = null; this.support.reset();
     if (mode === 'training') {
       this.targets = [[180, 512], [30, 528], [-170, 515], [-470, 525]].map(([x, z]) => this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }));
       this.objective = () => `Target tersisa: ${this.tanks.filter(t => t.team === 1 && t.alive).length}/4 · amunisi tak terbatas`; if (tut) { this.tutor = new Tutor(this); this.objective = () => ''; }
     } else if (mode === 'free') this.objective = () => '';
+    else if (mode === 'artm') { this.artm.begin(); this.objective = () => this.artm ? this.artm.text() : ''; if (lent) setTimeout(() => this.running && this.artm && this.msg('Dipinjami truk artileri 155 mm untuk misi ini', 3.5), 5500); }
     else if (mode === 'rescue') { this.rescue.begin(); this.objective = () => this.rescue ? this.rescue.text() : ''; }
     else if (mode === 'test' || mode === 'range') { this.test = new TestMode(this, mode === 'test' ? 'susp' : 'range'); this.test.start(); this.objective = () => mode === 'test' ? '' : 'Amunisi tak terbatas'; }
     else if (mode === 'sbox') this.objective = () => `Mabar sandbox · ${1 + this.coop.peers.size} pemain · bebas saling uji tembak`;
@@ -776,7 +786,7 @@ class Game {
       if (M.waves) { this.waveDefs = M.waves; this.wave = 0; this.waveT = 4; }
       this.objective = () => M.waves ? `Gelombang ${this.wave}/${M.waves.length} · musuh ${this.enemiesAlive()}` : `Musuh tersisa: ${this.enemiesAlive()}`;
     }
-    $('tbMode').textContent = tut ? '' : (this.b10 ? '10 vs 10' : MODES.find(m => m.id === mode).name) + (mode === 'campaign' ? ' · ' + MISSIONS[missionIdx].name : '');
+    $('tbMode').textContent = tut ? '' : (this.b10 ? '10 vs 10' : MODES.find(m => m.id === mode).name) + (mode === 'campaign' ? ' · ' + MISSIONS[missionIdx].name : this.artm ? ' · ' + ARTM[missionIdx].name : '');
     this.hideScreens(); $('hud').classList.remove('hidden'); $('ctl').classList.remove('hidden'); $('garageUI').classList.add('hidden');
     this.input.setTouchVisible(this.coarse); this.input.enabled = true;
     this.running = true; this.paused = false; this.inGarage = false;
@@ -959,7 +969,7 @@ class Game {
     if (this.ended || this.mode === 'coopc') return;
     if (this.b10) return;
     if (this.mode === 'pvp') { const S = this.pvpState; if (this.clock >= S.end) this.pvpEnd(S.score[0] > S.score[1] ? 0 : S.score[1] > S.score[0] ? 1 : -1); return; }
-    const P = this.player; if (this.rescue) this.rescue.update(dt);
+    const P = this.player; if (this.rescue) this.rescue.update(dt); if (this.artm) this.artm.update(dt);
     if (this.mode === 'combat' || (this.mode === 'campaign' && !this.waveDefs)) {
       if (this.enemiesAlive() === 0 && P.alive) { this.ended = true; this.msg('Misi berhasil', 3); setTimeout(() => this.finish(true), 2500); }
     }
@@ -992,7 +1002,7 @@ class Game {
     const acc = s.shots ? Math.round(s.hits / s.shots * 100) : 0;
     $('endTitle').textContent = draw ? 'Seri' : (net || this.b10) && (this.mode === 'pvp' || this.coop.pvp) ? (win ? 'Tim Anda menang' : 'Tim Anda kalah') : win ? 'Misi berhasil' : 'Misi gagal';
     $('endText').textContent = `Tank musuh dihancurkan ${s.kills} · Tembakan ${s.shots} · Kena ${s.hits} (${acc}%) · Tembus ${s.pens}${this.mode === 'survival' ? ' · Gelombang ' + this.wave : ''} · +${xp} XP · +${cr} Kr`;
-    const btns = [];
+    const btns = [], A = this.artm; if (A) { const B = CFG.artm || (CFG.artm = {}), n = win ? A.stars || 1 : 0, was = B[A.k] || 0; const line = (at, t, c) => { const e = document.createElement('div'); e.textContent = t; e.style.color = c; $(at).appendChild(e); }; line('endTitle', stars(n), '#f2b84b'); if (n > was) { B[A.k] = n; const q = n - was; this.reward(q * 100, q * 300); line('endText', t('Bonus bintang +{} XP · +{} Kr', [q * 100, q * 300]), '#f2b84b'); } save(); if (win && A.idx < ARTM.length - 1) btns.push(['Misi berikutnya', () => this.launch('artm', A.idx + 1), true]); btns.push(['Daftar misi', () => { this.endGame(); this.drawArtm(); this.showScreen('scrArtm'); }]); }
     if (win && this.mode === 'campaign' && this.missionIdx < MISSIONS.length - 1) btns.push(['Misi berikutnya', () => this.launch('campaign', this.missionIdx + 1), true]);
     if (!net) btns.push(['Ulangi', () => this.launch(this.modeKey, this.missionIdx), !btns.length]);
     if (openNow(CFG).length) btns.push(['Kendaraan baru bisa dibuka', () => { this.endGame(); this.showScreen('scrTech'); }]);
@@ -1210,6 +1220,7 @@ class Game {
   enterArty(P) {
     let T = this.aimPoint ? this.aimPoint.clone() : null; const f = new THREE.Vector3(Math.sin(this.camYaw), 0, Math.cos(this.camYaw)), d = T ? Math.hypot(T.x - P.pos.x, T.z - P.pos.z) : 0;
     if (this.artyT && this.artyOf === P) T = this.artyT; // back to the last target
+    else if (this.artm && this.artm.focus().length) { const p = this.artm.focus()[0]; T = new THREE.Vector3(p.x, 0, p.z); }
     else if (!T || d < 300 || d > 1200) T = P.pos.clone().addScaledVector(f, d < 300 ? 320 : 600);
     this.artyOf = P; this.artyT = T; this.artyH = this.artyH || 130; this.artyYaw = Math.atan2(T.x - P.pos.x, T.z - P.pos.z);
     this.camYaw = this.artyYaw; this.view = 'arty'; this.zoom = 1; this.audio.setInterior(false); this.artySolT = 0; P.artyAim = null; P.indirect = true; P.deployWant = true; P.spadeOff = false; this.artyMove(0, 0);
@@ -1995,7 +2006,7 @@ class Game {
     for (const t of this.tanks) {
       if (t.team === P.team) continue;
       const d = t.pos.distanceTo(P.pos);
-      const usual = d < NEAR0 || this.support.sees(t) || this.battery.sees(t) || (this.view === 'arty' && Math.hypot(t.pos.x - this.artyT.x, t.pos.z - this.artyT.z) < this.artyH * 0.6) || (d < FAR0 && AI.prototype.hasLOS.call(los, eye, t.root.position.clone().setY(t.y + 1.6)));
+      const usual = d < NEAR0 || this.support.sees(t) || this.battery.sees(t) || (this.artm && this.artm.sees(t)) || (this.view === 'arty' && Math.hypot(t.pos.x - this.artyT.x, t.pos.z - this.artyT.z) < this.artyH * 0.6) || (d < FAR0 && AI.prototype.hasLOS.call(los, eye, t.root.position.clone().setY(t.y + 1.6)));
       const more = !usual && out && d < CMD_FAR && AI.prototype.hasLOS.call(los, high, t.root.position.clone().setY(t.y + 2.2));
       if (usual) t._cmdOnly = false; else if (more && !this.spotted.has(t)) t._cmdOnly = true;
       if (usual || more) {

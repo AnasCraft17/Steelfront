@@ -3,6 +3,13 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 237, title: "Misi artileri: 5 mode khusus kendaraan tembakan", items: [
+    "Mode artileri baru dengan lima misi: Parkir, Konvoi, Duel, Garis depan, Panggilan tembak.",
+    "Pemain menggunakan meriam lapangan milik sendiri atau meriam musuh yang disita. Setiap misi memiliki sasaran berbeda dan reward bintang.",
+    "Ditambah antarmuka misi, kamera IR artileri, dan peta mini dengan penanda sasaran.",
+    "Laporan gempur terang, reload realistis meriam medis lapangan dan meriam tak bertenaga.",
+    "Gantri loader Scud diperbaiki (melintasi misil tanpa tabrakan).",
+  ] },
   { id: 236, title: "DKM 44 dan Scud-B: awak, ledakan, isi ulang", items: [
     "Awak DKM 44 tidak lagi berdiri menembus meriam. Keempatnya sekarang bekerja di dua bordes samping.",
     "Radius ledakan diperbesar: DKM 44 sekitar 40 persen lebih luas. Ledakan Scud-B kini merusak tank di sekitarnya (sebelumnya tidak) dan menjadi yang terbesar di game.",
