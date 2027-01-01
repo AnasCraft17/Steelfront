@@ -5,7 +5,7 @@
 export const CHANGES = [
   { id: 233, title: "Lima truk meriam modern", items: [
     "Kendaraan baru di kelas Artileri: Archer, 2S22 Bohdana, 2S43 Malva, 2S35-1 Koalitsiya-KSh, dan Koalitsiya-SV di sasis KamAZ.",
-    "Spade, dongkrak, atau empat kaki penahan turun sendiri saat akan menembak. Pelat spade Bohdana berayun di engselnya dan rebah rata di tanah.",
+    "Spade, dongkrak, atau empat kaki penahan turun sendiri saat akan menembak. Pelat spade Bohdana dan Malva berayun di engselnya lalu mencengkeram tanah.",
     "Archer, Bohdana, dan Malva menembak ke depan dengan sudut samping terbatas; kedua Koalitsiya berputar penuh. Semuanya membawa HE dan asap.",
   ] },
   { id: 232, title: "Kelas Artileri dan kru yang lebih hidup", items: [
