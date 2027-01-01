@@ -16,11 +16,13 @@ export const KITS = {
   uk: { on: TANK, c: { j: 0x75644a, t: 0x705f45, c: 0x26272b } },
   nato: { on: ['base', 'chest', 'modern', 'holster'], c: { j: 0x5a5f43, t: 0x575c41, m: 0x4f543b } }, natomod: { on: ['base', 'modern', 'vest'], c: { j: 0x5c6146, t: 0x595e44, m: 0x545a3e, v: 0x4c5038 } },
   desert: { on: ['base', 'modern', 'vest'], c: { j: 0x9a8b6b, t: 0x978868, m: 0x92835f, v: 0x82745a, b: 0x7a6142 } },
+  irr: { on: ['base', 'chest', 'cap'], c: { j: 0x6b5f49, t: 0x4b4a45, c: 0x5b5340, b: 0x4a3626 } }, // men of the armed pick-ups, in plain clothes
 };
 const SU = new Set(['t72', 'sov', 'koksan', 'malka', 'scud', 'bereg', 'malva', 'koalksh', 'koalkamaz', 't62', 'o279', 't44', 't54', 'isu152', 'isu152bl', 'brdm2']), MOD = new Set(['t72', 'sov', 'koksan', 'malka', 'scud', 'bereg', 'archer', 'bohdana', 'malva', 'koalksh', 'koalkamaz', 'leo2', 'type99', 'wheel8', 'arty']), PZ = new Set(['ww2heavy', 'tiger1', 'maus', 'pz3n', 'pz4j', 'pz4h', 'pz4h333', 'pz4h722', 'pz4h712', 'rheintochter', 'dkm44', 'sws', 'sdkfz72', 'sdkfz71', 'sdkfz9flak', 'wt128', 'puma', 'sturer', 'bergepz4', 'tiger2p', 'grille17', 'grilleh', 'sdkfz222', 'sdkfz221', 'pzsptrop', 'sdkfz250', 'sdkfz232']);
 export function kitOf(M, id = 'commander') {
   const D = M && M.design, bp = D && D.bp, g = bp && bp.gun && bp.gun.id, G = GUNS[g] || {}, type = (bp && ((bp.tur && bp.tur.type) || bp.base)) || '', cab = (bp && bp.hull && bp.hull.cab) || '', open = !!(bp && /^(open|half|truck|lorry)/.test(cab)) || !!(M && M.crewAt && M.crewAt.loader && M.crewAt.loader.out);
   if (!bp) return M && M.id === 'a' ? 'desert' : 'natomod'; if (type === 'm1' || cab === 'm1') return 'desert';
+  if (/^tek/.test(bp.base || '')) return 'irr';
   const n = NATION[g] || (G.era === 'ww2' || (G.base && (GUNS[G.base] || {}).era === 'ww2') ? 'de' : 'nato'), ww2 = G.era === 'ww2' || /^(m13|m8|m31|m2hb)$/.test(g) || g === 'karl60' || g === 'flak18';
   if (/^(m13|m8|m31)$/.test(g)) return 'suinf'; if (g === 'm2hb') return 'usinf'; if (g === 'karl60' || g === 'flak18' || g === 'mg34') return 'deinf';
   if (n === 'de') return open ? 'deinf' : /^kwk/.test(g) || type === 'maus' ? 'depz' : 'de';

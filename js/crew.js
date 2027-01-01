@@ -148,7 +148,7 @@ export function crewSpots(M) {
   const L = [], at = M.crewAt || {}, floor = Math.min(...M.modules.filter(m => m.part === 'hull' && m.id !== 'loader').map(m => m.min[1]), 9);
   for (const m of M.modules) {
     if (!m.crew) continue; const q = at[m.id];
-    if (q) { L.push({ id: m.id, pose: q.pose, part: q.part || m.part, p: q.p.map(v => v * K), yaw: q.yaw || 0, s: q.s || 1, out: q.out !== false, cab: !!q.cab, y0: (q.y0 !== undefined ? q.y0 : q.p[1] - (SEATED.has(q.pose) ? 0.1 : 0)) * K, grip: q.grip, fix: q.fix }); continue; }
+    if (q) { L.push({ id: m.id, pose: q.pose, part: q.part || m.part, p: q.p.map(v => v * K), yaw: q.yaw || 0, s: q.s || 1, out: q.out !== false, cab: !!q.cab, y0: (q.y0 !== undefined ? q.y0 : q.p[1] - (SEATED.has(q.pose) ? 0.1 : 0)) * K, grip: q.grip, fix: q.fix, kn: q.kn }); continue; }
     const h = (m.max[1] - m.min[1]) / K, x = (m.min[0] + m.max[0]) / 2, z = (m.min[2] + m.max[2]) / 2;
     let ps = m.id === 'driver' ? 'driver' : m.id === 'gunner' ? 'gunner' : m.id === 'loader' ? 'loader' : 'sit', s, y;
     if (ps === 'loader') { const room = (m.max[1] - (m.part === 'hull' ? m.min[1] : Math.min(floor, m.min[1]))) / K; if (room < 1.25) ps = 'sit'; else { s = clamp(room / 1.76, 0.72, 1); y = m.max[1] - 0.03 - H.load * s * K; } }
@@ -180,8 +180,10 @@ const crewXray = k => mat('x' + k, () => { const m = new THREE.MeshBasicMaterial
 // one man in his part's frame. k: crew | dmg | dead; solid: lit material (the garage)
 export function crewInner(M, id, k, solid = false) {
   if (!RIG) return null; const q = crewSpots(M).find(v => v.id === id); if (!q) return null;
-  const o = man(q, solid ? skin(false) : crewXray(k), solid ? kitOf(M, id) : 'de'); if (!solid) o.m.geometry = litGeo(); o.m.renderOrder = 3; o.m.userData.shared = true; o.set(POSES[q.pose]); if (k === 'dead') crewFall(o.m, 1); return o.m;
+  const o = man(q, solid ? skin(false) : crewXray(k), solid ? kitOf(M, id) : 'de'); if (!solid) o.m.geometry = litGeo(); o.m.renderOrder = 3; o.m.userData.shared = true; o.set(poseOf(q)); if (k === 'dead') crewFall(o.m, 1); return o.m;
 }
+// kn: how far he spreads his knees on a narrow seat
+const poseOf = q => { if (!q.kn) return POSES[q.pose]; if (!q.P0) { const k = [q.kn, 0, 1]; q.P0 = { ...POSES[q.pose], kL: k, kR: k }; } return q.P0; };
 export function crewSink(m, d) { m.userData.sink = d; settle(m, m.userData.spot, 0); } // the commander down in his turret
 export function crewState(m, k) { m.material = crewXray(k); }
 export function crewFall(m, u) { const q = m.userData.spot; u = ease(u); m.userData.man.set(fallPose(POSES[q.pose], q, u)); settle(m, q, u); } // u 0..1: collapsing
@@ -196,7 +198,7 @@ const LOOKS = { commander: 75, mg: 60, gunner: 55, driver: 55, loader: 70, sit: 
 export class CrewView {
   constructor(tank) {
     this.t = tank; this.list = []; this.fire = -99; this.now = 0; this.look = 0; this.foe = null; if (!RIG) return;
-    for (const q of [...crewSpots(tank.M), ...helperSpots(tank.M), ...outSpots(tank.M)]) { if (!(q.out || q.cab) || !tank.frames[q.part]) continue; const o = man(q, skin(false), kitOf(tank.M, q.id)), m = o.m; m.castShadow = !q.cab; m.receiveShadow = true; m.userData.crew = true; o.set(POSES[q.pose]); tank.frames[q.part].add(m);
+    for (const q of [...crewSpots(tank.M), ...helperSpots(tank.M), ...outSpots(tank.M)]) { if (!(q.out || q.cab) || !tank.frames[q.part]) continue; const o = man(q, skin(false), kitOf(tank.M, q.id)), m = o.m; m.castShadow = !q.cab; m.receiveShadow = true; m.userData.crew = true; o.set(poseOf(q)); tank.frames[q.part].add(m);
       const c = { q, o, m, down: 0, yaw: 0, pit: 0, by: 0, bino: 0, turn: 0, ph: 0, seen: 0, n: 0 };
       if (q.pose === 'commander') { const b = c.glass = binoMesh(), e = RIG.J.head; b.position.set(0, 1.664 - e.y, 0.205 - e.z); b.visible = false; b.raycast = () => {}; b.userData.crew = true; o.onHead(b); }
       this.list.push(c); }
@@ -234,7 +236,7 @@ export class CrewView {
     let yaw = 26 * Math.sin(now * 0.31 + s.id + c.q.p[0] * 3) + 9 * Math.sin(now * 0.83 + s.id), pit = 2, foe = this.foe && this.foe.alive ? this.foe : null, dist = 0;
     const base = T.yaw + (q.part === 'hull' ? 0 : T.turretYaw || 0) + q.yaw; let brg = 0;
     if (foe) { const dx = foe.pos.x - T.pos.x, dz = foe.pos.z - T.pos.z; dist = Math.hypot(dx, dz); brg = wrap(Math.atan2(dx, dz) - base); pit = clamp(-Math.atan2((foe.y || 0) + 1.2 - ((T.y || 0) + 2.4), dist) / D2R, -30, 25); c.seen += h; } else c.seen = 0;
-    let P = POSES[q.pose], by = 0;
+    let P = poseOf(q), by = 0;
     if (q.pose === 'commander') { // turns in his hatch to the enemy; further away he takes the glasses
       // (he stands in one place: his body turns to either side only as far as a man can, the head does the rest; never right round. An enemy straight behind: he stays on the side he is on)
       by = foe ? clamp(Math.abs(brg) > 2.6 && c.by ? Math.abs(brg) * Math.sign(c.by) : brg, -TWIST, TWIST) : 0.3 * Math.sin(now * 0.17 + s.id); c.by += clamp(by - c.by, -1.1 * h, 1.1 * h); by = c.by;

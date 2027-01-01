@@ -15,7 +15,7 @@ export class AutoGunner {
   lay(P, o) {
     const g = this.g, a = P.muzzleWorld(), b = o.root.position.clone(); b.y += 1.25; const k = P.vMul('MG'), d = a.distanceTo(b); b.addScaledVector(o.forward, (o.v || 0) * g.ballistics.timeOfFlight('MG', d, k));
     const c = P.turret.getWorldPosition(V()), h = Math.hypot(b.x - a.x, b.z - a.z), yaw = Math.atan2(b.x - c.x, b.z - c.z), pitch = Math.atan2(b.y - a.y, h) + g.ballistics.superelevation('MG', h, k);
-    const q = wrap(yaw - P.yaw), e = pitch - (P.pitch * Math.cos(q) + P.roll * Math.sin(q)); if (e < Math.max(P.depressionAt(q), P.M.elev[0] * D) - 0.01 || e > P.M.elev[1] * D || P.M.travLim && Math.abs(q) > P.M.travLim) return null; return { yaw, pitch, h, e, q };
+    const q = wrap(yaw - P.yaw), e = pitch - (P.pitch * Math.cos(q) + P.roll * Math.sin(q)); if (e < Math.max(P.depressionAt(q), P.M.elev[0] * D) - 0.01 || e > P.M.elev[1] * D || P.M.travLim && Math.abs(wrap(q - (P.M.travMid || 0))) > P.M.travLim) return null; return { yaw, pitch, h, e, q };
   }
   sees(P, o, d) {
     const a = P.muzzleWorld(), b = o.root.position.clone(); b.y += 1.6; if (d > 40 && performance.now() / 1000 - (o.lastShotT || -99) > 6 && Math.abs(o.v || 0) < 3 && concealment(o, a) >= 0.65) return false; // (hidden under its branches)

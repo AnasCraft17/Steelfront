@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 235, title: "Delapan mobil technical", items: [
+    "Kendaraan baru: pikap bersenjata ZPU-2, ZPU-1, DShK, ZU-23 (menghadap depan dan belakang), meriam 106 mm (kabin terbuka dan tertutup), dan rocket pod UB-32.",
+    "Kru duduk atau berdiri di senjatanya dan memutar roda bidik dengan tangan. Mereka tidak menembus senjata, bak, atau kabin.",
+    "ZU-23 depan, DShK, dan UB-32 punya sudut samping terbatas. Jika sasaran di luar sudutnya, putar kendaraannya.",
+  ] },
   { id: 234, title: "Lebih ringan, terutama 10 vs 10", items: [
     "Beban prosesor pada 10 vs 10 turun sekitar 35 sampai 60 persen. Resolusi, tekstur, dan detail model tetap sama.",
     "Saat HP kewalahan, kendaraan yang jauh atau di luar layar dihitung dengan langkah yang lebih sedikit. Gerak dan tembakannya tetap sama.",

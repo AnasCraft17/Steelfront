@@ -166,7 +166,7 @@ const shellGeo = cal => geo('s' + cal, () => { const r = cal / 2, P = [[0.001, -
 export function setupReload(t, model, mk) {
   const P = t.M.port, H = t.M.hbr; t.rl = null;
   if (P && model.parts.port) { const g = new THREE.Group(), par = t.M.portHull ? t.body : t.turretMesh; g.position.copy(P.hinge); par.add(g); mk('port', g).position.copy(P.hinge).negate(); t.portFlap = g; t.portAt = par; }
-  if (t.M.laying) { t.hw = t.M.laying.map((w, i) => { const g = new THREE.Group(); g.position.set(...w.p).multiplyScalar(1 / S); if (w.ax === 'x') g.quaternion.setFromAxisAngle(V(0, 1, 0), -Math.PI / 2); else g.quaternion.setFromAxisAngle(V(1, 0, 0), TILT); const s = new THREE.Group(); g.add(s); t.turretMesh.add(g); mk('lw' + i, s); return { w, g, s }; }); }
+  if (t.M.laying) { t.hw = t.M.laying.map((w, i) => { const g = new THREE.Group(); g.position.set(...w.p).multiplyScalar(1 / S); if (w.ax === 'x') g.quaternion.setFromAxisAngle(V(0, 1, 0), w.out ? Math.PI / 2 : -Math.PI / 2); else g.quaternion.setFromAxisAngle(V(1, 0, 0), TILT); const s = new THREE.Group(); g.add(s); t.turretMesh.add(g); mk('lw' + i, s); return { w, g, s }; }); }
   if (H && H.drum) { setupDrum(t, H, mk); poseReload(t, 1); return; }
   if (H && t.M.loadAt) setupBox(t, mk);
   if (H && !model.parts.htray) { t.hbr.block = model.parts.hblock ? (() => { const g = new THREE.Group(); t.barrelRecoil.add(g); mk('hblock', g); return g; })() : new THREE.Group(); }
@@ -218,7 +218,7 @@ export const gunFromHull = (t, v) => { const c = t.M.turretPivot.clone().multipl
 export const trayAt = (t, k) => { const m = k === 'C' ? t.hbr.charge : t.hbr.shell; return [gunPoint(t, m.position.clone().sub(t.M.gunPivot).multiplyScalar(S)), t.gun.quaternion.clone().multiply(m.quaternion)]; };
 // the layer's handwheels follow the gun; gripOf: where the handle of one is (metres, turret's frame)
 export function layWheels(t) { if (t.hw) for (const { w, s } of t.hw) s.rotation.z = (w.by === 'yaw' ? t.turretYaw || 0 : t.gunElev || 0) * w.k; }
-export const gripOf = ({ w, g, s }) => V(w.r, 0, -0.065).applyQuaternion(s.quaternion).applyQuaternion(g.quaternion).add(V(...w.p));
+export const gripOf = ({ w, g, s }) => V(w.r, 0, w.out ? -0.105 : -0.065).applyQuaternion(s.quaternion).applyQuaternion(g.quaternion).add(V(...w.p));
 // the crate empties by one shell and one charge a loading; when the last is gone it is filled up from the vehicle's supply
 function poseBox(t, f) {
   const h = t.hbr, A = h.A; if (!h.boxS) return; const [a, b] = PICKS[A.kind];

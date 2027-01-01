@@ -103,10 +103,11 @@ Object.assign(BOOM, { h170: { ...HW, fx: 3.7, area: 2.05, pow: 2.5, near: 34, re
   h203: { ...HW, fx: 4.4, area: 2.35, pow: 3.1, near: 40, reach: 31, shock: 21, crew: 240, ex: 18.5, exP: 1800, snd: 2.2 } });
 BOOM.h600 = { ...HW, fx: 6.5, area: 3.4, pow: 5, near: 62, reach: 48, shock: 32, crew: 420, ex: 28, exP: 3600, snd: 2.8 }; // Karl-Gerät: 2.2 t
 BOOM.g40 = { fx: 0.3, area: 1, pow: 1, near: 5, reach: 1.6, shock: 0, crew: 0, ex: 1.2, exP: 40, snd: 0.35 }; // a 40 mm grenade
+BOOM.s5 = { fx: 0.55, area: 1, pow: 1, near: 7, reach: 3.2, shock: 1, crew: 12, ex: 2.2, exP: 110, snd: 0.55 }; // a 57 mm rocket
 // what a vehicle's machine gun goes through at the muzzle [mm of plate, square on]: armour-piercing ball of 7.62 / 7.92 mm, of the .50 cal; an automatic cannon has its own figure
 const TURN = 1.35; // wheels and half-tracks turn this much tighter than the angle of their front wheels alone would (easier to handle on a phone)
 export const MGPEN = { rifle: 18, heavy: 27 }, mgPen = M => !M || !M.mgun ? MGPEN.rifle : M.rap ? M.rap.pen : M.reco ? MGPEN.rifle : MGPEN.heavy;
-export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31, BOOM.h170, BOOM.h175, BOOM.h203, BOOM.h600, BOOM.g40]; // as sent over the network (number + 1)
+export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31, BOOM.h170, BOOM.h175, BOOM.h203, BOOM.h600, BOOM.g40, BOOM.s5]; // as sent over the network (number + 1)
 export const rocketSig = M => M.rk ? M.rk.sig : ROCKET_SIG;
 const MX = new THREE.Matrix4(); export const ERECT = [7, 4.5]; // seconds to raise the Scud, and to lay it down
 export const bigShell = t => t && t.M.rocket ? (t.M.rk && BOOM[t.M.rk.boom]) || HR : t && t.M.howitzer ? BOOM[t.M.boom] || HW : null; // which of the two a vehicle fires
@@ -895,6 +896,8 @@ const _xp = new THREE.Vector3(), _xd = new THREE.Vector3();
 const EXH_M1 = [-0.55, 0, 0.55].map(x => ({ p: new THREE.Vector3(x, 1.18, -4.02), d: new THREE.Vector3(0, 0.15, -1).normalize(), r: 0.16 }));
 let TANK_ID = 0;
 const SIDES2 = [1, -1], RIMK = [-0.65, 0.65], RUNK = [0.3, 0.55, 0.8, 1], _sf = new THREE.Vector3(), _sr = new THREE.Vector3(), _si = new THREE.Matrix4(), _sp = new THREE.Vector3(); // (sampleGround, suspension: 60 times a second for every tank)
+// a mount with limited traverse: how far it stands from the middle of its arc, and the nearest angle inside the arc
+const offMid = (M, y) => wrap(y - (M.travMid || 0)), inArc = (M, y) => wrap((M.travMid || 0) + THREE.MathUtils.clamp(offMid(M, y), -M.travLim, M.travLim));
 export class Tank {
   constructor(game, model, opts) {
     this.game = game; this.id = ++TANK_ID; this.team = opts.team; this.isPlayer = !!opts.player;
@@ -1710,7 +1713,7 @@ export class Tank {
     const h = this.gunAt(this.turretYaw, this.gunElev); if (!h || h.pen < 0.005) return true;
     const A = this.yaw + this.turretYaw, side = h.nx * Math.cos(A) - h.nz * Math.sin(A); // how much of the push is across the barrel
     if (Math.abs(side) > 0.5 && !held && !M.hullAim) {
-      const m = dt * (2 + Math.abs(this.yawRate) * 1.5 + Math.abs(this.v) / Math.max(1, h.s) * 1.5), d = THREE.MathUtils.clamp(h.pen / (Math.max(1, h.s) * side), -m, m); let y = this.turretYaw + d; if (M.travLim) y = THREE.MathUtils.clamp(y, -M.travLim, M.travLim);
+      const m = dt * (2 + Math.abs(this.yawRate) * 1.5 + Math.abs(this.v) / Math.max(1, h.s) * 1.5), d = THREE.MathUtils.clamp(h.pen / (Math.max(1, h.s) * side), -m, m); let y = this.turretYaw + d; if (M.travLim) y = inArc(M, y);
       const n = this.gunAt(y, this.gunElev); if (!n || n.pen < h.pen - 1e-4) { this.turretYaw = wrap(y); this.gunElev = Math.max(this.gunElev, this.depressionAt(this.turretYaw)); return true; } }
     const sp = Math.abs(this.v); if (h.obj.kind !== 'bld' && sp > 1.8 && w.damageBlock(h.obj, sp * 38 * (this.mass / 62000), this.forward)) { this.vL *= 0.9; this.vR *= 0.9; w.flush(); return true; }
     const k = Math.min(h.pen, dt * (3 + sp * 1.5)); this.pos.x += h.nx * k; this.pos.z += h.nz * k;
@@ -1748,7 +1751,8 @@ export class Tank {
     const LO = this.tl ? this.lockUpdate(dt, desiredYaw) : 0, wall = this.gunWall(dt, LO > 0); if (LO === 2) rate = erate = 0;
     if (this.isPlayer && this.M.addRk && this.M.addRk.lim) { const off = Math.abs(wrap(desiredYaw)) > this.M.addRk.lim + 0.03; if (off && !this.limSaid && Math.abs(this.turretYaw) > this.M.addRk.lim - 0.02) { this.limSaid = true; this.game.msg('Turret terhalang peluncur roket', 1.8); } else if (!off) this.limSaid = false; }
     const TL = this.M.travLim;
-    let dy = LO === 1 ? wrap(-this.turretYaw) : TL ? THREE.MathUtils.clamp(desiredYaw, -TL, TL) - this.turretYaw : wrap(desiredYaw - this.turretYaw); // (a limited mount never takes the way round the back)
+    if (this.isPlayer && this.M.arcSay) { const off = Math.abs(offMid(this.M, desiredYaw)) > TL + 0.05; if (off && !this.limSaid && Math.abs(offMid(this.M, this.turretYaw)) > TL - 0.02) { this.limSaid = true; this.game.msg('Putar kendaraan ke arah sasaran', 1.8); } else if (!off) this.limSaid = false; }
+    let dy = LO === 1 ? wrap(-this.turretYaw) : TL ? offMid(this.M, inArc(this.M, desiredYaw)) - offMid(this.M, this.turretYaw) : wrap(desiredYaw - this.turretYaw); // (a limited mount never takes the way round the back)
     if (!this.gunSet) { this.gunSet = true; if (this.depressionAt(this.turretYaw) > this.gunElev) this.restGun(); }
     if (this.gunRound) { if (!wall || LO || Math.abs(dy) < 0.03 || (this.gunTry -= dt) <= 0 && !this.gunBetween(dy)) this.gunRound = 0; else if (Math.sign(dy) !== this.gunRound) dy = this.gunRound * (Math.PI * 2 - Math.abs(dy)); } // (round the other way, a wall being in between)
     let st = THREE.MathUtils.clamp(dy, -rate * dt, rate * dt);
@@ -1757,7 +1761,7 @@ export class Tank {
     if (nextE > this.gunElev + 0.003 && nextE > this.depressionAt(this.turretYaw) + 1e-4) st = 0;
     if (wall) st = this.gunStep(st, dy, dt, TL); else { this.gunStuck = 0; this.gunSaid = false; }
     this.turretYaw = wrap(this.turretYaw + st); this.turretRate = st / dt;
-    if (this.M.travLim) { const l = this.M.travLim, c = THREE.MathUtils.clamp(this.turretYaw, -l, l); if (c !== this.turretYaw) { this.turretYaw = c; this.turretRate = 0; } } // casemate: limited traverse
+    if (this.M.travLim) { const o = offMid(this.M, this.turretYaw), c = inArc(this.M, this.turretYaw); if (Math.abs(o) > this.M.travLim) { this.turretYaw = c; this.turretRate = 0; } } // casemate: limited traverse
     // pitch of hull along the turret direction
     const hullPitchAlong = this.pitch * Math.cos(this.turretYaw) + this.roll * Math.sin(this.turretYaw);
     const LK = this.ln && this.ln.on && this.M.addRk.link && this.ln.we !== undefined; // the salvo lays the gun: the rockets are linked to it
@@ -1842,7 +1846,7 @@ export class Tank {
     else if (this.deploy < 1 && this.spadeOff) return 'Kaki penahan masih terangkat';
     else if (this.deploy < 1) return Math.abs(this.v) > 0.4 ? 'Berhenti dulu' : this.spade ? 'Menurunkan kaki penahan' : 'Menyiapkan tembakan';
     const l = S.dir.clone().applyQuaternion(this.body.getWorldQuaternion(new THREE.Quaternion()).invert()), e = Math.asin(THREE.MathUtils.clamp(l.y, -1, 1)) * 180 / Math.PI;
-    if (this.M.travLim && Math.abs(Math.atan2(l.x, l.z)) > this.M.travLim + 0.004) return 'Putar kendaraan ke arah sasaran';
+    if (this.M.travLim && Math.abs(offMid(this.M, Math.atan2(l.x, l.z))) > this.M.travLim + 0.004) return 'Putar kendaraan ke arah sasaran';
     if (e > this.M.elev[1] - 0.1) return 'Kendaraan terlalu miring untuk jarak ini';
     if (loadElev(this) !== null) return null; // (let down for loading)
     return this.gunDirWorld().angleTo(S.dir) > (this.M.rocket ? 0.012 : 0.004) ? (this.M.rocket ? 'Peluncur sedang diarahkan' : 'Meriam sedang diarahkan') : null;
@@ -1958,6 +1962,7 @@ export class Tank {
     this.recoilImpulse();
     const aim = this.isPlayer && this.game.view === 'gunner'; // looking through the sight: keep the view clear
     this.game.fx.muzzle(mz, dir, true, aim);
+    if (this.M.vent) { const b = this.gunFrame.localToWorld(new THREE.Vector3().copy(this.M.gunPivot).setZ(this.M.gunPivot.z - this.M.vent)); this.game.fx.muzzle(b, dir.clone().negate(), true, aim); const d = new THREE.Vector3(b.x - dir.x * 3, 0, b.z - dir.z * 3); d.y = this.game.world.groundAt(d.x, d.z, b.y); this.game.fx.dust(d, SURF[this.game.world.T.surfaceAt(d.x, d.z)].dust, this.game.fx.n(12), 5, 2.5, 7); } // (a recoilless gun: as much of its gas goes out behind)
     // ground blast
     const g = new THREE.Vector3(mz.x, this.game.world.groundAt(mz.x, mz.z, mz.y), mz.z);
     if (!aim) this.game.fx.dust(g, SURF[this.game.world.T.surfaceAt(g.x, g.z)].dust, this.game.fx.n(10), 4, 2, 6);
@@ -1983,6 +1988,7 @@ export class Tank {
   // shoved back a little. The suspension spring/damper below turns that into a damped rocking.
   recoilImpulse() {
     if (this.crewV) this.crewV.fired();
+    if (this.M.vent) { this.wispT = 3.5; return; } // (a recoilless gun)
     this.recoilT = 0; this.wispT = 3.5; startCycle(this);
     const c = Math.cos(this.turretYaw), s = Math.sin(this.turretYaw), ce = Math.cos(this.gunElev);
     // Physics: the shot's momentum J (M1 120 mm ~ 25 kN·s) acts at the gun's height above the centre of gravity, so
@@ -2056,12 +2062,13 @@ export class Tank {
     if (this.input.mg && this.alive && this.mgAmmo >= (rap ? rap.use : 1) && this.mgCd <= 0 && this.mgHeat < 1 && mgOk && !this.M.mis) {
       this.mgCd = rap ? 60 / rap.rpm : hv ? 0.115 : 0.1; this.mgAmmo -= rap ? rap.use : 1; this.mgHeat += rap ? 0.036 : hv ? 0.016 : 0.012;
       const mz = hv ? this.muzzleWorld() : this.coaxWorld(); // (a gun on a mount: its muzzle goes up and down with it)
+      if (rap && rap.side) { this.barrelN = this.barrelN ? 0 : 1; mz.copy(this.gunFrame.localToWorld((this._up2 || (this._up2 = new THREE.Vector3())).copy(this.M.muzzle).setX(this.M.muzzle.x + (this.barrelN ? 1 : -1) * rap.side / S))); } // (two barrels side by side)
       if (rap && rap.twin) { this.barrelN = this.barrelN ? 0 : 1; const up = this.gunFrame.localToWorld(this._up2 = (this._up2 || new THREE.Vector3()).copy(this.M.muzzle).setY(this.M.muzzle.y + (this.barrelN ? 0.5 : -0.5) * rap.twin / S)); mz.copy(up); } // (two barrels, one above the other, fire in turn)
       const dir = this.gunDirWorld();
       dir.x += (Math.random() - .5) * 0.006; dir.y += (Math.random() - .5) * 0.006; dir.z += (Math.random() - .5) * 0.006; dir.normalize();
       this.game.ballistics.spawn(this, 'MG', mz, dir.multiplyScalar(AMMO.MG.v0 * this.vMul('MG')), !!rap || this.mgAmmo % 3 === 0);
-      if (rap) { this.game.audio.autoCannon(mz, this.isPlayer && this.game.isOwnView()); if (this.isPlayer) this.shake(0.07); } else this.game.audio.mg(mz, this.isPlayer && this.game.isOwnView()); this.lastShotT = performance.now() / 1000;
-      if (rap && rap.gren) { this.game.fx.flash(mz, 12, 0.05, 0xffd9a0); this.game.fx.wisp(mz, 0.8); } // (a low-pressure round: a thump and a wisp, hardly a flash)
+      if (rap && rap.rk) { this.game.fx.launch(mz, dir, this.gunFrame.localToWorld((this._up2 || (this._up2 = new THREE.Vector3())).copy(this.M.gunPivot).setZ(this.M.gunPivot.z - rap.tail / S)), 0.3); this.game.audio.rocket(mz, this.isPlayer && this.game.isOwnView(), 0.3); if (this.isPlayer) this.shake(0.08); } /* (a rocket out of its tube: the jet leaves behind) */ else if (rap) { this.game.audio.autoCannon(mz, this.isPlayer && this.game.isOwnView()); if (this.isPlayer) this.shake(0.07); } else this.game.audio.mg(mz, this.isPlayer && this.game.isOwnView()); this.lastShotT = performance.now() / 1000;
+      if (rap && rap.rk) ; else if (rap && rap.gren) { this.game.fx.flash(mz, 12, 0.05, 0xffd9a0); this.game.fx.wisp(mz, 0.8); } // (a low-pressure round: a thump and a wisp, hardly a flash)
       else if (rap || Math.random() < 0.5) this.game.fx.muzzle(mz, this.gunDirWorld(), false);
     }
     if (this.input.fire) { this.input.fire = false; triggerX(this, () => this.fireMain()); }

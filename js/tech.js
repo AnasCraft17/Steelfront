@@ -17,6 +17,8 @@ const N = {
   laffly80: [1, 31, 'm3ht', 200, 1000, 'Prancis'], lvk181: [2, 31, 'laffly80', 350, 1800, 'Swedia'], eland90: [3, 31, 'lvk181', 800, 4000, 'Afrika Selatan'],
   jgpze100a: [5, 33, 'jagdtiger', 2300, 11500, 'Jerman'], jgpze100b: [6, 33, 'jgpze100a', 2300, 11500, 'Jerman'], jgpze100: [7, 33, 'jgpze100b', 2600, 13000, 'Jerman'],
   strela10: [2, 32, 'brdm2', 1000, 5000, 'Uni Soviet'], scud: [3, 32, 'strela10', 3000, 15000, 'Uni Soviet'], bereg: [4, 32, 'scud', 2600, 13000, 'Uni Soviet'], malva: [5, 32, 'bereg', 2400, 12000, 'Rusia'], koalksh: [6, 32, 'malva', 3000, 15000, 'Rusia'], koalkamaz: [7, 32, 'koalksh', 3000, 15000, 'Rusia'],
+  tekdshk: [2, 36, 'brdm2', 350, 1800, 'Modern'], tekzpu1: [3, 36, 'tekdshk', 450, 2300, 'Modern'], tekzpu2: [4, 36, 'tekzpu1', 600, 3000, 'Modern'], tekub32: [5, 36, 'tekzpu2', 900, 4500, 'Modern'],
+  tekzur: [3, 37, 'tekdshk', 700, 3500, 'Modern'], tekzuf: [4, 37, 'tekzur', 700, 3500, 'Modern'], tek106: [5, 37, 'tekzuf', 1000, 5000, 'Modern'], tek106b: [6, 37, 'tek106', 1100, 5500, 'Modern'],
   m1025: [4, 16, 'lav25', 600, 3000, 'Amerika Serikat'],
   charb1: [1, 29, 'm3ht', 450, 2300, 'Prancis'], type74: [3, 30, 'm4a1', 1400, 7000, 'Jepang'], lav25: [3, 16, 'staghound', 900, 4500, 'Amerika Serikat'], ac100: [3, 28, 'saladin', 700, 3500, 'Modern'],
   isu152: [2, 27, 'su100', 1100, 5500, 'Uni Soviet'], isu152bl: [3, 27, 'isu152', 1500, 7500, 'Uni Soviet'], brdm2: [1, 27, 't34', 350, 1800, 'Uni Soviet'], saladin: [2, 28, 'humber', 600, 3000, 'Britania Raya'],
