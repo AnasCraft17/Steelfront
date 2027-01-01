@@ -11,7 +11,7 @@ const lug = (k, x, y, z, h = 0.17, along = true) => { const r = 0.032, a = Array
 
 export const HARIMAU = {
   harimau: { name: 'Harimau (medium tank)', rounds: 42, px: { s: 200, c: 804.5, g: 655, d: -1 }, L: 6.82, w: 2.14, spon: true, mk: 0.66, eng: 'c13', trans: 'x300', vmax: 70, elev: [-10, 42], crew: { auto: true, radio: false },
-    gear: { F: [1372, 525, 0.31], R: [322, 518, 0.3], w: [468, 1214], n: 6, D: 0.61, tw: 0.5, gm: 0.27, arms: true, wm: 'panther', rn: 3, sf: 0 }, spr: { n: 14, hole: [8, 0.55, 0.06], hub: [0.36, 0.06] }, idl: { spk: 6, sw: 0.22 },
+    gear: { F: [1372, 525, 0.31], R: [322, 518, 0.3], w: [468, 1214], n: 6, D: 0.57, tw: 0.5, gm: 0.2, arms: true, wm: 'panther', rn: 3, sf: 0 }, spr: { n: 14, hole: [8, 0.55, 0.06], hub: [0.36, 0.06] }, idl: { spk: 6, sw: 0.22 },
     arm: { hull: { uf: 55, lf: 50, side: 30, roof: 16, floor: 22, rear: 22 }, tur: { f: 75, s: 40, r: 25, u: 20 } },
     sk: { t: 12, x: 1.682, panels: [[1330, 1245, 446, 530], [1244, 1107, 446, 530], [1106, 828, 446, 530], [827, 548, 446, 530], [547, 391, 446, 530], [390, 262, 446, 530]], cut: [[0.25, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0.28]] },
     // (the belly is a flat V; the nose leans back below its edge)
