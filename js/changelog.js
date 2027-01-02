@@ -3,6 +3,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 249, title: "Lobi lebih tenang", items: [
+    "Kru di lobi tidak lagi memasukkan peluru ke kendaraan. Kru yang menarik palet dan memeriksa kendaraan tetap ada.",
+  ] },
   { id: 248, title: "Update langsung dari dalam game", items: [
     "Pemberitahuan update di versi Google Play sekarang muncul begitu versi baru tersedia, dan update dipasang tanpa keluar dari game.",
     "Versi APK mengunduh update sendiri di lobi lewat Wi-Fi. Dengan data seluler, unduhan baru mulai setelah tombolnya diketuk.",

@@ -1,5 +1,7 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Lobi lebih tenang", "A calmer hangar", "В ангаре спокойнее"],
+  ["Kru di lobi tidak lagi memasukkan peluru ke kendaraan. Kru yang menarik palet dan memeriksa kendaraan tetap ada.", "The crew in the lobby no longer loads shells into the vehicle. The men with the pallet and those checking the vehicle stay.", "Экипаж в ангаре больше не загружает снаряды в машину. Бойцы с поддоном и осматривающие машину остались."],
   ["Update langsung dari dalam game", "Updates from inside the game", "Обновление прямо в игре"],
   ["Pemberitahuan update di versi Google Play sekarang muncul begitu versi baru tersedia, dan update dipasang tanpa keluar dari game.", "In the Google Play version the update notice now appears as soon as a new version is available, and it installs without leaving the game.", "В версии из Google Play уведомление об обновлении теперь появляется сразу, а установка идёт, не выходя из игры."],
   ["Versi APK mengunduh update sendiri di lobi lewat Wi-Fi. Dengan data seluler, unduhan baru mulai setelah tombolnya diketuk.", "The APK version downloads the update by itself in the lobby over Wi-Fi. On mobile data it waits until you tap the button.", "Версия APK сама скачивает обновление в ангаре по Wi-Fi. По мобильной сети загрузка начнётся только после нажатия кнопки."],
