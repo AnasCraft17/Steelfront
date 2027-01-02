@@ -16,6 +16,7 @@ export function isLight(bp) {
   if (bp.hull.cab !== PRESETS[bp.base].hull.cab) return false; // (another hull put on a light vehicle's name)
   const mm = o => Math.max(0, ...Object.values(o || {}).map(Number).filter(Number.isFinite));
   if (Math.max(mm(bp.hull.t), mm(bp.tur.t), mm(bp.hull.free && bp.hull.free.ft), mm(bp.tur.free && bp.tur.free.ft), +bp.hull.skirt || 0) > MM) return false;
+  if (bp.add && (bp.add.sideH === 'com' || bp.add.sideT === 'com') && 360 * (+bp.add.comD || 0.25) > MM) return false; // (thick composite modules)
   return !big(bp.gun.id) && !big(bp.add && bp.add.rk) && !(Array.isArray(bp.guns) && bp.guns.some(g => g && big(g.id)));
 }
 // the vehicles to choose from in such a battle; L: what the player owns, all: every vehicle

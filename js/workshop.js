@@ -1,9 +1,10 @@
 // Workshop UI (garage, sandbox): edits the blueprint in CFG.bp tab by tab, rebuilds the display vehicle live and
 // shows its numbers (mass, power to weight, line-of-sight armour, penetration, ground pressure) and warnings.
+import { ADD_LIM } from './addarmor.js';
 import { BASE_CAP, BASE_PULL, BLADES, RECO, RECO_LIM, recoOpt } from './recokit.js';
 import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
-import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, isCas, ARMOR_MATS, PRESETS, LIMITS, ownWings, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, rkPerTier, rkTiers, rkWidth, canBare, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET, OWNED, bpSlot, plainM1, QUADS, quadFits, DUALS } from './builder.js';
+import { ENGINES, TRANS, SUSP, DRIVES, TURRET_TYPES, isCas, ARMOR_MATS, PRESETS, LIMITS, ownWings, wheelGap, frontWheel, sidePlate, beltTop, PLATES, PLATE_ENDS, BUMPERS, WINGS, rollerLayout, stagCount, LAYS, WHEELS, TREADS, SIDEWALLS, RIMS, newBlueprint, addCount, addRange, addFits, rkPerTier, rkTiers, rkWidth, canBare, steerOf, sanitizeBP, builderModel, getK, setK, toFree, sortedSecs, insertSection, removeSection, shiftSections, centreTurret, FENDERS, SIDEKITS, CABS, FLEET, OWNED, bpSlot, plainM1, QUADS, quadFits, DUALS } from './builder.js';
 import { OWN_T } from './ww2.js';
 import { CLASSES, classOf, classOfBp, classTabs } from './classes.js';
 import { setIcon } from './icons.js';
@@ -354,6 +355,13 @@ export class Workshop {
   quadBody(bp) {
     if (bp.drive !== 'track') return ''; if (!quadFits(bp)) return '<p class="note">Empat rantai tidak bisa dipasang pada bodi ini.</p>'; const q = quadOf(bp.hull.W, bp.run.tw);
     return `<div class="wsl">Jumlah rantai</div><div class="chips">${Object.entries(QUADS).map(([k, n]) => `<button class="chip ${!!bp.run.quad === (k === 'four') ? 'on' : ''}" data-quad="${k}">${n}</button>`).join('')}</div>` + (bp.run.quad ? `<p class="note">Dua rantai per sisi pada balok berongga (celah ${Math.round(q.beam * 100)} cm). Tekanan tanah kira-kira setengahnya, tetapi lebih berat dan lantai lambung naik di atas rantai. Lebar rantai paling besar ${quadMaxTw(bp.hull.W).toFixed(2)} m: lebarkan lambung untuk rantai yang lebih lebar.</p>` : ''); }
+  // thick composite modules and spaced plates for the sides (addarmor.js)
+  sideBody(bp) {
+    const F = addFits(bp), A = bp.add, N = { none: 'Tanpa', sp: 'Spaced armor', com: 'Komposit tebal' }, has = k => F.hull && A.sideH === k || F.tur && A.sideT === k; if (!F.hull && !F.tur) return '<p class="note">Spaced armor dan armor komposit tidak bisa dipasang di kendaraan ini.</p>';
+    return `${F.hull ? this.chips('add.sideH', N, 'Armor tambahan sisi lambung') : ''}${F.tur ? A.era === 'none' ? this.chips('add.sideT', N, 'Armor tambahan depan & sisi turret') : '<p class="note">Lepas ERA dulu untuk memasang armor tambahan di turret.</p>' : ''}
+        ${has('sp') ? this.slider('add.spT', 'Tebal pelat spaced', ' mm', '', ADD_LIM.spT) + this.slider('add.spD', 'Jarak pelat spaced', ' m', '', ADD_LIM.spD) : ''}${has('com') ? this.slider('add.comD', 'Tebal modul komposit', ' m', '', ADD_LIM.comD) : ''}
+        <p class="note">Spaced armor: pelat tipis berjarak, ringan, melemahkan HEAT. Komposit tebal: jauh lebih kuat terhadap HEAT dan peluru kinetik, tetapi menambah beberapa ton dan membuat kendaraan lebih lebar.</p>`;
+  }
   toggle(k, label) { return `<div class="chips wsc"><button class="chip ${getK(CFG.bp, k) ? 'on' : ''}" data-tg="${k}">${label}</button></div>`; }
   body(bp) {
     const d = bp.drive, tr = bp.tur.type;
@@ -414,7 +422,7 @@ export class Workshop {
         ${this.chips('add.era', { none: 'Tanpa ERA', k1: 'ERA Kontakt-1', k5: 'ERA Kontakt-5' }, 'Armor reaktif (ERA)')}
         <p class="note">Bata ERA meledak ke arah jet HEAT: Kontakt-1 ≈ +400 mm terhadap HEAT (tidak menahan peluru kinetik); Kontakt-5 ≈ +450 mm HEAT dan +60 mm terhadap APFSDS. Di lambung depan dan turret depan/pipi.</p>
         ${this.slider('add.app', 'Pelat tambahan (applique) depan', ' mm', '0 = tanpa · dibaut di depan lambung & turret', [0, 80, 1])}
-        ${bp.add.era === 'none' && (bp.hull.cab === 'leo2' || bp.tur.type === 'leo2') ? this.toggle('add.amap', 'Armor komposit tebal (Leopard 2RI)') + '<p class="note">Modul komposit tebal di sisi lambung dan sekeliling turret. Sangat kuat terhadap HEAT, tetapi menambah beberapa ton.</p>' : ''}${this.toggle('add.slat', 'Armor slat (sangkar batang) di turret & belakang')}<p class="note">Slat ±35 cm dari pelat: hulu ledak HEAT hancur atau meledak terlalu dini (≈ −45% tembus + 240 mm). Tidak berguna terhadap peluru kinetik.</p>
+        ${this.sideBody(bp)}${this.toggle('add.slat', 'Armor slat (sangkar batang) di turret & belakang')}<p class="note">Slat ±35 cm dari pelat: hulu ledak HEAT hancur atau meledak terlalu dini (≈ −45% tembus + 240 mm). Tidak berguna terhadap peluru kinetik.</p>
         ${this.toggle('add.det', 'Detail samping body & turret (kotak, kabel derek, alat, jeriken, pegangan)')}${this.toggle('add.spare', 'Rantai cadangan di glacis (+15 mm)')}${this.toggle('add.mg', 'Senapan mesin berat komandan')}${this.toggle('add.smoke', 'Pelontar granat asap (tombol ASAP / J)')}`;
       case 'crew': {
         const ids = Object.keys(CREW).filter(k => k !== 'radio' || bp.crew.radio).filter(k => k !== 'loader' || !bp.crew.auto);
