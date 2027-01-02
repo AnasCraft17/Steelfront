@@ -3,10 +3,10 @@
 export const CODES = [
   { h: '9dd47140141d70689af258afb97263df85795a65fe08529fa682533decb4d7dc', xp: 2500, cr: 12500 },
   { h: '5621abdb4faebfcafe3020b6cea8ebc009635377c592d88661c880feae4f1b48', xp: 10000000, cr: 10000000 },
-  { h: '4334b21945a00c590ae41ee3ea669630fd7fe562d81f8f127dc71c27d25c33e9', xp: 16000, cr: 80000 },
+  { h: '92b6c49fe45fb3c6d2ddc76c694d1f221841e161f4bee428464808069775ecf5', xp: 16000, cr: 80000 },
 ];
-// capitals and blanks do not matter: phones write the first letter large
-export const clean = t => String(t || '').normalize('NFKC').toLowerCase().replace(/[\s\u200b-\u200d\ufeff]+/g, '');
+// capitals and blanks do not matter (phones write the first letter large), nor do brackets round the whole code
+export const clean = t => String(t || '').normalize('NFKC').toLowerCase().replace(/[\s\u200b-\u200d\ufeff]+/g, '').replace(/^\((.*)\)$/, '$1');
 
 const K = [], H0 = []; for (let n = 2; K.length < 64; n++) { let p = true; for (let d = 2; d * d <= n; d++) if (n % d === 0) { p = false; break; } if (p) { const f = x => (x - Math.floor(x)) * 4294967296 | 0; if (H0.length < 8) H0.push(f(Math.sqrt(n))); K.push(f(Math.cbrt(n))); } }
 // SHA-256 of bytes (crypto.subtle is missing on pages served over plain http in a LAN)
