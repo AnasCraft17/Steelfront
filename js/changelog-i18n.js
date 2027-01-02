@@ -1,5 +1,8 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Tech tree jauh lebih ringan", "A much lighter tech tree", "Дерево техники стало намного легче"],
+  ["Tech tree jauh lebih ringan di HP low end: digeser, diperbesar, dan dibuka tanpa tersendat.", "The tech tree is much lighter on low-end phones: it opens, scrolls and zooms without stutter.", "Дерево техники намного легче для слабых телефонов: открывается, прокручивается и масштабируется без рывков."],
+  ["Data kendaraan di tech tree langsung muncul saat dipilih, tanpa menunggu.", "Vehicle figures in the tech tree appear at once when you choose a vehicle.", "Данные машины в дереве техники появляются сразу при выборе."],
   ["Mode PvP dan PvE khusus kendaraan ringan", "PvP and PvE for light vehicles only", "PvP и PvE только для лёгкой техники"],
   ["Mode baru PvP kendaraan ringan: 10 vs 10 khusus pickup bersenjata, half-track, mobil lapis baja, dan kendaraan bersenapan mesin. Kursi kosong diisi AI.", "New light vehicle PvP: 10 vs 10 for armed pick-ups, half-tracks, armoured cars and machine-gun vehicles only. The AI fills empty places.", "Новый PvP лёгкой техники: 10 на 10 только для вооружённых пикапов, полугусеничных машин, броневиков и машин с пулемётами. Свободные места занимает ИИ."],
   ["Mode baru PvE kendaraan ringan: hadapi gelombang musuh yang juga memakai kendaraan ringan.", "New light vehicle PvE: face waves of enemies who drive light vehicles too.", "Новый PvE лёгкой техники: волны врагов, которые тоже ездят на лёгкой технике."],

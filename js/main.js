@@ -1874,6 +1874,7 @@ class Game {
     if (this.paused && this.running && !this.inGarage && !this.coop.active && el < 0.08) return; // nothing moves behind the pause menu: a dozen pictures a second save the battery
     this.last = now;
     const dt = Math.min(0.05, el); this.dtLast = dt;
+    if (!this.running && !this.inGarage && this.tech && this.tech.open) return; // the tech tree covers the whole screen: nothing is drawn behind it
     if (this.tankLod) this.tankLod.gov.tick(el, this.running && !this.paused && !this.inGarage);
     this.fps = this.fps ? this.fps * 0.95 + (1 / Math.max(el, 1e-3)) * 0.05 : 60;
     this.audio.setHush(this.inGarage); // no crew talk while building, though the battle goes on behind the workshop

@@ -5,10 +5,10 @@ import { S as CFG } from './config.js';
 import { CHANGES } from './changelog.js';
 import { liveryOf } from './livery.js';
 import { sanitizeBP, newBlueprint, bpSlot } from './builder.js';
-const DB = 'steelfront-pics', VER = CHANGES[0].id, file = id => `assets/ui/tanks/${id}.webp`;
+const DB = 'steelfront-pics', VER = CHANGES[0].id, file = id => `assets/ui/tanks/${id}.webp`, tiny = (id, grey) => `assets/ui/tt/${id}${grey ? '-l' : ''}.webp`; // (tiny: for the tech tree, tools/tank_thumbs.mjs)
 const livKey = id => { const q = CFG.paint && CFG.paint.liv && CFG.paint.liv[id]; return q && liveryOf(id, CFG.paint).join() !== liveryOf(id).join() ? q.join() : ''; };
 const paintKey = () => JSON.stringify([CFG.camo, !CFG.paint || CFG.paint.pattern === 'none' ? (CFG.paint && CFG.paint.lum || 1) === 1 ? 0 : CFG.paint.lum : { ...CFG.paint, liv: 0 }]);
-const img = (src, e) => { const o = e.firstElementChild; if (o && o.tagName === 'IMG' && o.getAttribute('src') === src) return; const i = new Image(); i.decoding = 'sync'; i.alt = ''; i.onerror = () => i.remove(); i.src = src; e.replaceChildren(i); };
+const img = (src, e, late) => { const o = e.firstElementChild; if (o && o.tagName === 'IMG' && o.getAttribute('src') === src) return; const i = new Image(); i.decoding = late ? 'async' : 'sync'; i.alt = ''; i.onerror = () => i.remove(); i.src = src; e.replaceChildren(i); };
 
 // is it on the screen now (and inside the list it scrolls in)?
 export const seen = e => { const r = e.getBoundingClientRect(), p = e.closest('#techMap, #pick10B, #garagePanel'), q = p ? p.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight }; return r.width > 0 && r.right > q.left && r.bottom > q.top && r.left < q.right && r.top < q.bottom; };
@@ -31,21 +31,23 @@ export class TankPics {
     return JSON.stringify(sanitizeBP(v.bp)) === JSON.stringify(sanitizeBP(newBlueprint(v.id)));
   }
   // the best picture there is, into e; true: it is the right one
-  put(v, e) {
-    if (!e) return true; if (this.stock(v)) { img(file(v.id), e); return true; }
-    const o = this.own.get(v.id), k = this.key(v); if (o && o.key === k) { img(o.url, e); return o.ver === VER; }
-    if (v.id !== 'own') img(file(v.id), e); return false;
+  small(id, e, grey) { img(tiny(id, grey), e, true); }
+  put(v, e, small) {
+    const file = small ? tiny : id => `assets/ui/tanks/${id}.webp`, img1 = (s, e) => img(s, e, small); if (!e) return true; if (this.stock(v)) { img1(file(v.id), e); return true; }
+    const o = this.own.get(v.id), k = this.key(v); if (o && o.key === k) { img1(o.url, e); return o.ver === VER; }
+    if (v.id !== 'own') img1(file(v.id), e); return false;
   }
   // drawn now, shown in e, and kept
-  draw(v, e) {
+  draw(v, e, done) {
     const cv = this.g.tankPic(v), k = this.key(v); if (e) { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); e.replaceChildren(c); }
-    cv.toBlob(b => { if (!b) return; const old = this.own.get(v.id); this.own.set(v.id, { key: k, ver: VER, url: URL.createObjectURL(b) }); if (old) setTimeout(() => URL.revokeObjectURL(old.url), 5000);
+    cv.toBlob(b => { if (!b) return; const old = this.own.get(v.id); this.own.set(v.id, { key: k, ver: VER, url: URL.createObjectURL(b) }); if (done) done(v.id); if (old) setTimeout(() => URL.revokeObjectURL(old.url), 5000);
       const C = this.g._pics; if (C && C.get(v.id) && C.get(v.id).cv === cv) C.delete(v.id); try { if (this.db) this.db.transaction('p', 'readwrite').objectStore('p').put({ key: k, ver: VER, blob: b }, v.id); } catch (x) { /* full */ } }, 'image/webp', 0.9);
   }
   // a whole page of them: [[vehicle, element]]; alive(): the page is still open; then(id): one has been drawn anew. What is on the screen comes first
-  fill(L, alive, then) {
-    const late = L.filter(q => !this.put(...q));
-    const next = () => { if (!late.length || !alive()) return; const i = late.findIndex(q => seen(q[1])); if (i < 0) { setTimeout(next, 400); return; } /* (only what is looked at: each one is a whole vehicle to build) */ const [v, e] = late.splice(i, 1)[0]; try { this.draw(v, e); if (then) then(v.id); } catch (x) { console.warn('picture of ' + v.id, x); } setTimeout(next, 120); };
+  // busy(): not now, the player is moving the page
+  fill(L, alive, then, busy, small) {
+    const late = L.filter(q => !this.put(...q, small));
+    const next = () => { if (!late.length || !alive()) return; if (busy && busy()) { setTimeout(next, 300); return; } const i = late.findIndex(q => seen(q[1])); if (i < 0) { setTimeout(next, 400); return; } /* (only what is looked at: each one is a whole vehicle to build) */ const [v, e] = late.splice(i, 1)[0]; try { this.draw(v, e, then); } catch (x) { console.warn('picture of ' + v.id, x); } setTimeout(next, 120); };
     if (late.length) setTimeout(next, 250);
   }
 }

@@ -3,9 +3,12 @@ import { S as CFG, save } from './config.js';
 import { NODES, COLS, ROWS, stateOf, unlock } from './tech.js';
 import { AMMO } from './tank.js';
 import { builderModel, sanitizeBP, newBlueprint } from './builder.js';
+import { FACTS } from './techfacts.js';
 import { askConfirm } from './confirm.js';
 const $ = id => document.getElementById(id), W = 128, H = 105, GX = 30, GY = 10, num = n => n.toLocaleString(CFG.lang === 'en' ? 'en-GB' : CFG.lang === 'ru' ? 'ru-RU' : 'id-ID');
 const ZMAX = 2;
+// the raw figures of a vehicle as it comes: weight, power, gun, penetration, reload, front armour (js/techfacts.js holds them ready, made by tools/techfacts.mjs)
+export function rawFacts(id, mat) { const m = builderModel(sanitizeBP(newBlueprint(id)), mat).prof, s = m.design.stats, gun = !s.noGun && !m.rocket && !m.howitzer; return [+s.massT.toFixed(2), Math.round(s.kW * 1.36), s.gunName, gun ? Math.round(AMMO.APFSDS.pen(0, 1650) * s.penMul.APFSDS) : null, s.noGun ? null : +s.reload.toFixed(2), s.losHull]; }
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
 
 export class TechTree {
@@ -31,18 +34,22 @@ export class TechTree {
   stop() { cancelAnimationFrame(this.raf); this.raf = 0; }
   // the map is moved here by hand: a browser that has begun to scroll with one finger does not hand over the second one
   touch() {
-    const map = $('techMap'), F = new Map(); let g = null, vx = 0, vy = 0, last = 0, moved = false;
+    const map = $('techMap'), F = new Map(), hold = on => { const b = $('techBox'); if (b) b.style.willChange = on ? 'transform' : ''; }; let want = 0, g = null, // (hold: while two fingers pull, the finished picture is stretched; it is drawn sharp when they let go)
+      vx = 0, vy = 0, last = 0, moved = false;
     const begin = () => { const p = [...F.values()]; g = p.length ? { n: p.length, x: p[0].x, y: p[0].y, l: map.scrollLeft, t: map.scrollTop } : null; if (p.length > 1) { const r = $('techBox').getBoundingClientRect(), [a, b] = p; g.d = Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)); g.z = this.z; g.u = ((a.x + b.x) / 2 - r.left) / this.z; g.v = ((a.y + b.y) / 2 - r.top) / this.z; } };
     map.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') moved = false; if (e.pointerType === 'mouse' || F.size > 1) return; this.stop(); vx = vy = 0; last = e.timeStamp; moved = F.size > 0; F.set(e.pointerId, { x: e.clientX, y: e.clientY }); begin(); });
     map.addEventListener('pointermove', e => {
       const q = F.get(e.pointerId); if (!q || !g) return; const dt = Math.max(1, e.timeStamp - last), k = Math.min(1, dt / 40);
       if (F.size === 1) { vx += ((q.x - e.clientX) / dt - vx) * k; vy += ((q.y - e.clientY) / dt - vy) * k; } last = e.timeStamp; q.x = e.clientX; q.y = e.clientY; if (Math.hypot(q.x - g.x, q.y - g.y) > 9) moved = true;
-      if (F.size === 1) { map.scrollLeft = g.l + g.x - q.x; map.scrollTop = g.t + g.y - q.y; return; }
-      const [a, b] = [...F.values()], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2; this.size(g.z * Math.hypot(a.x - b.x, a.y - b.y) / g.d); const r = $('techBox').getBoundingClientRect(); map.scrollLeft += r.left + g.u * this.z - x; map.scrollTop += r.top + g.v * this.z - y;
+      this.busyT = performance.now(); if (!want) want = requestAnimationFrame(() => { want = 0; move(); }); // (a screen reports a finger more often than it shows a picture)
     });
+    const move = () => {
+      if (!g || !F.size) return; const q = [...F.values()][0]; if (F.size === 1) { map.scrollLeft = g.l + g.x - q.x; map.scrollTop = g.t + g.y - q.y; return; }
+      if (g.d === undefined) return; hold(true); const [a, b] = [...F.values()], x = (a.x + b.x) / 2, y = (a.y + b.y) / 2; this.size(g.z * Math.hypot(a.x - b.x, a.y - b.y) / g.d); const r = $('techBox').getBoundingClientRect(); map.scrollLeft += r.left + g.u * this.z - x; map.scrollTop += r.top + g.v * this.z - y;
+    };
     const end = e => {
-      if (!F.delete(e.pointerId)) return; const two = g && g.n > 1; begin(); if (two) { vx = vy = 0; this.keep(); return; } if (e.type !== 'pointerup' || e.timeStamp - last > 90 || Math.hypot(vx, vy) < 0.15) return;
-      let t0 = performance.now(), x = map.scrollLeft, y = map.scrollTop; const run = t => { const h = Math.min(50, Math.max(0, t - t0)), f = Math.exp(-h / 325); t0 = t; map.scrollLeft = x += vx * h; map.scrollTop = y += vy * h; vx *= f; vy *= f; this.raf = this.open && Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(run) : 0; }; this.raf = requestAnimationFrame(run); // (runs on a little)
+      if (!F.has(e.pointerId)) return; if (want) { cancelAnimationFrame(want); want = 0; move(); } F.delete(e.pointerId); this.busyT = performance.now(); if (F.size < 2) hold(false); const two = g && g.n > 1; begin(); if (two) { vx = vy = 0; this.keep(); return; } if (e.type !== 'pointerup' || e.timeStamp - last > 90 || Math.hypot(vx, vy) < 0.15) return;
+      let t0 = performance.now(), x = map.scrollLeft, y = map.scrollTop; const run = t => { const h = Math.min(50, Math.max(0, t - t0)), f = Math.exp(-h / 325); t0 = t; this.busyT = performance.now(); map.scrollLeft = x += vx * h; map.scrollTop = y += vy * h; vx *= f; vy *= f; this.raf = this.open && Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(run) : 0; }; this.raf = requestAnimationFrame(run); // (runs on a little)
     };
     map.addEventListener('click', e => { if (moved && (e.detail || !e.isTrusted)) { e.stopPropagation(); e.preventDefault(); } }, true); // (the end of a drag or pinch picks no vehicle; input.js clicks for a second finger)
     for (const n of ['pointerup', 'pointercancel']) addEventListener(n, end);
@@ -69,20 +76,25 @@ export class TechTree {
     const pad = el('div'), sl = map.scrollLeft, st = map.scrollTop; pad.id = 'techPad'; pad.append(box); map.replaceChildren(pad); this.size(this.z); map.scrollLeft = sl; map.scrollTop = st; this.pics(pics); this.side();
   }
   // the pictures: all at once, those in the player's own paint follow one at a time where they are not there yet (tankpics.js)
-  pics(L) { const id = this.run = {}, w = v => v.id === this.sel ? 0 : v.on ? 1 : stateOf(CFG, v.id) === 'own' ? 2 : 3; L.sort((a, b) => w(a[0]) - w(b[0])); /* (the player's own first) */ this.g.pics.fill(L, () => this.run === id && this.open, k => { if (k === this.sel) this.sidePic(); }); }
+  // Small ones, and the dark grey ones of the locked vehicles ready made: a hundred CSS filters were more than a small phone's graphics chip can do.
+  // Drawing one builds a whole vehicle: only for those the player has, and never while a finger moves the map.
+  pics(L) {
+    const id = this.run = {}, own = L.filter(q => stateOf(CFG, q[0].id) === 'own'), w = v => v.id === this.sel ? 0 : v.on ? 1 : 2; for (const [v, e] of L) if (stateOf(CFG, v.id) !== 'own') this.g.pics.small(v.id, e, stateOf(CFG, v.id) === 'locked');
+    this.g.pics.fill(own.sort((a, b) => w(a[0]) - w(b[0])), () => this.run === id && this.open, k => { if (k === this.sel) this.sidePic(); }, () => performance.now() - (this.busyT || 0) < 900, true);
+  }
   sidePic() { this.g.pics.put(this.V[this.sel], $('techSide').querySelector('.pic')); }
   // the figures of the vehicle as it comes, from its blueprint
   fact(id) {
     if (this.facts.has(id)) return this.facts.get(id); let l = [];
     try {
-      const m = builderModel(sanitizeBP(newBlueprint(id)), this.g.models.b.parts.hull.geos[0].mat).prof, s = m.design.stats, f1 = x => num(Math.round(x * 10) / 10), gun = !s.noGun && !m.rocket && !m.howitzer;
-      l = [['Massa', f1(s.massT) + ' t'], ['Tenaga', `${num(Math.round(s.kW * 1.36))} hp`], ['Senjata', s.gunName], ...(gun ? [['Tembus', `${num(Math.round(AMMO.APFSDS.pen(0, 1650) * s.penMul.APFSDS))} mm`]] : []), ...(s.noGun ? [] : [['Isi ulang', f1(s.reload) + ' s']]), ['Armor depan', `${num(s.losHull)} mm`]];
+      const [t, hp, name, pen, rel, los] = FACTS[id] || rawFacts(id, this.g.models.b.parts.hull.geos[0].mat), f1 = x => num(Math.round(x * 10) / 10); // (building the vehicle just to read them held a small phone up for a second)
+      l = [['Massa', f1(t) + ' t'], ['Tenaga', `${num(hp)} hp`], ['Senjata', name], ...(pen === null ? [] : [['Tembus', `${num(pen)} mm`]]), ...(rel === null ? [] : [['Isi ulang', f1(rel) + ' s']]), ['Armor depan', `${num(los)} mm`]];
     } catch (e) { console.warn('figures of ' + id, e); }
     this.facts.set(id, l); return l;
   }
   side() {
     const n = NODES[this.sel], v = this.V[n.id], st = stateOf(CFG, n.id), S = $('techSide'), tb = el('div', 'facts'), act = el('div', 'act');
-    const fill = () => { for (const [k, t] of this.fact(n.id)) tb.append(el('span', '', k), el('b', '', t)); }; if (this.facts.has(n.id)) fill(); else setTimeout(() => { if (this.open && tb.isConnected) fill(); }, 40); // (worked out from its blueprint: after the page stands)
+    const fill = () => { for (const [k, t] of this.fact(n.id)) tb.append(el('span', '', k), el('b', '', t)); }; if (FACTS[n.id] || this.facts.has(n.id)) fill(); else setTimeout(() => { if (this.open && tb.isConnected) fill(); }, 40); // (worked out from its blueprint: after the page stands)
     const btn = (t, fn, pri) => { const b = el('button', 'mbtn' + (pri ? ' pri' : ''), t); if (fn) b.onclick = fn; else b.disabled = true; act.append(b); };
     if (st === 'own') { if (v.on) btn('Sedang dipakai'); else btn('Pakai kendaraan ini', () => this.use(n.id), true); btn('Buka garasi', () => { if (!v.on) this.use(n.id); this.g.openGarage(); }); }
     else {

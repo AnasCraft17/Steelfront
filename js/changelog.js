@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 243, title: "Tech tree jauh lebih ringan", items: [
+    "Tech tree jauh lebih ringan di HP low end: digeser, diperbesar, dan dibuka tanpa tersendat.",
+    "Data kendaraan di tech tree langsung muncul saat dipilih, tanpa menunggu.",
+  ] },
   { id: 242, title: "Mode PvP dan PvE khusus kendaraan ringan", items: [
     "Mode baru PvP kendaraan ringan: 10 vs 10 khusus pickup bersenjata, half-track, mobil lapis baja, dan kendaraan bersenapan mesin. Kursi kosong diisi AI.",
     "Mode baru PvE kendaraan ringan: hadapi gelombang musuh yang juga memakai kendaraan ringan.",
