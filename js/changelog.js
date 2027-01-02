@@ -5,6 +5,7 @@
 export const CHANGES = [
   { id: 244, title: "Gambar di semua mode", items: [
     "Setiap mode di layar Pilih mode kini punya gambar yang diambil langsung dari dalam game.",
+    "Deskripsi mode kini singkat dan mudah dibaca.",
   ] },
   { id: 243, title: "Tech tree jauh lebih ringan", items: [
     "Tech tree jauh lebih ringan di HP low end: digeser, diperbesar, dan dibuka tanpa tersendat.",
