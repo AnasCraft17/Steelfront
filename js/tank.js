@@ -2211,7 +2211,7 @@ export class Tank {
       if (proj.type === 'SMOKE') { if (A.wp && i === 0) this.scorch(null); report.result = 'Asap'; return { stop: true, point, report }; }
       // ricochet check (HE never ricochets: it detonates)
       if (A.kind !== 'HE' && ricochets(A, angle, thick)) {
-        report.result = 'Ricochet'; if (pl.type === 'main') this.wear(h, proj, A, 0.2, report, point, dir);
+        report.result = 'Ricochet'; if (pl.type === 'main') this.wear(h, proj, A, 0.45, report, point, dir);
         const rdir = dir.clone().reflect(h.nW).add(new THREE.Vector3((Math.random() - .5) * 0.1, Math.random() * 0.08, (Math.random() - .5) * 0.1)).normalize();
         this.game.fx.sparks(point, 22, h.nW); this.game.audio.ricochet(point);
         if (A.kind === 'CE') { this.detonateOutside(proj, point, A); report.result = 'Ricochet (sumbu gagal)'; return { stop: true, point, report }; }
@@ -2289,7 +2289,8 @@ export class Tank {
     if (!this.worn || !h.lp) return 1; let s = 0; for (const w of this.worn) { if (w.part !== h.plate.part) continue; const d = w.p.distanceTo(h.lp) * S / 0.55; if (d < 1) s += w.a * Math.min(1, 1.5 * (1 - d)); } return Math.max(0.35, 1 - s);
   }
   wear(h, proj, A, k, report, point, dir) {
-    const q = Math.min(1, Math.max(0, k)) ** 1.5, rapid = proj.xr || proj.owner && proj.owner.M.rap || A.soft < 0.5 ? 0.15 : 1, a = (A.kind === 'KE' ? 0.07 + 0.2 * q : A.kind === 'CE' ? 0.06 + 0.16 * q : A.kind === 'HE' ? proj.hw ? 0.2 : 0.07 : 0) * rapid; if (!a || !h.lp) return;
+    // (a round far too weak for the plate only scratches it; small ones and bursts do little each)
+    const q = Math.min(1, Math.max(0, (k - 0.3) / 0.7)) ** 1.2, rapid = proj.type === 'MG' || proj.xr || proj.owner && proj.owner.M.rap || A.soft < 0.5 ? 0.15 : 1, a = (A.kind === 'KE' ? 0.24 * q : A.kind === 'CE' ? 0.2 * q : A.kind === 'HE' ? proj.hw ? 0.2 : 0.07 * Math.min(1, k * 2) : 0) * rapid; if (!a || !h.lp) return;
     const L = this.worn || (this.worn = []), near = L.find(w => w.part === h.plate.part && w.p.distanceTo(h.lp) * S < 0.12); if (near) near.a += a; else { L.push({ part: h.plate.part, p: h.lp.clone(), a }); if (L.length > 80) L.shift(); }
     const left = this.wornAt(h); report.worn = Math.round((1 - left) * 100); if (left < 0.8 && rapid === 1) this.addDecal(point, dir, 0.4 + 0.7 * (1 - left), 'bare', false, 3);
   }

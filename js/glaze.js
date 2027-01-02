@@ -17,7 +17,7 @@ function faces(g) {
 }
 const plain = g => g.index ? g.toNonIndexed() : g;
 // geos: the body's shapes (changed in place). own: it has an inside of its own, only the panes are taken out. -> the glass shapes, or null
-export function glaze(geos, q, own) {
+export function glaze(geos, q, own, stand = []) { // stand: [x, z] where a man's legs come down through the roof: no seat there
   const G = q.GLASS, W = [], take = new Set(); let side = 0, cab = [];
   geos.forEach((g0, i) => {
     const C = g0 && g0.attributes.color; if (!C || ![0, C.count >> 1, C.count - 1].every(k => near(C.getX(k), G[0]) && near(C.getY(k), G[1]) && near(C.getZ(k), G[2]))) return;
@@ -50,7 +50,7 @@ export function glaze(geos, q, own) {
   const F = P.filter(p => p.n.z > 0.5).sort((a, b) => a.c.x - b.c.x), S = []; for (const p of F) { const x0 = Math.min(...p.pts.map(v => v.x)), x1 = Math.max(...p.pts.map(v => v.x)), y = Math.min(...p.pts.map(v => v.y)), z = Math.max(...p.pts.map(v => v.z)), l = S[S.length - 1]; if (l && x0 - l.x1 < 0.3 && Math.abs(l.z - z) < 0.5) { l.x1 = Math.max(l.x1, x1); l.y = Math.min(l.y, y); l.z = Math.min(l.z, z); } else S.push({ x0, x1, y, z }); }
   const { boxM } = q; let first = true; for (const s of S) { const w = s.x1 - s.x0, xs = w > 1.05 ? [s.x0 + w * 0.27, s.x1 - w * 0.27] : [(s.x0 + s.x1) / 2], sz = s.z - 0.98, sy = s.y - 0.3; if (w < 0.25) continue;
     done.push(boxM(w - 0.06, 0.16, 0.24, (s.x0 + s.x1) / 2, s.y - 0.13, s.z - 0.24, DASH));
-    for (const x of xs) done.push(boxM(0.44, 0.1, 0.44, x, sy, sz, SEAT), boxM(0.44, 0.52, 0.09, x, sy + 0.28, sz - 0.24, SEAT, 0, -0.14), boxM(0.26, 0.15, 0.07, x, sy + 0.62, sz - 0.29, SEAT), boxM(0.3, 0.3, 0.3, x, sy - 0.2, sz, DASH));
+    for (const x of xs) if (!stand.some(m => Math.abs(m[0] - x) < 0.42 && Math.abs(m[1] - sz + 0.05) < 0.46)) done.push(boxM(0.44, 0.1, 0.44, x, sy, sz, SEAT), boxM(0.44, 0.52, 0.09, x, sy + 0.28, sz - 0.24, SEAT, 0, -0.14), boxM(0.26, 0.15, 0.07, x, sy + 0.62, sz - 0.29, SEAT), boxM(0.3, 0.3, 0.3, x, sy - 0.2, sz, DASH));
     if (first) { const x = xs[xs.length - 1], g = new THREE.TorusGeometry(0.19, 0.014, 6, 24); g.rotateX(0.9); g.translate(x, s.y - 0.03, s.z - 0.46); done.push(q.paint(g, BLACK), boxM(0.34, 0.012, 0.03, x, s.y - 0.03, s.z - 0.46, BLACK), boxM(0.035, 0.035, 0.22, x, s.y - 0.1, s.z - 0.37, BLACK, 0, 0.7)); first = false; } }
   geos.length = 0; geos.push(...done); return glass;
 }
