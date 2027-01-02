@@ -2370,4 +2370,8 @@ export const DICT = [
   ["V-2 untuk ISU-152. Massa perkiraan.", "V-2 for the ISU-152. Mass estimated.", "В-2 для ИСУ-152. Масса приблизительная."],
   ["Rolls-Royce K60 (diesel, 240 hp)", "Rolls-Royce K60 (diesel engine, 240 hp)", "Rolls-Royce K60 (дизель, 240 л.с.)"],
   ["Diesel 6 silinder dua tak dengan piston berhadapan, mesin kecil Strv 103. Massa perkiraan.", "Six-cylinder two-stroke opposed-piston diesel, the small engine of the Strv 103. Mass estimated.", "Шестицилиндровый двухтактный дизель со встречными поршнями, малый двигатель Strv 103. Масса приблизительная."],
+  ["Massa mesin", "Engine mass", "Масса двигателя"],
+  ["# kg", "# kg", "# кг"],
+  ["± # kg", "± # kg", "± # кг"],
+  ["# hp", "# hp", "# л.с."],
 ];

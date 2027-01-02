@@ -2,13 +2,13 @@
 import { S as CFG, save } from './config.js';
 import { NODES, COLS, ROWS, stateOf, unlock } from './tech.js';
 import { AMMO } from './tank.js';
-import { builderModel, sanitizeBP, newBlueprint } from './builder.js';
+import { ENGINES, builderModel, sanitizeBP, newBlueprint } from './builder.js';
 import { FACTS } from './techfacts.js';
 import { askConfirm } from './confirm.js';
 const $ = id => document.getElementById(id), W = 128, H = 105, GX = 30, GY = 10, num = n => n.toLocaleString(CFG.lang === 'en' ? 'en-GB' : CFG.lang === 'ru' ? 'ru-RU' : 'id-ID');
 const ZMAX = 2;
 // the raw figures of a vehicle as it comes: weight, power, gun, penetration, reload, front armour (js/techfacts.js holds them ready, made by tools/techfacts.mjs)
-export function rawFacts(id, mat) { const m = builderModel(sanitizeBP(newBlueprint(id)), mat).prof, s = m.design.stats, gun = !s.noGun && !m.rocket && !m.howitzer; return [+s.massT.toFixed(2), Math.round(s.kW * 1.36), s.gunName, gun ? Math.round(AMMO.APFSDS.pen(0, 1650) * s.penMul.APFSDS) : null, s.noGun ? null : +s.reload.toFixed(2), s.losHull]; }
+export function rawFacts(id, mat) { const m = builderModel(sanitizeBP(newBlueprint(id)), mat).prof, s = m.design.stats, gun = !s.noGun && !m.rocket && !m.howitzer; return [+s.massT.toFixed(2), Math.round(s.kW * 1.36), s.gunName, gun ? Math.round(AMMO.APFSDS.pen(0, 1650) * s.penMul.APFSDS) : null, s.noGun ? null : +s.reload.toFixed(2), s.losHull, m.design.bp.eng]; }
 const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
 
 export class TechTree {
@@ -87,8 +87,8 @@ export class TechTree {
   fact(id) {
     if (this.facts.has(id)) return this.facts.get(id); let l = [];
     try {
-      const [t, hp, name, pen, rel, los] = FACTS[id] || rawFacts(id, this.g.models.b.parts.hull.geos[0].mat), f1 = x => num(Math.round(x * 10) / 10); // (building the vehicle just to read them held a small phone up for a second)
-      l = [['Massa', f1(t) + ' t'], ['Tenaga', `${num(hp)} hp`], ['Senjata', name], ...(pen === null ? [] : [['Tembus', `${num(pen)} mm`]]), ...(rel === null ? [] : [['Isi ulang', f1(rel) + ' s']]), ['Armor depan', `${num(los)} mm`]];
+      const [t, , name, pen, rel, los, eng] = FACTS[id] || rawFacts(id, this.g.models.b.parts.hull.geos[0].mat), f1 = x => num(Math.round(x * 10) / 10); // (building the vehicle just to read them held a small phone up for a second)
+      l = [['Massa', f1(t) + ' t'], ['Mesin', ENGINES[eng].name], ['Massa mesin', `${/perkiraan/.test(ENGINES[eng].note) ? '± ' : ''}${Math.round(ENGINES[eng].t * 1000)} kg`], /* (its power stands in its name) */ ['Senjata', name], ...(pen === null ? [] : [['Tembus', `${num(pen)} mm`]]), ...(rel === null ? [] : [['Isi ulang', f1(rel) + ' s']]), ['Armor depan', `${num(los)} mm`]];
     } catch (e) { console.warn('figures of ' + id, e); }
     this.facts.set(id, l); return l;
   }

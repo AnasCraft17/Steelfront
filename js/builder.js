@@ -2507,7 +2507,8 @@ export function buildVehicle(bp0, opts = {}) {
   const rkM = addRk ? addRk.m : rkt ? Math.max(0, LN.pos.length / g.rocket - 1) * (g.rocket * g.rk.kg / 1000 + 0.4) : 0, rkSlow = Math.max(0.4, Math.pow((total - rkM) / total, 1.4));
   const vmaxGear = bp.vmax * rkSlow / 3.6;
   const nF = TR.f, nR = TR.r, gears = [];
-  for (let i = nR; i >= 1; i--) gears.push(-vmaxGear * 0.35 / Math.pow(TR.span, (nR - i) / Math.max(1, nR))); // index 0 = fastest reverse
+  const low = drive === 'wheel' ? Math.min(1, Math.max(0.4, kW / total / 9)) : 1; // a heavy lorry with a small engine backs in its low range, or it could not move off
+  for (let i = nR; i >= 1; i--) gears.push(-vmaxGear * 0.35 * low / Math.pow(TR.span, (nR - i) / Math.max(1, nR))); // index 0 = fastest reverse
   gears.push(0);
   for (let i = 0; i < nF; i++) gears.push(vmaxGear / Math.pow(TR.span, (nF - 1 - i) / Math.max(1, nF - 1)));
   const gearNames = []; for (let i = nR; i >= 1; i--) gearNames.push('R' + (nR > 1 ? i : '')); gearNames.push('N'); for (let i = 1; i <= nF; i++) gearNames.push(String(i));
