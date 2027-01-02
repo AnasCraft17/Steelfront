@@ -74,7 +74,7 @@ const X = V(1, 0, 0), Y = V(0, 1, 0), Z = V(0, 0, 1), q0 = Q(), q1 = Q(), v0 = V
 const ramp = (f, a, b) => ease((f - a) / (b - a));
 const spin = (q, ax, deg) => q.premultiply(q0.setFromAxisAngle(ax, deg * D2R));
 // walking: each arm swings with the opposite leg, the shoulders against the hips, the body leans into it. How much: c.gt, by his speed
-function gait(P, F, c, h) {
+export function gait(P, F, c, h) {
   const w = c.gt = (c.gt || 0) + clamp(clamp((F.v - 0.2) / 0.6, 0, 1) - (c.gt || 0), -4 * h, 4 * h), want = clamp((F.ahead[0] - F.ahead[1]) * 1.1, -0.5, 0.5), d = c.sw = (c.sw || 0) + (want - (c.sw || 0)) * Math.min(1, h * 11); if (w <= 0) return P;
   const arm = (a, z) => [a[0] - 0.01 * w, a[1] + w * (0.05 + 0.22 * Math.abs(z) + 0.1 * Math.max(0, z)), a[2] + w * (z * 0.62 - 0.02)], dir = (a, z) => [a[0], a[1], a[2] + w * (0.5 + 1.4 * z)]; // (behind him the arm is straight, ahead the elbow bends)
   return { ...P, hL: arm(P.hL, -d), hR: arm(P.hR, d), dL: dir(P.dL, -d), dR: dir(P.dR, d), tw: P.tw + 16 * d * w, side: P.side + 2.5 * d * w, lean: P.lean + w * (3 + 2.5 * clamp(F.fwd, -1, 2)) };

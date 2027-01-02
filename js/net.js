@@ -15,6 +15,8 @@ import { away2, baseKind } from './gun2.js';
 import { awayX, xgType } from './xguns.js';
 import { packReco, readReco } from './recovery.js';
 import { COOL } from './support.js';
+import { gone } from './kamikaze.js';
+import { downDrone } from './flak.js';
 import { MAP_ID, hasMap, go as goMap } from './maps.js';
 import * as THREE from 'three';
 import { AMMO, BOOMS, warhead } from './tank.js';
@@ -166,6 +168,7 @@ export class Coop {
         break; }
       case 'fire': { const t = P.tank; if (!t || ![...m.p, ...m.v].every(Number.isFinite)) return; const pos = new THREE.Vector3(m.p[0], m.p[1], m.p[2]), vel = new THREE.Vector3(m.v[0], m.v[1], m.v[2]);
         if (m.type === 'SMK') { if (t.alive) g.smokes.salvo(t, pos, vel); break; }
+        if (m.type === 'KAM') { if (!t.alive || !t.post || t.post.kamCd > 1.5 || pos.distanceTo(t.root.position) > 15) break; gone(g, t, pos, vel.clone().normalize(), false); g.ballistics.spawn(t, 'KAM', pos, vel); break; }
         g.ballistics.spawn(t, m.type, pos, vel, m.tr !== 0, typeof m.s === 'string' ? m.s.slice(0, 16) : '');
         if (m.type === 'RKT') t.lnAway(pos, vel.clone().normalize()); else if (xgType(m.type)) awayX(t, xgType(m.type).i, pos, vel.clone().normalize()); else if (baseKind(m.type)) away2(t, pos, vel.clone().normalize()); else if (t.M.rocket && m.type !== 'MG') t.rocketAway(pos, vel.clone().normalize()); else if (m.type !== 'MG') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false, !!t.M.howitzer); if (t.recoilImpulse) t.recoilImpulse(); } else if (m.s === 'can') { g.fx.muzzle(pos, vel.clone().normalize(), true); g.audio.cannon(pos, false, false); if (t.recoilImpulse) t.recoilImpulse(); } else if (m.tr) g.audio.mg(pos, false);
         break; }
@@ -230,7 +233,7 @@ export class Coop {
   // hooks called from ballistics / main on the host
   forwardHit(tk, proj, pos, dir, first) {
     const P = this.peers.get(tk.remote); if (!P) return;
-    this.send(tk.remote, { t: 'hit', type: proj.type, s: proj.sh, c: proj.cal, m: proj.sh ? proj.penMul : undefined, pen: proj.pen, p: [r2(pos.x), r2(pos.y), r2(pos.z)], d: [r3(dir.x), r3(dir.y), r3(dir.z)], o: proj.owner ? proj.owner.id : 0, pl: first && first.plate ? first.plate.id : null });
+    this.send(tk.remote, { t: 'hit', type: proj.type, s: proj.sh, c: proj.cal, m: proj.sh ? proj.penMul : undefined, pen: proj.pen, k: proj.drone ? 1 : undefined, p: [r2(pos.x), r2(pos.y), r2(pos.z)], d: [r3(dir.x), r3(dir.y), r3(dir.z)], o: proj.owner ? proj.owner.id : 0, pl: first && first.plate ? first.plate.id : null });
   }
   // our tank (or, on the host, an AI's) drove into somebody else's: tell the machine it runs on
   sendRam(tk, by, at, dmg) { const m = { t: 'ram', id: tk.id, o: by.id, d: Math.round(dmg), p: [r2(at.x), r2(at.y), r2(at.z)] }; if (this.host && tk.remote) this.send(tk.remote, m); else if (this.client) this.send(0, m); }
@@ -252,7 +255,7 @@ export class Coop {
     const g = this.g, t = P.tank; if (!t || !t.alive || !COOL[m.k]) return; if (m.k !== 'chat' && ![m.x, m.z].every(v => Number.isFinite(v) && Math.abs(v) < 6000)) return;
     const L = P.supAt || (P.supAt = {}), now = performance.now() / 1000; if (now - (L[m.k] ?? -999) < COOL[m.k] * 0.8) return; L[m.k] = now;
     if (m.k === 'art' || m.k === 'air') { if (!Number.isFinite(m.a) || !Number.isInteger(m.s) || m.s < 1) return; const q = { k: m.k, x: m.x, z: m.z, a: m.a, s: m.s }; g.support.launch(t, q); this.events.push(['S', t.id, q.k, q.x, q.z, q.a, q.s]); return; }
-    if (!['mark', 'help', 'chat'].includes(m.k)) return; const q = { k: m.k, x: m.x, z: m.z, id: m.id, i: m.i, q: m.q };
+    if (!['mark', 'help', 'chat', 'radar'].includes(m.k) || m.k === 'radar' && !t.post) return; const q = { k: m.k, x: m.x, z: m.z, id: m.id, i: m.i, q: m.q };
     if (g.player && t.team === g.player.team) g.support.take(t, q, P.name); else if (m.k !== 'chat') g.support.order(t, q); this.teamSup(t, q, P.name, peer);
   }
   // pvp: no friendly fire
@@ -286,7 +289,7 @@ export class Coop {
       case 'hit': {
         const P = g.player; if (!P || !P.alive) return;
         const pos = new THREE.Vector3(...m.p), dir = new THREE.Vector3(...m.d);
-        const proj = { type: m.type, sh: m.s, cal: m.c, penMul: m.m, pen: m.pen, owner: this.byId.get(m.o) || null, hitTanks: new Set() }; proj.hw = warhead(proj.owner, m.type);
+        const proj = { type: m.type, sh: m.s, cal: m.c, penMul: m.m, pen: m.pen, owner: this.byId.get(m.o) || null, hitTanks: new Set() }; proj.hw = m.k ? BOOMS[BOOMS.length - 1] : warhead(proj.owner, m.type); if (m.k) proj.mis = true;
         // resolve against our own armour; start the ray slightly before the impact point
         const p0 = pos.clone().addScaledVector(dir, -1.5), hits = P.raycastPlates(p0, dir, 6);
         if (!hits.length) return;
@@ -337,6 +340,7 @@ export class Coop {
     for (const e of list) {
       const k = e[0];
       if (k === 'S') { if (quiet || e[1] === this.myId) continue; g.support.launch(this.byId.get(e[1]) || null, { k: e[2], x: e[3], z: e[4], a: e[5], s: e[6] }); continue; }
+      if (k === 'K') { if (!quiet) for (const d of g.ballistics.list) if (d.drone && d.owner && d.owner === (e[1] === this.myId ? g.player : this.byId.get(e[1]))) downDrone(g, d, e[2] === this.myId ? g.player : this.byId.get(e[2]) || null); continue; }
       if (k === 's') { if (quiet || e[1] === this.myId) continue; this.cosmeticShot(e); continue; }
       const dir = new THREE.Vector3(e[2] || 0, 0.3, e[3] || 0); if (dir.lengthSq() < 0.1) dir.set(1, 0.3, 0); dir.normalize();
       if (k === 'b') { const b = W.blocks[e[1]]; if (b && b.alive) { S.removeBlock.call(W, b, dir, !quiet && e[4] === 1); W.dirty && W.dirty.clear(); } }
@@ -352,6 +356,7 @@ export class Coop {
     const pos = new THREE.Vector3(e[3], e[4], e[5]), vel = new THREE.Vector3(e[6], e[7], e[8]);
     if (type === 'SMK') { this._spawning = true; g.smokes.salvo(owner, pos, vel); this._spawning = false; return; }
     this._spawning = true; g.ballistics.spawn(owner, type, pos, vel, e[9] === 1, typeof e[10] === 'string' ? e[10] : ''); this._spawning = false;
+    if (type === 'KAM') { gone(g, owner, pos, vel.clone().normalize(), false); return; }
     if (type === 'RKT') { if (owner && owner.ln) owner.lnAway(pos, vel.clone().normalize()); }
     else if (xgType(type)) { if (owner) awayX(owner, xgType(type).i, pos, vel.clone().normalize()); }
     else if (baseKind(type)) { if (owner && owner.g2) away2(owner, pos, vel.clone().normalize()); }
@@ -396,13 +401,13 @@ export class Coop {
     if (k[12] !== undefined && t.applyDamageMask && k[12] !== t.netMask) { t.netMask = k[12]; t.applyDamageMask(k[12]); } // snapped tracks, lost skirts
     if (k[13] !== undefined && t.applyWheelMask && k[13] !== t.netWheels) { t.netWheels = k[13]; t.applyWheelMask(k[13]); } // wheels torn off
     if (k[14] && t.applyTileMask && k[14] !== t.netTiles) { t.netTiles = k[14]; t.applyTileMask(k[14]); } // armour panels knocked off
-    if (t.M && t.M.mis && t !== this.g.player) readMis(this.g, t, k[15] || 0);
+    if (t.M && (t.M.mis || t.M.cpost) && t !== this.g.player) readMis(this.g, t, k[15] || 0);
     if (k[15] && t.rc) readReco(t, k[15], id => this.host ? this.g.tanks.find(o => o.id === id) : id === this.myId ? this.g.player : this.byId.get(id));
     if (t.puppetFresh === undefined) { t.puppetFresh = false; t.pos.set(k[0], 0, k[2]); t.y = k[1]; t.yaw = k[3]; t.turretYaw = k[6]; t.gunElev = k[7]; }
   }
   poseOf(t) {
     const fl = (t.alive ? 1 : 0) | (t.fire ? 2 : 0) | (t.catastrophic ? 4 : 0) | (t.engineOn ? 8 : 0) | (t.down && t.deploy > 0 ? 16 : 0) | (Math.max(1, Math.min(63, Math.round((t.steerAng || 0) * 50) + 32)) << 5) | (t.cmdIn ? 2048 : 0) | (t.lw && !t.lw.up ? 4096 : 0) | packGroups(t) << 13 | (t.gunBits || 0) << 25; // bits 5-10: how far the wheels are turned (as others see them); 11: the commander is down in his turret
-    return [r2(t.pos.x), r2(t.y), r2(t.pos.z), r3(t.yaw), r3(t.pitch), r3(t.roll), r3(t.turretYaw), r3(t.gunElev), r2(t.vL), r2(t.vR), r2(t.rpm), fl, t.damageMask ? t.damageMask() : 0, t.wheelMask ? t.wheelMask() : 0, t.tileMask ? t.tileMask() : '', ...(t.rc ? [packReco(t)] : t.M.mis ? [packMis(t)] : [])]; // (last: what a recovery vehicle's crane, plough and cable do)
+    return [r2(t.pos.x), r2(t.y), r2(t.pos.z), r3(t.yaw), r3(t.pitch), r3(t.roll), r3(t.turretYaw), r3(t.gunElev), r2(t.vL), r2(t.vR), r2(t.rpm), fl, t.damageMask ? t.damageMask() : 0, t.wheelMask ? t.wheelMask() : 0, t.tileMask ? t.tileMask() : '', ...(t.rc ? [packReco(t)] : t.M.mis || t.M.cpost ? [packMis(t)] : [])]; // (last: what a recovery vehicle's crane, plough and cable do)
   }
   // destroyed puppet: same look as knockOut, without scoring/game-over logic on this machine
   puppetDie(t, catastrophic, onHost, why) {

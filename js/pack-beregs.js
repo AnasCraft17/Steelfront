@@ -5,6 +5,7 @@ import { conv, V } from './packkit.js';
 import { face, plateLong } from './plate.js';
 import { axle } from './pack-whl.js';
 import { kits } from './mounts.js';
+import { postFixed, postNose, postRadar } from './postkit.js';
 import { CAB, COVER, mazFront, rnd } from './pack-bereg.js';
 const PI = Math.PI, S2 = [1, -1], UP = V(0, 1, 0), S = 181, PX = { s: S, c: 1435, g: 739 }, { Z, Y } = conv(PX), Z0 = Z, SEAM = 208, TOP = 55, XT = 1.37;
 const wallX = y => y < SEAM ? 1.5 - (SEAM - y) / (SEAM - TOP) * (1.5 - XT) : 1.5, WN = V(1, (1.5 - XT) * S / (SEAM - TOP), 0).normalize();
@@ -79,6 +80,7 @@ const seats = { driver: [0.9, Z(200)], commander: [0.9, Z(330)], gunner: [0, Z(2
 const skin = (k, P) => { const L = []; for (const t of P) L.push(t.a, t.b, t.c); k.tris(L, k.PAINT); };
 export const BEREGS = {
   beregcp: { ...base, name: 'Pos komando Bereg (BR-136)', mk: 1.9, pods: cpPods, sec: SEC(2798), cpost: 5.2,
+    post: { radar: k => postRadar(k, Y(TOP)), nose: (k, i) => postNose(k, Y(TOP), i), y: Y(TOP) },
     nt: { gun: 'pkt', L: 86, x: 0, y: Y(47), z: Z(2608), r: 0.42, geo: cone, mass: 0.25, elev: [-4, 30], seats }, yaw0: PI,
     hull(k) { const { both, add, box, PAINT, METAL, DARK } = k, t = tools(k); skin(k, cpPods()); mazFront(k, Z); chassis(k, t); unit(k, t, 262, 100, 208, true);
       both(s => { const X = V(s, 0, 0), w = t.w(s), left = s > 0; t.line([w(497, SEAM), w(2796, SEAM)], 0.009);
@@ -97,7 +99,7 @@ export const BEREGS = {
       // the two heads on posts, each joined by a pipe to its box
       for (const [x, a, b, c, d] of [[0.78, 535, 570, 625, 718], [-0.78, 808, 843, 898, 990]]) { const y = Y(TOP), m = Z((a + b) / 2), r = (b - a) / S / 2; k.lathe([[r + 0.05, 0], [r + 0.05, 0.02], [r, 0.03], [r, 55 / S], [r * 0.8, 56 / S], [r * 0.8, 90 / S], [r * 0.7, 93 / S], [0.001, 93 / S]], x, y, m, PAINT, 'y', 26); add(k.ob(0.1, 0.11, 0.02, V(x, y + 74 / S, m + r * 0.8), V(0, 0, 1), DARK)); k.cylN(V(x, y + 54 / S, m), UP, r + 0.012, 0.022, METAL, 26); k.rod(V(x, Y(32), m), V(x, Y(32), Z(c)), 0.035, PAINT, 14);
         add(box(0.62, 45 / S, (d - c) / S, x, y + 22.5 / S, Z((c + d) / 2), PAINT), box(0.64, 0.016, (d - c) / S + 0.02, x, y + 45 / S, Z((c + d) / 2), PAINT)); for (const s of S2) for (let i = 0; i < 6; i++) add(k.ob(0.014, 0.16, 0.014, V(x + s * 0.312, y + 0.12, Z(c + 15 + i * 12.5)), V(s, 0, 0.4).normalize(), DARK)); for (const u of [-0.25, 0.25]) for (const z of [c + 8, d - 8]) k.hex(V(x + u, y + 45 / S + 0.008, Z(z)), UP, 0.01); }
-      for (const x of [1.0, -1.0]) k.antenna(x, Y(TOP), Z(2380), 2.6, 0.06);
+      postFixed(k, Y(TOP)); for (const x of [1.0, -1.0]) k.antenna(x, Y(TOP), Z(2380), 2.6, 0.06);
       // the rear wall: two cases one over the other under the roof's lip, lamps, number
       for (const [a, b] of [[162, 243], [260, 342]]) for (const s of S2) { add(box(0.98, (b - a) / S, 62 / S, s * 0.62, Y((a + b) / 2), Z(2829), PAINT)); const f = { c: V(s * 0.62, Y((a + b) / 2), Z(2860)), n: V(0, 0, -1) }, at = face(f); add(k.ob(0.9, (b - a) / S - 0.06, 0.016, at(0, 0, 0.004), f.n, PAINT)); for (let i = 0; i < 6; i++) add(k.ob(0.36, 0.014, 0.02, at(-0.2, -0.1 + i * 0.04, 0.012), V(0, 0.4, -1).normalize(), DARK)); k.handle(at(0.22, -0.02, 0.01), at(0.36, -0.02, 0.01), f.n, 0.03, 0.008); for (const u of [-0.41, 0.41]) for (const v of [-0.15, 0.15]) k.hex(at(u, v, 0.012), f.n, 0.01); }
       add(box(2.2, 17 / S, 62 / S - 0.06, 0, Y(251.5), Z(2829) + 0.03, DARK)); tail(k, 2798, 371, 0.3); } },

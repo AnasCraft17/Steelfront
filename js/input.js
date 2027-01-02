@@ -22,6 +22,8 @@ export const BUTTONS = [
   { id: 'chat', label: 'PESAN', icon: 'chat', text: 'Pesan', sq: true, sz: 54, h: 50, p: [1121, 221], r: 1, t: 1 },
   { id: 'mark', label: 'TANDAI', icon: 'pin', text: 'Tandai', sq: true, sz: 54, h: 50, p: [1180, 221], r: 1, t: 1 },
   { id: 'help', label: 'MINTA BANTUAN', icon: 'flag', text: 'Bantuan', sq: true, sz: 54, h: 50, p: [1239, 221], r: 1, t: 1 },
+  { id: 'radar', label: 'RADAR', icon: 'radar', text: 'Radar', sz: 72, p: [1064, 501], r: 1 }, // the command post's (kamikaze.js): only shown on it
+  { id: 'kam', label: 'DRONE KAMIKAZE', icon: 'kam', text: 'Kamikaze', sz: 72, p: [974, 526], r: 1 },
   { id: 'look', label: 'KAMERA BEBAS', icon: 'eye', sq: true, sz: 46, p: [195, 35], t: 1 }, // free camera: look round while the gun stays where it was laid
   { id: 'engine', label: 'MESIN', icon: 'engine', sq: true, sz: 46, p: [247, 35], t: 1 },
   { id: 'cmd', label: 'KOMANDAN', icon: 'cmdIn', sq: true, sz: 46, p: [299, 35], t: 1 }, // the commander goes down into the turret / comes up (hatch.js)
@@ -40,7 +42,7 @@ export const BUTTONS = [
 ];
 export const PAD_ACTIONS = [
   ['fire', 'Tembak'], ['zoom', 'Zoom / sight'], ['mg', 'Senapan mesin'], ['ammo', 'Ganti amunisi'], ['cam', 'Kamera / aim'], ['look', 'Kamera bebas'], ['unzoom', 'Tutup bidikan'], ['brake', 'Rem'], ['rkt', 'Roket / meriam kedua'], ['smk', 'Granat asap'],
-  ['reload', 'Isi ulang'], ['pause', 'Jeda'], ['ext', 'Pemadam'], ['repair', 'Repair kit'], ['med', 'P3K'], ['gearUp', 'Gigi naik'], ['gearDown', 'Gigi turun'], ['cmd', 'Komandan masuk / keluar'], ['spade', 'Kaki penahan'], ['lift', 'Roda tengah naik / turun'], ['mcam', 'Kamera rudal'], ['lock', 'Kunci target'], ['nitro', 'Nitro'], ['art', 'Serangan artileri'], ['air', 'Serangan udara'], ['drone', 'Drone pengintai'],
+  ['reload', 'Isi ulang'], ['pause', 'Jeda'], ['ext', 'Pemadam'], ['repair', 'Repair kit'], ['med', 'P3K'], ['gearUp', 'Gigi naik'], ['gearDown', 'Gigi turun'], ['cmd', 'Komandan masuk / keluar'], ['spade', 'Kaki penahan'], ['lift', 'Roda tengah naik / turun'], ['mcam', 'Kamera rudal'], ['radar', 'Radar'], ['kam', 'Drone kamikaze'], ['lock', 'Kunci target'], ['nitro', 'Nitro'], ['art', 'Serangan artileri'], ['air', 'Serangan udara'], ['drone', 'Drone pengintai'],
 ];
 
 export class Input {
@@ -142,7 +144,7 @@ export class Input {
   // ---------------- keyboard & mouse ----------------
   bindKeys() {
     const map = { Space: 'brake', KeyM: 'mg', Enter: 'fire' };
-    const press = { KeyR: 'reload', KeyC: 'cam', KeyB: 'look', KeyN: 'rkt', KeyJ: 'smk', KeyE: 'swap', KeyF: 'engine', KeyK: 'cmd', KeyL: 'spade', Semicolon: 'lift', Quote: 'mcam', KeyI: 'tow', Digit9: 'blade', Digit0: 'grab', KeyG: 'gearUp', KeyT: 'gearDown', KeyX: 'ext', KeyH: 'repair', KeyV: 'med', KeyZ: 'zoom', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', Digit4: 'ammo4', KeyQ: 'ammo', KeyU: 'lock', KeyO: 'nitro', KeyY: 'hullLock', Digit5: 'art', Digit6: 'air', Digit7: 'drone', Digit8: 'fuel', Comma: 'mark', Period: 'help', Slash: 'chat', Escape: 'pause', KeyP: 'pause', ShiftLeft: 'sight', ShiftRight: 'sight', Tab: 'sight' };
+    const press = { KeyR: 'reload', KeyC: 'cam', KeyB: 'look', KeyN: 'rkt', KeyJ: 'smk', KeyE: 'swap', KeyF: 'engine', KeyK: 'cmd', KeyL: 'spade', Semicolon: 'lift', Quote: 'mcam', BracketLeft: 'radar', BracketRight: 'kam', KeyI: 'tow', Digit9: 'blade', Digit0: 'grab', KeyG: 'gearUp', KeyT: 'gearDown', KeyX: 'ext', KeyH: 'repair', KeyV: 'med', KeyZ: 'zoom', Digit1: 'ammo1', Digit2: 'ammo2', Digit3: 'ammo3', Digit4: 'ammo4', KeyQ: 'ammo', KeyU: 'lock', KeyO: 'nitro', KeyY: 'hullLock', Digit5: 'art', Digit6: 'air', Digit7: 'drone', Digit8: 'fuel', Comma: 'mark', Period: 'help', Slash: 'chat', Escape: 'pause', KeyP: 'pause', ShiftLeft: 'sight', ShiftRight: 'sight', Tab: 'sight' };
     addEventListener('keydown', e => {
       if (e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
       if (e.code === 'Tab') e.preventDefault();

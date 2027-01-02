@@ -2,6 +2,8 @@
 // impacts, ricochet, over-penetration and a fire-control solver for superelevation.
 import * as THREE from 'three';
 import { AMMO, BOOM, HW, mgPen, bigShell, warhead } from './tank.js';
+import { droneLook, droneMesh, flyDrone } from './kamikaze.js';
+import { blastDrones, hitDrones } from './flak.js';
 import { MIS_VM, guide, guided } from './missile.js';
 import { baseKind, statsOf } from './gun2.js';
 import { ammoOf, gunIdOf, kindOf } from './shells.js';
@@ -22,7 +24,7 @@ const tmp = new THREE.Vector3(), p1 = new THREE.Vector3(), dir = new THREE.Vecto
 export class Ballistics {
   constructor(game) { this.game = game; this.list = []; this.cache = {}; }
   spawn(owner, type, pos, vel, tracer = true, sh = '') {
-    const sent = type, xg = xgType(type), two = xg ? xg.kind : baseKind(type); if (two) type = two; // (the hull's own gun: gun2.js)
+    const sent = type, kam = type === 'KAM'; if (kam) type = 'HE'; const xg = xgType(type), two = xg ? xg.kind : baseKind(type); if (two) type = two; // (the hull's own gun: gun2.js)
     const A = AMMO[type];
     const p = { owner, type, pos: pos.clone(), vel: vel.clone(), start: pos.clone(), life: 0, traveled: 0, pen: 0, alive: true, hitTanks: new Set(), ricochets: 0 };
     const RK = type === 'RKT' && owner && owner.M.addRk, DS = type !== 'MG' && type !== 'RKT' && owner && owner.M && owner.M.design && (xg && xgStats(owner.M, xg.i) || two && statsOf(owner.M) || owner.M.design.stats); if (xg) p.xg = xg.i; else if (two) p.gun2 = true; // a workshop gun: its own muzzle velocity / penetration / HE blast
@@ -30,7 +32,8 @@ export class Ballistics {
     const K = sh && !two && !xg && kindOf(type, sh); if (K) { p.sh = sh; p.cal = gunOf(gunIdOf(owner && owner.M)).cal; p.vMul = (p.vMul || 1) * (K.v || 1); if (K.prox) { p.prox = true; p.fuse = +String(sh).split(':')[1] || 0; } } // (shells.js)
     if (RK) p.blastMul = RK.blastMul; if (type === 'MG' && owner && owner.M) p.penMul = mgPen(owner.M) / 14; const XB = xg && type === 'MG' && owner && owner.M && owner.M.xguns && owner.M.xguns[xg.i] && owner.M.xguns[xg.i].burst, RP = XB ? XB.rap : owner && owner.M && owner.M.rap; if (XB) { p.xr = true; p.penMul = XB.pen / 14; } p.mis = guided(owner, type); if (type === 'MG' && RP && RP.gren) { p.gren = true; p.vMul = RP.gren / AMMO.MG.v0; p.boom = RP.boom; }
     p.hw = p.mis ? warhead(owner, type) : DS ? p.xg !== undefined ? xgShell(owner.M.xguns[p.xg].stats) : bigShell(owner) : type === 'RKT' ? warhead(owner, type) : null; p.rocket = type === 'RKT' || !!(p.hw && owner.M.rocket); p.arty = p.rocket || !p.mis && !!p.hw && vel.length() < ARTY_VMAX; // a howitzer's round or a rocket (its effect: HW / HR); fired in a high arc
-    if (p.gren && RP.rk) { p.tracer = this.game.fx.rocket(RP.rk); p.fly = true; } else if (p.mis) p.tracer = this.game.fx.rocket(owner.M.mis.rk); else if (p.rocket) p.tracer = this.game.fx.rocket(RK ? RK.rk : owner && owner.M.rk);
+    if (kam) { Object.assign(p, { mis: true, drone: true, hw: BOOM.kam, rocket: false, arty: false, penMul: 1, blastMul: 1, vMul: 1 }); if (owner) p.hitTanks.add(owner); p.tracer = droneMesh(this.game.scene); } // (an attack drone: kamikaze.js)
+    else if (p.gren && RP.rk) { p.tracer = this.game.fx.rocket(RP.rk); p.fly = true; } else if (p.mis) p.tracer = this.game.fx.rocket(owner.M.mis.rk); else if (p.rocket) p.tracer = this.game.fx.rocket(RK ? RK.rk : owner && owner.M.rk);
     else if (tracer) p.tracer = this.game.fx.tracer(A.col, type === 'MG' ? (RP ? 10 : 6) : p.arty ? 2 : 16, type === 'MG' ? (RP ? 1.1 : 0.6) : p.arty ? 0.7 : 1.6);
     // main-gun rounds leave a glowing trail of where they have been: the arc of the drop is plain to see
     if (tracer && type !== 'MG' && !p.arty && !p.mis) p.trail = this.game.fx.trail(A.col);
@@ -39,23 +42,24 @@ export class Ballistics {
     return p;
   }
   update(dt) {
-    for (const p of this.list) if (p.alive) this.step(p, dt);
+    this.drones = this.list.some(p => p.drone && p.alive); for (const p of this.list) if (p.alive) this.step(p, dt);
     for (let i = this.list.length - 1; i >= 0; i--) { const p = this.list[i]; if (!p.alive) { if (p.tracer) this.game.fx.removeTracer(p.tracer); if (p.trail) this.game.fx.endTrail(p.trail, p.pos); this.list.splice(i, 1); } }
   }
   step(p, dt) {
     const A = ammoOf(AMMO, p);
     p.life += dt;
     const Z = this.game.world.T.zone, inZ = Z && p.pos.x > Z.x0 - 300 && p.pos.x < Z.x1 + 300 && p.pos.z > Z.z0 - 300 && p.pos.z < Z.z1 + 300; // a test map lies outside the main map
-    if (p.life > (p.arty ? 60 : p.mis ? 20 : OPEN || p.gren ? 12 : 7) || (!inZ && (Math.abs(p.pos.x) > HALF + 200 || Math.abs(p.pos.z) > HALF + 200)) || p.pos.y < -60) {
+    if (p.life > (p.arty || p.drone ? 62 : p.mis ? 20 : OPEN || p.gren ? 12 : 7) || (!inZ && (Math.abs(p.pos.x) > HALF + 200 || Math.abs(p.pos.z) > HALF + 200)) || p.pos.y < -60) {
       p.alive = false; return;
     }
     // integrate (semi-implicit) with drag
     const sp = p.vel.length();
     if (p.arty) tmp.copy(p.vel);
-    if (p.mis) { guide(p, dt); if (!p.alive) { this.game.fx.explosion(p.pos, 0.6); return; } }
+    if (p.mis) { if (p.drone) flyDrone(this.game, p, dt); else guide(p, dt); if (!p.alive) { this.game.fx.explosion(p.pos, 0.6); return; } }
     else { p.vel.multiplyScalar(Math.max(0, 1 - (p.arty ? ARTY_DRAG : A.drag) * sp * dt)); p.vel.y -= G * dt; }
     if (p.arty) p1.copy(p.pos).addScaledVector(tmp, dt / 2).addScaledVector(p.vel, dt / 2); // mean velocity over the step: the same arc at any frame rate, as in indirect()
     else p1.copy(p.pos).addScaledVector(p.vel, dt);
+    if (!p.drone && this.drones && hitDrones(this.game, p, p1)) return; // (one in the air can be shot down)
     if (p.prox && this.airburst(p, A, p1)) return;
     let guard = 0;
     while (p.alive && guard++ < 4) {
@@ -81,6 +85,7 @@ export class Ballistics {
       p.tracer.position.copy(p.pos).addScaledVector(p.vel, -0.008);
       p.tracer.lookAt(tmp.copy(p.pos).add(p.vel));
       p.tracer.visible = p.life > 0.012;
+      if (p.drone) { droneLook(p, dt); return; }
       if (p.rocket || p.mis || p.fly) { this.game.fx.rocketFly(p, dt); return; }
       // keep the tracer at least a few pixels wide however far it is or however much the sight zooms
       const cam = this.game.camera;
@@ -250,7 +255,7 @@ export class Ballistics {
   }
   // HE / HEAT blast near tanks damages their external modules even without a direct hit
   blastTanks(pt, A, p, except) {
-    if (!A.blast) return;
+    if (!A.blast) return; if (this.drones) blastDrones(this.game, pt, 6 * (p.hw ? p.hw.area : 1), p.owner);
     if (A.kind === 'HE' || p.mis && p.hw) this.game.world.blastRubble(pt, 2.2 * Math.cbrt(p.blastMul || 1) * (p.hw ? p.hw.area : 1)); // only HE clears rubble
     const co = this.game.coop; if (co && co.client) return;
     for (const tk of this.game.tanks) {

@@ -4,9 +4,10 @@
 import * as THREE from 'three';
 import { BOOM } from './tank.js';
 import { AI } from './ai.js';
+import { startRadar } from './kamikaze.js';
 import { HALF } from './terrain.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), $ = id => document.getElementById(id);
-export const COOL = { nitro: 20, fuel: 60, art: 45, air: 70, drone: 45, help: 20, mark: 2, chat: 2 }; // seconds until the button works again
+export const COOL = { nitro: 20, fuel: 60, art: 45, air: 70, drone: 45, help: 20, mark: 2, chat: 2, radar: 60 }; // seconds until the button works again
 const NAME = { nitro: 'Nitro', fuel: 'Bensin', art: 'Artileri', air: 'Udara', drone: 'Drone', help: 'Bantuan', mark: 'Tandai', chat: 'Pesan' };
 export const CHAT = ['Serang!', 'Bertahan!', 'Butuh bantuan!', 'Rebut markas!', 'Mundur!', 'Siap!'];
 const NEAR_OWN = 45, SCOUT_R = 600, SCOUT_T = 25, G = 9.81;
@@ -61,7 +62,7 @@ export class Support {
     g.audio.noise(over, { dur: t + 3, f0: 240, f1: 150, q: 1.2, vol: 1.6, attack: t * 0.8, ref: 90 });
   }
   // ---------------- the drone: what it sees
-  sees(t) { const P = this.g.player; return this.scoutT > 0 && !!P && t.alive && Math.hypot(t.pos.x - P.pos.x, t.pos.z - P.pos.z) < SCOUT_R; }
+  sees(t) { const P = this.g.player; if (this.g.battery && t.alive && this.g.battery.radar(t)) return true; return this.scoutT > 0 && !!P && t.alive && Math.hypot(t.pos.x - P.pos.x, t.pos.z - P.pos.z) < SCOUT_R; }
   // ---------------- the gun locked on a target
   toggleLock() {
     const g = this.g, P = g.player; if (this.lock) { this.lock = null; g.msg('Kunci target dilepas', 1.2); return; } if (!P || !P.alive || g.view === 'arty' || P.M.noGun) return;
@@ -103,6 +104,7 @@ export class Support {
   take(from, m, name) { // an order or message of a team mate (or our own) arrives
     const g = this.g, own = from === g.player, who = `<span class="a">${esc(name || 'Sekutu')}</span>`;
     if (m.k === 'chat') { const c = CHAT[m.i | 0]; if (c) g.hud.feed(`${who} <i>${c}</i>`); if (own && !(g.coop && g.coop.active)) { const a = this.friends(from)[0]; if (a) setTimeout(() => g.running && g.hud.feed(`<span class="a">${esc(a.t.name || 'Sekutu')}</span> <i>Siap!</i>`), 1200); } return; }
+    if (m.k === 'radar') { if (!own) { startRadar(from); g.hud.feed(`${who} <i>menyalakan radar</i>`); } return; }
     if (!Number.isFinite(m.x) || !Number.isFinite(m.z)) return; const t = m.k === 'mark' && m.id ? g.tanks.find(o => (o.netId ?? o.id) === m.id) : null, y = g.world.groundAt(m.x, m.z, 300);
     this.marks = this.marks.filter(q => q.by !== from || q.k !== m.k); this.marks.push({ k: m.k, by: from, t, x: m.x, y, z: m.z, left: m.k === 'mark' ? 20 : 25 });
     this.order(from, m);

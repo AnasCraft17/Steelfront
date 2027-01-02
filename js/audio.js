@@ -7,7 +7,7 @@ import { soundOf, filesOf, mixOf, gainOf } from './enginesnd.js';
 
 // engine & tracks: real recordings of a Leopard 2A4 (Freesound, JoniHeinonen, CC-BY 3.0, see README):
 // idle and running engine crossfaded by RPM, crawler rattle for the tracks
-const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/engine_run.ogg', trackRec: 'assets/audio/track_rattle.ogg', motor: 'assets/audio/turret_hyd.ogg', motorStop: 'assets/audio/turret_stop.ogg', cannon: 'assets/audio/cannon_shot.ogg', mg: 'assets/audio/mg_shot.ogg' };
+const FILES = { engine: 'assets/audio/engine_idle.ogg', engineHi: 'assets/audio/engine_run.ogg', trackRec: 'assets/audio/track_rattle.ogg', motor: 'assets/audio/turret_hyd.ogg', motorStop: 'assets/audio/turret_stop.ogg', cannon: 'assets/audio/cannon_shot.ogg', mg: 'assets/audio/mg_shot.ogg', drone: 'assets/audio/drone_fly.ogg' };
 // recorded CC0 one-shots (assets/audio/sfx, see README credits): group -> variation count
 const SFX = { hit_heavy: 5, hit_clang: 5, thump: 3, boom_low: 2, ric: 5, expl: 5, rock: 5, pebble: 6, wood: 4, splash: 3, metal_fall: 4, gear: 2, dmg: 4, kill: 2, kill_low: 0, cook: 3,
   breech_open: 0, breech_lever: 0, shell_slide: 0, shell_seat: 0, breech_close: 0,

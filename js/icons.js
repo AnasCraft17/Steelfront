@@ -1,6 +1,11 @@
 // Line icons for the on-screen buttons (24 x 24, drawn in the button's own colour)
 const P = {
   cam: '<path d="M3 8.2h4l1.6-2.4h6.8L17 8.2h4v10.6H3z"/><circle cx="12" cy="13.2" r="3.4"/>',
+  radar: '<path d="M4 9.5a8 8 0 0 0 9.5 9.5z"/><path d="m9.2 14.8 4.6-4.6"/><circle cx="14.6" cy="9.4" r="1.1" fill="currentColor"/><path d="M14.6 4.6a4.8 4.8 0 0 1 4.8 4.8M14.6 1.8a7.6 7.6 0 0 1 7.6 7.6"/><path d="M8.5 18.6 7 22h7"/>',
+  kam: '<path d="M12 2.5c.9 1 1.3 2.4 1.4 4l7.6 9v2.2L13.4 16v2.4l1.8 1.6v1.2H8.8V20l1.8-1.6V16L3 17.7v-2.2l7.6-9c.1-1.6.5-3 1.4-4z"/>',
+  notes: '<path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14.3 3v4.7H19M9 12h7M9 15h7M9 18h4.5"/>',
+  gift: '<path d="M4 11.5h16V21H4zM3 7.5h18v4H3zM12 7.5V21"/><path d="M12 7.5C9.5 7.5 7 6.700 7 4.900 7 3.500 8 3 9 3c1.700 0 3 2 3 4.500zM12 7.500c2.500 0 5-.8 5-2.600C17 3.500 16 3 15 3c-1.700 0-3 2-3 4.500z"/>',
+  replay: '<path d="M4.500 12a7.500 7.500 0 1 0 2.400-5.500"/><path d="M4 3.500v4.300h4.300"/><path d="M10.300 9v6l5-3z" fill="currentColor"/>',
   ir: '<path d="M8.6 13.6V5.2a2.1 2.1 0 0 1 4.2 0v8.4a4 4 0 1 1-4.2 0z"/><path d="M10.7 9v7.6"/><circle cx="10.7" cy="17" r="1.3" fill="currentColor"/><path d="M16.4 5.5h3.6M16.4 9h2.6M16.4 12.5h3.6"/>',
   drone: '<rect x="9" y="9.6" width="6" height="4.8" rx="1.2"/><path d="M9.3 10.3 5.5 7M14.7 10.3 18.5 7M9.3 13.7l-3.8 3.3M14.7 13.7l3.8 3.3"/><path d="M2.5 7h6M15.5 7h6M2.5 17h6M15.5 17h6"/>',
   sight: '<circle cx="12" cy="12" r="7"/><path d="M12 2.5v6M12 15.5v6M2.5 12h6M15.5 12h6"/><circle cx="12" cy="12" r=".9" fill="currentColor"/>',

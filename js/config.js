@@ -34,6 +34,7 @@ export const GFX_FIELDS = [
 ];
 
 const defaults = () => ({
+  kamCam: 'back', // an attack drone: seen from behind, or its nose camera ('nose'; kamikaze.js)
   misCam: true, // guided missiles: steered by hand from behind (misview.js)
   preset: guessPreset(),
   gfx: { ...PRESETS[guessPreset()] },

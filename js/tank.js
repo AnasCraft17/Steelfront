@@ -1,5 +1,6 @@
 // Tank: model splitting (hull / turret / mantlet / barrel / wheels / tracks), vehicle physics,
 // turret & gun control with stabilisation, armour plates, internal modules and crew.
+import { KAM_N, dronesLeft, setupPost } from './kamikaze.js';
 import { ventsOf, burn, openLid } from './vents.js';
 import { WRECK, tubeOf, wreckOf, wreckGun, mendGun } from './gunwreck.js';
 import { gun2Update, refill2, setupGun2, short2 } from './gun2.js';
@@ -112,11 +113,12 @@ BOOM.h600 = { ...HW, fx: 6.5, area: 3.4, pow: 5, near: 62, reach: 48, shock: 32,
 BOOM.h280 = { ...HW, fx: 5.6, area: 2.9, pow: 4.2, near: 56, reach: 43, shock: 29, crew: 360, ex: 25, exP: 3000, snd: 2.5 };
 BOOM.scud = { ...HW, fx: 7.5, area: 4.6, pow: 8, near: 96, reach: 73, shock: 50, crew: 620, ex: 42, exP: 6000, snd: 3 };
 BOOM.g40 = { fx: 0.3, area: 1, pow: 1, near: 5, reach: 1.6, shock: 0, crew: 0, ex: 1.2, exP: 40, snd: 0.35 }; // a 40 mm grenade
+BOOM.kam = { fx: 2.5, area: 1.5, pow: 1.8, near: 22, reach: 13, shock: 11, crew: 130, ex: 11, exP: 900, snd: 1.5 }; // an attack drone's warhead (kamikaze.js)
 BOOM.s5 = { fx: 0.55, area: 1, pow: 1, near: 7, reach: 3.2, shock: 1, crew: 12, ex: 2.2, exP: 110, snd: 0.55 }; // a 57 mm rocket
 // what a vehicle's machine gun goes through at the muzzle [mm of plate, square on]: armour-piercing ball of 7.62 / 7.92 mm, of the .50 cal; an automatic cannon has its own figure
 const TURN = 1.35; // wheels and half-tracks turn this much tighter than the angle of their front wheels alone would (easier to handle on a phone)
 export const MGPEN = { rifle: 18, heavy: 27 }, mgPen = M => !M || !M.mgun ? MGPEN.rifle : M.rap ? M.rap.pen : M.reco ? MGPEN.rifle : MGPEN.heavy;
-export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31, BOOM.h170, BOOM.h175, BOOM.h203, BOOM.h600, BOOM.g40, BOOM.s5, BOOM.h280, BOOM.scud]; // as sent over the network (number + 1)
+export const BOOMS = [HW, HR, BOOM.m8, BOOM.m20, BOOM.m31, BOOM.h170, BOOM.h175, BOOM.h203, BOOM.h600, BOOM.g40, BOOM.s5, BOOM.h280, BOOM.scud, BOOM.kam]; // as sent over the network (number + 1)
 export const rocketSig = M => M.rk ? M.rk.sig : ROCKET_SIG;
 const MX = new THREE.Matrix4(); export const ERECT = [7, 4.5]; // seconds to raise the Scud, and to lay it down
 export const bigShell = t => t && t.M.rocket ? (t.M.rk && BOOM[t.M.rk.boom]) || HR : t && t.M.howitzer ? BOOM[t.M.boom] || HW : null; // which of the two a vehicle fires
@@ -984,6 +986,7 @@ export class Tank {
     this.deploy = 0; this.deployWant = this.spadeMan = this.spadeOff = this.down = false; this.artyAim = null;
     if (model.parts.spade) { const P = model.parts.spade; this.spade = new THREE.Group(); this.spade.position.copy(P.pivot); this.body.add(this.spade); mk('spade', this.spade).position.copy(P.pivot).negate(); this.spadeDown = P.down; const F = model.parts.spadeFoot; setupSpadeRams(this, mk, P.rams, F && F.rams); if (F) { const g = this.spadeFoot = new THREE.Group(); g.position.copy(F.pivot).sub(P.pivot); g.flat = F.flat; this.spade.add(g); mk('spadeFoot', g).position.copy(F.pivot).negate(); } }
     if (model.parts.leg0) { this.legs = [0, 1, 2, 3].map(i => { const P = model.parts['leg' + i], F = model.parts['foot' + i], g = new THREE.Group(), f = new THREE.Group(); g.position.copy(P.pivot); this.body.add(g); mk('leg' + i, g).position.copy(P.pivot).negate(); f.position.copy(F.pivot).sub(P.pivot); g.add(f); mk('foot' + i, f).position.copy(F.pivot).negate(); return { g, f, q: P.q, r: F.q }; }); this.spade = this.legs[0].g; this.spadeDown = 0; } // (four legs that swing out from the sides)
+    if (model.parts.radar) setupPost(this, model.parts, mk); // (the command post's radar and attack drones)
     if (model.parts.jacks) { this.jacks = mk('jacks', this.body); this.jackDrop = model.parts.jacks.drop; if (!(this.M.mis && this.M.mis.vert) && !this.spade) { this.spade = this.jacks; this.spadeDown = 0; } } // (Bereg: its four jacks take the place of a spade)
     // the barrel's travel lock on the front plate: up 1 = it holds the barrel, 0 = folded down
     if (model.parts.tlock) { const P = model.parts.tlock, g = new THREE.Group(), c = new THREE.Group(); g.position.copy(P.pivot); this.body.add(g); mk('tlock', g).position.copy(P.pivot).negate(); c.position.copy(P.hinge).sub(P.pivot); g.add(c); mk('tlcap', c).position.copy(P.hinge).negate(); this.tl = { g, c, down: P.down, on: true, up: 1, still: 0, fire: 0, ref: null }; }
@@ -2101,9 +2104,10 @@ export class Tank {
     if (this.input.fire) { this.input.fire = false; triggerX(this, () => this.fireMain()); }
   }
   // resupply at the base: one round of what is missing from the load it set out with, null when full
-  ammoShort() { let n = 0; for (const k of AMMO_ORDER) n += Math.max(0, this.short(k)); return n + (this.ln ? this.M.addRk.n - this.ln.res : 0) + short2(this) + shortX(this); }
+  ammoShort() { let n = this.post ? KAM_N - dronesLeft(this) : 0; for (const k of AMMO_ORDER) n += Math.max(0, this.short(k)); return n + (this.ln ? this.M.addRk.n - this.ln.res : 0) + short2(this) + shortX(this); }
   short(k) { return (this.fullLoad[k] || 0) - (this.ammo[k] || 0) - (this.hullAmmo[k] || 0) - (this.M.rocket ? k === 'HE' ? this.rails : 0 : this.loaded === k || this.loading === k ? 1 : 0); }
   resupply() {
+    if (this.post && dronesLeft(this) < KAM_N && (this.mgAmmo >= 2400 || Math.random() < 0.3)) { this.kamN = dronesLeft(this) + 1; return 'KAM'; }
     const k = this.short(this.selAmmo) > 0 ? this.selAmmo : AMMO_ORDER.reduce((a, b) => this.short(b) > (a ? this.short(a) : 0) ? b : a, null);
     if (this.pod) { this.pod.sup = 1.3; if (!this.pod.lent) this.podRes = Math.min(32, this.podRes + 1); } else if (this.mgAmmo < 2400 && !(this.M.mis && this.M.mis.vert)) this.mgAmmo = Math.min(2400, this.mgAmmo + 120);
     if (this.g2 && short2(this) > 0 && (!k || Math.random() < 0.3)) { refill2(this); return 'G2'; }

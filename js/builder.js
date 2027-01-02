@@ -28,7 +28,7 @@ import { skirtKit } from './skirts.js';
 import { lidGeo, cutPrism, cutWell as cutHatch, wellGeo } from './hatch.js';
 import { stKit } from './stkit.js';
 import { OWN_T, ownSecs, ownPlace, ownFront, turretKit, mantKit, hullKit, isMbt, mbtExhaust, mbtCage, hullBars, wedges } from './ww2.js';
-import { PACK, PACK_T, PACK_PRESETS, PACK_WHEELS, isPack, packBarrel, packDisc, packEmplace, packFold, packSpade, packJacks, packLegs, packEnd, packGun2, packHull, packMap, packPlace, packSecs } from './pack.js';
+import { PACK, PACK_T, PACK_PRESETS, PACK_WHEELS, isPack, packBarrel, packDisc, packEmplace, packFold, packSpade, packJacks, packPost, packLegs, packEnd, packGun2, packHull, packMap, packPlace, packSecs } from './pack.js';
 import { kitOf, mountH } from './kits.js';
 import { truckKit, truckSpade, truckUnder } from './artytruck.js';
 import { HATCH } from './pack-rec.js';
@@ -2455,6 +2455,7 @@ export function buildVehicle(bp0, opts = {}) {
   parts.mantlet = { geos: [{ geo: toModel(merge(mant)), mat, mi: 0 }] };
   parts.barrel = { geos: [{ geo: br.geo, mat, mi: 0 }] }; if (parts.hring) { parts.barrel.geos.push({ geo: parts.hring, mat, mi: 0 }); delete parts.hring; }
   if (mis && mis.one && !bare) { const q = rocketGeo(mis.rk); q.translate(0, ...(mis.at || RHEIN_AT)); q.rotateX(-mis.tilt); q.scale(K, K, K); parts.rocket = { geos: [{ geo: q, mat, mi: 0 }], pos: [V(gX, gy, pivZ).multiplyScalar(K)] }; } // the one rocket on its ramp
+  if (pk && pk.post) { const J = packPost(Q, pk.id, h, trackX + tw / 2); parts.radar = { geos: [{ geo: toModel(merge(J.radar)), mat, mi: 0 }], pivot: V(...J.at).multiplyScalar(K) }; J.noses.forEach((g, i) => { parts['kam' + i] = { geos: [{ geo: toModel(merge(g)), mat, mi: 0 }] }; }); }
   if (pk && pk.jacks) { const J = packJacks(Q, pk.id, h, trackX + tw / 2); parts.jacks = { geos: [{ geo: toModel(merge(J.g)), mat, mi: 0 }], drop: J.drop * K }; }
   if (pk && pk.legs) packLegs(Q, pk.id, h, trackX + tw / 2).forEach((L, i) => { const at = V(...L.at).multiplyScalar(K), end = V(...L.end).multiplyScalar(K); parts['leg' + i] = { geos: [{ geo: toModel(merge(L.leg)), mat, mi: 0 }], pivot: at, q: L.q }; parts['foot' + i] = { geos: [{ geo: toModel(merge(L.foot)), mat, mi: 0 }], pivot: end, q: L.f }; });
   if (MG && MG.jacks && !bare) { parts.jacks = { geos: [{ geo: toModel(merge(MG.jacks)), mat, mi: 0 }], drop: MG.drop * K }; MG.clamps.forEach((c, i) => { parts['clamp' + i] = { geos: [{ geo: toModel(merge(c.geo)), mat, mi: 0 }], pivot: c.p.clone().multiplyScalar(K), open: c.a, ax: c.ax }; }); } // (Scud-B: jacks and clamps move by themselves)

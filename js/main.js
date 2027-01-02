@@ -60,6 +60,7 @@ import { Support } from './support.js';
 import { HUD } from './hud.js';
 import { HitCam } from './hitcam.js';
 import { crewInner, setCrewModels, setCrewTex } from './crew.js';
+import { LobbyCrew } from './lobbycrew.js';
 import { DroneLook, Grass, PostFX, terrainDataTexture, clearGrass } from './gfx.js';
 import { ViewCull } from './cull.js';
 import { Warm } from './warm.js';
@@ -88,6 +89,8 @@ import { k17Night } from './k17.js';
 import { CLASSES, classOf, classOfBp, classTabs, eraOfBp, foesOf } from './classes.js';
 import { PACK } from './pack.js';
 import { toggleLift } from './liftwheels.js';
+import { KAM_N, droneCamera, droneSound, ridingDrone, showPost, steerDrone, toggleKamCam, useKam, useRadar } from './kamikaze.js';
+import { stepFlak } from './flak.js';
 import { riding, steerMis, misCamera, toggleMisCam } from './misview.js';
 import { roster, rest, lost, upload, thin } from './diet.js';
 import { detect, rosterSize } from './device.js';
@@ -640,7 +643,7 @@ class Game {
     for (const id of [...this.audio.loops.keys()]) if (!id.startsWith('amb')) this.audio.stopLoop(id);
     if (this.recovery) this.recovery.clear(); this.rescue = null; this.artm = null;
     if (this.smokes) { this.smokes.clear(); this.fx.fires = this.fx.fires.filter(f => f.kind !== 'screen'); } // (no smoke left over from the last round)
-    this.tanks = []; this.ais = []; this.player = null; this.ballistics && (this.ballistics.list.forEach(p => p.tracer && this.fx.removeTracer(p.tracer)), this.ballistics.list = []);
+    this.kd = null; document.body.classList.remove('kamride'); this.tanks = []; this.ais = []; this.player = null; this.ballistics && (this.ballistics.list.forEach(p => p.tracer && this.fx.removeTracer(p.tracer)), this.ballistics.list = []);
     this.spotted.clear();
   }
   // nearest good place to put a tank near (x, z): dry and well away from the river, nearly flat, not inside a
@@ -997,7 +1000,7 @@ class Game {
         }
       }
     }
-    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') { if (P.ln) P.ln.res = P.M.addRk.n; if (P.g2) for (const k of ['APFSDS', 'HE']) P.g2.ammo[k] = Math.max(P.g2.ammo[k], 5); fillX(P, 5); if (!P.M.noGun) for (const k of AMMO_ORDER) if (P.M.mis ? k === 'HEAT' : !P.M.howitzer || k === 'HE' || (k === 'SMOKE' && !P.M.rocket)) P.ammo[k] = Math.max(P.ammo[k], P.M.rocket || 5); }
+    if (this.mode === 'training' || this.mode === 'test' || this.mode === 'range') { if (P.post) P.kamN = KAM_N; if (P.ln) P.ln.res = P.M.addRk.n; if (P.g2) for (const k of ['APFSDS', 'HE']) P.g2.ammo[k] = Math.max(P.g2.ammo[k], 5); fillX(P, 5); if (!P.M.noGun) for (const k of AMMO_ORDER) if (P.M.mis ? k === 'HEAT' : !P.M.howitzer || k === 'HE' || (k === 'SMOKE' && !P.M.rocket)) P.ammo[k] = Math.max(P.ammo[k], P.M.rocket || 5); }
   }
   finish(win, draw = false) {
     if (this.hitCam) this.hitCam.hide();
@@ -1128,7 +1131,8 @@ class Game {
         case 'zoomOut': if (this.view === 'arty') { this.artyH = Math.min(260, this.artyH / 0.88); break; } if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(30, this.camDist + 1.2); break;
         case 'ammo': if (P.M.noGun) break; { const i = AMMO_ORDER.indexOf(P.selAmmo); for (let k = 1; k <= 4; k++) { const n = AMMO_ORDER[(i + k) % 4]; if (P.ammo[n] > 0) { P.selAmmo = n; break; } } this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); this.audio.click(); break; }
         case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': if (P.M.noGun) break; if (P.M.mis) { this.msg('Kendaraan ini hanya membawa rudal', 1.5); break; } if (P.M.rocket) { this.msg('Katyusha hanya membawa roket HE', 1.5); break; } if (P.M.howitzer && +e.slice(-1) < 3) { this.msg('Howitzer hanya membawa HE dan asap', 1.5); break; } P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
-        case 'mcam': if (P.M.mis) { this.audio.click(); toggleMisCam(this); } break;
+        case 'radar': useRadar(this); break; case 'kam': useKam(this); break;
+        case 'mcam': if (this.kd) { this.audio.click(); toggleKamCam(this); } else if (P.M.mis) { this.audio.click(); toggleMisCam(this); } break;
         case 'lift': { const up = toggleLift(P); if (up === null) break; this.audio.sfx('metal_fall', null, { vol: 0.12, rate: 0.8, own: true }); this.msg(up ? 'Roda tengah naik · cepat di jalan' : 'Roda tengah turun · cengkeraman kuat di tanah lunak', 2.2); break; }
         case 'swap': this.openSwitch(); return;
         case 'smk': { const r = this.smokes.use(P), m = { ok: 'Granat asap!', wait: 'Pelontar asap belum siap', empty: 'Granat asap habis · isi ulang di markas', none: 'Tank ini tidak punya pelontar asap' }[r]; if (m) this.msg(m, 1.6); if (r === 'empty') this.audio.click(); break; }
@@ -1156,7 +1160,7 @@ class Game {
     if (P.spadeMan && Math.hypot(d.x, d.y) > 0.3 && !((this.spadeT = (this.spadeT || 0) - dt) > 0)) { this.spadeT = 3; this.msg(P.sp ? 'Kemas meriam dulu untuk jalan' : 'Naikkan kaki penahan dulu untuk jalan', 2); }
     P.input.brake = I.isHeld('brake'); this.support.drive(P, d);
     P.faceAim = this.view === 'arty' || !!(this.look && this.look.hold) && Math.hypot(d.x, d.y) < 0.15; // (artillery laid from above: the vehicle turns itself when the mount is at its stop)
-    P.input.mg = (I.isHeld('mg') || P.M.mgun && this.view !== 'loader' && I.isHeld('fire')) && this.view !== 'free' && !P.M.howitzer && !P.M.mis && !P.M.bare; // (an artillery lorry has no machine gun)
+    P.input.mg = (I.isHeld('mg') || P.M.mgun && this.view !== 'loader' && I.isHeld('fire')) && this.view !== 'free' && !P.M.howitzer && !P.M.mis && !P.M.bare && !(this.kd && this.kd.ride); // (an artillery lorry has no machine gun)
     // aim
     const pin = I.takePinch(); if (pin) camPinch(this, pin); const a = I.takeAim();
     if (this.view === 'arty') { // move the aim point over the ground: drag, stick, arrow keys
@@ -1164,6 +1168,7 @@ class Game {
       const rx = a.dx * mpp * (I.mouseLocked ? 0.7 : 1) * CFG.sens + (d.x + I.aimRate.x) * sp, fw = (-a.dy * mpp * CFG.sens - I.aimRate.y * sp) * inv + d.y * sp;
       this.artyMove(rx, fw); return;
     }
+    if (this.kd && this.kd.ride) { const q = 0.0032 * CFG.sens * (I.mouseLocked ? 0.7 : 1), n = CFG.invert ? -1 : 1; steerDrone(this, -(a.dx * q + I.aimRate.x * dt * 1.6 * CFG.sens), -(a.dy * q + I.aimRate.y * dt * CFG.sens) * n); return; } // (the player's own attack drone)
     if (this.mr) { const q = 0.0032 * CFG.sens * (I.mouseLocked ? 0.7 : 1), n = CFG.invert ? -1 : 1; steerMis(this, -(a.dx * q + I.aimRate.x * dt * 1.6 * CFG.sens), -(a.dy * q + I.aimRate.y * dt * CFG.sens) * n); return; } // (the player's own missile)
     const zf = this.view === 'gunner' || this.view === 'commander' ? 1 / this.zoom : 1;
     const k = 0.0032 * CFG.sens * zf * (I.mouseLocked ? 0.7 : 1);
@@ -1306,6 +1311,7 @@ class Game {
     const sp = this.b10 && this.b10.specT; // every tank lost: the camera goes round a team mate
     if (sp) { const q = sp.root.position; cam.position.set(q.x, q.y + 4.4, q.z).addScaledVector(dir, -this.camDist); cam.position.y = Math.max(cam.position.y, this.world.groundAt(cam.position.x, cam.position.z, cam.position.y) + 0.8); cam.lookAt(q.x, q.y + 3, q.z); cam.fov = 60; cam.updateProjectionMatrix(); return; }
     if (this.look && (this.look.P !== P || !P.alive)) this.look = null;
+    if (ridingDrone(this, dt)) { const nose = droneCamera(this, dt); P.root.visible = true; this.sightLook(nose ? 'kam' : ''); this.gunPointScreen = this.mgPointScreen = null; return; }
     if (riding(this, dt)) { misCamera(this, dt); P.root.visible = true; this.sightLook(''); this.gunPointScreen = this.mgPointScreen = null; return; }
     if (v === 'third') {
       const pivot = P.turret.getWorldPosition(new THREE.Vector3()); pivot.y += 2.2 + this.camH; pivot.x -= Math.cos(this.camYaw) * this.camX; pivot.z += Math.sin(this.camYaw) * this.camX; // (the player's own place for it: camset.js)
@@ -1419,7 +1425,7 @@ class Game {
   }
   // the picture of the thermal sight (night, gunner) and of the artillery's infrared camera
   sightLook(v) {
-    const th = this.night && v === 'gunner', ar = v === 'arty', drone = ar && CFG.artyCam === 'drone', ir = ar && !drone, mode = ir ? (this.night ? 'irN' : 'ir') : drone ? (this.night ? 'drN' : 'dr') : th ? 'green' : '';
+    const th = this.night && v === 'gunner', ar = v === 'arty', drone = v === 'kam' || ar && CFG.artyCam === 'drone', ir = ar && !drone, mode = ir ? (this.night ? 'irN' : 'ir') : drone ? (this.night ? 'drN' : 'dr') : th ? 'green' : '';
     if (mode !== this.sightMode) { this.sightMode = mode; this.thermal = th;
       this.renderer.domElement.style.filter = th ? 'grayscale(1) brightness(2.4) contrast(1.5) sepia(1) hue-rotate(55deg) saturate(2.2)' /* green phosphor thermal */ : ir ? `grayscale(1) brightness(0.8) contrast(1.4)` : ''; /* the drone's infrared camera, white = hot */
       if (this.irLit) { this.irLit = false; this.setTime(this.hour); } if (!ir) for (const t of this.tanks) t.setHeat(0); }
@@ -1428,8 +1434,8 @@ class Game {
     if (ir) for (const t of this.tanks) t.setHeat(t.alive ? (t.engineOn ? 1 : 0.6) : t.fire ? 0.9 : 0.3);
   }
   // ---------------------------------------------------------------- audio per frame
-  updateAudio() {
-    const A = this.audio; if (!A.ready) return;
+  updateAudio(dt = 1 / 60) {
+    const A = this.audio; if (!A.ready) return; droneSound(this, dt);
     A.setListener(this.camera);
     const P = this.player;
     if (P && this.running) {
@@ -1460,7 +1466,7 @@ class Game {
     s.add(new THREE.HemisphereLight(0xeef0f4, 0x4a4438, 1.3));
     const k = new THREE.DirectionalLight(0xffffff, 2.2); k.position.set(8, 14, 10); k.castShadow = true; k.shadow.mapSize.set(1024, 1024); const sc = k.shadow.camera; sc.left = sc.bottom = -8; sc.right = sc.top = 8; s.add(k); this.gSun = k;
     const fill = new THREE.DirectionalLight(0xdfe6f2, 0.9); fill.position.set(-10, 6, -6); s.add(fill);
-    this.hangar = new Hangar(this.renderer); s.add(this.hangar.group); this.makeGTank();
+    this.hangar = new Hangar(this.renderer); s.add(this.hangar.group); this.lobCrew = new LobbyCrew(s); this.gShadeT = 1; this.makeGTank();
   }
   openGarage() {
     this.audio.resume();
@@ -1832,13 +1838,14 @@ class Game {
   lobbyCam(dt) { const a = { yaw: this.menuT + 0.7, pitch: 0.17, dist: 12.4, pan: { x: 0, y: 0.2, z: 0 } }, t = this.gTank, on = t && t.demo && t.demo.f < 1; this.lobK = Math.min(1, Math.max(0, (this.lobK || 0) + (on ? dt : -dt) * 0.8)); if (on) this.lobV = this.demoView(t); const v = this.lobV, w = this.lobK ** 2 * (3 - 2 * this.lobK); if (!v || !w) return a; const m = (p, q) => p + (q - p) * w; return { yaw: a.yaw + Math.atan2(Math.sin(v.yaw - a.yaw), Math.cos(v.yaw - a.yaw)) * w, pitch: m(a.pitch, v.pitch), dist: m(a.dist, v.dist), pan: { x: 0, y: m(a.pan.y, v.pan.y), z: m(0, v.pan.z) } }; }
   // lobby: the main menu, the camera going slowly round the vehicle
   renderGarage(dt, lobby = false) {
-    if (this.gTank) stepAerials(this.gTank, Math.min(dt, 0.1)); const demo = this.gTank && demoStep(this.gTank, Math.min(dt, 0.1)); if (demo) this.gShade = 3;
+    if (this.gTank) { stepAerials(this.gTank, Math.min(dt, 0.1)); if (!this.wsOpen) showPost(this.gTank, Math.min(dt, 0.1)); } const demo = this.gTank && demoStep(this.gTank, Math.min(dt, 0.1)); if (demo) this.gShade = 3;
     if (lobby) { this.garageScene(); if (this.gStale) { this.gStale = false; this.makeGTank(); this.gTank.applyCamo(CFG.camo); this.bushRebuild(); } this.menuT += dt * 0.08; }
     if (!lobby && this.gPicL && this.gPicL.length && !this.wsOpen && (this.gPicT -= dt) <= 0) { // (building a vehicle takes a phone long: only for a button that is on the screen, while no finger is, and not one right after another)
       const i = performance.now() - this.gBusy < 800 ? -1 : this.gPicL.findIndex(q => seenPic(q[1])); this.gPicT = 0.35; if (i >= 0) { const [v, e] = this.gPicL.splice(i, 1)[0]; try { this.pics.draw(v, e); } catch (x) { console.warn('picture of ' + v.id, x); } } }
     const q = this.lobCam = lobby ? this.lobbyCam(dt) : null, c = lobby ? q : this.gCam, cam = this.camera; this.gTank.turretYaw = (this.gTank.M.yaw0 || 0) + (this.gBushMode || this.wsOpen ? 0 : 1) * Math.sin(performance.now() / 3000) * Math.min(0.4, this.gTank.M.travLim || 9); this.gTank.steerAng = this.wsOpen && this.workshop.steerShow > performance.now() ? Math.sin((this.workshop.steerShow - performance.now()) / 7000 * Math.PI * 4) * 0.6 : 0; /* the steering just set is shown moving */ this.gTank.restGun(); demoLay(this.gTank); this.gTank.sync();
     const tx = c.pan.x, ty = 1.4 + c.pan.y, tz = c.pan.z;
     cam.position.set(tx + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, ty + 0.2 + Math.sin(c.pitch) * c.dist, tz + Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist);
+    this.lobCrew.update(this.gTank, dt, lobby);
     this.hangar.hold(cam.position, tx, ty, tz); cam.lookAt(tx, ty, tz); cam.fov = lobby ? 50 : 45;
     // the side panel covers the right of the screen: centre the picture in the part left free
     const cv = this.renderer.domElement, W = cv.clientWidth, H = cv.clientHeight, pn = lobby ? null : !$('wsPanel').classList.contains('hidden') ? $('wsPanel') : !$('garagePanel').classList.contains('hidden') ? $('garagePanel') : null;
@@ -1891,7 +1898,7 @@ class Game {
       if (steps > 1) for (const t of this.tanks) t.oneStep = this.farOff(t); // (a phone that draws 20 pictures a second would otherwise work everything out three times over for each)
       for (let s = 0; s < steps; s++) { for (const t of this.tanks) if (!t.puppet) { if (steps > 1 && t.oneStep) { if (!s) { this.midStep = false; t.update(simDt); } continue; } this.midStep = s < steps - 1; t.update(h); } this.midStep = s < steps - 1; this.tankCollisions(); }
       this.recovery.update(simDt);
-      this.ballistics.update(simDt); this.smokes.update(simDt); if (this.running) this.support.update(simDt);
+      this.ballistics.update(simDt); if (this.ballistics.drones) stepFlak(this, simDt); this.smokes.update(simDt); if (this.running) this.support.update(simDt);
       this.world.update(simDt);
       if (this.trackMarks) this.trackMarks.update(this.tanks, simDt);
       this.coop.update(simDt);
@@ -1913,7 +1920,7 @@ class Game {
     this.water.position.x = 0;
     this.fx.setScale(this.renderer.domElement.height, this.camera.fov);
     this.updateEnv();
-    try { this.updateAudio(); } catch (e) { if (!this.audioErr) { this.audioErr = true; console.warn('audio update', e); } } // sound must never stop the game
+    try { this.updateAudio(dt); } catch (e) { if (!this.audioErr) { this.audioErr = true; console.warn('audio update', e); } } // sound must never stop the game
     if (this.test) this.test.update(this.paused ? 0 : dt);
     if (this.running) { this.hud.update(this.opening ? 0 : dt); this.updateSupply(this.paused || this.opening ? 0 : dt); this.scoreboard(); }
     if (this.grass) { const off = !!this.terrain.zone || this.view === 'arty'; /* (nor in the infrared picture from above) */ if (this.grass.group || this.grass.mesh) (this.grass.group || this.grass.mesh).visible = !off; if (!off) this.grass.update(dt, this.camera, this.vcull); } // no tufts on the test maps
@@ -2006,7 +2013,7 @@ class Game {
     const P = this.player, B = this.base = this.basePoint(), dep = P && P.alive ? this.battery.depotOf(P) : null; let s = null; // (dep: a support vehicle beside it is as good as the base)
     if (P && P.alive && P.M.smokeL && P.smkN < SMK_SALVOS && (['training', 'test', 'range'].includes(this.mode) || B && Math.abs(P.v) < 2.5 && (dep || Math.hypot(P.pos.x - B.x, P.pos.z - B.z) < BASE_R))) { if ((this.smkT = (this.smkT || 0) + dt) > 10) { this.smkT = 0; P.smkN++; } } else this.smkT = 0; // smoke grenades: a salvo every 10 s at the base
     if (B && P && P.alive && !this.ended) {
-      const d = this.baseDist = dep ? 0 : Math.hypot(P.pos.x - B.x, P.pos.z - B.z), short = P.ammoShort(), full = AMMO_ORDER.reduce((a, k) => a + P.fullLoad[k], 0) + (P.ln ? P.M.addRk.n : 0) + (P.g2 ? P.g2.full.APFSDS + P.g2.full.HE : 0) + (P.xg || []).reduce((a, s) => a + s.G.ap + s.G.he + 1, 0);
+      const d = this.baseDist = dep ? 0 : Math.hypot(P.pos.x - B.x, P.pos.z - B.z), short = P.ammoShort(), full = AMMO_ORDER.reduce((a, k) => a + P.fullLoad[k], 0) + (P.ln ? P.M.addRk.n : 0) + (P.post ? KAM_N : 0) + (P.g2 ? P.g2.full.APFSDS + P.g2.full.HE : 0) + (P.xg || []).reduce((a, s) => a + s.G.ap + s.G.he + 1, 0);
       // three refills in a round: one starts by itself once a good part is missing, and lasts until full or until the tank leaves
       const U = P.M.rap && !full ? P.M.rap.use : 0, part = n => U ? P.mgAmmo / 2400 : 1 - n / full; const lim = !this.sandboxMode, used = P.refills || 0, need = short >= full * 0.15 || P.mgAmmo < 1200; if (d >= BASE_R) P.refilling = false;
       if (lim && d < BASE_R && !P.refilling && (short > 0 || P.mgAmmo < 2400) && (used >= REFILLS || !need)) { this.supOn = false; s = used >= REFILLS ? { t: `Jatah isi ulang habis (${used}/${REFILLS})`, f: part(short), low: true } : null; }
@@ -2206,7 +2213,7 @@ class Game {
   }
 }
 
-const KEEP = ['mgAmmo', 'extinguishers', 'repairKits', 'medkits', 'halonSpare', 'mgBelts', 'smkN', 'selAmmo', 'podRes']; // supplies a vehicle keeps when it is rebuilt or parked
+const KEEP = ['mgAmmo', 'extinguishers', 'repairKits', 'medkits', 'halonSpare', 'mgBelts', 'smkN', 'selAmmo', 'podRes', 'kamN']; // supplies a vehicle keeps when it is rebuilt or parked
 // bush camouflage is placed per tank model (the surfaces differ)
 const rkTiers2 = bp => { const g = GUNS[bp.tur.type === 'open' ? bp.gun.id : bp.add.rk]; return g && g.rocket ? rkTiers(g, bp) : 0; };
 export const REFILLS = 3; // times a vehicle can fill up its ammunition in a round (not limited where nothing is at stake)

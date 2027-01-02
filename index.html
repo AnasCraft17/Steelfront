@@ -191,7 +191,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 #scrMain h2 img{width:46px;height:46px;border-radius:11px;box-shadow:0 4px 14px #0008}
 #scrMain .tagline{margin:0;align-items:center}
 #scrMain .tagline b{font-size:17px}
-#scrMain .corner{position:absolute;top:max(16px,env(safe-area-inset-top))}#scrMain #btnGiftPop{top:calc(max(16px,env(safe-area-inset-top)) + 52px)}#scrMain #btnLobDemo{top:calc(max(16px,env(safe-area-inset-top)) + 104px)}
+#scrMain .corner{position:absolute;top:max(16px,env(safe-area-inset-top))}#scrMain .lobI{left:max(16px,env(safe-area-inset-left));display:flex;gap:4px}.lobI button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:52px;min-height:48px;padding:4px;background:none;border:0;color:var(--ink,#e9ece2);font:inherit;opacity:.85;filter:none;text-shadow:0 1px 3px #000}.lobI button:active{opacity:1;color:var(--acc,#c8e64a)}.lobI svg{width:22px;height:22px}.lobI small{font-size:11px;line-height:1}
 #demoNo{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;padding:10px 16px;border-radius:10px;background:rgba(10,14,12,.88);color:#f8dda4;font:600 16px "Barlow Condensed",sans-serif;pointer-events:none}#demoNo.hidden{display:none}
 #camBar{position:fixed;left:50%;top:max(64px,calc(env(safe-area-inset-top) + 56px));transform:translateX(-50%);z-index:17;display:none;gap:8px;align-items:center;padding:6px 10px;border-radius:12px;background:rgba(10,14,12,.78);font:600 16px "Barlow Condensed",sans-serif;color:var(--ink);white-space:nowrap}#camBar.on{display:flex}
 #scrMain .menu{margin-top:auto;display:grid;grid-template-columns:repeat(7,1fr);gap:8px;width:min(960px,100%)}
@@ -199,9 +199,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 @media (max-width:620px){#scrMain .menu{grid-template-columns:repeat(2,1fr)}#scrMain h2{margin-top:108px}}
 </style>
 <div id="scrMain" class="screen hidden">
-  <button class="chip corner" id="btnChanges" style="left:max(16px,env(safe-area-inset-left))">Catatan update</button>
-  <button class="chip corner" id="btnGiftPop" style="left:max(16px,env(safe-area-inset-left))">🎁 <span>Kode redeem</span></button>
-  <button class="chip corner" id="btnLobDemo" style="left:max(16px,env(safe-area-inset-left))">Putar animasi isi ulang</button>
+  <div class="corner lobI"><button id="btnChanges" aria-label="Catatan update"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8.5L19 7.5V21H6z"/><path d="M14.3 3v4.7H19M9 12h7M9 15h7M9 18h4.5"/></svg><small>Update</small></button><button id="btnGiftPop" aria-label="Kode redeem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.5h16V21H4zM3 7.5h18v4H3zM12 7.5V21"/><path d="M12 7.5C9.5 7.5 7 6.700 7 4.900 7 3.500 8 3 9 3c1.700 0 3 2 3 4.500zM12 7.500c2.500 0 5-.8 5-2.600C17 3.500 16 3 15 3c-1.700 0-3 2-3 4.500z"/></svg><small>Kode</small></button><button id="btnLobDemo" aria-label="Putar animasi isi ulang"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.500 12a7.500 7.500 0 1 0 2.400-5.500"/><path d="M4 3.500v4.300h4.300"/><path d="M10.300 9v6l5-3z" fill="currentColor"/></svg><small>Animasi</small></button></div>
   <label class="chip corner" style="right:max(16px,env(safe-area-inset-right));display:inline-flex;align-items:center;gap:6px;padding-top:0;padding-bottom:0">🌐 <select id="mainLang" aria-label="Bahasa / Language / Язык" style="background:#141c17;color:inherit;border:0;font:inherit;min-height:32px"></select></label>
   <h2><img src="assets/ui/logo_icon.webp" alt="">STEEL FRONT</h2>
   <p class="sub tagline"><b>RANCANG. TEMBUS. TAKLUKKAN.</b></p>
@@ -684,6 +682,11 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 .hudedit #hitCam.hidden{display:block!important}
 .hudedit #hitCam:empty::after,.hudedit #hitCamTxt:empty::after{content:"(muncul saat peluru Anda mengenai tank)";font-size:10px;color:rgba(255,255,255,.6)}
 .hudedit #topbar:empty::before{content:"MODE · MISI"}
+/* flying an attack drone: pause, the camera and "back" only; the whole picture takes the drag */
+.kamride #touch .tb:not([data-id=kam]):not([data-id=mcam]),.kamride #joy,.kamride #bottomBar,.kamride #consBar,.kamride #tele,.kamride #dmg,.kamride #sysBar>:not(#pauseBtn),.kamride #qchat{display:none!important}
+.kamride #touch #aim{left:0;right:0;top:0;bottom:0;width:100%;height:100%}
+.kamride #touch .tb[data-id=kam],.kamride #touch .tb[data-id=mcam]{--k:calc(1.15*var(--u))!important;left:auto!important;top:auto!important;width:calc(88*var(--u))!important;height:calc(88*var(--u))!important;right:calc(28*var(--u) + env(safe-area-inset-right))!important;bottom:calc(28*var(--u))!important;border-radius:50%}
+.kamride #touch .tb[data-id=mcam]{width:calc(66*var(--u))!important;height:calc(66*var(--u))!important;right:calc(134*var(--u) + env(safe-area-inset-right))!important}.kamride #touch .tb[data-id=kam]::after{display:none}
 </style>
 <div id="touch" class="hidden">
   <div id="aim"></div>

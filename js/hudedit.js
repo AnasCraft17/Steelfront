@@ -16,7 +16,7 @@ export const PANELS = [
   { id: 'pauseBtn', sel: '#sysBar', label: 'Tombol jeda, pengaturan & suara' },
 ];
 const JOY = { id: 'joy', label: 'Joystick' };
-const NAMES = { fire: 'Tembak', mg: 'Senapan mesin', sight: 'Sight', zoom: 'Zoom', unzoom: 'Tutup bidikan', gearDown: 'Gigi turun', gearUp: 'Gigi naik', cam: 'Kamera (orang ketiga / aim)', engine: 'Mesin', cmd: 'Komandan masuk / keluar', spade: 'Kaki penahan', look: 'Kamera bebas', rkt: 'Roket tambahan', smk: 'Granat asap', lock: 'Kunci target', art: 'Serangan artileri', air: 'Serangan udara', drone: 'Drone pengintai', chat: 'Pesan cepat', mark: 'Tandai', help: 'Minta bantuan', nitro: 'Nitro', hullLock: 'Kunci bodi', fire2: 'Tembak (kiri)', cruise1: 'Maju terus', cruise0: 'Rem', cruise2: 'Mundur terus' };
+const NAMES = { fire: 'Tembak', mg: 'Senapan mesin', sight: 'Sight', zoom: 'Zoom', unzoom: 'Tutup bidikan', gearDown: 'Gigi turun', gearUp: 'Gigi naik', cam: 'Kamera (orang ketiga / aim)', radar: 'Radar', kam: 'Drone kamikaze', engine: 'Mesin', cmd: 'Komandan masuk / keluar', spade: 'Kaki penahan', look: 'Kamera bebas', rkt: 'Roket tambahan', smk: 'Granat asap', lock: 'Kunci target', art: 'Serangan artileri', air: 'Serangan udara', drone: 'Drone pengintai', chat: 'Pesan cepat', mark: 'Tandai', help: 'Minta bantuan', nitro: 'Nitro', hullLock: 'Kunci bodi', fire2: 'Tembak (kiri)', cruise1: 'Maju terus', cruise0: 'Rem', cruise2: 'Mundur terus' };
 
 const cfg = id => (S.hud[id] = S.hud[id] || {});
 export const hudScale = id => (S.hud && S.hud[id] && S.hud[id].s) || 1;

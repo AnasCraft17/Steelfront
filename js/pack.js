@@ -1,5 +1,6 @@
 // Vehicles traced from blueprints: each entry (pack-*.js) gives its hull and turret as sections read off the drawing, its running gear, the
 // barrel's profile and the functions that draw its fittings. Here they are turned into blueprints (presets) and fitted into the builder
+import { CELLS, RAD_Z } from './postkit.js';
 import * as THREE from 'three';
 import { brakeGeo, conv, hullSec, makeKit, topOf, V } from './packkit.js';
 import { fineHull, fineTurret } from './packfine.js';
@@ -99,6 +100,8 @@ export function packEmplace(Q, id) { const p = PACK[id]; return p.emplace.parts(
 // the parts of a bed that folds down (foldbed.js): { name: { geo round its hinge, p: the hinge, metres } }, in the present place
 // a carrier's own rear spade, drawn folded up: its parts in the hull's frame, its hinge and how far it turns down
 export function packSpade(Q, id, h, E) { const p = PACK[id], f = packPlace(id, h, E), k = kitOf(Q, p, p.surf), r = p.spade(k); return { g: mapGeo(k.o, f), at: f(...r.at), down: r.down, ...(r.foot ? { foot: { g: mapGeo(r.foot.g, f), at: f(...r.foot.at), flat: r.foot.flat, rams: (r.foot.rams || []).map(q => ({ ...q, b: f(...q.b), e: f(...q.e) })) } } : {}), rams: (r.rams || []).map(q => ({ ...q, b: f(...q.b), e: f(...q.e) })) }; } // (foot: a plate on a hinge at the spade's end, flat: how far it turns on it to lie on the ground)
+// the command post's radar (round its foot) and the drones in its launcher (postkit.js)
+export function packPost(Q, id, h, E) { const p = PACK[id], f = packPlace(id, h, E), part = d => { const k = kitOf(Q, p, p.surf); d(k); return mapGeo(k.o, f); }; return { radar: part(p.post.radar), at: f(0, p.post.y, RAD_Z), noses: CELLS.map((c, i) => part(k => p.post.nose(k, i))) }; }
 // the legs of jacks that come down when the vehicle stands (tank.js): their parts drawn up, and how far they drop
 // one leg at a time, drawn standing on the ground: its beam and its foot, and how it turns when it is laid along the side (quaternions)
 export function packLegs(Q, id, h, E) { const p = PACK[id], f = packPlace(id, h, E), q = (A, B, C, D) => { const m = (x, y) => { const z = x.clone().cross(y).normalize(); return new THREE.Matrix4().makeBasis(x, y.clone().addScaledVector(x, -x.dot(y)).normalize(), z); }; return new THREE.Quaternion().setFromRotationMatrix(m(C, D).multiply(m(A, B).transpose())); }; return [0, 1, 2, 3].map(i => { const L = p.legs(kitOf(Q, p, p.surf), i), side = new THREE.Vector3(0, 1, 0), qL = q(L.dir, side, L.lie, side), qF = q(L.fn, new THREE.Vector3(L.dir.x, 0, L.dir.z).normalize(), L.flat, L.lie); return { leg: mapGeo(L.leg, f), foot: mapGeo(L.foot, f), at: f(L.at.x, L.at.y, L.at.z), end: f(L.end.x, L.end.y, L.end.z), q: qL, f: qL.clone().invert().multiply(qF) }; }); }

@@ -3,6 +3,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 245, title: "Radar, drone kamikaze, dan kru di lobi", items: [
+    "Pos komando Bereg kini punya radar: antenanya naik dan berputar, lalu musuh sampai 2,5 km terlihat di peta seluruh tim, juga di balik bukit.",
+    "Pos komando Bereg juga membawa 4 drone kamikaze. Terbangkan sendiri dengan menggeser layar, atau biarkan drone mengejar targetnya.",
+    "Saat menerbangkan drone, layar hanya menampilkan tombol yang diperlukan. Kameranya bisa di belakang atau di hidung drone.",
+    "Drone bisa ditembak jatuh dengan senapan mesin atau meriam, dan tank AI juga menembakinya.",
+    "Kru kini bekerja di lobi: berjalan, memeriksa kendaraan, menarik palet amunisi, dan memasukkan peluru ke kendaraan.",
+    "Tombol di pojok kiri atas lobi kini berupa ikon kecil.",
+  ] },
   { id: 244, title: "Gambar di semua mode", items: [
     "Setiap mode di layar Pilih mode kini punya gambar yang diambil langsung dari dalam game.",
     "Deskripsi mode kini singkat dan mudah dibaca.",

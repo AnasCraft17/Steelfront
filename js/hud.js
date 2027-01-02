@@ -15,6 +15,8 @@ import { S as CFG_S } from './config.js';
 import { kindOf, kindsFor } from './shells.js';
 import { uiScale } from './input.js';
 import { COOL } from './support.js';
+import { KAM_CD, KAM_N, RADAR_CD, RADAR_T, dronesLeft, drawContacts, drawDrone } from './kamikaze.js';
+import { drawFlak } from './flak.js';
 const DIRS = { id: { 0: 'U', 45: 'TL', 90: 'T', 135: 'TG', 180: 'S', 225: 'BD', 270: 'B', 315: 'BL' }, en: { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' }, ru: { 0: 'С', 45: 'СВ', 90: 'В', 135: 'ЮВ', 180: 'Ю', 225: 'ЮЗ', 270: 'З', 315: 'СЗ' } };
 const CFG_REAL = () => CFG_S.realistic === 1;
 
@@ -83,6 +85,9 @@ export class HUD {
     show('cam', hw); if (hw) { if (arty) { if (CFG_S.artyCam === 'drone') setIcon(B.cam, 'ir', 'KAMERA INFRARED'); else setIcon(B.cam, 'drone', 'KAMERA DRONE'); } else if (V === 'gunner') setIcon(B.cam, 'arty', 'ARTILERI'); else setIcon(B.cam, 'sight', 'BIDIK DEKAT'); } // (shows the picture it changes to)
     show('spade', (P.spade || P.sp) && P.alive); if (P.spade || P.sp) { if (P.down) setIcon(B.spade, 'spadeUp', P.sp ? 'KEMAS MERIAM' : 'NAIKKAN KAKI PENAHAN'); else setIcon(B.spade, 'spadeDn', P.sp ? 'PASANG MERIAM' : 'TURUNKAN KAKI PENAHAN'); on('spade', P.down); }
     if (P.M.mis) { show('cam', false); setIcon(B.mcam, 'cam', 'KAMERA RUDAL'); on('mcam', CFG_S.misCam !== false); } show('mcam', P.M.mis && P.alive);
+    document.body.classList.toggle('kamride', !!(g.kd && g.kd.ride)); // (flying a drone: only its own buttons are left on the screen)
+    const K = P.post, fly = !!(g.kd && g.kd.p.alive); show('radar', K && P.alive); show('kam', K && P.alive);
+    if (K) { const on1 = K.radT > 0; cool(B.radar, 'radar', 'radar', 'RADAR', on1 ? Math.ceil(K.radT) + ' dtk' : 'Radar', on1 ? 0 : K.radCd, RADAR_CD); on('radar', on1); const n1 = dronesLeft(P); cool(B.kam, 'kam', fly && g.kd.ride ? 'back' : 'kam', 'DRONE KAMIKAZE', fly ? g.kd.ride ? 'Kembali' : 'Lihat' : 'Kamikaze', fly || !n1 ? 0 : K.kamCd, KAM_CD); n('kam', n1); on('kam', fly); if (fly) { show('mcam', true); setIcon(B.mcam, 'cam', 'KAMERA DRONE'); on('mcam', CFG_S.kamCam === 'nose'); } }
     show('lift', P.lw && P.alive); if (P.lw) { if (P.lw.up) setIcon(B.lift, 'liftDn', 'TURUNKAN RODA TENGAH'); else setIcon(B.lift, 'liftUp', 'NAIKKAN RODA TENGAH'); on('lift', !P.lw.up); }
     show('cmd', P.lid && P.alive); if (P.cmdIn) setIcon(B.cmd, 'cmdOut', 'KOMANDAN KELUAR'); else setIcon(B.cmd, 'cmdIn', 'KOMANDAN MASUK'); on('cmd', !P.cmdIn);
     // the two triggers: the round in the breech, the time until the next one
@@ -278,9 +283,11 @@ export class HUD {
     for (const t of this.g.tanks) {
       if (t === P) continue; if (t.team !== P.team && this.unseen(t)) continue; // realistic: enemies never on the map, only the commander's calls
       const x = (t.root.position.x - P.root.position.x) * scale, z = (t.root.position.z - P.root.position.z) * scale;
+      const far = Math.hypot(x, z), m = H - 14; if (far > m && t.team !== P.team && this.g.battery.radar(t)) { this.mapTank(c, t, P, x * m / far, z * m / far, -yaw - Math.PI, 1); continue; } // (the radar's contacts off the map: on its edge)
       this.mapTank(c, t, P, x, z, -yaw - Math.PI, 1.35);
     }
     for (const m of this.mapMarks()) this.mapMark(c, m, (m.x - P.root.position.x) * scale, (m.z - P.root.position.z) * scale, scale, -yaw - Math.PI);
+    if (P.post && P.post.radT > 0 && P.post.up > 0.5) { const a = P.yaw + P.post.rad.rotation.y; c.globalAlpha = 0.5; for (let i = 0; i < 10; i++) { c.fillStyle = `rgba(120,230,140,${(0.34 - i * 0.033).toFixed(3)})`; const b = Math.PI / 2 - a + i * 0.07; c.beginPath(); c.moveTo(0, 0); c.arc(0, 0, S, b, b + 0.072); c.fill(); } c.globalAlpha = 1; } // (the radar's beam)
     c.restore();
     // view cone, hull arrow, gun line
     c.save(); c.translate(H, H);
@@ -371,7 +378,7 @@ export class HUD {
   }
   drawSight() {
     const g = this.g, P = g.player, c = this.cx, W = this.cv.width, H = this.cv.height, r = this.r;
-    c.clearRect(0, 0, W, H); if (g.mr) { drawMis(g, c, W, H, r); return; }
+    c.clearRect(0, 0, W, H); drawContacts(g, c, W, H, r); if (g.ballistics.drones) drawFlak(g, c, W, H, r); if (g.kd && (g.kd.ride || g.kd.end < 2)) { drawDrone(g, c, W, H, r); return; } if (g.mr) { drawMis(g, c, W, H, r); return; }
     const view = g.view;
     const accent = '#c8e64a';
     // where the gun is currently pointing (for 3rd person / commander)
