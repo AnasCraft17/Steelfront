@@ -94,6 +94,7 @@ import { riding, steerMis, misCamera, toggleMisCam } from './misview.js';
 import { roster, rest, lost, upload, thin } from './diet.js';
 import { detect, rosterSize } from './device.js';
 import { adviseGfx } from './advise.js';
+import { soundOf } from './enginesnd.js';
 import { forgetModel, builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, OWNED, bpSlot, plainM1, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
 import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
@@ -103,7 +104,7 @@ import { Opening } from './opening.js';
 import { ARTM, ArtyMission, artTypes, isGun, loaner, stars } from './artymis.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
 import { ContactShadows } from './contact.js';
-const engOf = t => t.M.design && t.M.design.bp ? t.M.design.bp.eng : 'agt1500'; // whose sound its engine makes (no design: the M1 and its turbine)
+const engOf = t => t.onAux() ? t.M.eng.aux.id : t.M.design && t.M.design.bp ? t.M.design.bp.eng : 'agt1500'; // whose sound its engine makes (no design: the M1 and its turbine)
 
 const $ = id => document.getElementById(id);
 const bootBar = $('bootBar'), bootMsg = $('bootMsg');
@@ -1454,7 +1455,7 @@ class Game {
     const P = this.player;
     if (P && this.running) {
       const inside = A.interior; this.audF = !this.audF;
-      { const L = A.loops.get('own-engine'), k = engOf(P); if (L && L.kind !== k) A.stopLoop('own-engine'); if (!A.loops.has('own-engine')) A.loop('own-engine', 'engine', null, k); } // (its kind of engine, once the recordings are there)
+      { const L = A.loops.get('own-engine'), k = engOf(P); if (P.M.eng && P.M.eng.aux) for (const q of [P.M.eng.aux.id, P.M.design.bp.eng]) A.engBuf(soundOf(q).k); /* (both at hand) */ if (L && L.kind !== k) A.stopLoop('own-engine'); if (!A.loops.has('own-engine')) A.loop('own-engine', 'engine', null, k); } // (its kind of engine, once the recordings are there)
       if (this.audF) A.setEngine('own-engine', P.engineOn || P.startT > 0 ? (0.3 + P.rpm * 0.4) * (inside ? 1.3 : 1) : 0, P.rpm);
       if (!this.audF) A.setTrack('own-track', Math.abs(P.v), Math.abs(P.input.throttle || 0), hardOf(P.surfIdx), Math.min(1, Math.abs(P.yawRate) * 1.5 + P.slip), inside ? 0.75 : 0.6);
       A.setMotor('own-motor', Math.min(1, Math.abs(P.turretRate) * 2.5 + Math.abs(P.elevRate) * 3));
@@ -1467,7 +1468,8 @@ class Game {
     for (const { t, d } of near) {
       const ide = 'eng' + t.id, idt = 'trk' + t.id;
       if (this.running && d < 260 && (t.engineOn || Math.abs(t.v) > 0.3) && left-- > 0) { // battle only: the menu / garage tank stays quiet
-        if (!A.loops.has(ide)) { A.loop(ide, 'engine', t.root.position, engOf(t)); A.loop(idt, 'track', t.root.position); }
+        const ek = engOf(t), eL = A.loops.get(ide); if (eL && eL.kind !== ek && A.engBuf(soundOf(ek).k)) { A.stopLoop(ide); A.loop(ide, 'engine', t.root.position, ek); } // (two engines: the other one runs now)
+        if (!A.loops.has(ide)) { A.loop(ide, 'engine', t.root.position, ek); if (!A.loops.has(idt)) A.loop(idt, 'track', t.root.position); }
         A.setEngine(ide, 0.6 + t.rpm * 0.5, t.rpm, t.root.position);
         A.setTrack(idt, Math.abs(t.v), Math.abs(t.input.throttle || 0), hardOf(t.surfIdx), Math.min(1, Math.abs(t.yawRate) * 1.5 + t.slip), 0.9, t.root.position);
       } else if (A.loops.has(ide)) { A.stopLoop(ide); A.stopLoop(idt); }

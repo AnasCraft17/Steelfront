@@ -2363,9 +2363,11 @@ export const DICT = [
   ["Daimler-Benz MB 503 A V12 (bensin, 590 PS)", "Daimler-Benz MB 503 A V12 (petrol, 590 PS)", "Daimler-Benz MB 503 A V12 (бензин, 590 л.с.)"],
   ["V12 Karl-Gerät: 124 ton ditarik 590 PS, jadi sangat lambat. Massa perkiraan.", "V12 of the Karl-Gerät: 124 tonnes on 590 PS, so very slow. Mass estimated.", "V12 Karl-Gerät: 124 тонны на 590 л.с., поэтому очень медленно. Масса приблизительная."],
   ["Rolls-Royce K60 + turbin Caterpillar 553 (730 hp)", "Rolls-Royce K60 + Caterpillar 553 turbine (730 hp)", "Rolls-Royce K60 + турбина Caterpillar 553 (730 л.с.)"],
-  ["Strv 103B: diesel 240 hp untuk bergerak pelan, turbin gas 490 hp untuk melaju. Massa perkiraan.", "Strv 103B: a 240 hp diesel for slow driving, a 490 hp gas turbine for speed. Mass estimated.", "Strv 103B: дизель 240 л.с. для малого хода, газовая турбина 490 л.с. для скорости. Масса приблизительная."],
+  ["Strv 103B: diesel 240 hp untuk membidik dan bergerak pelan, turbin gas 490 hp untuk melaju. Massa perkiraan.", "Strv 103B: a 240 hp diesel for aiming and slow driving, a 490 hp gas turbine for speed. Mass estimated.", "Strv 103B: дизель 240 л.с. для прицеливания и малого хода, газовая турбина 490 л.с. для скорости. Масса приблизительная."],
   ["12150L V12 (diesel, 520 hp)", "12150L V12 (diesel engine, 520 hp)", "12150L V12 (дизель, 520 л.с.)"],
   ["Salinan V-54 di sasis Type 59, dipakai Koksan.", "A copy of the V-54 in the Type 59 chassis, used by the Koksan.", "Копия В-54 в шасси Type 59, стоит на «Коксане»."],
   ["V-2-IS V12 (diesel, 520 hp)", "V-2-IS V12 (diesel engine, 520 hp)", "В-2-ИС V12 (дизель, 520 л.с.)"],
   ["V-2 untuk ISU-152. Massa perkiraan.", "V-2 for the ISU-152. Mass estimated.", "В-2 для ИСУ-152. Масса приблизительная."],
+  ["Rolls-Royce K60 (diesel, 240 hp)", "Rolls-Royce K60 (diesel engine, 240 hp)", "Rolls-Royce K60 (дизель, 240 л.с.)"],
+  ["Diesel 6 silinder dua tak dengan piston berhadapan, mesin kecil Strv 103. Massa perkiraan.", "Six-cylinder two-stroke opposed-piston diesel, the small engine of the Strv 103. Mass estimated.", "Шестицилиндровый двухтактный дизель со встречными поршнями, малый двигатель Strv 103. Масса приблизительная."],
 ];

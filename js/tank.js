@@ -1199,7 +1199,7 @@ export class Tank {
     const tcs = this.M.tcStall || TC_STALL, tr = 1 + (tcs - 1) * Math.max(0, 1 - sr / TC_COUPLE); // converter torque multiplication (1 = clutch)
     const slow = Math.max(0, 1 - Math.abs(this.v) / 7);
     const climb = inGear ? Math.min(1, Math.max(0, Math.sin(this.pitch) * dir / 0.15)) * slow : 0; // 0 flat or downhill .. 1 on a slope of 15 % and more
-    this.engTorque = this.engineOn ? engineTorque(this.M.eng, nEng) * this.gp * P * (this.nitroT > 0 ? 1.5 : this.fuelT > 0 ? 1.18 : 1) * (1 + LOW_TORQUE * slow + CLIMB_TORQUE * climb) : 0; // N·m at the gearbox input
+    this.engTorque = this.engineOn ? engineTorque(this.onAux() ? this.M.eng.aux : this.M.eng, nEng) * this.gp * P * (this.nitroT > 0 ? 1.5 : this.fuelT > 0 ? 1.18 : 1) * (1 + LOW_TORQUE * slow + CLIMB_TORQUE * climb) : 0; // N·m at the gearbox input
     let F = 0;
     if (inGear && P > 0) {
       const ratio = (RPM_MAX * Math.PI / 30) * SPROCKET_R / Math.abs(gTop); // overall reduction for this gear
@@ -2817,13 +2817,18 @@ export class Tank {
     this.exhaustSmoke(dt, fx);
   }
   // smoke out of the mouth of every exhaust pipe, along the pipe. How much and what colour follows the engine: a diesel
+  // two engines (Strv 103): the small diesel while the player aims through the sight, or a crew of the computer or another player stands or creeps; else the turbine
+  onAux() {
+    if (!this.M.eng || !this.M.eng.aux) return false; if (this.isPlayer) return this.aux = this.game.view === 'gunner';
+    const v = Math.abs(this.v), hard = !this.puppet && Math.abs(this.input.throttle || 0) > 0.6; return this.aux = !hard && v < (this.aux === false ? 2.5 : 4);
+  }
   // coughs dark smoke when the throttle opens, a petrol engine leaves a thin blue-grey haze, a turbine hot, almost clear gas
   exhaustSmoke(dt, fx) {
     const load = this.engineOn ? Math.min(1, this.gp || 0) : 0, was = this._exL ?? load; this._exL = was + (load - was) * Math.min(1, dt * 1.6);
     this._puff = Math.max(0, (this._puff || 0) - dt * 0.9); if (load - was > 0.12) this._puff = Math.min(1, Math.max(this._puff, (load - was) * 1.5)); // throttle opened
     if (!this.engineOn) return;
     const c = this.game.camera && this.game.camera.position, far = c ? Math.hypot(c.x - this.pos.x, c.z - this.pos.z) : 0; if (far > 260) return;
-    const type = this.M.eng ? this.M.eng.type : 'turbine', X = this.M.exhausts && this.M.exhausts.length ? this.M.exhausts : EXH_M1, rpm = Math.min(1, this.rpm);
+    const type = this.M.eng ? (this.onAux() ? this.M.eng.aux : this.M.eng).type : 'turbine', X = this.M.exhausts && this.M.exhausts.length ? this.M.exhausts : EXH_M1, rpm = Math.min(1, this.rpm);
     this.exT = (this.exT || 0) + dt * (type === 'turbine' ? 10 + 14 * load : 7 + 15 * rpm + 12 * this._puff) * fx.q * (far > 90 ? 0.4 : far > 35 ? 1 : 2);
     if (this.exT < 1) return; const n = Math.min(4, Math.floor(this.exT)); this.exT -= n; this.body.updateWorldMatrix(true, false);
     for (let i = 0; i < n; i++) { const o = X[this._exI = ((this._exI || 0) + 1) % X.length], p = this.body.localToWorld(_xp.copy(o.p)), d = _xd.copy(o.d).transformDirection(this.body.matrixWorld);

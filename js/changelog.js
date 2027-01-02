@@ -6,6 +6,7 @@ export const CHANGES = [
   { id: 247, title: "Lebih lancar di HP low end", items: [
     "Mesin 11 kendaraan disesuaikan dengan aslinya. Suara mesin M1 Abrams kini turbin gas, dan Strv 103 memakai diesel dengan turbin.",
     "Musuh dengan M3 Grant kini memutar badan tanknya supaya meriam 75 mm bisa ikut menembak.",
+    "Strv 103 memakai mesin diesel saat membidik dan turbin saat melaju. Tenaga dan suaranya ikut berganti.",
     "Pengaturan punya pilihan untuk menampilkan FPS saat bertempur. Menu Debug culling dihapus.",
     "Kerja untuk kartu grafis dipangkas: pohon, bangunan, dan pagar digambar dengan jauh lebih sedikit perintah. Gambarnya tetap sama.",
     "HP dengan chip setara Helio G100 ke bawah mendapat saran grafik Low di lobi. Anda yang memilih, dan bisa diubah kapan saja di Pengaturan.",
