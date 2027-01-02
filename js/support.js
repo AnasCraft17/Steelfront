@@ -8,6 +8,7 @@ import { startRadar } from './kamikaze.js';
 import { HALF } from './terrain.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), $ = id => document.getElementById(id);
 export const COOL = { nitro: 20, fuel: 60, art: 45, air: 70, drone: 45, help: 20, mark: 2, chat: 2, radar: 60 }; // seconds until the button works again
+export const LIMIT = { art: 3, air: 2 }; // strikes in one battle (the sandbox modes: as many as one likes)
 const NAME = { nitro: 'Nitro', fuel: 'Bensin', art: 'Artileri', air: 'Udara', drone: 'Drone', help: 'Bantuan', mark: 'Tandai', chat: 'Pesan' };
 export const CHAT = ['Serang!', 'Bertahan!', 'Butuh bantuan!', 'Rebut markas!', 'Mundur!', 'Siap!'];
 const NEAR_OWN = 45, SCOUT_R = 600, SCOUT_T = 25, G = 9.81;
@@ -17,12 +18,16 @@ const esc = x => String(x).replace(/[<>&]/g, c => ({ '<': '&lt;', '>': '&gt;', '
 export class Support {
   constructor(g) { this.g = g; this.reset(); }
   reset() {
-    this.cd = {}; this.jobs = []; this.marks = []; this.scoutT = 0; this.lock = null; this.cruise = 0; this.braking = false; this.hullLock = false; this.foes = {};
+    this.cd = {}; this.used = {}; this.peers = {}; this.jobs = []; this.marks = []; this.scoutT = 0; this.lock = null; this.cruise = 0; this.braking = false; this.hullLock = false; this.foes = {};
     for (const k of ['plane', 'quad']) if (this[k]) { this.g.scene.remove(this[k]); this[k] = null; } this.closeChat();
   }
   // ---------------- buttons
+  // strikes left in this battle, null: no limit. U: what was used (the host keeps one for every player)
+  left(kind, U = this.used) { return !LIMIT[kind] || this.g.sandboxMode ? null : Math.max(0, LIMIT[kind] - (U[kind] || 0)); }
+  peerUse(peer, kind) { const U = this.peers[peer] || (this.peers[peer] = {}); if (this.left(kind, U) === 0) return false; U[kind] = (U[kind] || 0) + 1; return true; }
   use(kind) {
     const g = this.g, P = g.player; if (!P || !P.alive) return;
+    if (this.left(kind) === 0) { g.msg(kind === 'art' ? 'Jatah artileri sudah habis' : 'Jatah serangan udara sudah habis', 1.8); g.audio.click(); return; }
     if (this.cd[kind] > 0) { g.msg(`${NAME[kind]} siap dalam ${Math.ceil(this.cd[kind])} dtk`, 1.4); g.audio.click(); return; }
     let ok = true;
     if (kind === 'nitro') { if (!P.engineOn) { g.msg('Mesin mati', 1.5); return; } P.nitroT = 5; g.msg('Nitro aktif!', 1.5); g.audio.sfx('rocket', null, { vol: 0.25, rate: 0.7, own: true }); }
@@ -31,7 +36,7 @@ export class Support {
     else if (kind === 'drone') { this.scoutT = SCOUT_T; g.spotT = 0; g.msg(`Drone pengintai terbang · musuh sampai ${SCOUT_R} m terlihat di peta`, 2.5); g.audio.noise(null, { dur: 2, f0: 900, f1: 1500, q: 6, vol: 0.12, attack: 0.4, type: 'bandpass', own: true }); }
     else if (kind === 'mark') ok = this.mark();
     else if (kind === 'help') { this.tell({ k: 'help', x: P.pos.x, z: P.pos.z }); g.msg('Meminta bantuan sekutu', 1.6); }
-    if (ok) this.cd[kind] = COOL[kind]; else g.audio.click();
+    if (ok) { this.cd[kind] = COOL[kind]; if (LIMIT[kind]) this.used[kind] = (this.used[kind] || 0) + 1; } else g.audio.click();
   }
   // where the sight is laid; null: the sky or out of reach
   spot() { const g = this.g, P = g.player, T = g.view === 'arty' ? g.artyT : g.aimPoint; if (!T) return null; const gy = g.world.groundAt(T.x, T.z, 300); return Math.abs(T.y - gy) > 25 || Math.abs(T.x) > HALF && !g.terrain.zone ? null : V(T.x, gy, T.z); }

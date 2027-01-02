@@ -37,6 +37,7 @@ export class AutoGunner {
     if (this.react > 0 || !laid && this.burst <= 0) return;
     if (this.burst <= 0) { this.burst = 0.9 + Math.random() * 0.8; }
     this.burst -= dt; if (this.burst <= 0) { this.react = 0.35 + Math.random() * 0.5; this.ex = (Math.random() - 0.5) * 0.004; this.ey = (Math.random() - 0.5) * 0.003; return; }
-    if (laid && P.mgHeat < 0.9 && !this.friendAhead(P, l.yaw, l.h)) P.input.mg = true;
+    if (P.mgHeat > 0.85) this.rest = true; else if (P.mgHeat < 0.35) this.rest = false; // (he lets it cool before it is too hot)
+    if (laid && !this.rest && !this.friendAhead(P, l.yaw, l.h)) P.input.mg = true;
   }
 }

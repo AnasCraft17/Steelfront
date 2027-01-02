@@ -2344,4 +2344,8 @@ export const DICT = [
   ["Update", "News", "Новое"],
   ["Kode", "Code", "Код"],
   ["Animasi", "Reload", "Анимация"],
+  ["Jatah artileri sudah habis", "No artillery strikes left", "Артиллерийские удары закончились"],
+  ["Jatah serangan udara sudah habis", "No air strikes left", "Авиаудары закончились"],
+  ["Laras kepanasan · tunggu # detik", "Barrel overheated · wait # s", "Ствол перегрет · ждите # с"],
+  ["Habis", "None left", "Нет"],
 ];

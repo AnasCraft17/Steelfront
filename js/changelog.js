@@ -5,6 +5,8 @@
 export const CHANGES = [
   { id: 246, title: "Peta besar dan pintu laras Karl", items: [
     "Peta besar tidak lagi menutupi tombol, juga di mode bidik artileri. Peta mengambil tempat kosong di layar, dan keterangan jaraknya pindah ke kiri selama peta terbuka.",
+    "Bantuan kini dibatasi: 3 serangan artileri dan 2 serangan udara per pertempuran. Sisanya terlihat di tombolnya. Di latihan dan sandbox tetap bebas.",
+    "Senapan mesin kini bisa kepanasan: setelah ditembakkan terus-menerus 8 sampai 12 detik, larasnya harus didinginkan 8 detik. Hitung mundurnya terlihat di tombol.",
     "Animasi isi ulang Karl-Gerät diperbaiki: pintu di belakang laras kini terbuka ke luar, tidak lagi masuk ke dalam meriam.",
   ] },
   { id: 245, title: "Radar, drone kamikaze, dan kru di lobi", items: [

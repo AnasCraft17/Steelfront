@@ -180,6 +180,8 @@ export function collideTanks(T, audio) {
   }
 }
 
+export const mgWarm = rpm => Math.min(0.0006 * rpm, 0.245); // heat a second while an automatic gun fires
+export const MG_WAIT = 8, MG_COOL = 0.12; // an overheated machine gun: seconds of waiting; heat lost a second (1: too hot)
 export const AMMO_ORDER = ['APFSDS', 'HEAT', 'HE', 'SMOKE'];
 
 // side skirts: one detachable box per panel of the model, split at its black panel seams (model z units)
@@ -2085,11 +2087,12 @@ export class Tank {
       }
     }
     // coaxial machine gun
-    this.mgCd -= dt; this.mgHeat = Math.max(0, this.mgHeat - dt * 0.12);
+    this.mgCd -= dt; this.mgGap = (this.mgGap || 0) + dt; this.mgHeat = Math.max(0, this.mgHeat - dt * MG_COOL); if (this.mgOver && this.mgHeat <= 1 - MG_WAIT * MG_COOL) this.mgOver = false;
     const hv = this.M.mgun, mgOk = this.M.bare ? false : !hv || this.modules.breech.hp > 0 && manned(this, 'gunner');
     const rap = this.M.rap; // an automatic cannon: fewer, far heavier rounds
-    if (this.input.mg && this.alive && this.mgAmmo >= (rap ? rap.use : 1) && this.mgCd <= 0 && this.mgHeat < 1 && mgOk && !this.M.mis && !podBusy(this)) {
-      this.mgCd = rap ? 60 / rap.rpm : hv ? 0.115 : 0.1; this.mgAmmo -= rap ? rap.use : 1; this.mgHeat += rap ? 0.036 : hv ? 0.016 : 0.012;
+    if (this.input.mg && this.alive && this.mgAmmo >= (rap ? rap.use : 1) && this.mgCd <= 0 && this.mgHeat < 1 && !this.mgOver && mgOk && !this.M.mis && !podBusy(this)) {
+      this.mgCd = rap ? 60 / rap.rpm : hv ? 0.115 : 0.1; this.mgAmmo -= rap ? rap.use : 1; const gap = Math.min(this.mgCd * 2.5, Math.max(this.mgCd, this.mgGap || 0)); this.mgGap = 0; this.mgHeat += rap ? rap.rk ? 0.036 : gap * mgWarm(rap.rpm) : gap * (hv ? 0.209 : 0.203); // (by the time it fires, not by rounds: slow phones fire fewer. About 8 s of steady fire at the least, 12 s for a tank's own)
+      if (this.mgHeat >= 1 && !(rap && rap.rk)) { this.mgHeat = 1; this.mgOver = true; if (this.isPlayer && this.game.msg) this.game.msg(`Laras kepanasan · tunggu ${MG_WAIT} detik`, 2); }
       const mz = hv ? this.muzzleWorld() : this.coaxWorld(); // (a gun on a mount: its muzzle goes up and down with it)
       if (rap && rap.side) { this.barrelN = this.barrelN ? 0 : 1; mz.copy(this.gunFrame.localToWorld((this._up2 || (this._up2 = new THREE.Vector3())).copy(this.M.muzzle).setX(this.M.muzzle.x + (this.barrelN ? 1 : -1) * rap.side / S))); } // (two barrels side by side)
       if (rap && rap.twin) { this.barrelN = this.barrelN ? 0 : 1; const up = this.gunFrame.localToWorld(this._up2 = (this._up2 || new THREE.Vector3()).copy(this.M.muzzle).setY(this.M.muzzle.y + (this.barrelN ? 0.5 : -0.5) * rap.twin / S)); mz.copy(up); } // (two barrels, one above the other, fire in turn)
@@ -2104,6 +2107,7 @@ export class Tank {
     if (this.input.fire) { this.input.fire = false; triggerX(this, () => this.fireMain()); }
   }
   // resupply at the base: one round of what is missing from the load it set out with, null when full
+  mgWait() { return this.mgOver ? Math.max(0.05, (this.mgHeat - 1) / MG_COOL + MG_WAIT) : 0; } // seconds until an overheated barrel fires again
   ammoShort() { let n = this.post ? KAM_N - dronesLeft(this) : 0; for (const k of AMMO_ORDER) n += Math.max(0, this.short(k)); return n + (this.ln ? this.M.addRk.n - this.ln.res : 0) + short2(this) + shortX(this); }
   short(k) { return (this.fullLoad[k] || 0) - (this.ammo[k] || 0) - (this.hullAmmo[k] || 0) - (this.M.rocket ? k === 'HE' ? this.rails : 0 : this.loaded === k || this.loading === k ? 1 : 0); }
   resupply() {

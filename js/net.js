@@ -254,7 +254,7 @@ export class Coop {
   hostSup(peer, P, m) {
     const g = this.g, t = P.tank; if (!t || !t.alive || !COOL[m.k]) return; if (m.k !== 'chat' && ![m.x, m.z].every(v => Number.isFinite(v) && Math.abs(v) < 6000)) return;
     const L = P.supAt || (P.supAt = {}), now = performance.now() / 1000; if (now - (L[m.k] ?? -999) < COOL[m.k] * 0.8) return; L[m.k] = now;
-    if (m.k === 'art' || m.k === 'air') { if (!Number.isFinite(m.a) || !Number.isInteger(m.s) || m.s < 1) return; const q = { k: m.k, x: m.x, z: m.z, a: m.a, s: m.s }; g.support.launch(t, q); this.events.push(['S', t.id, q.k, q.x, q.z, q.a, q.s]); return; }
+    if (m.k === 'art' || m.k === 'air') { if (!Number.isFinite(m.a) || !Number.isInteger(m.s) || m.s < 1) return; const q = { k: m.k, x: m.x, z: m.z, a: m.a, s: m.s }; if (!g.support.peerUse(peer, m.k)) return; g.support.launch(t, q); this.events.push(['S', t.id, q.k, q.x, q.z, q.a, q.s]); return; }
     if (!['mark', 'help', 'chat', 'radar'].includes(m.k) || m.k === 'radar' && !t.post) return; const q = { k: m.k, x: m.x, z: m.z, id: m.id, i: m.i, q: m.q };
     if (g.player && t.team === g.player.team) g.support.take(t, q, P.name); else if (m.k !== 'chat') g.support.order(t, q); this.teamSup(t, q, P.name, peer);
   }

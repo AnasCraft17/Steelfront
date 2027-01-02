@@ -9,7 +9,7 @@ import { cmdOut, CMD_NEAR } from './hatch.js';
 import { pick, t as tr } from './i18n.js';
 import { TankIcon, drawSprite } from './tankicon.js';
 import * as THREE from 'three';
-import { ARTY_SIG, rocketSig, GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
+import { MG_WAIT, ARTY_SIG, rocketSig, GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIME } from './tank.js';
 import { SURF, N, HALF, CELL, WORLD, OPEN, AREAS, DECKS } from './terrain.js';
 import { S as CFG_S } from './config.js';
 import { kindOf, kindsFor } from './shells.js';
@@ -71,14 +71,14 @@ export class HUD {
     const n = (k, v) => { const e = B[k], q = String(v); if (e && e._n !== q) e.dataset.n = e._n = q; }, bar = (e, f) => { const q = Math.round(Math.max(0, Math.min(1, f)) * 100) + '%'; if (e && e._cd !== q) e.style.setProperty('--cd', e._cd = q); };
     const cool = (e, k, icon, name, text, left = sup.cd[k] || 0, all = COOL[k]) => { if (!e) return; if (icon) setIcon(e, icon, name, left > 0 ? Math.ceil(left) + ' dtk' : text); bar(e, left / all); };
     // round buttons
-    show('mg', !hw && !P.M.mgun && !P.M.mis && !P.M.bare); n('mg', P.mgAmmo); on('mg', P.mgHeat > 0.7, 'hot');
+    show('mg', !hw && !P.M.mgun && !P.M.mis && !P.M.bare); n('mg', P.mgAmmo); on('mg', P.mgHeat > 0.7 || P.mgOver, 'hot'); cool(B.mg, 'mg', 'mg2', 'MG', 'Senapan', P.mgWait(), MG_WAIT);
     show('smk', P.M.smokeL && !arty); if (P.M.smokeL) { cool(B.smk, 'smk', 'cloud', 'ASAP', 'Asap', P.smkN > 0 ? P.smkCd : 0, 20); n('smk', P.smkN); }
     show('rkt', (P.ln || P.g2 || P.xg) && !arty);
     if (P.xg && !P.g2 && !P.ln) { const q = readyX(P), w = P.xg.filter(s => !s.loaded).map(s => s.reloadT), l = q || !w.length ? 0 : Math.max(0, Math.min(...w)); cool(B.rkt, 'rkt', 'gun2', 'MERIAM TAMBAHAN', q + '/' + P.xg.length, l, l ? P.xg.find(s => !s.loaded && s.reloadT === l)?.dur || 1 : 1); n('rkt', P.xg.reduce((a, s) => a + s.ammo.APFSDS + s.ammo.HE + (s.loaded ? 1 : 0), 0)); on('rkt', q > 0); }
     if (P.g2) { const q = P.g2, k = q.loaded || q.loading; cool(B.rkt, 'rkt', 'gun2', P.M.gun2.name.toUpperCase(), (k === 'HE' ? 'HE ' : 'AP ') + '75', q.loaded ? 0 : Math.max(0, q.reloadT), q.dur || 1); n('rkt', q.ammo.APFSDS + q.ammo.HE + (q.loaded ? 1 : 0)); on('rkt', q.loaded && q.laid && P.modules.gun2.hp > 0); } else if (P.ln) { setIcon(B.rkt, P.ln.on ? 'stop' : 'rocket', P.ln.on ? 'STOP' : 'ROKET', P.ln.on ? 'Stop' : 'Roket'); n('rkt', P.ln.n + '+' + P.ln.res); on('rkt', P.ln.on); }
     show('sight', hw); if (hw) setIcon(B.sight, arty ? 'back' : 'arty', arty ? 'KEMBALI' : 'BIDIK DARI ATAS', arty ? 'Kembali' : 'Bidik peta');
     setIcon(B.zoom, 'zoom', 'ZOOM', V === 'gunner' ? `Zoom ${g.zoom.toFixed(0)}×` : 'Zoom'); on('zoom', V === 'gunner'); show('unzoom', V === 'gunner' || V === 'commander'); show('lock', !arty && !P.M.noGun); on('lock', sup.lock);
-    cool(B.art, 'art', 'strike', 'ARTILERI', 'Artileri'); cool(B.air, 'air', 'plane', 'SERANGAN UDARA', 'Udara'); cool(B.drone, 'drone', 'quad', 'DRONE PENGINTAI', 'Drone'); on('drone', sup.scoutT > 0);
+    for (const [k, ic, nm, tx] of [['art', 'strike', 'ARTILERI', 'Artileri'], ['air', 'plane', 'SERANGAN UDARA', 'Udara']]) { const l = sup.left(k); cool(B[k], k, ic, nm, l === 0 ? 'Habis' : tx, l === 0 ? 0 : sup.cd[k] || 0); n(k, l === null ? '' : l); on(k, l === 0, 'off'); } cool(B.drone, 'drone', 'quad', 'DRONE PENGINTAI', 'Drone'); on('drone', sup.scoutT > 0);
     const team = !(g.terrain && g.terrain.zone); for (const k of ['chat', 'mark', 'help', 'art', 'air', 'drone']) show(k, team); cool(B.help, 'help', 'flag', 'MINTA BANTUAN', 'Bantuan');
     // driving and the row at the top
     cool(B.nitro, 'nitro', 'nitro', 'NITRO', 'Nitro'); on('nitro', P.nitroT > 0); on('hullLock', sup.hullLock); on('cruise1', sup.cruise === 1); on('cruise2', sup.cruise === 2);
@@ -92,9 +92,9 @@ export class HUD {
     show('lift', P.lw && P.alive); if (P.lw) { if (P.lw.up) setIcon(B.lift, 'liftDn', 'TURUNKAN RODA TENGAH'); else setIcon(B.lift, 'liftUp', 'NAIKKAN RODA TENGAH'); on('lift', !P.lw.up); }
     show('cmd', P.lid && P.alive); if (P.cmdIn) setIcon(B.cmd, 'cmdOut', 'KOMANDAN KELUAR'); else setIcon(B.cmd, 'cmdIn', 'KOMANDAN MASUK'); on('cmd', !P.cmdIn);
     // the two triggers: the round in the breech, the time until the next one
-    const mgun = !!P.M.mgun, ready = mgun ? P.mgAmmo > 0 && P.alive : !!P.loaded && P.canFire(), left = mgun || P.loaded ? 0 : Math.max(0, P.reloadT || 0), pic = this.shellPic(P.loaded || P.loading || P.selAmmo), f = mgun ? 1 - Math.min(1, P.mgHeat) : P.loaded ? 1 : left > 0 ? 1 - left / P.reloadDuration() : 0;
+    const mgun = !!P.M.mgun, mgW = mgun ? P.mgWait() : 0, ready = mgun ? P.mgAmmo > 0 && P.alive && !mgW : !!P.loaded && P.canFire(), left = mgun || P.loaded ? 0 : Math.max(0, P.reloadT || 0), pic = this.shellPic(P.loaded || P.loading || P.selAmmo), f = mgun ? 1 - Math.min(1, P.mgHeat) : P.loaded ? 1 : left > 0 ? 1 - left / P.reloadDuration() : 0;
     for (const k of ['fire', 'fire2']) { const e = B[k]; if (!e) continue; const q = e._q || (e._q = { img: e.querySelector('img'), b: e.querySelector('b'), rl: e.querySelector('.rl') });
-      show(k, !(P.M.noGun && !mgun && !P.ln && !P.xg)); e.classList.toggle('rdy', ready); e.classList.toggle('hot', mgun && P.mgHeat > 0.7); e.classList.toggle('mgm', mgun); if (q.src !== pic) q.img.src = q.src = pic; const t = mgun ? String(P.M.rap ? Math.floor(P.mgAmmo / P.M.rap.use) : P.mgAmmo) : left > 0 ? left.toFixed(1) : ''; if (q.t !== t) q.b.textContent = q.t = t; const d = Math.round(f * 100) + ' 200'; if (q.d !== d) q.rl.setAttribute('stroke-dasharray', q.d = d); }
+      show(k, !(P.M.noGun && !mgun && !P.ln && !P.xg)); e.classList.toggle('rdy', ready); e.classList.toggle('hot', mgun && (P.mgHeat > 0.7 || mgW > 0)); e.classList.toggle('mgm', mgun); if (q.src !== pic) q.img.src = q.src = pic; const t = mgW > 0 ? mgW.toFixed(1) : mgun ? String(P.M.rap ? Math.floor(P.mgAmmo / P.M.rap.use) : P.mgAmmo) : left > 0 ? left.toFixed(1) : ''; if (q.t !== t) q.b.textContent = q.t = t; const d = Math.round(f * 100) + ' 200'; if (q.d !== d) q.rl.setAttribute('stroke-dasharray', q.d = d); }
     // the rounds
     for (const k of AMMO_ORDER) {
       const b = this.shellEls[k]; if (P.M.noGun) { b.style.display = 'none'; continue; } b.style.display = P.M.mis && k !== 'HEAT' || hw && k !== 'HE' && (k !== 'SMOKE' || P.M.rocket) ? 'none' : '';
@@ -377,7 +377,7 @@ export class HUD {
   // coax machine gun aim point: small amber cross in a ring (red while overheated); labelled only when it sits apart
   // from the main gun circle (at long range it falls inside it, at short range / with elevation it drifts out)
   mgMark(c, mp, r, gp) {
-    const P = this.g.player, x = mp.x * r, y = mp.y * r, R = 4.5 * r, col = P.mgHeat >= 1 ? '#ff5a3a' : '#ffc23a';
+    const P = this.g.player, x = mp.x * r, y = mp.y * r, R = 4.5 * r, col = P.mgOver ? '#ff5a3a' : '#ffc23a';
     for (const [st, w] of [['rgba(0,0,0,.55)', 2.8], [col, 1.3]]) {
       c.strokeStyle = st; c.lineWidth = w * r; c.beginPath(); c.arc(x, y, R, 0, 7);
       c.moveTo(x - R - 4 * r, y); c.lineTo(x - R + 1.5 * r, y); c.moveTo(x + R - 1.5 * r, y); c.lineTo(x + R + 4 * r, y);
