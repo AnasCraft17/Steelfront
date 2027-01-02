@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 248, title: "Update langsung dari dalam game", items: [
+    "Pemberitahuan update di versi Google Play sekarang muncul begitu versi baru tersedia, dan update dipasang tanpa keluar dari game.",
+    "Versi APK mengunduh update sendiri di lobi lewat Wi-Fi. Dengan data seluler, unduhan baru mulai setelah tombolnya diketuk.",
+  ] },
   { id: 247, title: "Lebih lancar di HP low end", items: [
     "Mesin 11 kendaraan disesuaikan dengan aslinya. Suara mesin M1 Abrams kini turbin gas, dan Strv 103 memakai diesel dengan turbin.",
     "Musuh dengan M3 Grant kini memutar badan tanknya supaya meriam 75 mm bisa ikut menembak.",

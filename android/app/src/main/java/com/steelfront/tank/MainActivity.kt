@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.IntentFilter
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -32,6 +33,11 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import androidx.webkit.WebViewAssetLoader
+import com.google.android.play.core.appupdate.AppUpdateInfo
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
+import com.google.android.play.core.appupdate.AppUpdateOptions
+import com.google.android.play.core.install.model.AppUpdateType
+import com.google.android.play.core.install.model.UpdateAvailability
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.common.api.ApiException
@@ -87,6 +93,7 @@ class MainActivity : AppCompatActivity() {
 
     private var updRcv: BroadcastReceiver? = null
     private var updId = -1L
+    private var updInfo: AppUpdateInfo? = null
     private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
 
     inner class Bridge {
@@ -228,6 +235,46 @@ class MainActivity : AppCompatActivity() {
                     js("window.onUpdateState&&window.onUpdateState({state:'browser'})")
                 }
             }
+        }
+        /** true on a connection that is not billed by the megabyte: the update may be fetched without asking. */
+        @JavascriptInterface
+        fun freeNet(): Boolean = runCatching { !(getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).isActiveNetworkMetered }.getOrDefault(false)
+        /** Opens the system installer again on the APK already fetched; false if there is none. */
+        @JavascriptInterface
+        fun installUpdate(): Boolean {
+            if (BuildConfig.STORE || updId < 0) return false
+            val uri = runCatching { (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).getUriForDownloadedFile(updId) }.getOrNull() ?: return false
+            runOnUiThread { runCatching { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            return true
+        }
+        /** Google Play edition: asks Play itself for a newer version. Answer: window.onStoreUpdate(version code, 0 = none, -1 = Play gave no answer). */
+        @JavascriptInterface
+        fun storeCheck() = runOnUiThread {
+            fun say(v: Int) = js("window.onStoreUpdate&&window.onStoreUpdate($v)")
+            runCatching {
+                AppUpdateManagerFactory.create(this@MainActivity).appUpdateInfo.addOnCompleteListener { t ->
+                    if (!t.isSuccessful) { say(-1); return@addOnCompleteListener }
+                    updInfo = t.result
+                    val a = t.result.updateAvailability()
+                    say(if (a == UpdateAvailability.UPDATE_AVAILABLE || a == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) t.result.availableVersionCode() else 0)
+                }
+            }.onFailure { say(-1) }
+        }
+        /** Google Play edition: Play's own full-screen update over the game. window.onUpdateState({state:'later'}) when the player closes it, 'store' when it cannot be shown. */
+        @JavascriptInterface
+        fun storeUpdate() = runOnUiThread {
+            fun say(s: String) = js("window.onUpdateState&&window.onUpdateState({state:'$s'})")
+            fun flow(i: AppUpdateInfo) {
+                if (!i.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)) { say("store"); return }
+                runCatching {
+                    AppUpdateManagerFactory.create(this@MainActivity).startUpdateFlow(i, this@MainActivity, AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build())
+                        .addOnCompleteListener { t -> if (!t.isSuccessful) say("store") else if (t.result != RESULT_OK) say("later") }
+                }.onFailure { say("store") }
+            }
+            val i = updInfo; updInfo = null // (an answer of Play can be used once: the next time it is asked again)
+            if (i != null) { flow(i); return@runOnUiThread }
+            runCatching { AppUpdateManagerFactory.create(this@MainActivity).appUpdateInfo.addOnCompleteListener { t -> if (t.isSuccessful) flow(t.result) else say("store") } }.onFailure { say("store") }
         }
         /** 0..100 for the running update download, -1 if unknown. */
         @JavascriptInterface
