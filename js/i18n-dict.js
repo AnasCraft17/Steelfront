@@ -2375,4 +2375,8 @@ export const DICT = [
   ["± # kg", "± # kg", "± # кг"],
   ["# hp", "# hp", "# л.с."],
   ["Pasang update", "Install update", "Установить обновление"],
+  ["Armor komposit tebal (Leopard 2RI)", "Thick composite armour (Leopard 2RI)", "Толстая композитная броня (Leopard 2RI)"],
+  ["Modul komposit tebal di sisi lambung dan sekeliling turret. Sangat kuat terhadap HEAT, tetapi menambah beberapa ton.", "Thick composite modules along the hull sides and around the turret. Very strong against HEAT, but they add several tonnes.", "Толстые композитные модули по бортам корпуса и вокруг башни. Очень стойки к кумулятивным снарядам, но добавляют несколько тонн."],
+  ["Armor komposit samping", "Composite side armour", "Композитная бортовая броня"],
+  ["Armor komposit turret", "Composite turret armour", "Композитная броня башни"],
 ];

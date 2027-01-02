@@ -3,6 +3,11 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 251, title: "Leopard 2RI dan kru yang istirahat", items: [
+    "Tank baru Leopard 2RI di tech tree Indonesia, setelah Harimau: Leopard 2A4 dengan armor komposit tebal di sisi lambung dan sekeliling turret.",
+    "Armor komposit itu juga bisa dipasang pada Leopard 2A4 di Bengkel, bagian perlengkapan.",
+    "Kru di lobi sekarang ada yang minum kopi dan ada yang bersandar di depan kendaraan.",
+  ] },
   { id: 250, title: "Drone kamikaze baru dan kru yang lebih luwes", items: [
     "Drone kamikaze punya bentuk baru: sayap delta dengan sirip di kedua ujungnya, hidung panjang, mesin empat silinder, dan baling-baling di belakang.",
     "Kru di lobi berjalan lebih alami: tumit mendarat dulu, lutut menekuk, dan lengan berayun santai.",

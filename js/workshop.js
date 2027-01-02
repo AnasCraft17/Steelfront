@@ -414,7 +414,7 @@ export class Workshop {
         ${this.chips('add.era', { none: 'Tanpa ERA', k1: 'ERA Kontakt-1', k5: 'ERA Kontakt-5' }, 'Armor reaktif (ERA)')}
         <p class="note">Bata ERA meledak ke arah jet HEAT: Kontakt-1 ≈ +400 mm terhadap HEAT (tidak menahan peluru kinetik); Kontakt-5 ≈ +450 mm HEAT dan +60 mm terhadap APFSDS. Di lambung depan dan turret depan/pipi.</p>
         ${this.slider('add.app', 'Pelat tambahan (applique) depan', ' mm', '0 = tanpa · dibaut di depan lambung & turret', [0, 80, 1])}
-        ${this.toggle('add.slat', 'Armor slat (sangkar batang) di turret & belakang')}<p class="note">Slat ±35 cm dari pelat: hulu ledak HEAT hancur atau meledak terlalu dini (≈ −45% tembus + 240 mm). Tidak berguna terhadap peluru kinetik.</p>
+        ${bp.add.era === 'none' && (bp.hull.cab === 'leo2' || bp.tur.type === 'leo2') ? this.toggle('add.amap', 'Armor komposit tebal (Leopard 2RI)') + '<p class="note">Modul komposit tebal di sisi lambung dan sekeliling turret. Sangat kuat terhadap HEAT, tetapi menambah beberapa ton.</p>' : ''}${this.toggle('add.slat', 'Armor slat (sangkar batang) di turret & belakang')}<p class="note">Slat ±35 cm dari pelat: hulu ledak HEAT hancur atau meledak terlalu dini (≈ −45% tembus + 240 mm). Tidak berguna terhadap peluru kinetik.</p>
         ${this.toggle('add.det', 'Detail samping body & turret (kotak, kabel derek, alat, jeriken, pegangan)')}${this.toggle('add.spare', 'Rantai cadangan di glacis (+15 mm)')}${this.toggle('add.mg', 'Senapan mesin berat komandan')}${this.toggle('add.smoke', 'Pelontar granat asap (tombol ASAP / J)')}`;
       case 'crew': {
         const ids = Object.keys(CREW).filter(k => k !== 'radio' || bp.crew.radio).filter(k => k !== 'loader' || !bp.crew.auto);

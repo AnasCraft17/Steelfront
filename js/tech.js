@@ -36,7 +36,7 @@ const N = {
   m4a3e2: [3, 22, 'm4a1', 700, 3500, 'Amerika Serikat'], m4a3e276: [4, 22, 'm4a3e2', 900, 4500, 'Amerika Serikat'], semovente90: [1, 19, 'm3ht', 700, 3500, 'Italia'], sm149: [2, 19, 'semovente90', 1200, 6000, 'Italia'],
   cromwell: [1, 13, 'm3ht', 350, 1800, 'Britania Raya'], churchill: [2, 13, 'cromwell', 500, 2500, 'Britania Raya'], humber: [1, 16, 'm3ht', 200, 1000, 'Britania Raya'], staghound: [2, 16, 'humber', 350, 1800, 'Amerika Serikat'],
   aml60: [1, 14, 'm3ht', 300, 1500, 'Prancis'], ebr90: [2, 14, 'aml60', 700, 3500, 'Prancis'], vab: [3, 14, 'ebr90', 500, 2500, 'Prancis'], wiesel: [4, 14, 'vab', 900, 4500, 'Jerman Barat'],
-  anoa: [1, 15, 'm3ht', 400, 2000, 'Indonesia'], sanca: [2, 15, 'anoa', 1200, 6000, 'Indonesia'], kalajengking: [3, 15, 'sanca', 1500, 7500, 'Indonesia'], harimau: [4, 15, 'kalajengking', 2200, 11000, 'Indonesia'],
+  anoa: [1, 15, 'm3ht', 400, 2000, 'Indonesia'], sanca: [2, 15, 'anoa', 1200, 6000, 'Indonesia'], kalajengking: [3, 15, 'sanca', 1500, 7500, 'Indonesia'], harimau: [4, 15, 'kalajengking', 2200, 11000, 'Indonesia'], leo2ri: [5, 15, 'harimau', 2600, 13000, 'Indonesia'],
   g6: [4, 10, 'arty', 2400, 12000, 'Afrika Selatan'], archer: [5, 10, 'g6', 2700, 13500, 'Swedia'], bohdana: [5, 11, 'g6', 2300, 11500, 'Ukraina'],
 };
 export const NODES = Object.fromEntries(Object.entries(N).map(([id, [col, row, from, xp, cr, land]]) => [id, { id, col, row, from, xp, cr, land }]));

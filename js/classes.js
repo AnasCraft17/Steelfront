@@ -1,7 +1,7 @@
 // The classes of vehicles, and the tabs over every list of them (garage, workshop, changing tanks in a battle): one class is shown at a time.
 export const CLASSES = { modern: 'Tank modern', old: 'Tank lama', art: 'Artileri' };
 const ART = new Set(['arty', 'g6', 'bereg', 'beregcp', 'beregmob', 'archer', 'bohdana', 'malva', 'koalksh', 'koalkamaz', 'type99', 'koksan', 'malka', 'scud', 'm107', 'karl', 'katyusha', 'bm8', 'bm31', 'grille17', 'grilleh', 'lefh39h', 'sm149', 'dkm44']); // guns, rockets and missiles that fight from far behind
-const MODERN = new Set(['m1', 'sov', 'mbt', 'wheel8', 'arty', 'type99', 'koksan', 'malka', 't72', 'leo2', 'g6', 'wiesel', 'sanca', 'kalajengking', 'anoa', 'vab', 'm1025', 'strela10', 'harimau', 'scud', 'bereg', 'beregcp', 'beregmob', 'archer', 'bohdana', 'malva', 'koalksh', 'koalkamaz', 'tekzpu2', 'tek106', 'tek106b', 'tekzuf', 'tekzur', 'tekdshk', 'tekzpu1', 'tekub32']); // still in service, or of that kind; the rest: Second World War to the sixties
+const MODERN = new Set(['m1', 'sov', 'mbt', 'wheel8', 'arty', 'type99', 'koksan', 'malka', 't72', 'leo2', 'leo2ri', 'g6', 'wiesel', 'sanca', 'kalajengking', 'anoa', 'vab', 'm1025', 'strela10', 'harimau', 'scud', 'bereg', 'beregcp', 'beregmob', 'archer', 'bohdana', 'malva', 'koalksh', 'koalkamaz', 'tekzpu2', 'tek106', 'tek106b', 'tekzuf', 'tekzur', 'tekdshk', 'tekzpu1', 'tekub32']); // still in service, or of that kind; the rest: Second World War to the sixties
 export const eraOf = base => MODERN.has(base) ? 'modern' : 'old'; // what it meets in a battle
 export const classOf = base => ART.has(base) ? 'art' : eraOf(base); // the tab it stands under
 // a workshop design belongs to the class of the hull it stands on, whatever turret or gun it carries
