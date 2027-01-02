@@ -8,7 +8,7 @@
 import { DurableObject } from 'cloudflare:workers';
 
 const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // no I, L, O, 0, 1: they are easily mixed up
-const KINDS = ['coop', 'pvp', 'pvp10', 'pvplt', 'cooplt', 'sandbox'];
+const KINDS = ['coop', 'pvp', 'pvp10', 'pvplt', 'cooplt', 'sandbox']; // the modes a room can have (js/main.js, KIND); an unknown one is listed as co-op
 const CHECK = 60e3, DEAD = 100e3, LISTED = 200e3; // look after a room every minute; no ping for this long: gone; list entries expire
 const MAX_MSG = 900e3, RATE = { host: 400, client: 120 }; // characters per message, messages per second
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' };
