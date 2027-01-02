@@ -3,7 +3,8 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
-  { id: 246, title: "Pintu laras Karl terbuka ke luar", items: [
+  { id: 246, title: "Peta besar dan pintu laras Karl", items: [
+    "Peta besar tidak lagi menutupi tombol, juga di mode bidik artileri. Peta mengambil tempat kosong di layar, dan keterangan jaraknya pindah ke kiri selama peta terbuka.",
     "Animasi isi ulang Karl-Gerät diperbaiki: pintu di belakang laras kini terbuka ke luar, tidak lagi masuk ke dalam meriam.",
   ] },
   { id: 245, title: "Radar, drone kamikaze, dan kru di lobi", items: [

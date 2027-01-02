@@ -561,6 +561,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 #tele .mods i.d,#tele .warn{color:#f5b045}#tele .mods i.x,#tele .bad{color:#ff6a4a}#tele .dim{color:var(--hd)}
 #dmg{position:absolute;left:calc(var(--si-l) + calc(4*var(--u)));top:calc(var(--si-t) + calc(70*var(--u)));width:calc(116*var(--u));height:calc(168*var(--u))}
 #hitCam{position:absolute;right:calc(var(--si-r) + calc(202*var(--u)));top:calc(var(--si-t) + calc(58*var(--u)));width:calc(232*var(--u));aspect-ratio:16/9;border:1px solid rgba(233,236,226,.55);outline:calc(3*var(--u)) solid rgba(8,10,8,.55);transition:opacity .3s}
+body.mapwide #hitCam{right:calc(var(--si-r) + calc(14*var(--u)));top:calc(var(--si-t) + calc(14*var(--u)));width:calc(172*var(--u))} /* (the opened map stands in its usual place, its corner is free) */
 #hitCam::before{content:"HIT CAMERA";position:absolute;left:5px;top:3px;font-size:9px;font-weight:700;letter-spacing:.1em;color:rgba(255,255,255,.7);text-shadow:var(--sh)}
 #hitCam.kill{border-color:#e0583a}#hitCam.kill::before{content:"KILL CAM";color:#ff7a68}
 #hitCamTxt{position:absolute;left:6px;bottom:4px;right:6px;font-size:max(9px,calc(12*var(--u)));line-height:1.15;text-shadow:var(--sh)}

@@ -13,7 +13,8 @@ import { ARTY_SIG, rocketSig, GEAR_NAMES, AMMO, AMMO_ORDER, REPAIR_TIME, MED_TIM
 import { SURF, N, HALF, CELL, WORLD, OPEN, AREAS, DECKS } from './terrain.js';
 import { S as CFG_S } from './config.js';
 import { kindOf, kindsFor } from './shells.js';
-import { uiScale } from './input.js';
+import { insets, uiScale } from './input.js';
+import { freeSquare, takenNow } from './mapspot.js';
 import { COOL } from './support.js';
 import { KAM_CD, KAM_N, RADAR_CD, RADAR_T, dronesLeft, drawContacts, drawDrone } from './kamikaze.js';
 import { drawFlak } from './flak.js';
@@ -232,7 +233,18 @@ export class HUD {
     if (!P.alive) { c.fillStyle = '#e0402a'; c.font = '700 34px "Saira Condensed","Barlow Condensed",sans-serif'; c.fillText('HANCUR', 0, 0); }
     c.restore();
   }
-  wideMap(on) { this.mmWide = on; const c = this.mm.canvas, px = 'min(62vh, 300px)'; c.width = c.height = on ? 472 : 344; c.style.width = c.style.height = on ? px : ''; c.style.zIndex = on ? 30 : ''; }
+  wideMap(on) {
+    const c = this.mm.canvas, st = c.style, KEYS = ['left', 'top', 'right', 'bottom', 'transform', 'scale', 'width', 'height', 'zIndex']; if (!!on === !!this.mmWide) return;
+    this.mmWide = on; c.width = c.height = on ? 472 : 344; this.wideT = 0; this.wideAt = null; document.body.classList.toggle('mapwide', !!on);
+    if (on) { this.wideWas = KEYS.map(k => st[k]); this.placeWide(0); } else KEYS.forEach((k, i) => { st[k] = this.wideWas[i]; });
+  }
+  // the opened map covers no button: it takes the largest free place, and looks again twice a second (buttons come and go)
+  placeWide(dt) {
+    if ((this.wideT -= dt) > 0) return; this.wideT = 0.5; if (document.body.classList.contains('hudedit')) { this.wideMap(false); return; }
+    const W = innerWidth, H = innerHeight, u = uiScale(), [l, t, r, b] = insets().map(v => v + 10 * u), small = 172 * u, max = Math.min(H * 0.62, 300 * Math.max(1, u));
+    const q = this.wideAt = freeSquare(W, H, takenNow(this.g.input.btnEls, W, H, u), max, small, [l, t, r, b], this.wideAt) || { x: W - r - small, y: t, s: small }, o = this.mm.canvas.offsetParent, p = o ? o.getBoundingClientRect() : { left: 0, top: 0 };
+    Object.assign(this.mm.canvas.style, { left: q.x - p.left + 'px', top: q.y - p.top + 'px', right: 'auto', bottom: 'auto', transform: 'none', scale: '1', width: q.s + 'px', height: q.s + 'px', zIndex: 30 });
+  }
   // the whole map, north up: place names, tanks (as on the minimap) and the artillery's aim point
   drawWideMap(c, P) {
     const S = 472, k = S / WORLD, at = (x, z) => [(x + HALF) * k, (z + HALF) * k]; if (this.mmYaw !== undefined) this.mmYaw = this.g.camYaw; else this.mmYaw = 0;
@@ -262,7 +274,7 @@ export class HUD {
     const c = this.mm, P = this.g.player; if (!this.mapImg) return;
     const onTest = !!(this.g.terrain && this.g.terrain.zone); if (this._mmTest !== onTest) { this._mmTest = onTest; c.canvas.style.visibility = onTest ? 'hidden' : ''; }
     if (onTest) return; // the test maps are not on the main map
-    if (this.mmWide) { this.drawWideMap(c, P); return; }
+    if (this.mmWide) { this.placeWide(dt); if (this.mmWide) { this.drawWideMap(c, P); return; } }
     const S = 344, H = S / 2, scale = S / 700; // 700 m across
     // smooth heading: follow the camera yaw with a short critically-damped lag so rotation never jumps
     const yawT = this.g.camYaw; if (this.mmYaw === undefined) this.mmYaw = yawT;
@@ -428,9 +440,9 @@ export class HUD {
     c.fillStyle = col; c.beginPath(); c.arc(cx, cy, 1.8 * r, 0, 7); c.fill();
     if (relF < 1) both(2, () => { c.beginPath(); c.arc(cx, cy, 32 * r, -Math.PI / 2, -Math.PI / 2 + relF * 2 * Math.PI); }, '#ffffff');
     const txt = (s, x, y, z = 13, cl = '#fff', al = 'left') => { c.font = `600 ${z * r}px "Saira Condensed","Barlow Condensed",sans-serif`; c.textAlign = al; c.textBaseline = 'middle'; c.shadowColor = '#000'; c.shadowBlur = 4 * r; c.fillStyle = cl; c.fillText(s, x, y); c.shadowBlur = 0; };
-    const x0 = cx + 46 * r; let y = cy - 34 * r;
-    txt(`${Math.round(g.artyR)} m`, x0, y, 18, col);
-    if (ok) { txt(`Terbang ${S.tof.toFixed(0)} s`, x0, y += 18 * r); txt((P.M.rocket ? `Roket ${P.rails}/${P.M.rocket}` : `Muatan ${S.charge}`) + ` · elevasi ${(S.elev * 180 / Math.PI).toFixed(0)}°`, x0, y += 15 * r, 12, 'rgba(255,255,255,.8)'); }
+    const lf = this.mmWide && this.wideAt && this.wideAt.x < innerWidth / 2 + 190 * uiScale() && this.wideAt.x > innerWidth / 2, x0 = cx + (lf ? -46 : 46) * r, al = lf ? 'right' : 'left'; let y = cy - 34 * r; // (left of the cross while the opened map is beside it)
+    txt(`${Math.round(g.artyR)} m`, x0, y, 18, col, al);
+    if (ok) { txt(`Terbang ${S.tof.toFixed(0)} s`, x0, y += 18 * r, 13, '#fff', al); txt((P.M.rocket ? `Roket ${P.rails}/${P.M.rocket}` : `Muatan ${S.charge}`) + ` · elevasi ${(S.elev * 180 / Math.PI).toFixed(0)}°`, x0, y += 15 * r, 12, 'rgba(255,255,255,.8)', al); }
     const st = !P.alive ? '' : !ok ? S.why : P.ripple ? `SALVO · sisa ${P.rails}` : wait || (P.loaded ? P.M.rocket ? 'SIAP SALVO' : 'SIAP TEMBAK' : P.loading ? 'Mengisi ' + P.reloadT.toFixed(0) + ' s' : 'Amunisi habis');
     txt(st, cx, cy + 50 * r, 15, col, 'center');
     if (P.deploy < 1 && P.deploy > 0) { c.fillStyle = 'rgba(0,0,0,.5)'; c.fillRect(cx - 40 * r, cy + 62 * r, 80 * r, 4 * r); c.fillStyle = col; c.fillRect(cx - 40 * r, cy + 62 * r, 80 * r * P.deploy, 4 * r); }
