@@ -1,7 +1,10 @@
 // Steel Front — game bootstrap, render loop, cameras, modes, menus and garage.
 import { fire2 } from './gun2.js';
 import { fillX, triggerX } from './xguns.js';
-import { demoLoad, seeLoad } from './xguns-load.js';
+import { seeLoad } from './xguns-load.js';
+import { demoKind, demoLay, demoStep, startDemo } from './reload-demo.js';
+import { barOff, camLoad, camPinch, camRows } from './camset.js';
+import { LIVERIES, LIVERY_COLS, RUSTS, liveryCab, liveryOf } from './livery.js';
 import { buildRoads } from './roads.js';
 import { Vehicles } from './vehicles.js';
 import { TrackMarks } from './trackmarks.js';
@@ -145,7 +148,7 @@ const bareRects = o => { if (!o.turned || Math.abs(o.c0 * o.s0) < 0.04) return [
 const FAR = OPEN ? 4500 : 3000; // how far the sight and the range finder reach (m)
 class Game {
   constructor() {
-    this.view = 'third'; this.zoom = 1; this.camYaw = 0; this.camPitch = 0.05; this.camDist = 13; this.camShake = 0;
+    this.view = 'third'; this.zoom = 1; this.camYaw = 0; this.camPitch = 0.05; this.camDist = 13; this.camH = this.camX = 0; camLoad(this); this.camShake = 0;
     this.tanks = []; this.ais = []; this.spotted = new Set(); this.stats = { shots: 0, hits: 0, pens: 0, kills: 0 };
     this.running = false; this.paused = false; this.lasedRange = 0; this.pxPerMil = 1; this.aimScreenY = 0.45; this.thermal = false;
     this.hour = 13; this.cycle = false; this.weather = 'clear'; this.diff = 1; this.dtLast = 1 / 60;
@@ -350,6 +353,7 @@ class Game {
     };
     drawPresets(); drawRows();
     const bindRange = (id, key, cb) => { const el = $(id); el.value = CFG[key]; el.oninput = () => { CFG[key] = +el.value; save(); cb && cb(); }; };
+    camRows(this); $('btnLobDemo').onclick = () => this.playReload(true); $('gDemo').onclick = $('wsDemo').onclick = () => this.playReload(false);
     bindRange('sSens', 'sens'); bindRange('sBtn', 'btnScale', () => this.input.layoutButtons());
     bindRange('sVol', 'vol', () => this.audio.setVolumes()); bindRange('sMus', 'music', () => this.audio.setVolumes());
     $('chkInvert').checked = CFG.invert; $('chkInvert').onchange = e => { CFG.invert = e.target.checked; save(); };
@@ -547,7 +551,7 @@ class Game {
   }
   showScreen(id) { this.hideScreens(); if (id) $(id).classList.remove('hidden'); if (id === 'scrAccount') this.drawAccount(); if (id === 'scrShop') this.drawShop(); if (id === 'scrTech') this.tech.show(); if (id === 'scrMain') this.menuRefresh(); if (id === 'scrMain' && $('shopLabel')) $('shopLabel').textContent = 'Perlengkapan · ' + CFG.profile.cr + ' Kr'; }
   // (another screen: the HUD editor closes with the changes kept, e.g. when the battle ends while the player is still editing)
-  hideScreens() { if (this.hudEdit && this.hudEdit.on) { this.layoutReturn = false; this.hudEdit.setEditing(false); } document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden')); }
+  hideScreens() { barOff(); if (this.hudEdit && this.hudEdit.on) { this.layoutReturn = false; this.hudEdit.setEditing(false); } document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden')); }
   msg(t, d) { this.hud.msg(t, d); }
   playerName() { return CFG.profile.name || 'Anda'; }
   // ---------------------------------------------------------------- menu backdrop
@@ -762,7 +766,7 @@ class Game {
     this.homes = null; this.supOn = false; // the base of the modes without teams: where the player started
     const P = this.spawnTank({ team: 0, x: ps[0], z: ps[1], yaw: ps[2], player: true, camo: CFG.camo, paint: CFG.paint, model: tut ? 'b' : lent ? 'c' : this.playerModel(mode), bp: lent || undefined, upg: CFG.upg, load: CFG.load, rack: CFG.rack, kinds: CFG.kinds, extra: tut ? (this.extra = {}) : this.takeExtra(), name: CFG.profile.name });
     P.manual = CFG.gearMode === 'manual' && !tut; this.player = P; this.stress = 0; this.audio.mood = 'c'; this.crewVoice('ready', 1200);
-    this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1; this.look = null; this.support.reset();
+    this.camYaw = P.yaw; this.camPitch = 0.05; P.aimYaw = P.yaw; this.view = 'third'; this.zoom = 1; this.look = null; this.support.reset(); camLoad(this);
     if (mode === 'training') {
       this.targets = [[180, 512], [30, 528], [-170, 515], [-470, 525]].map(([x, z]) => this.addEnemy(x, z, Math.PI / 2 + (Math.random() - .5), { static: true, passive: true }));
       this.objective = () => `Target tersisa: ${this.tanks.filter(t => t.team === 1 && t.alive).length}/4 · amunisi tak terbatas`; if (tut) { this.tutor = new Tutor(this); this.objective = () => ''; }
@@ -1112,8 +1116,8 @@ class Game {
         case 'cruise1': this.support.setCruise(1); break; case 'cruise0': this.support.setCruise(0); break; case 'cruise2': this.support.setCruise(2); break;
         case 'zoom': if (this.view === 'arty') { this.artyH = this.artyH > 200 ? 130 : this.artyH > 100 ? 70 : 240; break; } if (this.view === 'gunner') { const n = aimSteps(P).find(z => z > this.zoom + 0.5); if (n) this.zoom = n; else this.setView('third'); } else if (this.view === 'commander') this.zoom = this.zoom > 1 ? 1 : 3; else this.setView('gunner'); break; // third person, then every step of the sight, then back
         case 'unzoom': if (this.view === 'gunner' || this.view === 'commander') this.setView('third'); break; // out of the sight at once
-        case 'zoomIn': if (this.view === 'arty') { this.artyH = Math.max(60, this.artyH * 0.88); break; } if (this.view === 'gunner') this.zoom = Math.min(aimSteps(P).at(-1), this.zoom + 1); else this.camDist = Math.max(6, this.camDist - 1.2); break;
-        case 'zoomOut': if (this.view === 'arty') { this.artyH = Math.min(260, this.artyH / 0.88); break; } if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(26, this.camDist + 1.2); break;
+        case 'zoomIn': if (this.view === 'arty') { this.artyH = Math.max(60, this.artyH * 0.88); break; } if (this.view === 'gunner') this.zoom = Math.min(aimSteps(P).at(-1), this.zoom + 1); else this.camDist = Math.max(4, this.camDist - 1.2); break;
+        case 'zoomOut': if (this.view === 'arty') { this.artyH = Math.min(260, this.artyH / 0.88); break; } if (this.view === 'gunner') this.zoom = Math.max(3, this.zoom - 1); else this.camDist = Math.min(30, this.camDist + 1.2); break;
         case 'ammo': if (P.M.noGun) break; { const i = AMMO_ORDER.indexOf(P.selAmmo); for (let k = 1; k <= 4; k++) { const n = AMMO_ORDER[(i + k) % 4]; if (P.ammo[n] > 0) { P.selAmmo = n; break; } } this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); this.audio.click(); break; }
         case 'ammo1': case 'ammo2': case 'ammo3': case 'ammo4': if (P.M.noGun) break; if (P.M.mis) { this.msg('Kendaraan ini hanya membawa rudal', 1.5); break; } if (P.M.rocket) { this.msg('Katyusha hanya membawa roket HE', 1.5); break; } if (P.M.howitzer && +e.slice(-1) < 3) { this.msg('Howitzer hanya membawa HE dan asap', 1.5); break; } P.selAmmo = AMMO_ORDER[+e.slice(-1) - 1]; this.msg('Amunisi berikut: ' + AMMO[P.selAmmo].full, 1.5); break;
         case 'mcam': if (P.M.mis) { this.audio.click(); toggleMisCam(this); } break;
@@ -1146,7 +1150,7 @@ class Game {
     P.faceAim = this.view === 'arty' || !!(this.look && this.look.hold) && Math.hypot(d.x, d.y) < 0.15; // (artillery laid from above: the vehicle turns itself when the mount is at its stop)
     P.input.mg = (I.isHeld('mg') || P.M.mgun && this.view !== 'loader' && I.isHeld('fire')) && this.view !== 'free' && !P.M.howitzer && !P.M.mis && !P.M.bare; // (an artillery lorry has no machine gun)
     // aim
-    const a = I.takeAim();
+    const pin = I.takePinch(); if (pin) camPinch(this, pin); const a = I.takeAim();
     if (this.view === 'arty') { // move the aim point over the ground: drag, stick, arrow keys
       const mpp = 2 * this.artyH * Math.tan(25 * Math.PI / 180) / innerHeight, inv = CFG.invert ? -1 : 1, sp = this.artyH * 0.75 * dt;
       const rx = a.dx * mpp * (I.mouseLocked ? 0.7 : 1) * CFG.sens + (d.x + I.aimRate.x) * sp, fw = (-a.dy * mpp * CFG.sens - I.aimRate.y * sp) * inv + d.y * sp;
@@ -1171,9 +1175,9 @@ class Game {
   }
   // turns the third-person camera so that its reticle lies on the point T
   aimCam(P, T) {
-    const pv = P.turret.getWorldPosition(new THREE.Vector3()), up = Math.atan((1 - 2 * this.aimScreenY) * Math.tan(Math.PI / 6)); pv.y += 2.2; if (Math.hypot(T.x - pv.x, T.z - pv.z) < 6) return;
+    const pv = P.turret.getWorldPosition(new THREE.Vector3()), X = this.camX, up = Math.atan((1 - 2 * this.aimScreenY) * Math.tan(Math.PI / 6)); pv.y += 2.2 + this.camH; if (Math.hypot(T.x - pv.x, T.z - pv.z) < 6) return;
     let y = Math.atan2(T.x - pv.x, T.z - pv.z), p = 0; const D = this.camDist;
-    for (let i = 0; i < 12; i++) { const c = Math.cos(p), h = -D * c, px = pv.x + Math.sin(y) * h, pz = pv.z + Math.cos(y) * h, py = pv.y - Math.sin(p) * D + 1.2, see = Math.atan2(pv.y + Math.sin(p) * 40 - py, 40 * c - h) + up; p += Math.atan2(T.y - py, Math.hypot(T.x - px, T.z - pz)) - see; }
+    for (let i = 0; i < 12; i++) { const sx = pv.x - Math.cos(y) * X, sz = pv.z + Math.sin(y) * X; if (X) y = Math.atan2(T.x - sx, T.z - sz); const c = Math.cos(p), h = -D * c, px = sx + Math.sin(y) * h, pz = sz + Math.cos(y) * h, py = pv.y - Math.sin(p) * D + 1.2, see = Math.atan2(pv.y + Math.sin(p) * 40 - py, 40 * c - h) + up; p += Math.atan2(T.y - py, Math.hypot(T.x - px, T.z - pz)) - see; }
     this.camYaw = y; this.camPitch = THREE.MathUtils.clamp(p, -1.45, 0.7);
   }
   // out of the sight the gun stays laid on the point it was aimed at, also while the vehicle moves (one close by: it keeps its direction)
@@ -1296,7 +1300,7 @@ class Game {
     if (this.look && (this.look.P !== P || !P.alive)) this.look = null;
     if (riding(this, dt)) { misCamera(this, dt); P.root.visible = true; this.sightLook(''); this.gunPointScreen = this.mgPointScreen = null; return; }
     if (v === 'third') {
-      const pivot = P.turret.getWorldPosition(new THREE.Vector3()); pivot.y += 2.2;
+      const pivot = P.turret.getWorldPosition(new THREE.Vector3()); pivot.y += 2.2 + this.camH; pivot.x -= Math.cos(this.camYaw) * this.camX; pivot.z += Math.sin(this.camYaw) * this.camX; // (the player's own place for it: camset.js)
       const hp = Math.min(this.camPitch, 0.7), back = new THREE.Vector3(Math.sin(this.camYaw) * Math.cos(hp), Math.sin(hp), Math.cos(this.camYaw) * Math.cos(hp)).multiplyScalar(-this.camDist); // (looking up at the sky it stays behind the vehicle, not under it)
       const pos = pivot.clone().add(back); pos.y += 1.2;
       // in and beside a building one can drive into, the camera stays on this side of its walls and under its roof
@@ -1688,6 +1692,9 @@ class Game {
     const OLD = [['#4a5a33', '#2a2a1f', '#6e5b3b'], ['#c4aa7a', '#8c7049', '#e3d3a6'], ['#8b8e91', '#4c5054', '#c6c9cc'], ['#e6eaed', '#9aa0a4', '#5e6367'], ['#3b5a2a', '#1e2918', '#7b8a3c'], ['#b59b66', '#5c6a39', '#3b3427']];
     const oi = OLD.findIndex(c => c.join() === P.cols.join()); if (oi >= 0) { P.cols = [...PAINT_PALETTES[oi][1]]; save(); }
     const apply = () => { save(); this.gTank && this.gTank.applyPaint(CFG.paint); this.drawPaintUI(); this.garagePics(); };
+    // the pick-ups: the makers' stripes, their colours and the rust (livery.js)
+    const LC = this.gTank && liveryCab(this.gTank.M); $('livBox').classList.toggle('hidden', !LC);
+    if (LC) { const now = liveryOf(LC, P), set = (i, v) => { const n = [...now]; n[i] = v; P.liv = { ...P.liv, [LC]: n }; apply(); }; [['livRust', RUSTS, 2], ['livPat', LIVERIES, 0], ['livCol', LIVERY_COLS, 1]].forEach(([id, L, i]) => { $(id).replaceChildren(...L.map(([k, n]) => { const b = document.createElement('button'); b.className = 'chip' + (now[i] === k ? ' on' : ''); b.dataset.v = k; b.textContent = n; b.onclick = () => set(i, k); return b; })); }); $('livCol').classList.toggle('hidden', now[0] === 'none'); }
     $('paintPat').innerHTML = PAINT_PATTERNS.map(([k, n]) => `<button class="chip ${P.pattern === k ? 'on' : ''}" data-p="${k}">${n}</button>`).join('');
     $('paintPat').querySelectorAll('[data-p]').forEach(b => b.onclick = () => { P.pattern = b.dataset.p; apply(); });
     $('paintMore').classList.toggle('hidden', P.pattern === 'none');
@@ -1807,13 +1814,20 @@ class Game {
     c.pan.x -= rx * dx * k; c.pan.z -= rz * dx * k; c.pan.y += dy * k;
     c.pan.x = THREE.MathUtils.clamp(c.pan.x, -6, 6); c.pan.z = THREE.MathUtils.clamp(c.pan.z, -6, 6); c.pan.y = THREE.MathUtils.clamp(c.pan.y, -1.2, 3);
   }
+  // the vehicle on show loads its weapons once (reload-demo.js): in the lobby the camera goes to the breech, in the garage it is turned there once
+  playReload(lobby) {
+    this.audio.resume(); this.audio.click(); if (lobby) this.garageScene(); const t = this.gTank; if (!demoKind(t)) { const e = $('demoNo'); e.classList.remove('hidden'); clearTimeout(this.demoNoT); this.demoNoT = setTimeout(() => e.classList.add('hidden'), 2600); return false; }
+    if (!lobby && this.gCam && !this.wsOpen) { const v = this.demoView(t); this.gCam.yaw = v.yaw; this.gCam.pitch = v.pitch; this.gCam.dist = v.dist; Object.assign(this.gCam.pan, v.pan); } return startDemo(t);
+  }
+  demoView(t) { const g = t.M.gunPivot, z = (t.M.turretPivot.z + (t.M.turretPivot.z - g.z) * 0.3) * 0.92, k = demoKind(t), big = t.bl || t.st; return { yaw: k === 'pod' ? 0.95 : k === 'rails' ? 2.5 : big ? 1.9 : 2.55, pitch: big ? 0.25 : 0.36, dist: big ? 14 : k === 'rails' ? 10 : 6.6, pan: { x: 0, y: Math.min(1.6, g.y * 0.92 - 1.7), z: Math.max(-3.5, Math.min(3.5, z)) } }; }
+  lobbyCam(dt) { const a = { yaw: this.menuT + 0.7, pitch: 0.17, dist: 12.4, pan: { x: 0, y: 0.2, z: 0 } }, t = this.gTank, on = t && t.demo && t.demo.f < 1; this.lobK = Math.min(1, Math.max(0, (this.lobK || 0) + (on ? dt : -dt) * 0.8)); if (on) this.lobV = this.demoView(t); const v = this.lobV, w = this.lobK ** 2 * (3 - 2 * this.lobK); if (!v || !w) return a; const m = (p, q) => p + (q - p) * w; return { yaw: a.yaw + Math.atan2(Math.sin(v.yaw - a.yaw), Math.cos(v.yaw - a.yaw)) * w, pitch: m(a.pitch, v.pitch), dist: m(a.dist, v.dist), pan: { x: 0, y: m(a.pan.y, v.pan.y), z: m(0, v.pan.z) } }; }
   // lobby: the main menu, the camera going slowly round the vehicle
   renderGarage(dt, lobby = false) {
-    if (this.gTank && demoLoad(this.gTank, Math.min(dt, 0.1))) this.gShade = 3;
+    const demo = this.gTank && demoStep(this.gTank, Math.min(dt, 0.1)); if (demo) this.gShade = 3;
     if (lobby) { this.garageScene(); if (this.gStale) { this.gStale = false; this.makeGTank(); this.gTank.applyCamo(CFG.camo); this.bushRebuild(); } this.menuT += dt * 0.08; }
     if (!lobby && this.gPicL && this.gPicL.length && !this.wsOpen && (this.gPicT -= dt) <= 0) { // (building a vehicle takes a phone long: only for a button that is on the screen, while no finger is, and not one right after another)
       const i = performance.now() - this.gBusy < 800 ? -1 : this.gPicL.findIndex(q => seenPic(q[1])); this.gPicT = 0.35; if (i >= 0) { const [v, e] = this.gPicL.splice(i, 1)[0]; try { this.pics.draw(v, e); } catch (x) { console.warn('picture of ' + v.id, x); } } }
-    const c = lobby ? { yaw: this.menuT + 0.7, pitch: 0.17, dist: 12.4, pan: { x: 0, y: 0.2, z: 0 } } : this.gCam, cam = this.camera; this.gTank.turretYaw = (this.gTank.M.yaw0 || 0) + (this.gBushMode || this.wsOpen ? 0 : 1) * Math.sin(performance.now() / 3000) * Math.min(0.4, this.gTank.M.travLim || 9); this.gTank.steerAng = this.wsOpen && this.workshop.steerShow > performance.now() ? Math.sin((this.workshop.steerShow - performance.now()) / 7000 * Math.PI * 4) * 0.6 : 0; /* the steering just set is shown moving */ this.gTank.restGun(); this.gTank.sync();
+    const q = this.lobCam = lobby ? this.lobbyCam(dt) : null, c = lobby ? q : this.gCam, cam = this.camera; this.gTank.turretYaw = (this.gTank.M.yaw0 || 0) + (this.gBushMode || this.wsOpen ? 0 : 1) * Math.sin(performance.now() / 3000) * Math.min(0.4, this.gTank.M.travLim || 9); this.gTank.steerAng = this.wsOpen && this.workshop.steerShow > performance.now() ? Math.sin((this.workshop.steerShow - performance.now()) / 7000 * Math.PI * 4) * 0.6 : 0; /* the steering just set is shown moving */ this.gTank.restGun(); demoLay(this.gTank); this.gTank.sync();
     const tx = c.pan.x, ty = 1.4 + c.pan.y, tz = c.pan.z;
     cam.position.set(tx + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, ty + 0.2 + Math.sin(c.pitch) * c.dist, tz + Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist);
     this.hangar.hold(cam.position, tx, ty, tz); cam.lookAt(tx, ty, tz); cam.fov = lobby ? 50 : 45;

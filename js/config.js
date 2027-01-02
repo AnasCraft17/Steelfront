@@ -36,6 +36,7 @@ const defaults = () => ({
   misCam: true, // guided missiles: steered by hand from behind (misview.js)
   preset: guessPreset(),
   gfx: { ...PRESETS[guessPreset()] },
+  cam: { d: 13, h: 0, x: 0 }, // the battle camera's place (camset.js)
   sens: 1, btnScale: 1, mute: 0, hudV: 0, invert: false, gearMode: 'auto',
   freeAim: true, // out of the sight the gun stays on the last aim point and the camera turns freely (false: the gun follows the camera again at once)
   autoGun: true, // recovery vehicles: with the crane up or a wreck in tow the gunner aims and fires by himself (autogun.js)

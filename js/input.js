@@ -118,9 +118,11 @@ export class Input {
     joy.addEventListener('pointerup', jend); joy.addEventListener('pointercancel', jend); joy.addEventListener('lostpointercapture', jend);
     // aim pad
     const aim = document.getElementById('aim'); const ptrs = new Map();
+    const two = () => { const [a, b] = [...ptrs.values()]; return { d: Math.max(24, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; }; // (two fingers: the camera's place, camset.js)
     aim.addEventListener('pointerdown', e => { aim.setPointerCapture(e.pointerId); ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY }); this.touchUsed = true; });
     aim.addEventListener('pointermove', e => {
       const p = ptrs.get(e.pointerId); if (!p) return;
+      if (ptrs.size > 1) { const a = two(); p.x = e.clientX; p.y = e.clientY; const b = two(), q = this.pinch || (this.pinch = { k: 1, dx: 0, dy: 0 }); q.k *= b.d / a.d; q.dx += b.x - a.x; q.dy += b.y - a.y; return; }
       this.aim.dx += (e.clientX - p.x); this.aim.dy += (e.clientY - p.y); p.x = e.clientX; p.y = e.clientY;
     });
     const aend = e => ptrs.delete(e.pointerId);
@@ -202,5 +204,6 @@ export class Input {
     this.driveOut = { x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) };
   }
   isHeld(a) { return !!(this.held[a] || this.held[a + 'Pad']); }
+  takePinch() { const q = this.pinch; this.pinch = null; return q; }
   takeAim() { const a = { dx: this.aim.dx, dy: this.aim.dy }; this.aim.dx = this.aim.dy = 0; return a; }
 }

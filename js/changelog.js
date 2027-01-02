@@ -3,6 +3,14 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 241, title: "Pickup bersenjata makin realistis, posisi kamera bisa diatur", items: [
+    "Kabin pickup UB-32, DShK, dan ZPU-1 dibuat ulang: atap melengkung, bingkai jendela hitam, spion, dan kaca belakang.",
+    "Bodi pickup kini polos dan berkarat. Di garasi Anda bisa memilih tingkat karat, 8 desain livery samping, dan 6 pasangan warna.",
+    "Semua senjata di pickup kini berputar 360°. Penembak melangkah mengikuti senjatanya, dan kakinya menekuk saat menginjak rumah roda, peti, atau bibir bak.",
+    "Pintu bak belakang Technical ZPU-1 kini terbuka.",
+    "Posisi kamera bisa diatur di pertempuran dengan mencubit layar sebelah kanan memakai dua jari, lalu disimpan. Bisa juga diatur di Pengaturan.",
+    "Animasi isi ulang bisa diputar di lobi, garasi, dan bengkel.",
+  ] },
   { id: 240, title: "Garasi tidak lag lagi", items: [
     "Garasi kini lancar saat mengubah warna, motif, atau kecerahan kamuflase, juga bila Anda punya banyak kendaraan.",
     "Gambar kendaraan di tombol garasi dan tech tree hanya dibuat ulang untuk yang sedang terlihat di layar.",

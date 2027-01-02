@@ -3,9 +3,11 @@
 // drawn by the phone once, one at a time, takes the other's place, and is kept on the phone for the next time.
 import { S as CFG } from './config.js';
 import { CHANGES } from './changelog.js';
+import { liveryOf } from './livery.js';
 import { sanitizeBP, newBlueprint, bpSlot } from './builder.js';
 const DB = 'steelfront-pics', VER = CHANGES[0].id, file = id => `assets/ui/tanks/${id}.webp`;
-const paintKey = () => JSON.stringify([CFG.camo, !CFG.paint || CFG.paint.pattern === 'none' ? (CFG.paint && CFG.paint.lum || 1) === 1 ? 0 : CFG.paint.lum : CFG.paint]);
+const livKey = id => { const q = CFG.paint && CFG.paint.liv && CFG.paint.liv[id]; return q && liveryOf(id, CFG.paint).join() !== liveryOf(id).join() ? q.join() : ''; };
+const paintKey = () => JSON.stringify([CFG.camo, !CFG.paint || CFG.paint.pattern === 'none' ? (CFG.paint && CFG.paint.lum || 1) === 1 ? 0 : CFG.paint.lum : { ...CFG.paint, liv: 0 }]);
 const img = (src, e) => { const o = e.firstElementChild; if (o && o.tagName === 'IMG' && o.getAttribute('src') === src) return; const i = new Image(); i.decoding = 'sync'; i.alt = ''; i.onerror = () => i.remove(); i.src = src; e.replaceChildren(i); };
 
 // is it on the screen now (and inside the list it scrolls in)?
@@ -22,10 +24,10 @@ export class TankPics {
       q.onerror = () => {};
     } catch (e) { /* (no store: drawn again after every start) */ }
   }
-  key(v) { return JSON.stringify(v.bp) + paintKey(); }
+  key(v) { const c = v.bp && v.bp.hull && v.bp.hull.cab; return JSON.stringify(v.bp) + paintKey() + (c ? livKey(c) : ''); }
   // as it comes, in the plain paint: the brought picture is the right one
   stock(v) {
-    if (v.id === 'own' || CFG.camo !== 'desert' || (CFG.paint && (CFG.paint.pattern !== 'none' || (CFG.paint.lum || 1) !== 1))) return false; if (!v.bp || (v.bp !== CFG.bp && v.bp !== CFG[bpSlot(v.id)])) return true;
+    const c = v.bp && v.bp.hull && v.bp.hull.cab || v.id; if (livKey(c)) return false; if (v.id === 'own' || CFG.camo !== 'desert' || (CFG.paint && (CFG.paint.pattern !== 'none' || (CFG.paint.lum || 1) !== 1))) return false; if (!v.bp || (v.bp !== CFG.bp && v.bp !== CFG[bpSlot(v.id)])) return true;
     return JSON.stringify(sanitizeBP(v.bp)) === JSON.stringify(sanitizeBP(newBlueprint(v.id)));
   }
   // the best picture there is, into e; true: it is the right one

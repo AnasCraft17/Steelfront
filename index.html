@@ -190,7 +190,9 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 #scrMain h2 img{width:46px;height:46px;border-radius:11px;box-shadow:0 4px 14px #0008}
 #scrMain .tagline{margin:0;align-items:center}
 #scrMain .tagline b{font-size:17px}
-#scrMain .corner{position:absolute;top:max(16px,env(safe-area-inset-top))}#scrMain #btnGiftPop{top:calc(max(16px,env(safe-area-inset-top)) + 52px)}
+#scrMain .corner{position:absolute;top:max(16px,env(safe-area-inset-top))}#scrMain #btnGiftPop{top:calc(max(16px,env(safe-area-inset-top)) + 52px)}#scrMain #btnLobDemo{top:calc(max(16px,env(safe-area-inset-top)) + 104px)}
+#demoNo{position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:30;padding:10px 16px;border-radius:10px;background:rgba(10,14,12,.88);color:#f8dda4;font:600 16px "Barlow Condensed",sans-serif;pointer-events:none}#demoNo.hidden{display:none}
+#camBar{position:fixed;left:50%;top:max(64px,calc(env(safe-area-inset-top) + 56px));transform:translateX(-50%);z-index:17;display:none;gap:8px;align-items:center;padding:6px 10px;border-radius:12px;background:rgba(10,14,12,.78);font:600 16px "Barlow Condensed",sans-serif;color:var(--ink);white-space:nowrap}#camBar.on{display:flex}
 #scrMain .menu{margin-top:auto;display:grid;grid-template-columns:repeat(7,1fr);gap:8px;width:min(960px,100%)}
 #scrMain .mbtn{justify-content:center;text-align:center;min-height:52px;padding:8px 6px}
 @media (max-width:620px){#scrMain .menu{grid-template-columns:repeat(2,1fr)}#scrMain h2{margin-top:108px}}
@@ -198,6 +200,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 <div id="scrMain" class="screen hidden">
   <button class="chip corner" id="btnChanges" style="left:max(16px,env(safe-area-inset-left))">Catatan update</button>
   <button class="chip corner" id="btnGiftPop" style="left:max(16px,env(safe-area-inset-left))">🎁 <span>Kode redeem</span></button>
+  <button class="chip corner" id="btnLobDemo" style="left:max(16px,env(safe-area-inset-left))">Putar animasi isi ulang</button>
   <label class="chip corner" style="right:max(16px,env(safe-area-inset-right));display:inline-flex;align-items:center;gap:6px;padding-top:0;padding-bottom:0">🌐 <select id="mainLang" aria-label="Bahasa / Language / Язык" style="background:#141c17;color:inherit;border:0;font:inherit;min-height:32px"></select></label>
   <h2><img src="assets/ui/logo_icon.webp" alt="">STEEL FRONT</h2>
   <p class="sub tagline"><b>RANCANG. TEMBUS. TAKLUKKAN.</b></p>
@@ -216,6 +219,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
   </div>
 </div>
 
+<div id="demoNo" class="hidden" role="status">Kendaraan ini tidak punya animasi isi ulang</div>
 <div id="scrPlay" class="screen hidden">
   <button class="back" data-go="scrMain">← Kembali</button>
   <h2>Pilih mode</h2>
@@ -358,6 +362,11 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
       <div class="row"><label for="selInfo">Info kondisi tank</label><select id="selInfo"><option value="mini">Ringkas</option><option value="full">Lengkap</option></select></div>
       <div class="row"><label for="chkInvert">Balik sumbu vertikal</label><input type="checkbox" id="chkInvert" style="width:24px;height:24px"></div>
       <div class="row"><label for="chkFree">Kamera bebas setelah keluar dari bidikan</label><input type="checkbox" id="chkFree" style="width:24px;height:24px"></div>
+      <div class="row"><label for="setCamD">Jarak kamera <b id="setCamDV"></b></label><input type="range" id="setCamD"></div>
+      <div class="row"><label for="setCamH">Tinggi kamera <b id="setCamHV"></b></label><input type="range" id="setCamH"></div>
+      <div class="row"><label for="setCamX">Geser kamera ke samping <b id="setCamXV"></b></label><input type="range" id="setCamX"></div>
+      <p class="note">Di pertempuran: cubit layar sebelah kanan dengan dua jari untuk mendekat atau menjauh, geser dua jari bersamaan untuk menaikkan atau menggeser kamera, lalu tekan “Simpan posisi kamera”.</p>
+      <div class="chips"><button class="chip" id="camReset">Posisi kamera awal</button></div>
       <div class="row"><label for="selGear">Transmisi</label><select id="selGear"><option value="auto">Otomatis</option><option value="manual">Manual</option></select></div>
       <button class="mbtn" id="btnLayout" style="margin-top:10px;width:100%">HUD Kustom (posisi, ukuran, opasitas)</button>
       <h3 style="margin-top:14px">Gamepad</h3>
@@ -457,15 +466,20 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 @media (max-width:640px){#garagePanel,#wsPanel{top:auto;height:50vh;width:auto;left:12px}#garageTop{max-width:calc(100% - 28px)}#wsInsp{bottom:calc(50vh + 72px)}#wsTabs{top:auto;bottom:calc(50vh + 18px);left:12px;right:12px;flex-direction:row;justify-content:space-between;overflow:auto hidden}#wsTabs .gi{flex:1 1 30px;min-width:28px;height:40px}#garageUI.ws #modLegend{bottom:calc(50vh + 124px);max-width:none}}
 </style>
 <div id="garageUI" class="hidden">
-  <div id="garageTop"><button class="back" id="garageBack">← Menu</button><button class="back hidden" id="wsBack">← Garasi</button><b id="garageTitle">GARASI · M1 ABRAMS</b><button class="back" id="wsBtn">🔧 Bengkel tank</button>
+  <div id="garageTop"><button class="back" id="garageBack">← Menu</button><button class="back hidden" id="wsBack">← Garasi</button><b id="garageTitle">GARASI · M1 ABRAMS</b><button class="back hidden" id="wsDemo">Putar animasi isi ulang</button><button class="back" id="wsBtn">🔧 Bengkel tank</button>
     <div id="gCamCtl"><button class="gi hidden" id="wsUndo" aria-label="Undo" title="Batalkan perubahan terakhir (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6L4 11l5 5M4 11h10a5 5 0 0 1 0 10h-3"/></svg></button><button class="gi hidden" id="wsRedo" aria-label="Redo" title="Ulangi perubahan yang dibatalkan (Ctrl+Y)" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l5 5-5 5M20 11H10a5 5 0 0 0 0 10h3"/></svg></button><button class="gi" id="gPanBtn" aria-label="Geser" title="Geser kamera dengan satu jari (dua jari juga bisa)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></svg></button><button class="gi" id="gCtrBtn" aria-label="Pusat" title="Kembalikan kamera"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M12 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4"/></svg></button></div></div>
   <div id="wsInsp" class="hidden"></div>
   <div id="garagePanel">
     <div class="chips hidden" id="modelChips"></div>
     <h3>Inspeksi</h3>
     <div class="chips" id="inspChips"></div>
+    <div class="chips" style="margin-top:6px"><button class="chip" id="gDemo">Putar animasi isi ulang</button></div>
     <h3>Warna dasar</h3>
     <div class="chips" id="camoChips"></div>
+    <div id="livBox" class="hidden">
+      <h3>Karat</h3><div class="chips" id="livRust"></div>
+      <h3>Livery samping</h3><div class="chips" id="livPat"></div><div class="chips" id="livCol" style="margin-top:6px"></div>
+    </div>
     <h3>Cat kamuflase</h3>
     <div class="chips" id="paintPat"></div>
     <div id="paintMore" class="hidden">

@@ -69,7 +69,7 @@ export class Workshop {
     this.g.setInspect('normal'); this.g.makeGTank(); this.g.bushRebuild(); this.g.drawGarage();
   }
   // what belongs to the workshop around the panel: its way back and the switch for how the tank is shown
-  frame(on) { $('garageUI').classList.toggle('ws', on); for (const id of ['wsBack', 'wsInsp']) $(id).classList.toggle('hidden', !on); $('garageBack').classList.toggle('hidden', on); this.models(false); }
+  frame(on) { $('garageUI').classList.toggle('ws', on); for (const id of ['wsBack', 'wsInsp', 'wsDemo']) $(id).classList.toggle('hidden', !on); $('garageBack').classList.toggle('hidden', on); this.models(false); }
   models(on) { $('wsPanel').classList.toggle('pick', on); setIcon($('wsModel'), on ? 'done' : 'swap', on ? 'Selesai' : 'Ganti model'); $('wsModel').classList.toggle('on', on); $('wsPanel').scrollTop = 0; }
   // the blueprint changed: rebuild the display vehicle (debounced while a slider is dragged)
   changed(full) {

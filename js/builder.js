@@ -2563,7 +2563,7 @@ export function buildVehicle(bp0, opts = {}) {
     steering: steerGeo, casing, port, portHull: casemate, hbr: casing && open && !bare ? { cal, drum: drum ? drumDims(cal) : null, rack: rackAt, bz: f88 ? f88.bz : flak ? FLAK_BZ : 0, karl } : casing && shelf ? { cal, shelf: true, bz: loadAt.rear + 0.3 } : null, laying, loadAt, helpers, hullTurn: strv || karl,
     wb: (() => { const st = stations.filter(q => q.road); const steer = st.filter(q => q.fr), fixed = st.filter(q => !q.fr); if (!steer.length || !fixed.length) return 0; const zf = steer.reduce((a, q) => a + q.z, 0) / steer.length, zr = fixed.reduce((a, q) => a + q.z, 0) / fixed.length; return Math.max(1, zf - zr) * K; })(),
     extNames: drive === 'wheel' ? { trackL: 'Roda kiri', trackR: 'Roda kanan', ...(rkt ? { barrel: 'Rel roket', optics: 'Panorama bidik' } : {}) } : null,
-    numbered: !!(pk && pk.numbered), numCol: pk && pk.numCol || null, rollers: rollerZ.map(q => q.map(v => v * K)), slack: drive === 'half' ? 0.005 : g.era === 'ww2' ? 0.01 : 0.007, // spare length of the tracks
+    numbered: !!(pk && pk.numbered), numCol: pk && pk.numCol || null, footing: pkOwn && pk.footing || null, skin0: pkOwn && pk.look ? (() => { const C = packPlace(h.cab, h, trackX + tw / 2), a = C(0, 0, 0), b = C(1, 1, 1); return { id: h.cab, kx: b[0] - a[0], ky: b[1] - a[1], dy: a[1], kz: b[2] - a[2] }; })() : null, rollers: rollerZ.map(q => q.map(v => v * K)), slack: drive === 'half' ? 0.005 : g.era === 'ww2' ? 0.01 : 0.007, // spare length of the tracks
     beltFade: strv ? [0.72 * K, 1.12 * K] : [trackT * K + 0.1, Math.min(0.53, (trackT + wheelR * 1.6) * K)],
     design: { stats, d, bp, shape, mv, exh: exhTop, box: boxInfo, wells },
   };

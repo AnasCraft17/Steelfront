@@ -32,6 +32,7 @@ import { CrewView, crewBoxes } from './crew.js';
 import { setupHatch, cutLid } from './hatch.js';
 import { setupRams, setupSpadeRams, stepRams, stepSpadeRams } from './rams.js';
 import { putNumber } from './number.js';
+import { putLivery, rustU } from './livery.js';
 import { setupCab } from './cabin.js';
 
 export const WATER_LIMIT = 20;         // seconds a tank can stay in deep water (> 1.2 m) before it floods and sinks (crew lost)
@@ -831,7 +832,7 @@ if (uTyre.z > 0.0) { vec2 q = position.yz - uWheel.xy; float rho = length(q), ri
     transformed.yz = uWheel.xy + q / rho * (rim + (rho - rim) * (1.0 - sq));
     transformed.x += (position.x - uWheel.w) * 0.75 * soft * sin(3.14159 * h) + uTyre.w * smoothstep(0.0, 0.12, soft) * h; } }`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-varying vec3 vCamoP; ${LUX_PARS}${CAUSTICS}float gRough = 0.0, gH = 0.0; uniform float uCamoMode, uCamoScale, uGrime, uPart; uniform vec4 uWheel, uBush[24]; uniform int uBushN; uniform vec3 uCamoA, uCamoB, uCamoC;
+varying vec3 vCamoP; ${LUX_PARS}${CAUSTICS}float gRough = 0.0, gH = 0.0; uniform float uCamoMode, uCamoScale, uGrime, uPart; uniform vec4 uWheel, uBush[24]; uniform int uBushN; uniform vec3 uCamoA, uCamoB, uCamoC, uRustC[6]; uniform float uRust; uniform vec4 uRustZ, uRustW; float gRust = 0.0;
 float cH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 float cN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(cH(i), cH(i + vec3(1,0,0)), f.x), mix(cH(i + vec3(0,1,0)), cH(i + vec3(1,1,0)), f.x), f.y),
@@ -856,6 +857,16 @@ if (uCamoMode > 0.5) { float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.11
   if (uGrime > 0.5) { float mx = max(max(vColor.r, vColor.g), vColor.b) + 1e-4; vec3 h = vColor.rgb / mx; cover *= 1.0 - max(max(smoothstep(0.03, 0.12, h.b - h.r), smoothstep(0.02, 0.06, h.g - h.r)), max(smoothstep(0.69, 0.62, h.g), max(smoothstep(0.35, 0.45, mx) * smoothstep(0.7, 0.8, h.b), smoothstep(0.88, 0.92, h.g) * smoothstep(0.7, 0.62, h.b)))); }
 #endif
   vec3 painted = pc * detail * mott * fade; diffuseColor.rgb = mix(diffuseColor.rgb, painted, cover); }
+// an old body rusts through its paint (livery.js): from the sills and the wheel arches upwards, under the edge of the bed, in blisters on the flat tops, with brown
+// water marks running down. Only the paint itself (uRustC: the body's colour and its stripes'), not glass, lamps and rubber
+#ifdef USE_COLOR
+if (uRust > 0.0 && uWheel.z <= 0.0) { float own = 0.0, vl = length(vColor.rgb) + 1e-4; for (int i = 0; i < 6; i++) { float l = length(uRustC[i]) + 1e-4; own = max(own, step(0.985, dot(vColor.rgb, uRustC[i]) / (vl * l)) * step(0.55, vl / l) * step(vl / l, 1.7)); }
+  if (own > 0.0) { vec3 p = vCamoP * 0.92, q = p + uRustZ.w; float n = cF(q * vec3(2.6, 3.4, 2.6)), f = cN(q * 17.0), ff = cN(q * 52.0), low = 1.0 - smoothstep(0.0, 0.34, p.y - uRustZ.x), h = min(length(p.zy - uRustW.xz), length(p.zy - uRustW.yz)) - uRustW.w, arch = (1.0 - smoothstep(0.0, 0.17, abs(h))) * step(p.y, uRustZ.y), top = smoothstep(uRustZ.y - 0.03, uRustZ.y + 0.05, p.y), rim = 1.0 - smoothstep(0.0, 0.11, abs(p.y - uRustZ.z));
+    float k = n + (f - 0.5) * 0.3 + (ff - 0.5) * 0.14 + 0.3 * low + 0.24 * arch + 0.1 * rim + 0.02 * top, lim = 1.03 - 0.33 * uRust, r = smoothstep(lim, lim + 0.05, k), bub = smoothstep(lim - 0.09, lim + 0.01, k);
+    float run = smoothstep(0.56, 0.86, cN(vec3(q.x * 3.0, q.y * 0.9, q.z * 21.0) + 5.0)) * smoothstep(0.34, 0.62, cF(vec3(q.x, q.y * 0.5 + 3.0, q.z) * 2.2)) * (1.0 - top) * uRust;
+    vec3 rc = mix(vec3(0.085, 0.03, 0.014), vec3(0.3, 0.092, 0.022), smoothstep(0.25, 0.75, f * 0.6 + ff * 0.4)); rc = mix(rc, vec3(0.42, 0.155, 0.04), smoothstep(0.62, 0.85, ff) * 0.5); rc *= 0.55 + 0.45 * n;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.78, 0.5, 0.3), run * 0.62); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.44, 0.26) + vec3(0.02, 0.006, 0.0), bub * 0.8); diffuseColor.rgb = mix(diffuseColor.rgb, rc, r * 0.96); gRust = max(r, bub * 0.4); } }
+#endif
 // untextured model ('b'): weathering in model space: blotchy wear, fine speckle, dust rising from the ground
 // a wheel turns, so its dirt depends only on the distance from the axle: the same all the way round
 if (uGrime > 0.5) { bool whl = uWheel.z > 0.0; float wr = whl ? length(vCamoP.yz - uWheel.xy) : 0.0; vec3 gp = whl ? vec3(vCamoP.x, wr, 0.0) : vCamoP; float gn = cF(gp * 2.6), gm = cN(gp * 13.0);
@@ -864,6 +875,7 @@ if (uGrime > 0.5) { bool whl = uWheel.z > 0.0; float wr = whl ? length(vCamoP.yz
   if (whl) dust *= mix(0.4, 1.0, smoothstep(0.02, 0.09, dot(diffuseColor.rgb, vec3(0.333)))); // (rubber stays dark)
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.30, 0.22), dust * 0.4); gRough = dust * 0.25 + (gm - 0.5) * 0.08 + (0.5 - gn) * 0.12;
   if (uLux > 0.0 && length(vViewPosition) < 22.0) gH = (cN(gp * 46.0) * 0.6 + cN(gp * 110.0) * 0.4) * 0.0008 * (1.0 - smoothstep(10.0, 22.0, length(vViewPosition))); } // cast / anti-slip texture of the armour
+gRough += gRust * 0.35;
 // camouflage bushes (uBush: place, size; negative = on the turret): the plate under them lies in their shade and carries fallen
 // leaves and dirt, so the branches look laid on the tank and not hung in front of it
 if (uBushN > 0 && uWheel.z <= 0.0) { vec3 fn = normalize(cross(dFdx(vCamoP), dFdy(vCamoP))); float sd = 0.0, near = 0.0, bn = cN(vCamoP * 5.0) - 0.5;
@@ -918,7 +930,7 @@ export class Tank {
     this.mats = [];
     this.model = model; this.M = model.prof || PROF_A; this.modelId = this.M.id;
     this.camo = opts.camo || 'desert';
-    this.camoU = { uBush: { value: Array.from({ length: 24 }, () => new THREE.Vector4(0, 0, 0, 1)) }, uBushN: { value: 0 }, uGrime: { value: this.M.id === 'b' || this.M.grime ? 1 : 0 }, uCamoMode: { value: 0 }, uCamoScale: { value: 1 }, uCamoA: { value: new THREE.Color() }, uCamoB: { value: new THREE.Color() }, uCamoC: { value: new THREE.Color() } };
+    this.camoU = { ...rustU(), uBush: { value: Array.from({ length: 24 }, () => new THREE.Vector4(0, 0, 0, 1)) }, uBushN: { value: 0 }, uGrime: { value: this.M.id === 'b' || this.M.grime ? 1 : 0 }, uCamoMode: { value: 0 }, uCamoScale: { value: 1 }, uCamoA: { value: new THREE.Color() }, uCamoB: { value: new THREE.Color() }, uCamoC: { value: new THREE.Color() } };
     this.paint = opts.paint || null;
     const mk = this._mk = (key, parent) => {
       const P = model.parts[key]; if (!P) return null;
@@ -1043,7 +1055,7 @@ export class Tank {
   }
   // camouflage paint pattern (overrides the plain colour tint while a pattern is chosen)
   applyPaint(p) {
-    this.paint = p; for (const m of this.numbers || []) m.visible = !(p && p.num === 0); const U = this.camoU, on = p && PATTERN_ID[p.pattern], lum = paintLum(p), q = this.camoTint;
+    this.paint = p; for (const m of this.numbers || []) m.visible = !(p && p.num === 0); putLivery(this); const U = this.camoU, on = p && PATTERN_ID[p.pattern], lum = paintLum(p), q = this.camoTint;
     U.uCamoMode.value = on || 0; U.uCamoScale.value = (p && p.scale) || 1;
     // (Color.set already gives linear colours: converted once more they came out almost black)
     if (on) [U.uCamoA, U.uCamoB, U.uCamoC].forEach((u, i) => u.value.set(p.cols[i]).multiplyScalar(0.84 * lum));

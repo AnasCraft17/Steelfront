@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { stepCab } from './cabin.js';
 import { stepControls, driverLimbs } from './controls.js';
 import { stepFeet } from './feet.js';
+import { bodyIn, standOn } from './footing.js';
 import { MEN, manAt, manReal, menOut } from './emplace.js';
 import { limbs } from './crewout.js';
 import { GRIP, IN } from './grip.js';
@@ -268,9 +269,20 @@ export class CrewView {
     } else if (q.pose === 'driver') { // steering levers: he pulls the one on the inside of the turn
       c.turn = mv(c.turn, clamp(s.yv * 2.2, -1, 1), 3); const a = c.turn, l = u => { const e = ease(u); return [0.17, 1.10 - 0.04 * e, 0.43 - 0.17 * e]; }; P = { ...P, hL: l(a), hR: l(-a), dL: [-0.1, 0.5, 0.8], dR: [-0.1, 0.5, 0.8], gL: GRIP.rod, gR: GRIP.rod, tw: 6 * a, neck: [P.neck[0] + 10 * jolt, 0, 0] };
     } else if (q.oi !== undefined) [P, by] = this.outside(c, s, h); else if (q.pose === 'loader') { [P, by] = this.loading(c, s, h); } else if (jolt > 0.02) P = { ...P, lean: P.lean + 10 * jolt, neck: [14 * jolt, 0, 0] };
-    if (!s.far && q.pose !== 'loader') P = this.legs(c, P, s, h, by, cf);
+    if (T.M.footing && q.pose === 'mg' && T.M.turretPivot) P = this.onBed(c, P, s, h, by, cf); else if (!s.far && q.pose !== 'loader') P = this.legs(c, P, s, h, by, cf);
     const lim = LOOKS[q.pose], busy = c.busy || 0; if (foe) yaw = clamp(wrap(brg - by) / D2R, -lim, lim); else if (q.pose === 'driver') yaw *= 0.4; if (q.pose === 'gunner' || q.pose === 'loader') { yaw *= 1 - 0.85 * busy; pit *= 1 - busy; } if (q.pose === 'commander' && c.bino > 0.5) yaw *= 0.6;
     if (first) { c.yaw = yaw; c.pit = pit; } c.yaw = mv(c.yaw, yaw, 150); c.pit = mv(c.pit, pit, 90); c.P = P; m.rotation.y = q.yaw + by; o.set(P, [c.yaw, c.pit]);
+  }
+  // on the bed of a pick-up, going round with his gun: his feet stay on the bed and step after it, up onto what stands in the way or the rim; where the cab is close
+  // behind him he comes nearer to the gun, his hands still on its grips
+  onBed(c, P, s, h, by, cf) {
+    const T = this.t, { q } = c, tp = T.M.turretPivot, t = T.turretYaw || 0, sn = Math.sin(t), cs = Math.cos(t), p = c.pd && c.at ? c.at : V(...q.p).divideScalar(K), px = tp.x / K, pz = tp.z / K, hull = (x, z) => V(px + (x - px) * cs + (z - pz) * sn, p.y, pz - (x - px) * sn + (z - pz) * cs), ya = q.yaw + by;
+    const want = c.pd ? 0 : bodyIn(T.M.footing, d => hull(p.x + Math.sin(ya) * d, p.z + Math.cos(ya) * d)); c.near = c.near === undefined ? want : c.near + clamp(want - c.near, -0.5 * h, 0.5 * h);
+    const a = V(p.x + Math.sin(ya) * c.near, p.y, p.z + Math.cos(ya) * c.near), at = hull(a.x, a.z), yaw = ya + t; if (!c.pd) c.m.position.set(a.x * K, q.p[1], a.z * K); c.bed = { at, yaw };
+    if (c.near > 0 && !c.pd) P = { ...P, hL: [P.hL[0], P.hL[1], P.hL[2] - c.near / q.s], hR: [P.hR[0], P.hR[1], P.hR[2] - c.near / q.s], lean: P.lean - 20 * c.near };
+    if (s.far) return P; const st = { ...(c.pd && c.st || { w: 0.07, f: 0.12, hz: 0, dy: 0 }) }; st.place = standOn(T.M.footing, at, c); const F = stepFeet(c, h, at, yaw, q.s, st), up = F.feet.map(f => f.p.y - at.y - 0.0962 * q.s), low = Math.max(0, Math.min(...up)), hi = Math.max(...up); if (st.walk) P = gait(P, F, c, h);
+    const mid = F.L0; void mid; c.up = (c.up || 0) + clamp(Math.min(0.1, low * 0.4) - (c.up || 0), -0.5 * h, 0.5 * h); const w = v => this.toMan(c, v, at.x, at.y, at.z, yaw), fx = F.feet.map(f => w(f.p)), cx = (fx[0].x + fx[1].x) / 2, cz = (fx[0].z + fx[1].z) / 2;
+    return { ...P, feet: F.feet.map((f, i) => { const lift = clamp((up[i] - Math.max(0, low)) / 0.3, 0, 1), k = f.k.applyAxisAngle(Y, -yaw); k.x += (i ? -1 : 1) * 0.55 * lift; return { p: fx[i], t: f.t.applyAxisAngle(Y, -yaw), k }; }), hx: F.hx + clamp(cx * 0.5, -0.06, 0.06) + (st.hx || 0), hz: st.hz + clamp(cz * 0.45, -0.07, 0.07), dy: P.dy + st.dy - 0.05 * s.jolt - F.dip - 0.05 * clamp((hi - low) / 0.3, 0, 1) };
   }
   // his legs. On his feet he steps wherever he goes or turns, never slides; seated, his feet shift now and then and brace when the gun fires
   legs(c, P, s, h, by, cf) {
