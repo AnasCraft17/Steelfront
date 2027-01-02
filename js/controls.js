@@ -42,6 +42,7 @@ export function stepControls(t, h, d, show) {
   const P = G.parts, lg = ease((s - 0.24) / 0.3), was = G.lv || (G.lv = { x: 0, z: 0, x0: 0, z0: 0 }); if (s <= h) { was.x0 = was.x; was.z0 = was.z; } was.x = was.x0 + (G.gx - was.x0) * lg; was.z = was.z0 + (G.gz - was.z0) * lg;
   // the wheel, and the hands along its rim: a hand taken too far lets go and holds it again further back, one at a time
   const a0 = G.a; G.a = go(G.a, clamp((t.steerAng || 0) * TURN, -3.6, 3.6), 5.5); const da = G.a - a0;
+  if (s > 0.22 && s < 0.6 && G.hand[1].u >= 1) G.hand[1].phi = clamp(G.hand[1].phi, HOME[1] - REACH * 0.55, HOME[1] + REACH * 0.55); // (his right hand is on the lever: it will come back to a near place on the rim)
   G.hand.forEach((q, i) => { const o = G.hand[1 - i]; q.phi += q.u < 1 ? 0 : da; if (q.u >= 1 && o.u >= 1 && !(i && s < 0.8) && (Math.abs(q.phi - HOME[i]) > REACH || Math.abs(da) < 1e-4 && Math.abs(q.phi - HOME[i]) > 0.35 && Math.abs(G.a) < 0.2)) { q.u = 0; q.from = q.phi; q.to = HOME[i] - Math.sign(da) * REACH * 0.55; }
     if (q.u < 1) { q.u = Math.min(1, q.u + h / 0.24); q.phi = q.from + (q.to - q.from) * ease(q.u); } });
   if (P.ctlWheel) { P.ctlWheel.rotation.set(G.C.tilt, 0, 0); P.ctlWheel.rotateZ(G.a); P.ctlGear.rotation.set(was.z, 0, -was.x); G.ped.forEach((u, i) => { P['ctlP' + i].rotation.x = -u * 0.3; }); }
