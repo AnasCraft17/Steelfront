@@ -3,6 +3,15 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 242, title: "Mode PvP dan PvE khusus kendaraan ringan", items: [
+    "Mode baru PvP kendaraan ringan: 10 vs 10 khusus pickup bersenjata, half-track, mobil lapis baja, dan kendaraan bersenapan mesin. Kursi kosong diisi AI.",
+    "Mode baru PvE kendaraan ringan: hadapi gelombang musuh yang juga memakai kendaraan ringan.",
+    "Kedua mode bisa dimainkan sendiri lewat Pilih mode, atau bersama teman lewat Multiplayer.",
+    "Belum punya kendaraan ringan? Anda dipinjami satu selama pertempuran. Kendaraan pilihan di garasi kembali setelah selesai.",
+    "AI kini menembakkan senapan mesin dan meriam otomatis secara beruntun, di semua mode.",
+    "Antena di semua kendaraan kini lentur dan tidak lagi menghalangi meriam. Pada Low dan Very Low, meriam menembusnya agar tetap ringan.",
+    "Sd.Kfz. 232 dan Sd.Kfz. 250/3 kini bisa menembak ke segala arah, tidak lagi terhalang antenanya.",
+  ] },
   { id: 241, title: "Pickup bersenjata makin realistis, posisi kamera bisa diatur", items: [
     "Kabin pickup UB-32, DShK, dan ZPU-1 dibuat ulang: atap melengkung, bingkai jendela hitam, spion, dan kaca belakang.",
     "Bodi pickup kini polos dan berkarat. Di garasi Anda bisa memilih tingkat karat, 8 desain livery samping, dan 6 pasangan warna.",

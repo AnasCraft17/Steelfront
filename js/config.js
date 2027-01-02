@@ -2,11 +2,11 @@
 const KEY = 'steelfront.v1';
 
 export const PRESETS = {
-  'Very Low': { pixel: 0.6, shadows: 0, view: 450, particles: 0.3, debris: 40, texture: 0, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0, bdebris: 0, lux: 0, tracks: 1, cabin: 0, flames: 0, wheels: 0 },
-  'Low':      { pixel: 0.75, shadows: 0, view: 650, particles: 0.5, debris: 80, texture: 1, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0, bdebris: 1, lux: 0, tracks: 1, cabin: 0, flames: 0, wheels: 0 },
-  'Medium':   { pixel: 1.0, shadows: 1, view: 850, particles: 0.75, debris: 150, texture: 1, reflection: 1, terrainStep: 1, aa: 0, fps: 60, grass: 1, post: 1, bdebris: 2, lux: 1, tracks: 2, cabin: 1, flames: 1, wheels: 0 },
-  'High':     { pixel: 1.25, shadows: 2, view: 1100, particles: 1, debris: 250, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 60, grass: 2, post: 2, bdebris: 2, lux: 2, tracks: 2, cabin: 1, flames: 1, wheels: 0 },
-  'Ultra':    { pixel: 1.6, shadows: 3, view: 1400, particles: 1.4, debris: 400, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 0, grass: 2, post: 3, bdebris: 2, lux: 3, tracks: 2, cabin: 1, flames: 1, wheels: 0 },
+  'Very Low': { pixel: 0.6, shadows: 0, view: 450, particles: 0.3, debris: 40, texture: 0, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0, bdebris: 0, lux: 0, tracks: 1, cabin: 0, aerial: 0, flames: 0, wheels: 0 },
+  'Low':      { pixel: 0.75, shadows: 0, view: 650, particles: 0.5, debris: 80, texture: 1, reflection: 0, terrainStep: 2, aa: 0, fps: 30, grass: 0, post: 0, bdebris: 1, lux: 0, tracks: 1, cabin: 0, aerial: 0, flames: 0, wheels: 0 },
+  'Medium':   { pixel: 1.0, shadows: 1, view: 850, particles: 0.75, debris: 150, texture: 1, reflection: 1, terrainStep: 1, aa: 0, fps: 60, grass: 1, post: 1, bdebris: 2, lux: 1, tracks: 2, cabin: 1, aerial: 1, flames: 1, wheels: 0 },
+  'High':     { pixel: 1.25, shadows: 2, view: 1100, particles: 1, debris: 250, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 60, grass: 2, post: 2, bdebris: 2, lux: 2, tracks: 2, cabin: 1, aerial: 1, flames: 1, wheels: 0 },
+  'Ultra':    { pixel: 1.6, shadows: 3, view: 1400, particles: 1.4, debris: 400, texture: 2, reflection: 2, terrainStep: 1, aa: 1, fps: 0, grass: 2, post: 3, bdebris: 2, lux: 3, tracks: 2, cabin: 1, aerial: 1, flames: 1, wheels: 0 },
 };
 
 export const GFX_FIELDS = [
@@ -24,6 +24,7 @@ export const GFX_FIELDS = [
   { k: 'bdebris', label: 'Partikel bangunan (puing & debu)', opts: [[0, 'Mati'], [1, 'Sedikit'], [2, 'Penuh']] },
   { k: 'tracks', label: 'Jejak roda (bekas track)', opts: [[0, 'Mati'], [1, 'Pendek'], [2, 'Normal']] },
   { k: 'wheels', label: 'Roda kendaraan lain', opts: [[0, 'Sederhana (ringan)'], [1, 'Detail penuh']] },
+  { k: 'aerial', label: 'Antena kendaraan', opts: [[0, 'Tembus (ringan)'], [1, 'Lentur']] },
   { k: 'cabin', label: 'Kaca kendaraan', opts: [[0, 'Bolong (ringan)'], [1, 'Transparan']] },
   { k: 'debris', label: 'Kualitas kehancuran (puing)', opts: [[40, '40'], [80, '80'], [150, '150'], [250, '250'], [400, '400']] },
   { k: 'terrainStep', label: 'Detail medan (muat ulang)', opts: [[2, 'Rendah'], [1, 'Tinggi']] },
@@ -54,6 +55,8 @@ const defaults = () => ({
   bushesB: [], // bush camouflage placed on model 'b'
   tech: null, // the tech tree: { own: [vehicle ids] } (tech.js)
   bp: null, // workshop blueprint (sandbox tank builder, builder.js); null = the default preset
+  lightWas: null, // the garage's vehicle while such a battle runs
+  light: null, // the vehicle used last in the battles for light vehicles (lightmode.js)
   useBp: false, // drive the workshop vehicle (in every mode) instead of the garage's M1
   bushesC: [], // bush camouflage placed on the workshop vehicle
   bushes: [], // bush camouflage: { p: 'hull'|'turret', x, y, z (model coords), nx, ny, nz (surface normal), s (size), r (turn), v (variant) }
@@ -85,6 +88,7 @@ try {
       else S[k] = o[k];
     }
     if (o.gfx && o.gfx.flames === undefined) { const P = PRESETS[S.preset]; S.gfx.flames = P ? P.flames : S.gfx.particles > 0.5 ? 1 : 0; }
+    if (o.gfx && o.gfx.aerial === undefined) { const P = PRESETS[S.preset]; S.gfx.aerial = P ? P.aerial : S.gfx.shadows ? 1 : 0; }
     if (o.gfx && o.gfx.cabin === undefined) { const P = PRESETS[S.preset]; S.gfx.cabin = P ? P.cabin : S.gfx.shadows ? 1 : 0; }
     // settings saved before the light effects existed: take the preset's values for them
     if (o.gfx && o.gfx.lux === undefined) { const P = PRESETS[S.preset]; S.gfx.lux = P ? P.lux : S.gfx.post >= 3 ? 3 : S.gfx.post >= 2 ? 2 : S.gfx.shadows ? 1 : 0; if (P) S.gfx.reflection = P.reflection; }

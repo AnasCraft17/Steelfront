@@ -28,7 +28,7 @@ export class AI {
   }
   update(dt) {
     const t = this.t, g = this.g; if (!t.alive) { t.input.throttle = 0; t.input.steer = 0; return; }
-    const inp = t.input; this.clk = (this.clk || 0) + dt;
+    const inp = t.input; if (t.M.mgun) inp.mg = false; this.clk = (this.clk || 0) + dt;
     this.thinkT -= dt;
     if (this.thinkT <= 0) {
       this.thinkT = 0.4 + Math.random() * 0.2;
@@ -73,7 +73,7 @@ export class AI {
       if (!this.searchPt || this.searchT-- <= 0) { this.searchT = 600; const a = Math.random() * 6.28, r = 150 + Math.random() * 200; this.searchPt = new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r); }
       if (g.b10) this.keepGoing(dt);
       let goal = this.los ? null : this.detourT > 0 ? this.detour : (this.lastSeen || (this.hiddenBy ? tgt.pos.clone().add(this.searchPt) : tgt.pos));
-      if (this.los && dist > (OPEN ? 1900 : 1100)) goal = tgt.pos;
+      if (this.los && dist > (t.M.mgun ? 650 : OPEN ? 1900 : 1100)) goal = tgt.pos;
       if (this.help && ((this.help.left -= dt) <= 0 || !this.help.t.alive)) this.help = null; if (this.help && !this.los && this.help.t.pos.distanceTo(t.pos) > 45) goal = this.help.t.pos; // called by a team mate
       if (this.smoked && this.lastSeen && this.veilAge < 9) goal = null; // waits for the smoke to thin before it goes and looks
       const backOff = this.los && dist < 180;
@@ -99,7 +99,8 @@ export class AI {
         // a casemate gun only traverses a few degrees: point the whole hull at the target
         if (casemate) { desiredYaw = toT; speed = 0.01; }
         // a slow (hand-cranked / WW2) turret cannot hold the lay on the move: halt when the gun is loaded and fire
-        if ((t.M.trav || 40) < 30 && t.loaded) speed = 0;
+        if ((t.M.trav || 40) < 30 && (t.loaded || t.M.mgun)) speed = 0;
+        if (this.los && !casemate && (t.M.mgun || g.light)) { const c = this.clearSide(toT, tgt, dt); if (c != null) { desiredYaw = c; speed = Math.abs(wrap(c - t.yaw)) > 0.15 ? 0.35 : 0; } } // (its own cab is in the line of fire)
       }
       // obstacle & water avoidance
       const f = t.forward;
@@ -164,8 +165,8 @@ export class AI {
     const dist = from.distanceTo(to);
     // choose ammunition
     let want = 'APFSDS'; if (!t.ammo.APFSDS && !(t.loaded === 'APFSDS')) want = t.ammo.HEAT ? 'HEAT' : 'HE';
-    if (t.M.rap && t.M.rap.gren) want = 'MG'; t.selAmmo = want;
-    const vm = t.vMul(t.loaded || want); // a workshop gun: its own muzzle velocity
+    if (t.M.mgun) want = 'MG'; t.selAmmo = want;
+    if (t.M.mgun) this.mgFill(dt); const vm = t.vMul(t.loaded || want); // a workshop gun: its own muzzle velocity
     const tof = g.ballistics.timeOfFlight(t.loaded || want, dist, vm);
     const vel = tgt.forward.multiplyScalar(blind ? 0 : tgt.v);
     to.addScaledVector(vel, tof * (0.6 + 0.4 * this.skill));
@@ -177,6 +178,7 @@ export class AI {
     if (t.g2 && this.los && !this.static) { // the hull's own gun: its gunner lays on the same target, and corrects after each shot
       const s = t.g2; if (s.loading && !this.g2E) this.g2E = [gauss(), gauss(), gauss()].map(v => v * dist * 0.0032 / this.skill); if (!s.loading && this.g2W !== s.loaded) this.g2T = 0.6 + Math.random() * 1.4; this.g2W = s.loaded; this.g2T = (this.g2T || 0) - dt;
       const e = this.g2E || [0, 0, 0]; s.aim = (s.aim || to.clone()).set(to.x + e[0], to.y + e[1] * 0.6, to.z + e[2]); if (s.laid && s.loaded && this.g2T <= 0 && dist < 1500 && !this.friendAhead(Math.atan2(dx, dz), hd)) { s.auto = true; this.g2E = null; } }
+    if (this.los && !this.static && t.M.mgun) { this.bursts(dt, tgt, dist, hd); return; }
     if (this.los && !this.static) {
       this.reactT -= dt;
       const ty = t.yaw + t.turretYaw;
@@ -192,6 +194,24 @@ export class AI {
       }
     }
   }
+  // a vehicle whose main weapon is a machine gun, an automatic cannon or a rocket pod: bursts, corrected from one to the next
+  bursts(dt, tgt, dist, hd) {
+    const t = this.t, off = Math.max(Math.abs(wrap(t.yaw + t.turretYaw - t.aimYaw)), Math.abs(t.gunElev - (t.aimPitch - (t.pitch * Math.cos(t.turretYaw) + t.roll * Math.sin(t.turretYaw))))), R = t.M.rap, far = R && R.gren ? 700 : 1000;
+    const err = k => { const s = (0.0022 + dist * 1.5e-6) / this.skill * k + Math.abs(t.v) * 0.0006 + Math.abs(tgt.v) * 0.0005; this.err.set(gauss() * s, gauss() * s * 0.7); };
+    if (this.firstShot) { this.firstShot = false; this.burst = 0; err(this.lostIn ? 2.6 : 1.8); this.lostIn = false; } this.reactT -= dt;
+    if (!(this.burst > 0)) { if (this.reactT > 0 || off > 0.01 || dist > far || t.mgHeat > 0.5) return; if (this.friendAhead(t.aimYaw, hd)) { this.reactT = 0.6; this.creep = true; return; } this.burst = 0.7 + Math.random() * 0.9; }
+    this.burst -= dt; if (this.burst <= 0) { this.reactT = 0.7 + Math.random() * 1.3; err(1); return; }
+    if (off < 0.025 && t.mgHeat < 0.9) t.input.mg = true;
+  }
+  // the hull heading nearest to the present one from which the gun clears the vehicle's own cab; null: it does already
+  clearSide(toT, tgt, dt) {
+    const t = this.t; if ((this.sideT = (this.sideT || 0) - dt) > 0) return this.side; this.sideT = 0.4;
+    const d = tgt.pos.distanceTo(t.pos), need = Math.atan2(tgt.y + 1.25 - t.y - 1.9, d) - 0.03, free = yaw => t.depressionAt(wrap(toT - yaw)) < need - 0.02; // (some room for a tilted hull)
+    if (this.side == null && free(t.yaw)) return null; if (this.side != null && free(this.side) && Math.abs(wrap(this.side - t.yaw)) < 2) return this.side;
+    this.side = null; for (let i = 1; i <= 15; i++) for (const s of [this.strafe, -this.strafe]) if (free(t.yaw + s * i * 0.2) && free(t.yaw + s * (i + 1) * 0.2)) return this.side = wrap(t.yaw + s * (i + 0.5) * 0.2);
+    return null;
+  }
+  mgFill(dt) { const t = this.t; if (t.pod ? t.podRes > 0 : t.mgAmmo > 100) { this.fillT = 25; return; } if ((this.fillT = (this.fillT ?? 25) - dt) <= 0) { if (t.pod) t.podRes = 16; else t.mgAmmo = 1200; } } // (the crew fetches new belts)
   // 10 vs 10 (long battles): repair an engine or track that stopped the tank, and leave a corner it has been caught in
   // for 15 s by way of another place nearby
   keepGoing(dt) {
@@ -202,7 +222,7 @@ export class AI {
     const p = this.goPos; this.goPos = t.pos.clone(); if (this.los || !p || p.distanceTo(t.pos) > 12) return;
     for (let i = 0; i < 12; i++) { const a = Math.random() * 6.283, r = 60 + Math.random() * 60, x = t.pos.x + Math.sin(a) * r, z = t.pos.z + Math.cos(a) * r; if (this.blocked(x, z)) continue; this.detour = new THREE.Vector3(x, 0, z); this.detourT = 14; this.strafe = -this.strafe; break; }
   }
-  friendAhead(yaw, far) { const t = this.t, s = Math.sin(yaw), c = Math.cos(yaw); if (!this.g.b10 && !this.g.rescue) return false;
+  friendAhead(yaw, far) { const t = this.t, s = Math.sin(yaw), c = Math.cos(yaw); if (!this.g.b10 && !this.g.rescue && !this.g.light) return false;
     return this.g.tanks.some(o => { if (o === t || o.team !== t.team || !o.alive) return false; const x = o.pos.x - t.pos.x, z = o.pos.z - t.pos.z, d = x * s + z * c; return d > 0 && d < far && Math.abs(x * c - z * s) < 3.5; }); }
   // water a tank must not drive into: deeper than 0.8 m (the ford is ~0.5 m; a tank drowns past 1.2 m)
   wet(x, z) { return this.g.world.groundAt(x, z, 50) < WATER_Y - 0.8; }
@@ -220,7 +240,7 @@ export class AI {
   blocked(x, z) {
     const g = this.g;
     if (this.wet(x, z)) return true;
-    if ((g.b10 || g.rescue) && !this.crossing) for (const o of g.tanks) if (o !== this.t && o.alive && o.team === this.t.team && Math.abs(o.v) < 2 && Math.hypot(o.pos.x - x, o.pos.z - z) < 5.5) return true; // go round a standing team mate instead of shoving it along
+    if ((g.b10 || g.rescue || g.light) && !this.crossing) for (const o of g.tanks) if (o !== this.t && o.alive && o.team === this.t.team && Math.abs(o.v) < 2 && Math.hypot(o.pos.x - x, o.pos.z - z) < 5.5) return true; // go round a standing team mate instead of shoving it along
     const h0 = g.world.groundAt(this.t.pos.x, this.t.pos.z, this.t.y + 1), h1 = g.world.groundAt(x, z, this.t.y + 1);
     if (h1 - h0 > 6) return true;
     for (const b of g.world.queryBlocks(x, z, 3)) if (!b.deck && b.y + b.hy > h1 + 0.8 && Math.abs(b.x - x) < b.hx + 2.2 && Math.abs(b.z - z) < b.hz + 2.2 && b.mat !== 'sandbag') return true;

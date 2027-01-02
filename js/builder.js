@@ -32,6 +32,7 @@ import { PACK, PACK_T, PACK_PRESETS, PACK_WHEELS, isPack, packBarrel, packDisc, 
 import { kitOf, mountH } from './kits.js';
 import { truckKit, truckSpade, truckUnder } from './artytruck.js';
 import { HATCH } from './pack-rec.js';
+import { tagAer, whipGeo } from './aerial.js';
 import { buildGuns, cleanGuns } from './xguns-build.js';
 import { RECO, recoMass, recoOpt, bergKit, famoBody, famoKit, mg34Geo } from './recokit.js';
 import { quadOf, quadMaxTw, beamGeo, boatSecs, soften } from './o279.js';
@@ -1992,7 +1993,7 @@ export function buildVehicle(bp0, opts = {}) {
       if (y - 0.085 > rh) eqG.push(cylY(0.05, y - 0.085 - rh + 0.04, camP[0], (y - 0.085 + rh - 0.04) / 2, camP[2], METAL, 10)); } }
   if (m1T) for (const k of ['cup', 'hat', 'sgt']) delete mv[k];
   // (smoke launchers: an add-on, below)
-  if (!open && !oT && bp.add.rk === 'none') for (const s of [1, -1]) eqG.push(cylY(0.012, 1.6, s * Wt * 0.36, roofY + 0.8, tz - tu.Lr + 0.3, DARK, 6));
+  if (!open && !oT && bp.add.rk === 'none') for (const s of [1, -1]) eqG.push(...tagAer([paint(whipGeo(0.012, 1.6, s * Wt * 0.36, roofY, tz - tu.Lr + 0.3), DARK)]));
   if (g.era === 'ww2' && !casemate && !mgun && !oT) eqG.push(cylY(0.06, 0.08, 0, roofY + 0.03, tz - tu.Lr * 0.55, METAL, 10)); // ventilator
   // ---------------- gun mount
   const gy0 = ty0 + H * (m1T ? 0.331 : oT ? oT.gun : casemate ? 0.5 : open ? 0.95 : 0.46);

@@ -2,6 +2,7 @@
 // gun mantlets and the fittings of their hulls (hull.cab). Metres, x left +, y up, z forward. Reached through ww2.js; Q: builder.js's tools
 import * as THREE from 'three';
 import { bar, bolts, dome, handle, hatch, turnY } from './ww2.js';
+import { tagAer, whipGeo } from './aerial.js';
 import { cageRun } from './cage.js';
 const V = (x, y, z) => new THREE.Vector3(x, y, z), lerp = (a, b, u) => a + (b - a) * u, UP = V(0, 1, 0);
 export const isMbt = k => k === 't72' || k === 't62' || k === 'leo2';
@@ -47,7 +48,7 @@ const frame = (Q, o, x, y, z, w, l, t = 0.03, h = 0.03) => { for (const q of [-1
 const grid = (Q, o, x, y, z, w, l, n, m) => { o.push(Q.boxM(w, 0.02, l, x, y + 0.012, z, [0.02, 0.02, 0.02])); frame(Q, o, x, y, z, w, l, 0.035, 0.045); for (let i = 1; i < n; i++) o.push(Q.boxM(0.022, 0.04, l, x + w * (i / n - 0.5), y + 0.022, z, Q.PAINT)); for (let i = 1; i < m; i++) o.push(Q.boxM(w, 0.04, 0.022, x, y + 0.022, z + l * (i / m - 0.5), Q.PAINT)); const k = Math.round(w / 0.055); for (let i = 1; i < k; i++) o.push(Q.boxM(0.011, 0.02, l - 0.04, x + w * (i / k - 0.5), y + 0.028, z, shade(Q, 0.62))); };
 // a box strapped down on a fender: two rails along it, straps across
 const strapped = (Q, o, x, y, z, w, l, h = 0.05) => { o.push(Q.boxM(w * 0.62, h, l, x, y + h / 2, z, shade(Q, 1.03))); for (const q of [-1, 1]) o.push(Q.cylZ(0.014, l + 0.06, x + q * w * 0.4, y + h * 0.8, z, Q.PAINT, 7)); for (const q of [-0.36, 0, 0.36]) o.push(Q.boxM(w * 0.9, 0.014, 0.03, x, y + h + 0.006, z + q * l, Q.METAL)); };
-const mast = (Q, o, x, y, z, h) => o.push(Q.cylY(0.035, 0.12, x, y + 0.05, z, Q.PAINT, 12), Q.cylY(0.018, 0.12, x, y + 0.16, z, Q.DARK, 8), Q.cylY(0.007, h, x, y + 0.2 + h / 2, z, Q.DARK, 6));
+const mast = (Q, o, x, y, z, h) => o.push(Q.cylY(0.035, 0.12, x, y + 0.05, z, Q.PAINT, 12), ...tagAer([Q.cylY(0.018, 0.12, x, y + 0.16, z, Q.DARK, 8), Q.paint(whipGeo(0.008, h, x, y + 0.2, z), Q.DARK)]));
 const tow = (Q, o, x, y, z, d) => { o.push(Q.boxM(0.05, 0.14, 0.12, x, y, z + d * 0.04, Q.PAINT), Q.boxM(0.05, 0.05, 0.1, x, y - 0.05, z + d * 0.12, Q.METAL), Q.boxM(0.05, 0.11, 0.04, x, y - 0.01, z + d * 0.16, Q.METAL)); };
 const cupola = (Q, o, c, n, r, h) => { for (let i = 0; i < n; i++) { const a = n > 6 ? i / n * Math.PI * 2 : -1.3 + i * 2.6 / (n - 1); if (n > 6 && Math.cos(a) < -0.85) continue; const sx = Math.sin(a), cz = Math.cos(a); o.push(Q.boxM(0.15, h, 0.07, c.x + sx * r, c.y + h / 2 - 0.01, c.z + cz * r, Q.PAINT, a), Q.boxM(0.115, h * 0.5, 0.012, c.x + sx * (r + 0.036), c.y + h * 0.55, c.z + cz * (r + 0.036), Q.GLASS, a)); } };
 

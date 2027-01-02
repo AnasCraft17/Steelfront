@@ -1,6 +1,7 @@
 // The KV-2 and the T-34/76 of the workshop: turrets of their own shape (tur.type), stretched to the blueprint's sizes, gun mantlets,
 // and the fittings of their hulls (hull.cab). Metres, x left +, y up, z forward. Used by builder.js, whose drawing tools come as Q
 import * as THREE from 'three';
+import { tagAer, whipGeo } from './aerial.js';
 import { boatKit, dishKit } from './o279.js';
 import { PACK_T, isPack, packMant, packTurret } from './pack.js';
 import { MBT_T, isMbt, mbtHull, mbtMant, mbtTurret } from './mbt.js';
@@ -135,6 +136,6 @@ export function hullKit(Q, cab, { W, yt, yb, yn, zN, zfT, zrT, zR0, tz, swept, o
   for (const [s, z] of [[1, zrT + 0.75], [-1, zrT + 0.75], [-1, zrT + 1.85]]) { const r = 0.17, l = 0.85, q = lie(z - l / 2, z + l / 2, 0.2, r); o.push(Q.cylZ(r, l, s * q.x, q.y + 0.04, z, Q.PAINT, 22)); for (const e of [-0.3, 0.3]) o.push(Q.cylZ(r + 0.012, 0.045, s * q.x, q.y + 0.04, z + e, Q.METAL, 22), Q.boxM(0.2, 0.03, 0.05, s * (q.x - 0.03), q.y - r + 0.02, z + e, Q.METAL)); o.push(Q.cylZ(0.035, l + 0.05, s * q.x, q.y + 0.1, z, Q.PAINT, 10)); }
   { const z = zrT + 2.1, l = 1.1, q = lie(z - l / 2, z + l / 2, 0.3, 0.12); o.push(Q.boxM(0.2, 0.2, l, q.x + 0.02, q.y, z, Q.PAINT), Q.boxM(0.215, 0.02, l + 0.02, q.x + 0.02, q.y + 0.09, z, Q.PAINT)); for (const e of [-0.35, 0.35]) o.push(Q.boxM(0.23, 0.215, 0.04, q.x + 0.02, q.y, z + e, Q.METAL)); }
   for (const s of [1, -1]) { const z0 = zfT - 0.85, z1 = zfT - 0.15, y = yt - 0.14; handle(Q, o, V(s * wall(y, z0), y, z0), V(s * wall(y, z1), y, z1), V(s * 0.75, 0.66, 0), 0.07); }
-  { const z = zfT - 0.35, y = yt - 0.1, x = -wall(y, z); o.push(Q.cylY(0.03, 0.14, x, y + 0.05, z, Q.METAL, 8), Q.cylY(0.009, 1.7, x, y + 0.9, z, Q.DARK, 6)); }
+  { const z = zfT - 0.35, y = yt - 0.1, x = -wall(y, z); o.push(Q.cylY(0.03, 0.14, x, y + 0.05, z, Q.METAL, 8), ...tagAer([Q.paint(whipGeo(0.01, 1.7, x, y + 0.05, z), Q.DARK)])); }
   return o;
 }

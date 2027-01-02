@@ -34,6 +34,7 @@ import { setupRams, setupSpadeRams, stepRams, stepSpadeRams } from './rams.js';
 import { putNumber } from './number.js';
 import { putLivery, rustU } from './livery.js';
 import { setupCab } from './cabin.js';
+import { AER_PARS, aerKind, aerMain, aerU, setupAerials } from './aerial.js';
 
 export const WATER_LIMIT = 20;         // seconds a tank can stay in deep water (> 1.2 m) before it floods and sinks (crew lost)
 export const S = 0.92;                 // model units -> metres
@@ -820,7 +821,7 @@ function camoShader(mat, U, wheel, tyre, part = 0) { // wheel: its axle (y, z) i
   const uWheel = { value: wheel || new THREE.Vector4() }, uTyre = { value: tyre ? tyre.v : new THREE.Vector4() }, uRoom = { value: tyre ? tyre.room : NO_ROOM };
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U, LUX, { uWheel, uTyre, uRoom, uPart: { value: part } });
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCamoP; uniform vec4 uWheel, uTyre; uniform float uRoom[17];\nfloat tyreRoom(float a) { if (a < 0.0 || a > 16.0) return 9.0; int i = int(min(a, 15.0)); return mix(uRoom[i], uRoom[i + 1], a - float(i)); }').replace('#include <begin_vertex>', `#include <begin_vertex>
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCamoP; uniform vec4 uWheel, uTyre; uniform float uPart, uRoom[17]; ' + AER_PARS + '\nfloat tyreRoom(float a) { if (a < 0.0 || a > 16.0) return 9.0; int i = int(min(a, 15.0)); return mix(uRoom[i], uRoom[i + 1], a - float(i)); }').replace('#include <begin_vertex>', `#include <begin_vertex>
 vCamoP = position;
 // a loaded tyre: the rubber outside the rim gives way to whatever it stands on (uRoom = distance from the axle to the
 // ground in 17 directions, 12.5 deg apart, from behind over straight down to ahead; uTyre.xy = straight down in the
@@ -830,7 +831,8 @@ if (uTyre.z > 0.0) { vec2 q = position.yz - uWheel.xy; float rho = length(q), ri
     float sq = clamp((uWheel.z - tyreRoom(an)) / wall, 0.0, 1.0), h = min(1.0, (rho - rim) / wall);
     float soft = 0.4 * sq + 0.3 * clamp((uWheel.z - tyreRoom(an - 1.6)) / wall, 0.0, 1.0) + 0.3 * clamp((uWheel.z - tyreRoom(an + 1.6)) / wall, 0.0, 1.0);
     transformed.yz = uWheel.xy + q / rho * (rim + (rho - rim) * (1.0 - sq));
-    transformed.x += (position.x - uWheel.w) * 0.75 * soft * sin(3.14159 * h) + uTyre.w * smoothstep(0.0, 0.12, soft) * h; } }`);
+    transformed.x += (position.x - uWheel.w) * 0.75 * soft * sin(3.14159 * h) + uTyre.w * smoothstep(0.0, 0.12, soft) * h; } }
+` + aerMain(1 / S, 'uPart'));
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vCamoP; ${LUX_PARS}${CAUSTICS}float gRough = 0.0, gH = 0.0; uniform float uCamoMode, uCamoScale, uGrime, uPart; uniform vec4 uWheel, uBush[24]; uniform int uBushN; uniform vec3 uCamoA, uCamoB, uCamoC, uRustC[6]; uniform float uRust; uniform vec4 uRustZ, uRustW; float gRust = 0.0;
 float cH(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
@@ -894,7 +896,7 @@ if (uLux > 0.0 && vFogWorld.y < ${WATER_LEVEL.toFixed(2)}) diffuseColor.rgb *= 0
 if (uLux > 0.0) { vec3 sx = dFdx(vViewPosition), sy = dFdy(vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx); float det = dot(sx, R1) * faceDirection; vec3 gr = sign(det) * (dFdx(gH) * R1 + dFdy(gH) * R2); normal = normalize(abs(det) * normal + gr); }`)
       .replace('#include <lights_fragment_end>', RIM);
   };
-  mat.customProgramCacheKey = () => 'tankcamo3';
+  mat.customProgramCacheKey = () => 'tankcamo4';
 }
 const CAMOS = {
   desert: { base: [1, 1, 1], name: 'Gurun (asli)' },
@@ -930,7 +932,7 @@ export class Tank {
     this.mats = [];
     this.model = model; this.M = model.prof || PROF_A; this.modelId = this.M.id;
     this.camo = opts.camo || 'desert';
-    this.camoU = { ...rustU(), uBush: { value: Array.from({ length: 24 }, () => new THREE.Vector4(0, 0, 0, 1)) }, uBushN: { value: 0 }, uGrime: { value: this.M.id === 'b' || this.M.grime ? 1 : 0 }, uCamoMode: { value: 0 }, uCamoScale: { value: 1 }, uCamoA: { value: new THREE.Color() }, uCamoB: { value: new THREE.Color() }, uCamoC: { value: new THREE.Color() } };
+    this.camoU = { ...rustU(), ...aerU(), uBush: { value: Array.from({ length: 24 }, () => new THREE.Vector4(0, 0, 0, 1)) }, uBushN: { value: 0 }, uGrime: { value: this.M.id === 'b' || this.M.grime ? 1 : 0 }, uCamoMode: { value: 0 }, uCamoScale: { value: 1 }, uCamoA: { value: new THREE.Color() }, uCamoB: { value: new THREE.Color() }, uCamoC: { value: new THREE.Color() } };
     this.paint = opts.paint || null;
     const mk = this._mk = (key, parent) => {
       const P = model.parts[key]; if (!P) return null;
@@ -944,7 +946,7 @@ export class Tank {
       }
       parent.add(grp); return grp;
     };
-    this.hullMesh = mk('hull', this.body); setupFold(this, model, mk); setupEmplace(this, model, mk); // (a gun between two chassis: they are groups of their own)
+    setupAerials(this, model, 1 / S); this.hullMesh = mk('hull', this.body); setupFold(this, model, mk); setupEmplace(this, model, mk); // (a gun between two chassis: they are groups of their own)
     this.armU = null; const arms = mk('arms', this.body);
     if (arms) { this.armU = { value: Array.from({ length: 20 }, () => new THREE.Vector2()) }; arms.traverse(o => { if (o.isMesh) { armShader(o.material, this.armU); o.frustumCulled = false; } }); }
     // tracks with independently scrolling textures
@@ -1655,8 +1657,9 @@ export class Tank {
     const placed = (p, M) => { const e = M.elements, W = new Float64Array(p.count * 3), R = p.array instanceof Float32Array && p.itemSize === 3 && !p.isInterleavedBufferAttribute && !p.normalized ? p.array : null; for (let i = 0, j = 0; i < p.count; i++, j += 3) { const x = R ? R[j] : p.getX(i), y = R ? R[j + 1] : p.getY(i), z = R ? R[j + 2] : p.getZ(i); W[j] = e[0] * x + e[4] * y + e[8] * z + e[12]; W[j + 1] = e[1] * x + e[5] * y + e[9] * z + e[13]; W[j + 2] = e[2] * x + e[6] * y + e[10] * z + e[14]; } return W; }; // (plain numbers: this runs over every corner of the vehicle whenever its design changes)
     this.body.traverse(o => {
       if (!o.isMesh || o.isSkinnedMesh || skip.has(o) || !o.visible || o.material.transparent || o.userData.batch || o.userData.spot && o.userData.spot.cab) return;
-      const M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), W = placed(o.geometry.attributes.position, M), idx = o.geometry.index, n = idx ? idx.count : W.length / 3, I = idx && idx.array;
+      const M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), W = placed(o.geometry.attributes.position, M), idx = o.geometry.index, n = idx ? idx.count : W.length / 3, I = idx && idx.array, co = o.geometry.attributes.color;
       for (let t = 0; t < n; t += 3) {
+        if (co) { const q = I ? I[t] : t; if (aerKind(co.getX(q), co.getY(q), co.getZ(q))) continue; } // (an aerial gives way, aerial.js)
         const ia = (I ? I[t] : t) * 3, ib = (I ? I[t + 1] : t + 1) * 3, ic = (I ? I[t + 2] : t + 2) * 3, ax = W[ia], ay = W[ia + 1], az = W[ia + 2], bx = W[ib], by = W[ib + 1], bz = W[ib + 2], cx = W[ic], cy = W[ic + 1], cz = W[ic + 2];
         const ea = far(ax - bx, ay - by, az - bz), eb = far(bx - cx, by - cy, bz - cz), ec = far(cx - ax, cy - ay, cz - az), e = Math.max(ea, eb, ec); if (Math.min(ea, eb, ec) < 0.035 && Math.max(ay, by, cy) - Math.min(ay, by, cy) > 0.5) continue; // whip antennas bend away
         const k = Math.min(60, Math.max(1, Math.ceil(e / G)));

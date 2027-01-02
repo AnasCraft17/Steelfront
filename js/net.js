@@ -5,6 +5,7 @@
 // Authority ("favour the victim"): every player simulates and damages their own tank locally. The host owns the
 // AI tanks, waves and all world destruction. A client's shells are cosmetic on the client and real on the host;
 // hits from the host's shells on a client's tank are forwarded to that client and resolved there.
+import { isLight, setLight } from './lightmode.js';
 import { burn, openLid } from './vents.js';
 import { applyGun } from './gunwreck.js';
 import { packGroups, readGroups } from './dmgtag.js';
@@ -109,8 +110,9 @@ export class Coop {
   stop() {
     if (this.t) { try { this.t.send(-1, JSON.stringify({ t: 'bye' })); } catch (e) { /* ignore */ } this.t.close(); }
     this.unhookWorld();
-    this.t = null; this.role = null; this.peers.clear(); this.byId.clear(); this.events = []; this.log = []; this.myId = null; this.myTeam = 0; this.score = null; this.sig = null; this.code = null;
+    this.t = null; this.role = null; this.peers.clear(); this.byId.clear(); this.events = []; this.log = []; this.myId = null; this.myTeam = 0; this.score = null; this.sig = null; this.code = null; if (this.g.light && !this.g.running) setLight(this.g, false); // (did not get into the room)
   }
+  hello(lt) { this.send(0, { t: 'hello', lt: lt ? 1 : undefined, name: CFG.profile.name, camo: CFG.camo, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, bp: (CFG.useBp && CFG.bp) || undefined, ver: VER, map: MAP_ID, paint: CFG.paint, bush: { a: CFG.bushes || [], b: CFG.bushesB || [], c: CFG.bushesC || [] } }); }
   send(peer, obj) { if (this.t) this.t.send(peer, JSON.stringify(obj)); }
 
   onNet(kind, peer, text) {
@@ -124,7 +126,7 @@ export class Coop {
       else if (kind === 'leave') { if (peer === 0 && text === 'relay') { for (const p of [...this.peers.keys()]) this.dropPeer(p); this.code = null; if (!this.lastErr) g.msg('Terputus dari server. Pemain lain tidak bisa bergabung lagi.', 6); } else this.dropPeer(peer); }
       else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } try { this.hostMsg(peer, m); } catch (e) { console.warn('net', e); } } // (a stranger's broken message must not stop the battle)
     } else if (this.client) {
-      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.send(0, { t: 'hello', name: CFG.profile.name, camo: CFG.camo, model: CFG.tankModel, upg: CFG.upg, load: CFG.load, bp: (CFG.useBp && CFG.bp) || undefined, ver: VER, map: MAP_ID, paint: CFG.paint, bush: { a: CFG.bushes || [], b: CFG.bushesB || [], c: CFG.bushesC || [] } }); } // bp: the workshop design 
+      if (kind === 'open') { this.status('Terhubung, bergabung…'); this.hello(); } // bp: the workshop design 
       else if (kind === 'leave') { this.status(this.lastErr ? 'Galat: ' + this.lastErr : 'Terputus dari host'); const was = g.running && g.mode === 'coopc'; this.stop(); if (was) { g.msg('Host keluar — sesi co-op berakhir', 4); setTimeout(() => g.endGame(), 2500); } }
       else if (kind === 'msg') { let m; try { m = JSON.parse(text); } catch (e) { return; } this.clientMsg(m); }
     }
@@ -141,6 +143,7 @@ export class Coop {
         if ((m.map || 'lembah') !== MAP_ID) { this.send(peer, { t: 'map', map: MAP_ID }); return; } // it loads our map first and then comes back
         const inGame = [...this.peers.values()].filter(q => q.tank).length + 1;
         if (inGame >= this.max) { this.send(peer, { t: 'deny', why: `Room penuh (${this.max} pemain)` }); return; }
+        if (g.light && !isLight(m.bp)) { this.send(peer, m.ver >= 242 && !m.lt ? { t: 'light' } : { t: 'deny', why: 'Room ini khusus kendaraan lapis baja ringan. Perbarui game ke versi terbaru.' }); return; } // he picks a light one and asks again
         let sp, yaw;
         const arty = isLorry(m.bp); let lives;
         if (g.b10) { // 10 vs 10: takes over the place of an AI crew
@@ -154,7 +157,7 @@ export class Coop {
           sp = g.findLand(base.x + 14 * Math.cos(peer), base.z + 14 * Math.sin(peer)); yaw = g.player ? g.player.yaw : 0;
         }
         this.spawnPuppet(peer, sp.x, sp.z, yaw);
-        this.send(peer, { t: 'welcome', ver: VER, you: P.tank.id, kind: this.kind, team: P.team, x: sp.x, z: sp.z, yaw, hour: g.hour, weather: g.weather, diff: g.diff, wave: g.wave, log: this.log, b10: lives ? { lives } : undefined });
+        this.send(peer, { t: 'welcome', ver: VER, you: P.tank.id, kind: this.kind, team: P.team, x: sp.x, z: sp.z, yaw, hour: g.hour, weather: g.weather, diff: g.diff, wave: g.wave, log: this.log, light: g.light ? 1 : undefined, b10: lives ? { lives } : undefined });
         this.sendRoster(); g.msg(P.name + ' bergabung', 3);
         break;
       }
@@ -170,7 +173,7 @@ export class Coop {
       case 'sup': this.hostSup(peer, P, m); break;
       case 'ram': { // a player drove into a tank: ours or an AI's here, or passed on to the player who has it
         const tk = g.tanks.find(o => o.id === m.id); if (P.tank && tk && tk.alive && tk !== P.tank) g.ramTake(tk, P.tank, new THREE.Vector3(...m.p), Math.min(170, +m.d || 0)); break; }
-      case 'respawn': { if (g.b10) { const s = g.b10.peerSlot(peer); if (!s || s.lives <= 0) break; } if (P.tank) this.removeTank(P.tank); if (P.hello) { if (m.model) { P.hello.model = m.model; P.hello.bp = m.bp || undefined; } else if (m.bp) P.hello.bp = m.bp; } /* a player may come back with an edited design */ this.spawnPuppet(peer, m.x, m.z, m.yaw); /* client picked its spawn (team base in PvP) */ this.send(peer, { t: 'you', id: P.tank.id }); this.sendRoster(); break; }
+      case 'respawn': { if (g.light && !isLight(m.bp)) { m.bp = P.hello && P.hello.bp; m.model = 'c'; } if (g.b10) { const s = g.b10.peerSlot(peer); if (!s || s.lives <= 0) break; } if (P.tank) this.removeTank(P.tank); if (P.hello) { if (m.model) { P.hello.model = m.model; P.hello.bp = m.bp || undefined; } else if (m.bp) P.hello.bp = m.bp; } /* a player may come back with an edited design */ this.spawnPuppet(peer, m.x, m.z, m.yaw); /* client picked its spawn (team base in PvP) */ this.send(peer, { t: 'you', id: P.tank.id }); this.sendRoster(); break; }
       case 'bye': this.dropPeer(peer); break;
     }
   }
@@ -266,6 +269,7 @@ export class Coop {
       case 'map': { const lan = this.t instanceof AndroidLan, online = !!this.t.online, args = this.joinArgs || []; this.status('Memuat peta host…');
         if (!hasMap(m.map) || m.map === MAP_ID) { this.status('Peta host tidak dikenal — perbarui game'); this.stop(); break; }
         this.stop(); setTimeout(() => goMap(m.map, { do: 'join', lan, online, args }), 300); break; }
+      case 'light': setLight(g, true); this.hello(true); break; // a room for light vehicles only
       case 'deny': this.status(m.why); g.msg && g.msg(m.why, 3); this.stop(); break;
       case 'welcome': {
         this.myId = m.you; this.kind = m.kind || 'coop'; this.myTeam = m.team || 0; this.status('Bergabung');
