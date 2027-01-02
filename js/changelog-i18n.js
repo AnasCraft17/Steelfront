@@ -1,5 +1,7 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Gambar di semua mode", "Pictures for every mode", "Картинки для всех режимов"],
+  ["Setiap mode di layar Pilih mode kini punya gambar yang diambil langsung dari dalam game.", "Every mode on the Choose mode screen now has a picture taken in the game itself.", "У каждого режима на экране выбора теперь есть картинка, снятая прямо в игре."],
   ["Tech tree jauh lebih ringan", "A much lighter tech tree", "Дерево техники стало намного легче"],
   ["Tech tree jauh lebih ringan di HP low end: digeser, diperbesar, dan dibuka tanpa tersendat.", "The tech tree is much lighter on low-end phones: it opens, scrolls and zooms without stutter.", "Дерево техники намного легче для слабых телефонов: открывается, прокручивается и масштабируется без рывков."],
   ["Data kendaraan di tech tree langsung muncul saat dipilih, tanpa menunggu.", "Vehicle figures in the tech tree appear at once when you choose a vehicle.", "Данные машины в дереве техники появляются сразу при выборе."],

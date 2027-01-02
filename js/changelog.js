@@ -3,6 +3,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 244, title: "Gambar di semua mode", items: [
+    "Setiap mode di layar Pilih mode kini punya gambar yang diambil langsung dari dalam game.",
+  ] },
   { id: 243, title: "Tech tree jauh lebih ringan", items: [
     "Tech tree jauh lebih ringan di HP low end: digeser, diperbesar, dan dibuka tanpa tersendat.",
     "Data kendaraan di tech tree langsung muncul saat dipilih, tanpa menunggu.",

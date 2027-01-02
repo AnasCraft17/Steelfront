@@ -348,7 +348,7 @@ class Game {
   // ---------------------------------------------------------------- UI
   initUI() {
     document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => { this.audio.resume(); this.audio.click(); const t = b.dataset.go; if (t === 'garage') this.openGarage(); else this.showScreen(t); if (t === 'scrPlay' && offer()) offerTutor(this); }));
-    $('modeCards').innerHTML = MODES.filter(m => !m.hidden).map(m => `<button class="card mbtn" style="flex-direction:column;align-items:flex-start;gap:4px;min-height:96px" data-mode="${m.id}"><span style="font-size:22px">${m.name}</span><small>${m.desc}</small></button>`).join('');
+    $('modeCards').innerHTML = MODES.filter(m => !m.hidden).map(m => `<button class="mbtn mode" data-mode="${m.id}"><img src="assets/ui/modes/${m.id}.webp" width="560" height="280" alt="" loading="lazy" decoding="async"><b>${m.name}</b><small>${m.desc}</small></button>`).join('');
     $('modeCards').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { this.audio.resume(); if (b.dataset.mode === 'artm') { this.audio.click(); this.drawArtm(); this.showScreen('scrArtm'); } else this.launch(b.dataset.mode); });
     // settings
     const pc = $('presetChips');
