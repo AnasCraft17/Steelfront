@@ -62,6 +62,8 @@ android {
 dependencies {
     implementation("androidx.webkit:webkit:1.12.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    // Google Play edition: Play's own update screen inside the game
+    implementation("com.google.android.play:app-update:2.1.0")
     // Google sign-in for the cloud account (Credential Manager -> Google ID token -> Firebase, see js/cloud.js)
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")

@@ -2374,4 +2374,5 @@ export const DICT = [
   ["# kg", "# kg", "# кг"],
   ["± # kg", "± # kg", "± # кг"],
   ["# hp", "# hp", "# л.с."],
+  ["Pasang update", "Install update", "Установить обновление"],
 ];

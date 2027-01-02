@@ -73,7 +73,7 @@ import { CHANGES, unseen } from './changelog.js';
 import { TankPics, seen as seenPic } from './tankpics.js';
 import { LANGS, setLang } from './i18n.js';
 import { pickLang } from './langpick.js';
-import { watchUpdate, GH, PLAY } from './update.js';
+import { watchUpdate, selfStart, GH, PLAY } from './update.js';
 setLang(CFG.lang); // before anything is shown
 import { attachBushes, MAX_BUSHES, onBarrel, barrelProfile, netSize } from './bush.js';
 import { Hangar } from './lobby.js';
@@ -450,26 +450,33 @@ class Game {
   // a newer version is out (update.js): the box in the main menu only, a battle is left alone
   checkUpdate() {
     const A = window.Android, APK = GH + 'apk-latest/SteelFront.apk';
+    const box = $('updBox'), say = t => { $('updTxt').textContent = t; }, later = on => $('btnUpdLater').classList.toggle('hidden', !on), label = t => { $('btnUpdate').textContent = t; }, mark = v => { try { if (v) sessionStorage.setItem('steelfront.upd', v); return sessionStorage.getItem('steelfront.upd'); } catch (e) { return v || null; } };
     watchUpdate(window, u => {
-      this.upd = u; const n = u.v ? ' (' + u.v + ')' : ''; $('btnUpdate').disabled = false; $('btnUpdate').textContent = u.kind === 'web' ? 'Muat ulang' : u.kind === 'play' ? 'Buka Google Play' : 'Update sekarang';
-      $('updTxt').textContent = `Versi baru tersedia${n}. Progres Anda tidak hilang saat update.`;
+      this.upd = u; this.updRan = false; const n = u.v ? ' (' + u.v + ')' : ''; $('btnUpdate').disabled = false; label(u.kind === 'web' ? 'Muat ulang' : 'Update sekarang');
+      say(`Versi baru tersedia${n}. Progres Anda tidak hilang saat update.`); later(true);
       // the CI puts the newest changelog entry into the release notes, in each language (relnotes.js)
       this.showNotes = () => { const items = u.items(CFG.lang); $('updList').innerHTML = ''; for (const t of items) { const li = document.createElement('li'); li.textContent = t; $('updList').appendChild(li); } $('updList').classList.toggle('hidden', !items.length); };
-      this.showNotes(); $('updHave').textContent = CHANGES[0].title; $('updBox').classList.remove('hidden'); $('updChip').classList.remove('hidden');
+      this.showNotes(); $('updHave').textContent = CHANGES[0].title; box.classList.remove('hidden'); $('updChip').classList.remove('hidden'); this.updateSelf();
     });
     let poll = 0;
     window.onUpdateState = r => {
       if (!r) return;
-      if (r.state === 'download') { $('updTxt').textContent = 'Mengunduh update… 0%'; clearInterval(poll); poll = setInterval(() => { const p = A.updateProgress ? A.updateProgress() : -1; if (p >= 0) $('updTxt').textContent = 'Mengunduh update… ' + p + '%'; }, 500); }
-      else { clearInterval(poll); $('btnUpdate').disabled = false; }
-      if (r.state === 'install') $('updTxt').textContent = 'Unduhan selesai. Ketuk "Perbarui" / "Instal" di layar Android. (Jika diminta, izinkan "Instal aplikasi tidak dikenal" untuk Steel Front.)';
-      if (r.state === 'browser') $('updTxt').textContent = 'Update dibuka di browser. Setelah terunduh, buka file SteelFront.apk untuk memasang.';
-      if (r.state === 'fail') $('updTxt').textContent = 'Update gagal (' + (r.err || '?') + '). Coba lagi, atau unduh dari halaman rilis.';
+      if (r.state === 'download') { later(false); say('Mengunduh update… 0%'); clearInterval(poll); poll = setInterval(() => { const p = A.updateProgress ? A.updateProgress() : -1; if (p >= 0) say('Mengunduh update… ' + p + '%'); }, 500); }
+      else { clearInterval(poll); $('btnUpdate').disabled = false; later(true); }
+      if (r.state === 'install') { this.updHere = true; label('Pasang update'); say('Unduhan selesai. Ketuk "Perbarui" / "Instal" di layar Android. (Jika diminta, izinkan "Instal aplikasi tidak dikenal" untuk Steel Front.)'); }
+      if (r.state === 'browser') say('Update dibuka di browser. Setelah terunduh, buka file SteelFront.apk untuk memasang.');
+      if (r.state === 'fail') say('Update gagal (' + (r.err || '?') + '). Coba lagi, atau unduh dari halaman rilis.');
+      if (r.state === 'store') { if (A.openUrl) A.openUrl(PLAY); } // (Play cannot show its screen here: its page)
     };
-    $('btnUpdate').onclick = () => { const k = this.upd && this.upd.kind;
-      if (k === 'web') { location.reload(); return; } if (k === 'win') { window.open(GH + 'windows-latest/SteelFront-Setup.exe'); return; } if (k === 'play') { if (A.openUrl) A.openUrl(PLAY); return; }
-      if (A && A.downloadUpdate) { $('btnUpdate').disabled = true; A.downloadUpdate(APK); } };
-    $('btnUpdLater').onclick = () => $('updBox').classList.add('hidden'); $('updChip').onclick = () => { this.audio.click(); $('updBox').classList.remove('hidden'); };
+    const run = () => { const k = this.upd && this.upd.kind;
+      if (k === 'web') { location.reload(); return; } if (k === 'win') { window.open(GH + 'windows-latest/SteelFront-Setup.exe'); return; }
+      if (k === 'play') { if (A.storeUpdate && this.upd.direct) A.storeUpdate(); else if (A.openUrl) A.openUrl(PLAY); return; }
+      if (this.updHere && A.installUpdate && A.installUpdate()) return; if (A && A.downloadUpdate) { $('btnUpdate').disabled = true; A.downloadUpdate(APK); } };
+    // the update starts by itself, once for every version, and only in the main menu: a battle is never interrupted
+    this.updateSelf = () => { const u = this.upd; if (!u || this.updRan || this.running || this.launching || S_ASK() || $('scrMain').classList.contains('hidden')) return; const w = selfStart(u, A, mark()); this.updRan = true; box.classList.remove('hidden'); if (!w) return; if (w === 'reload') mark(u.key); run(); };
+    const S_ASK = () => !!document.getElementById('langPick'); // (a question is open: afterwards)
+    $('btnUpdate').onclick = run;
+    $('btnUpdLater').onclick = () => box.classList.add('hidden'); $('updChip').onclick = () => { this.audio.click(); box.classList.remove('hidden'); };
   }
   // cloud account (Firebase): Google or email sign-in; progress uploads a few seconds after every save
   bindCloud() {
@@ -562,7 +569,7 @@ class Game {
     const acc = p.shots ? Math.round(p.hits / p.shots * 100) : 0;
     $('statsBox').innerHTML = `XP ${p.xp} · Kredit ${p.cr || 0} · Pertempuran ${p.matches} · Menang ${p.wins}<br>Tank dihancurkan ${p.kills} · Gugur ${p.deaths}<br>Tembakan ${p.shots} · Kena ${p.hits} (${acc}%) · Rekor bertahan: gelombang ${p.best}`;
   }
-  showScreen(id) { this.hideScreens(); if (id) $(id).classList.remove('hidden'); if (id === 'scrAccount') this.drawAccount(); if (id === 'scrShop') this.drawShop(); if (id === 'scrTech') this.tech.show(); if (id === 'scrMain') this.menuRefresh(); if (id === 'scrMain' && $('shopLabel')) $('shopLabel').textContent = 'Perlengkapan · ' + CFG.profile.cr + ' Kr'; }
+  showScreen(id) { this.hideScreens(); if (id) $(id).classList.remove('hidden'); if (id === 'scrAccount') this.drawAccount(); if (id === 'scrShop') this.drawShop(); if (id === 'scrTech') this.tech.show(); if (id === 'scrMain') { this.menuRefresh(); if (this.updateSelf) setTimeout(() => this.updateSelf(), 600); } if (id === 'scrMain' && $('shopLabel')) $('shopLabel').textContent = 'Perlengkapan · ' + CFG.profile.cr + ' Kr'; }
   // (another screen: the HUD editor closes with the changes kept, e.g. when the battle ends while the player is still editing)
   hideScreens() { barOff(); if (this.hudEdit && this.hudEdit.on) { this.layoutReturn = false; this.hudEdit.setEditing(false); } document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden')); }
   msg(t, d) { this.hud.msg(t, d); }
