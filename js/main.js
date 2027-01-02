@@ -91,7 +91,7 @@ import { toggleLift } from './liftwheels.js';
 import { KAM_N, droneCamera, droneSound, ridingDrone, showPost, steerDrone, toggleKamCam, useKam, useRadar } from './kamikaze.js';
 import { stepFlak } from './flak.js';
 import { riding, steerMis, misCamera, toggleMisCam } from './misview.js';
-import { roster, rest, lost, upload, thin } from './diet.js';
+import { keepDrawn, roster, rest, lost, upload, thin } from './diet.js';
 import { detect, rosterSize } from './device.js';
 import { adviseGfx } from './advise.js';
 import { soundOf } from './enginesnd.js';
@@ -169,7 +169,7 @@ class Game {
     progress(0.05, 'Menyiapkan renderer…');
     const canvas = $('gl');
     installLux(); installLite(); setLite(!CFG.gfx.post); installAtmosphere(); // soft shadows, height fog, sun in-scatter, colour grade (shader chunks, before any material compiles)
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !!CFG.gfx.aa, powerPreference: 'high-performance' }); this.device = detect(this.renderer);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !!CFG.gfx.aa, powerPreference: 'high-performance' }); keepDrawn(this.renderer); this.device = detect(this.renderer);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 0.55;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -1613,7 +1613,7 @@ class Game {
   // the garage's display tank (rebuilt when another tank model is chosen)
   makeGTank() {
     if (this.gTank) { this.gScene.remove(this.gTank.root); this.gTank.dispose && this.gTank.dispose(); (this.gOld || (this.gOld = [])).push(this.gTank.root); }
-    this.gTank = new Tank({ ...this, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, this.gKey() === 'c' ? customModel(this) : this.models[CFG.tankModel] || this.models.b, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, rack: CFG.rack, kinds: CFG.kinds });
+    this.gTank = new Tank({ ...this, world: { groundAt: () => 0, T: { surfaceAt: () => 1 } }, dtLast: 0 }, this.gKey() === 'c' ? customModel(this) : this.models[CFG.tankModel] || this.models.b, { team: 0, camo: CFG.camo, paint: CFG.paint, upg: CFG.upg, load: CFG.load, rack: CFG.rack, kinds: CFG.kinds, late: true });
     this.gTank.root.position.set(0, 0, 0); this.gTank.yaw = 0; this.gTank.sync = this.gTank.sync.bind(this.gTank);
     this.gScene.add(this.gTank.root);
     this.gOverlay = new THREE.Group(); this.gTank.body.add(this.gOverlay); this.gShade = 3;
@@ -1621,7 +1621,8 @@ class Game {
   // the vehicles shown before, off the graphics card (after the first picture of the new one: until then they hold its shaders). What a
   // battle or an undone step still needs of them is sent again by itself
   freeOld() {
-    for (const root of this.gOld.splice(0)) root.traverse(o => { if (!o.isMesh) return; if (!thin(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material)) m.dispose(); });
+    const live = new Set(); if (this.gTank) this.gTank.root.traverse(o => o.geometry && live.add(o.geometry)); // (the same vehicle built anew shows the same corners)
+    for (const root of this.gOld.splice(0)) root.traverse(o => { if (!o.isMesh) return; if (!thin(o.geometry) && !live.has(o.geometry)) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material)) m.dispose(); });
   }
   // workshop in the middle of a game (Sprocket-like): the battle waits (an online one keeps running
   // behind it); back on the field the player gets a new tank built from the edited design where he stood
@@ -1694,8 +1695,9 @@ class Game {
     // the vehicle to drive: the M1, the artillery lorry, or the player's own workshop design (kept when the lorry is chosen)
     const VC = this.ownTanks(), cur = VC.find(v => v.on) || VC[0];
     $('modelChips').classList.remove('hidden'); classTabs($('modelChips'), VC.map(({ id: k, name: n, on, cls }) => { const b = document.createElement('button'); b.className = 'chip' + (on ? ' on' : ''); b.dataset.m = k; b.dataset.cls = cls; const pic = document.createElement('span'), nm = document.createElement('b'); pic.className = 'pic'; nm.textContent = n; b.append(pic, nm);
-      b.onclick = () => { if (on) return; this.pickVehicle(k);
-        save(); const insp = this.gInspect; this.setInspect('normal'); this.gBushSel = null; this.makeGTank(); this.bushRebuild(); if (insp && insp !== 'normal') this.setInspect(insp); this.drawGarage(); };
+      // (the button lights up at once; the vehicle is built a moment later, and only the last one of several quick taps)
+      b.onclick = () => { if (on && !this.gPick) return; $('modelChips').querySelectorAll('.chip.on').forEach(e => e.classList.remove('on')); b.classList.add('on'); clearTimeout(this.gPick); $('garageTitle').textContent = 'GARASI · ' + n.toUpperCase();
+        this.gPick = setTimeout(() => { this.gPick = 0; if (!this.inGarage || this.wsOpen) return; this.pickVehicle(k); save(); const insp = this.gInspect; this.setInspect('normal'); this.gBushSel = null; this.makeGTank(); this.bushRebuild(); if (insp && insp !== 'normal') this.setInspect(insp); this.drawGarage(); }, 90); };
       return b; }).concat(Object.keys(CLASSES).map(k => { const b = document.createElement('button'); b.className = 'chip'; b.dataset.cls = k; b.id = 'gTech_' + k; const t = document.createElement('b'); t.textContent = 'Tech tree: buka kendaraan lain'; b.append(t); b.onclick = () => { this.closeGarage(); this.showScreen('scrTech'); }; return b; })), cur.id, cur.cls, () => this.garagePics());
     this.garagePics(); this.drawRockets();
     $('camoChips').innerHTML = Object.entries(CAMOS).filter(([k]) => k !== 'enemy').map(([k, c]) => `<button class="chip ${CFG.camo === k ? 'on' : ''}" data-c="${k}">${c.name}</button>`).join('');
@@ -1880,6 +1882,7 @@ class Game {
     const ex = this.renderer.toneMappingExposure; this.renderer.toneMappingExposure = 1.45;
     // in the workshop the vehicle stands still: its shadow is drawn again only after a change (and now and then, should anything have come late)
     const sh = this.gSun.shadow, still = this.wsOpen && !lobby && !(this.workshop.steerShow > performance.now()); sh.autoUpdate = false; if (!still) { if ((this.gShadeT = (this.gShadeT || 0) + dt) > 0.06) { sh.needsUpdate = true; this.gShadeT = 0; } } /* (the turret sways slowly: its shadow need not be drawn for every picture) */ else if ( (this.gShade > 0 || (this.gShadeT = (this.gShadeT || 0) + dt) > 0.7)) { sh.needsUpdate = true; this.gShadeT = 0; if (this.gShade > 0) this.gShade--; }
+    if (this.gTank.lateNumber && performance.now() > this.gTank.lateNumber) this.gTank.number();
     this.renderer.render(this.gScene, cam); this.renderer.toneMappingExposure = ex; if (this.gOld && this.gOld.length) this.freeOld();
   }
   // ---------------------------------------------------------------- main loop

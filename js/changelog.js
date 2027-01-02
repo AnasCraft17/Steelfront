@@ -4,10 +4,12 @@
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
   { id: 251, title: "Leopard 2RI dan kru yang istirahat", items: [
+    "Diperbaiki: kendaraan di lobi dan garasi kadang menjadi transparan, hanya kaca, angka, dan krunya yang terlihat.",
+    "Memilih kendaraan di garasi lebih ringan. Gambar kendaraan di garasi dan tech tree sekarang memakai warna bawaan.",
     "Tank baru Leopard 2RI di tech tree Indonesia, setelah Harimau: Leopard 2A4 dengan armor komposit tebal di sisi lambung dan sekeliling turret.",
     "Bengkel: armor komposit tebal seperti itu sekarang bisa dipasang di hampir semua tank dan panser, di sisi lambung dan di sekeliling turret. Tebalnya bisa diatur.",
     "Bengkel: ada juga spaced armor, pelat tipis berjarak di sisi lambung dan turret. Tebal dan jaraknya bisa diatur.",
-    "Kru di lobi sekarang ada yang minum kopi dan ada yang bersandar di depan kendaraan.",
+    "Kru di lobi sekarang ada yang minum kopi dan ada yang bersandar di depan kendaraan, mengikuti bentuk kendaraannya.",
     "Kaca spion Leopard dibuat ulang agar lebih realistis.",
   ] },
   { id: 250, title: "Drone kamikaze baru dan kru yang lebih luwes", items: [

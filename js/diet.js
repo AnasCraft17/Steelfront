@@ -4,6 +4,7 @@
 //    takes the graphics card away (another app needs it) the arrays are worked out again (lost);
 //  * a battle takes a random part of the AI's vehicle types, another one every time (roster), and the models it does not
 //    need are let go (forget).
+import * as THREE from 'three';
 
 // ---- equal arrays of a model's parts become one
 export function share(parts) {
@@ -23,17 +24,38 @@ const GONE = new Set(); // weak references: the geometry itself holds how its ar
 export function upload(geo, make) {
   if (typeof window === 'undefined') return geo; // (the tests in Node look at the arrays)
   if (!geo.boundingBox) geo.computeBoundingBox(); if (!geo.boundingSphere) geo.computeBoundingSphere(); // (asked for later on, when the corners are gone)
-  for (const a of [...Object.values(geo.attributes), geo.index]) if (a && a.isBufferAttribute && !a._thin) { a._thin = true; const none = new a.array.constructor(0); a.onUpload(function () { this.array = none; }); }
+  for (const a of [...Object.values(geo.attributes), geo.index]) if (a && a.isBufferAttribute && !a._thin) slim(geo, a);
   geo._make = make; GONE.add(new WeakRef(geo)); if (GONE.size % 256 === 0) for (const e of GONE) if (!e.deref()) GONE.delete(e);
   return geo;
 }
-// the graphics card was taken away: every dropped array is made again, to be sent anew with the next picture
+// A dropped array comes back by itself the moment somebody asks for it: three.js does when the card no longer has it (the geometry was disposed of by
+// one user while another still shows it, or the card was taken away). Without this the vehicle would be drawn from nothing: it vanishes, and only its
+// glass, numbers and crew stay in the picture
+export const heals = { n: 0 };
+function slim(geo, a) {
+  let arr = a.array; const none = new arr.constructor(0); a._thin = true; a._gone = false;
+  Object.defineProperty(a, 'array', { configurable: true, enumerable: true, get() { if (a._gone) heal(geo); return arr; }, set(v) { arr = v; a._gone = false; } });
+  a.onUpload(() => { arr = none; a._gone = true; });
+}
+function heal(geo) {
+  if (geo._healing) return false; geo._healing = true;
+  try { const q = geo._make(); if (!q) return false; for (const k in geo.attributes) { const a = geo.attributes[k]; if (a._gone) a.array = q.attributes[k].array; } const I = geo.index; if (I && I._gone) I.array = q.index.array; heals.n++; return true; } finally { geo._healing = false; }
+}
+export const thin = geo => Object.values(geo.attributes).some(a => a._gone && a.count > 0) || !!(geo.index && geo.index._gone);
+// the graphics card was taken away: every dropped array is made again, to be sent anew with the next picture (one that fails does not keep the others away)
 export function lost() {
-  let n = 0; for (const e of GONE) { const g = e.deref(); if (!g) { GONE.delete(e); continue; } const all = Object.entries(g.attributes), I = g.index; if (![...all.map(q => q[1]), I].some(a => a && a._thin && !a.array.length && a.count)) continue;
-    const q = g._make(); if (!q) continue; for (const [k, a] of all) if (a._thin && !a.array.length) a.array = q.attributes[k].array; if (I && I._thin && !I.array.length) I.array = q.index.array; n++; }
+  let n = 0; for (const e of GONE) { const g = e.deref(); if (!g) { GONE.delete(e); continue; } if (!thin(g)) continue; try { if (heal(g)) n++; } catch (err) { console.warn('diet', err); } }
   return n;
 }
-export const thin = geo => Object.values(geo.attributes).some(a => a._thin && !a.array.length && a.count > 0);
+
+// ---- a geometry that was let go (dispose) while something still shows it is sent to the card again by three.js, but once per picture: it notes the
+// number of the picture, and the shadows are drawn under the number of the next one. Let go right after a picture with fresh shadows, a body counted
+// as sent already, was drawn without its corners and stayed so for good: invisible, with its glass, numbers and shadow (which has a list of its
+// own) still there. So the next picture after a dispose gets a number nobody has noted
+export function keepDrawn(r) {
+  let gone = false; const P = THREE.BufferGeometry.prototype, d = P.dispose, R = r.render; P.dispose = function () { gone = true; return d.call(this); };
+  r.render = function (...a) { if (gone) { gone = false; this.info.render.frame++; } return R.apply(this, a); };
+}
 
 // ---- the AI's vehicles in one battle
 export function roster(ids, n, rnd = Math.random) { const l = ids.slice(); for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l.slice(0, n); }

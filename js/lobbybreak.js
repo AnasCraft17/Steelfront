@@ -3,15 +3,31 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GRIP } from './grip.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Y = V(0, 1, 0), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), ease = u => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); }, L3 = (a, b, u) => a.map((v, i) => v + (b[i] - v) * u);
-const TRY = [-0.85, -1.1, -0.6, 0.85, 1.1, 0.6], BANDS = [[0.05, 0.55], [0.66, 1.04], [1.12, 1.55], [1.6, 2]], RAYS = [[0.25, 0.45], [0.7, 0.85, 1], [1.2, 1.4], [1.7, 1.9]], BACK = 0.15; // beside the gun; shins, seat, shoulders, head; from his middle to his back (m)
+const TRY = [-0.85, 0.85, -1.1, 1.1, -0.6, 0.6, -1.35, 1.35], BACK = 0.135, DY = 0.07, NB = 30, HIP = 0.93; // places beside the gun; from his middle to his back (m); the front's outline in steps of 7 cm
 
-// t: the vehicle at the origin, R: its room on the floor -> { x, z: where his feet stand, zf: the front there, hz: his hips behind his feet, lean (deg), out: z where he is clear of the gun } or null
+// the outline of the vehicle's front at every place: how far forward (z) it stands at each height
+function outlines(t, R) {
+  const O = TRY.map(() => new Float32Array(NB).fill(-99)), P = new Float32Array(9), far = Math.max((R.z0 + R.z1) / 2 + 0.3, R.z1 - 4.6); // (the gun may stand out far)
+  const put = (x, y, z) => { const b = Math.floor(y / DY); if (b < 0 || b >= NB) return; for (let k = 0; k < TRY.length; k++) if (Math.abs(x - TRY[k]) < 0.21 && z > O[k][b]) O[k][b] = z; };
+  t.root.traverse(o => { if (!o.isMesh || o.isSkinnedMesh || o.isInstancedMesh || !o.visible || o.userData.crew || o.userData.batch || o.userData.bush || !o.geometry.attributes.position) return;
+    const p = o.geometry.attributes.position, I = o.geometry.index, n = I ? I.count : p.count, e = o.matrixWorld.elements;
+    for (let i = 0; i + 2 < n; i += 3) {
+      let zm = -99, ym = 99, xa = 99, xb = -99; for (let c = 0; c < 3; c++) { const v = I ? I.getX(i + c) : i + c, x = p.getX(v), y = p.getY(v), z = p.getZ(v), Z = e[2] * x + e[6] * y + e[10] * z + e[14], Yy = e[1] * x + e[5] * y + e[9] * z + e[13], X = e[0] * x + e[4] * y + e[8] * z + e[12]; P[c * 3] = X; P[c * 3 + 1] = Yy; P[c * 3 + 2] = Z; if (Z > zm) zm = Z; if (Yy < ym) ym = Yy; if (X < xa) xa = X; if (X > xb) xb = X; }
+      if (zm < far || ym > 2.1 || xa > 1.6 || xb < -1.6) continue;
+      const l = Math.max(Math.hypot(P[0] - P[3], P[1] - P[4], P[2] - P[5]), Math.hypot(P[3] - P[6], P[4] - P[7], P[5] - P[8]), Math.hypot(P[6] - P[0], P[7] - P[1], P[8] - P[2])), m = Math.min(50, Math.ceil(l / 0.06));
+      for (let a = 0; a <= m; a++) for (let b = 0; a + b <= m; b++) { const u = m ? a / m : 0, v = m ? b / m : 0, w = 1 - u - v; put(P[0] * w + P[3] * u + P[6] * v, P[1] * w + P[4] * u + P[7] * v, P[2] * w + P[5] * u + P[8] * v); } } });
+  return O;
+}
+// t: the vehicle at the origin, R: its room on the floor -> { x, z: where his feet stand, zf: the front there, hz: his hips behind his feet, lean (deg, backwards < 0),
+// out: z where he is clear of the gun } or null. He leans as far back as the front slopes: flat on a glacis, upright against a wall, the seat on the edge of a low bonnet,
+// the shoulders against a nose that stands out high up
 export function frontOf(t, R) {
-  const top = TRY.map(() => BANDS.map(() => -99)), w = V(), mid = (R.z0 + R.z1) / 2;
-  t.root.traverse(o => { if (!o.isMesh || !o.visible || o.userData.crew || !o.geometry.attributes.position) return; const P = o.geometry.attributes.position, s = Math.max(1, Math.floor(P.count / 6000)); for (let i = 0; i < P.count; i += s) { w.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); if (w.y > 2 || w.y < 0.05 || w.z < mid) continue; const b = BANDS.findIndex(([a, c]) => w.y >= a && w.y <= c); if (b >= 0) for (let k = 0; k < TRY.length; k++) if (Math.abs(w.x - TRY[k]) < 0.26 && w.z > top[k][b]) top[k][b] = w.z; } });
-  let best = null; TRY.forEach((x, k) => {
-    const T = top[k]; RAYS.forEach((L, b) => { for (const y of L) { const H = t.raycastPlates(V(x, y, R.z1 + 1), V(0, 0, -1), R.z1 + 1 - mid).sort((p, q) => p.t - q.t)[0]; if (H) T[b] = Math.max(T[b], R.z1 + 1 - H.t); } });
-    const [low, hip, back, head] = T; if (hip < mid || low - hip > 0.3 || back - hip > 0.1 || head - hip > 0.15) return; const z = Math.max(hip + BACK + 0.27, low + 0.17), hz = hip + BACK - z, far = Math.max(low, hip) - hip + Math.abs(Math.abs(x) - 0.85) * 0.3 + (x > 0 ? 0.1 : 0); if (!best || far < best.far) best = { far, x, z, zf: hip, hz, lean: clamp(Math.atan2(back + 0.03 - hip, 0.45) * 57.3, -13, -4), out: Math.max(R.z1, hip) + 1.1 }; });
+  const O = outlines(t, R), Z1 = Math.max(...O.map(F => Math.max(...F.slice(7, 18)))), at = b => (b + 0.5) * DY, lo = Math.round(0.63 / DY), hi = Math.round(1.5 / DY); let best = null;
+  TRY.forEach((x, k) => { const F = O[k], low = Math.max(...F.slice(0, Math.round(0.56 / DY))), head = Math.max(...F.slice(hi, Math.round(1.85 / DY)));
+    for (let a = 3; a <= 32; a++) { const T = Math.tan(a / 57.3); let H = -99; for (let b = lo; b < hi; b++) if (F[b] > -90) H = Math.max(H, F[b] + T * (at(b) - HIP)); if (H < Z1 - 0.8 || H < -90) continue;
+      let n = 0, span = [9, 0]; for (let b = lo; b < hi; b++) if (F[b] > -90 && H - T * (at(b) - HIP) - F[b] < 0.05) { n += at(b) > 1 ? 1.3 : 1; span = [Math.min(span[0], b), b]; }
+      const d = 0.2 + 0.62 * T, z = Math.max(H + BACK + d, low + 0.17), dd = z - H - BACK; if (dd > 0.62 || head > H - T * (1.68 - HIP) + 0.1) continue; // (his feet would be too far away; something in the way of his head)
+      const q = n + (span[1] - span[0]) * 0.3 - Math.abs(a - 9) * 0.06 - Math.abs(Math.abs(x) - 0.85) * 1.2 - (dd - d) * 4; if (!best || q > best.q) best = { q, x, z, zf: H, hz: -dd, lean: -a, out: Math.max(R.z1, H) + 1.1 }; } });
   return best;
 }
 

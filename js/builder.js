@@ -692,12 +692,12 @@ function convexPlate(id, part, faces, thick, names, zone, extra = {}) {
 const repaint = (g, c) => { const C = g.attributes.color; if (C) for (let i = 0; i < C.count; i++) if (Math.abs(C.getX(i) - 0.27) < 0.002 && Math.abs(C.getY(i) - 0.2) < 0.002 && Math.abs(C.getZ(i) - 0.095) < 0.002) C.setXYZ(i, ...c); return g; };
 const PAINT = [0.27, 0.2, 0.095], DARK = [0.03, 0.03, 0.028], METAL = [0.16, 0.155, 0.14], RUBBER = [0.022, 0.022, 0.022], GLASS = [0.05, 0.08, 0.09], LAMP = [0.7, 0.7, 0.62];
 function paint(g, col) {
-  g = g.index ? g.toNonIndexed() : g;
-  for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
+  if (g.index) { // (corners written out one by one, straight from the arrays: thousands of small parts make a vehicle)
+    const I = g.index.array, n = I.length, q = new THREE.BufferGeometry(); for (const k of ['position', 'normal']) { const a = g.attributes[k]; if (!a) continue; const A = a.array, o = new Float32Array(n * 3); for (let i = 0, j = 0; i < n; i++, j += 3) { const s = I[i] * 3; o[j] = A[s]; o[j + 1] = A[s + 1]; o[j + 2] = A[s + 2]; } q.setAttribute(k, new THREE.BufferAttribute(o, 3)); } q.userData = g.userData; g = q; }
+  else for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
   if (!g.attributes.normal) g.computeVertexNormals();
-  if (g.attributes.uv) g.deleteAttribute('uv');
-  const n = g.attributes.position.count, c = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) c.set(col, i * 3);
+  const n = g.attributes.position.count, c = new Float32Array(n * 3), [c0, c1, c2] = col;
+  for (let j = 0; j < c.length; j += 3) { c[j] = c0; c[j + 1] = c1; c[j + 2] = c2; }
   g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g;
 }
 const boxM = (w, h, l, x, y, z, col, ry = 0, rx = 0) => { const g = new THREE.BoxGeometry(w, h, l); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); g.translate(x, y, z); return paint(g, col); };
