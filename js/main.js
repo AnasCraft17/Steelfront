@@ -67,7 +67,7 @@ import { N as TN, CELL } from './terrain.js';
 import { Battery } from './battery.js';
 import { cmdOut, cmdAlive, NEAR0, CMD_NEAR, FAR0, CMD_FAR } from './hatch.js';
 import { CHANGES, unseen } from './changelog.js';
-import { TankPics } from './tankpics.js';
+import { TankPics, seen as seenPic } from './tankpics.js';
 import { LANGS, setLang } from './i18n.js';
 import { pickLang } from './langpick.js';
 import { watchUpdate, GH, PLAY } from './update.js';
@@ -1553,6 +1553,7 @@ class Game {
   // the pictures on the garage's vehicle buttons: the last ones at once, new ones (one a frame) once the paint has been left alone for a moment
   garagePics() {
     this.gPicL = this.ownTanks().map(v => [v, document.querySelector(`#modelChips [data-m="${v.id}"] .pic`)]).filter(q => q[1] && !this.pics.put(...q)); this.gPicT = 0.6;
+    if (!this.gBusy) { this.gBusy = 1; for (const k of ['pointerdown', 'pointermove', 'input', 'scroll']) document.addEventListener(k, () => { this.gBusy = performance.now(); }, { capture: true, passive: true }); }
   }
   m1Design() { const b = CFG.bp && CFG.bp.base === 'm1' ? CFG.bp : CFG.bp_m1; return b && !plainM1(b) ? b : null; } // the player's changed M1; null: the tank as it is
   pickVehicle(k) {
@@ -1810,7 +1811,8 @@ class Game {
   renderGarage(dt, lobby = false) {
     if (this.gTank && demoLoad(this.gTank, Math.min(dt, 0.1))) this.gShade = 3;
     if (lobby) { this.garageScene(); if (this.gStale) { this.gStale = false; this.makeGTank(); this.gTank.applyCamo(CFG.camo); this.bushRebuild(); } this.menuT += dt * 0.08; }
-    if (!lobby && this.gPicL && this.gPicL.length && !this.wsOpen && (this.gPicT -= dt) <= 0) { const [v, e] = this.gPicL.shift(); try { this.pics.draw(v, e); } catch (x) { console.warn('picture of ' + v.id, x); } }
+    if (!lobby && this.gPicL && this.gPicL.length && !this.wsOpen && (this.gPicT -= dt) <= 0) { // (building a vehicle takes a phone long: only for a button that is on the screen, while no finger is, and not one right after another)
+      const i = performance.now() - this.gBusy < 800 ? -1 : this.gPicL.findIndex(q => seenPic(q[1])); this.gPicT = 0.35; if (i >= 0) { const [v, e] = this.gPicL.splice(i, 1)[0]; try { this.pics.draw(v, e); } catch (x) { console.warn('picture of ' + v.id, x); } } }
     const c = lobby ? { yaw: this.menuT + 0.7, pitch: 0.17, dist: 12.4, pan: { x: 0, y: 0.2, z: 0 } } : this.gCam, cam = this.camera; this.gTank.turretYaw = (this.gTank.M.yaw0 || 0) + (this.gBushMode || this.wsOpen ? 0 : 1) * Math.sin(performance.now() / 3000) * Math.min(0.4, this.gTank.M.travLim || 9); this.gTank.steerAng = this.wsOpen && this.workshop.steerShow > performance.now() ? Math.sin((this.workshop.steerShow - performance.now()) / 7000 * Math.PI * 4) * 0.6 : 0; /* the steering just set is shown moving */ this.gTank.restGun(); this.gTank.sync();
     const tx = c.pan.x, ty = 1.4 + c.pan.y, tz = c.pan.z;
     cam.position.set(tx + Math.sin(c.yaw) * Math.cos(c.pitch) * c.dist, ty + 0.2 + Math.sin(c.pitch) * c.dist, tz + Math.cos(c.yaw) * Math.cos(c.pitch) * c.dist);
@@ -1824,7 +1826,7 @@ class Game {
     // or every paint looks near black
     const ex = this.renderer.toneMappingExposure; this.renderer.toneMappingExposure = 1.45;
     // in the workshop the vehicle stands still: its shadow is drawn again only after a change (and now and then, should anything have come late)
-    const sh = this.gSun.shadow, still = this.wsOpen && !lobby && !(this.workshop.steerShow > performance.now()); sh.autoUpdate = !still; if (still && (this.gShade > 0 || (this.gShadeT = (this.gShadeT || 0) + dt) > 0.7)) { sh.needsUpdate = true; this.gShadeT = 0; if (this.gShade > 0) this.gShade--; }
+    const sh = this.gSun.shadow, still = this.wsOpen && !lobby && !(this.workshop.steerShow > performance.now()); sh.autoUpdate = false; if (!still) { if ((this.gShadeT = (this.gShadeT || 0) + dt) > 0.06) { sh.needsUpdate = true; this.gShadeT = 0; } } /* (the turret sways slowly: its shadow need not be drawn for every picture) */ else if ( (this.gShade > 0 || (this.gShadeT = (this.gShadeT || 0) + dt) > 0.7)) { sh.needsUpdate = true; this.gShadeT = 0; if (this.gShade > 0) this.gShade--; }
     this.renderer.render(this.gScene, cam); this.renderer.toneMappingExposure = ex; if (this.gOld && this.gOld.length) this.freeOld();
   }
   // ---------------------------------------------------------------- main loop

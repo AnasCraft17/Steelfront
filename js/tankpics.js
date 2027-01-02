@@ -6,7 +6,10 @@ import { CHANGES } from './changelog.js';
 import { sanitizeBP, newBlueprint, bpSlot } from './builder.js';
 const DB = 'steelfront-pics', VER = CHANGES[0].id, file = id => `assets/ui/tanks/${id}.webp`;
 const paintKey = () => JSON.stringify([CFG.camo, !CFG.paint || CFG.paint.pattern === 'none' ? (CFG.paint && CFG.paint.lum || 1) === 1 ? 0 : CFG.paint.lum : CFG.paint]);
-const img = (src, e) => { const i = new Image(); i.decoding = 'sync'; i.alt = ''; i.onerror = () => i.remove(); i.src = src; e.replaceChildren(i); };
+const img = (src, e) => { const o = e.firstElementChild; if (o && o.tagName === 'IMG' && o.getAttribute('src') === src) return; const i = new Image(); i.decoding = 'sync'; i.alt = ''; i.onerror = () => i.remove(); i.src = src; e.replaceChildren(i); };
+
+// is it on the screen now (and inside the list it scrolls in)?
+export const seen = e => { const r = e.getBoundingClientRect(), p = e.closest('#techMap, #pick10B, #garagePanel'), q = p ? p.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight }; return r.width > 0 && r.right > q.left && r.bottom > q.top && r.left < q.right && r.top < q.bottom; };
 
 export class TankPics {
   constructor(g) { this.g = g; this.own = new Map(); this.keep = []; this.db = null; } // own: vehicle -> { key, ver, url } drawn on this phone
@@ -39,8 +42,8 @@ export class TankPics {
   }
   // a whole page of them: [[vehicle, element]]; alive(): the page is still open; then(id): one has been drawn anew. What is on the screen comes first
   fill(L, alive, then) {
-    const late = L.filter(q => !this.put(...q)), seen = e => { const r = e.getBoundingClientRect(), p = e.closest('#techMap, #pick10B'), q = p ? p.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight }; return r.width > 0 && r.right > q.left && r.bottom > q.top && r.left < q.right && r.top < q.bottom; };
-    const next = () => { if (!late.length || !alive()) return; const i = Math.max(0, late.findIndex(q => seen(q[1]))), [v, e] = late.splice(i, 1)[0]; try { this.draw(v, e); if (then) then(v.id); } catch (x) { console.warn('picture of ' + v.id, x); } setTimeout(next, 120); };
+    const late = L.filter(q => !this.put(...q));
+    const next = () => { if (!late.length || !alive()) return; const i = late.findIndex(q => seen(q[1])); if (i < 0) { setTimeout(next, 400); return; } /* (only what is looked at: each one is a whole vehicle to build) */ const [v, e] = late.splice(i, 1)[0]; try { this.draw(v, e); if (then) then(v.id); } catch (x) { console.warn('picture of ' + v.id, x); } setTimeout(next, 120); };
     if (late.length) setTimeout(next, 250);
   }
 }

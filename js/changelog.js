@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 240, title: "Garasi tidak lag lagi", items: [
+    "Garasi kini lancar saat mengubah warna, motif, atau kecerahan kamuflase, juga bila Anda punya banyak kendaraan.",
+    "Gambar kendaraan di tombol garasi dan tech tree hanya dibuat ulang untuk yang sedang terlihat di layar.",
+  ] },
   { id: 239, title: "Truk artileri baru, bengkel lebih bebas, dan peringatan update", items: [
     "Truk artileri 155 mm dibuat ulang: kabin lapis baja, bemper dan lampu baru, rangka, gandar, tangki, dan bak yang detail.",
     "Spade belakang truk itu kini berayun di ujung lengannya sampai giginya menancap ke tanah, didorong hidrolik dari bawah bak.",
