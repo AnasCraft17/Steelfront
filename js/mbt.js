@@ -134,19 +134,29 @@ export function mbtTurret(Q, tu, O, { ty0, tz, hat, sgt, cup, roof, wall, era, r
   return o;
 }
 // ---- the Leopard 2RI's composite armour (Q.amap): thick modules outside the old plates
-// a module on the turret over the plan points A (at the plate) and B (out in front), widest at half its height
-function block(Q, o, s, A, B, [y0, y1, y2], lo, hi, at, col) {
-  const ring = (y, q) => [...A, ...B.map(([x, z], i) => { const k = q * Q.amap / 0.25, [u, v] = A[i]; return [u + (x - u) * k, v + (z - v) * k]; }).reverse()].map(([x, z]) => at(s * x, y, z)), P = ring(y0, lo), M = ring(y1, 1), T = ring(y2, hi); o.push(prism(Q, P, M, col), prism(Q, M, T, col)); return { P, M, T, n: A.length };
-}
+// the turret's modules: tall, nearly upright blocks level with the roof, set in below. Plan points A (at the wall), C (at the roof's edge) and B (out in front)
 function amapTurret(Q, o, { H, kx, kz, tz, ty0 }) {
-  Q.amapTris = []; const at = (x, y, z) => V(x * kx, ty0 + y * H, tz + kz(z)), Y = [0.05, 0.42, 0.9]; for (const s of [1, -1]) {
-    const L = [[[[0.47, 1.6], [0.76, 1.6], [1.06, 1.3]], [[0.5, 2.08], [0.98, 2.02], [1.46, 1.56]]], [[[1.08, 1.28], [1.36, 0.96], [1.38, 0.5]], [[1.48, 1.54], [1.74, 1.12], [1.74, 0.5]]], [[[1.38, 0.48], [1.4, -0.2]], [[1.74, 0.48], [1.74, -0.2]]], [[[1.4, -0.22], [1.4, -0.92]], [[1.74, -0.22], [1.72, -0.92]]]];
-    L.forEach(([A, B], i) => { const R = block(Q, o, s, A, B, Y, 0.72, i < 2 ? 0.3 : 0.42, at, shade(Q, i % 2 ? 0.98 : 1.02)), m = R.M.length, q = i && L[i - 1], S = q ? block(Q, [], s, [q[0][q[0].length - 1], ...A.slice(1)], [q[1][q[1].length - 1], ...B.slice(1)], Y, 0.72, i < 2 ? 0.3 : 0.42, at, Q.PAINT) : R, mid = R.M.reduce((a, p) => a.add(p), V(0, 0, 0)).divideScalar(m); for (let e = R.n - (i === 3 ? 1 : 0); e < m - (i ? 1 : 0); e++) for (const [lo, hi] of [[S.P, S.M], [S.M, S.T]]) { const f = (e + 1) % m; for (const [a, b, c] of [[lo[e], lo[f], hi[f]], [lo[e], hi[f], hi[e]]]) { const n = b.clone().sub(a).cross(c.clone().sub(a)), area = n.length() / 2; if (area < 1e-5) continue; n.normalize(); const out = n.dot(a.clone().add(b).add(c).divideScalar(3).sub(mid)) >= 0; Q.amapTris.push({ a: a.clone(), b: (out ? b : c).clone(), c: (out ? c : b).clone(), n: out ? n : n.negate(), key: 'amap', area }); } } // (what it stops: builder.js)
-      const face = [R.M[R.n], R.M[R.n + 1], R.T[R.n + 1], R.T[R.n]], c = face.reduce((a, p) => a.add(p), V(0, 0, 0)).divideScalar(4), n = face[1].clone().sub(face[0]).cross(face[3].clone().sub(face[0])).normalize(); if (n.x * s + n.z < 0) n.negate();
-      for (const u of [0.16, 0.84]) for (const v of [0.15, 0.85]) { const p = face[0].clone().lerp(face[1], u).lerp(face[3].clone().lerp(face[2], u), v); o.push(Q.orientedBox(0.04, 0.04, 0.02, p, n, Q.METAL)); } // screws
-      if (i === 3 && Q.indo) for (const [d, col] of [[1, [0.55, 0.02, 0.02]], [-1, [0.82, 0.82, 0.8]]]) { const up = face[3].clone().sub(face[0]).normalize(); o.push(Q.orientedBox(0.3, 0.1, 0.012, c.clone().addScaledVector(up, d * 0.05).addScaledVector(n, 0.004), n, col)); } // the flag
-      o.push(Q.cylY(0.022, 0.05, c.x - s * 0.1, ty0 + Y[2] * H + 0.005, c.z, Q.METAL, 8)); });
+  Q.amapTris = []; const D = Q.amap / 0.25, at = (x, y, z) => V(x * kx, ty0 + y * H, tz + kz(z)), lid = z => z > 1.5 ? 0.845 : z > 0.4 ? lerp(0.97, 0.845, (z - 0.4) / 1.1) : 0.97;
+  const block = (s, A, C, B, cap) => { const ring = (L, y, q) => [...L, ...B.map(([x, z], i) => [L[i][0] + (x - L[i][0]) * q * D, L[i][1] + (z - L[i][1]) * q * D]).reverse()].map(([x, z]) => { const top = cap || lid(z); return at(s * x, y < 0 ? top + y : y, z); }); return [ring(A, 0.03, 0.5), ring(A, 0.27, 1), ring(C, -0.1, 0.985), ring(C, -1e-4, 0.84)]; };
+  for (const s of [1, -1]) {
+    const inner = s > 0 ? [[[[0.47, 1.58], [0.8, 1.56], [1.06, 1.3]], [[0.47, 1.5], [0.72, 1.45], [0.84, 1.2]], [[0.49, 2.24], [1.0, 2.14], [1.5, 1.72]]]]
+      : [[[[0.47, 1.58], [0.86, 1.52]], [[0.47, 1.58], [0.86, 1.52]], [[0.49, 2.26], [0.95, 2.18]], 0.5], [[[0.88, 1.5], [1.06, 1.3]], [[0.88, 1.2], [0.9, 1.1]], [[0.97, 2.17], [1.5, 1.72]]]]; // (on the right a low block, the gunner's sight looks over it)
+    const L = [...inner, [[[1.08, 1.28], [1.36, 0.96], [1.38, 0.5]], [[0.86, 1.18], [1.04, 0.9], [1.08, 0.5]], [[1.52, 1.7], [1.74, 1.2], [1.74, 0.5]]], [[[1.38, 0.48], [1.4, -0.2]], [[1.08, 0.48], [1.1, -0.2]], [[1.74, 0.48], [1.74, -0.2]]], [[[1.4, -0.22], [1.4, -0.92]], [[1.1, -0.22], [1.1, -0.92]], [[1.74, -0.22], [1.72, -0.92]]]], last = L.length - 1;
+    L.forEach((m, i) => { const [A, C, B, cap] = m, R = block(s, A, C, B, cap), n = A.length, N = R[0].length, col = shade(Q, i % 2 ? 0.98 : 1.02); for (let k = 0; k < 3; k++) o.push(prism(Q, R[k], R[k + 1], col));
+      // what it stops (builder.js): the same faces, without the gap to the next module
+      const nx = L[i + 1], join = k => nx && !cap ? [...m[k].slice(0, -1), nx[k][0]] : m[k], S = block(s, join(0), join(1), join(2), cap), mid = S[1].concat(S[2]).reduce((a, p) => a.add(p), V(0, 0, 0)).divideScalar(2 * N), tri = (a, b, c) => { const w = b.clone().sub(a).cross(c.clone().sub(a)), area = w.length() / 2; if (area < 1e-5) return; w.normalize(); const out = w.dot(a.clone().add(b).add(c).divideScalar(3).sub(mid)) >= 0; Q.amapTris.push({ a: a.clone(), b: (out ? b : c).clone(), c: (out ? c : b).clone(), n: out ? w : w.negate(), key: 'amap', area }); };
+      for (let e = n - (i === last ? 1 : 0); e < N - (i && !(s < 0 && i === 1) ? 1 : 0); e++) { const f = (e + 1) % N; for (let k = 0; k < 3; k++) { tri(S[k][e], S[k][f], S[k + 1][f]); tri(S[k][e], S[k + 1][f], S[k + 1][e]); } }
+      for (let e = n; e < N - 1; e++) { const face = [R[1][e], R[1][e + 1], R[2][e + 1], R[2][e]], w = face[1].clone().sub(face[0]).cross(face[3].clone().sub(face[0])).normalize(); if (w.x * s + w.z < 0) w.negate(); if (face[0].distanceTo(face[1]) < 0.3) continue;
+        for (const u of [0.12, 0.88]) for (const v of [0.12, 0.88]) { const p = face[0].clone().lerp(face[1], u).lerp(face[3].clone().lerp(face[2], u), v); o.push(Q.orientedBox(0.035, 0.035, 0.016, p, w, Q.METAL)); } // screws
+        if (i === last && Q.indo) { const c = face.reduce((a, p) => a.add(p), V(0, 0, 0)).divideScalar(4), up = face[3].clone().sub(face[0]).normalize(); for (const [d, k] of [[1, [0.55, 0.02, 0.02]], [-1, [0.82, 0.82, 0.8]]]) o.push(Q.orientedBox(0.3, 0.1, 0.012, c.clone().addScaledVector(up, d * 0.05).addScaledVector(w, 0.004), w, k)); } } // the flag
+      if (!cap) { const p = R[3].reduce((a, q) => a.add(q), V(0, 0, 0)).divideScalar(N); o.push(Q.cylY(0.022, 0.05, p.x, p.y + 0.012, p.z, Q.METAL, 8)); } }); // lifting eye
     o.push(slab(Q, [[tz + kz(-0.95), ty0 + H * 0.22], [tz + kz(-1.72), ty0 + H * 0.24], [tz + kz(-1.72), ty0 + H * 0.56], [tz + kz(-0.95), ty0 + H * 0.56]], s * 1.33 * kx, s * 1.5 * kx, Q.PAINT)); }
+}
+// the angular block over the gun's armour, tipping with it: a long flat top, both cheeks drawn in towards the tube
+function amapMant(Q, o, { gx, gy, z, L, mw, mh, ring, hull }) {
+  const D = Q.amap / 0.25, e = z + L * 0.5 + 0.34 * D; hull([ring(z - 0.28, mw * 1.08, mh * 1.3, 0.03, 0.03), ring(z + 0.1, mw * 1.08, mh * 1.3, 0.03, 0.03), ring(e - 0.1, mw * 0.78, mh * 1.16, 0.06, 0.06), ring(e, mw * 0.66, mh * 0.98, 0.1, 0.05)]);
+  o.push(Q.cylZ(mh * 0.37, 0.06, gx, gy, e + 0.005, Q.DARK, 24), Q.cylZ(mh * 0.34, 0.16, gx, gy, e + 0.03, Q.PAINT, 24)); // the tube's opening and collar
+  o.push(Q.cylZ(0.055, 0.14, gx + mw * 0.3, gy + mh * 0.34, e - 0.05, Q.PAINT, 14), Q.cylZ(0.036, 0.146, gx + mw * 0.3, gy + mh * 0.34, e - 0.045, Q.DARK, 12)); // coaxial gun
 }
 function amapSides(Q, o, { E, W, yt, yb, y0, zN, zfT, zR0, on, top, front }) {
   const X = Math.max(E, W / 2) + 0.02, T = Q.amap, n = 4, l = Math.min(0.88, (zN - zR0) * 0.13), zb = zN + 0.06, za = zb - n * l, zm = zN - 0.05, sl = z => { const p = on(W * 0.42, z) || on(W * 0.3, z); return p ? p.y : top(z); }, k = (sl(zm - 0.3) - sl(zm)) / 0.3, yT = z => (z > zm ? sl(zm) - (z - zm) * k : z > zfT ? sl(z) : yt) + 0.004, ridge = (a, b, d) => zfT > a + 0.03 && zfT < b - 0.03 ? [[zfT, yT(zfT - 0.01) - d]] : []; /* (level with the deck, then down with the sloping plate in front) */ for (const s of [1, -1]) {
@@ -171,6 +181,7 @@ export function mbtCage(Q, { tz, ty0, H, W, z, tris }) { const y0 = ty0 + H * 0.
 // ---- the armour round the gun, tipping with it. z = the front plate at the bore's height, z1 = where the tube comes out
 export function mbtMant(Q, type, { gx, gy, z, z1, mw, mh, k }) {
   const o = [], L = z1 - z, ring = (zz, w, h, c, dy = 0) => [[-0.5 + c, -0.5], [0.5 - c, -0.5], [0.5, -0.5 + c], [0.5, 0.5 - c], [0.5 - c, 0.5], [-0.5 + c, 0.5], [-0.5, 0.5 - c], [-0.5, -0.5 + c]].map(([x, y]) => V(gx + x * w, gy + y * h + dy, zz)), hull = (R, col = Q.PAINT) => { for (let i = 0; i + 1 < R.length; i++) o.push(prism(Q, R[i], R[i + 1], col)); };
+  if (type === 'leo2' && Q.amap) { amapMant(Q, o, { gx, gy, z, L, mw, mh, ring, hull }); return o; }
   if (type === 'leo2') { // the square block with its chamfered edges, the round collar, coax port and the auxiliary sight
     hull([ring(z - 0.3, mw, mh * 1.2, 0.05), ring(z + L * 0.45, mw, mh * 1.2, 0.05), ring(z + L * 0.75, mw * 0.8, mh * 0.94, 0.12)]);
     o.push(lathe(Q, [[mh * 0.42, L * 0.7], [mh * 0.41, L * 0.92], [mh * 0.33, L], [0, L]], gx, gy, z, 1, 1, Q.PAINT)); for (const [x, r, c] of [[0.36, 0.035, Q.DARK], [-0.36, 0.045, Q.GLASS]]) o.push(Q.cylZ(r + 0.02, 0.03, gx + x * mw, gy + mh * 0.12, z + L * 0.6, Q.PAINT, 14), Q.cylZ(r, 0.034, gx + x * mw, gy + mh * 0.12, z + L * 0.61, c, 14));
