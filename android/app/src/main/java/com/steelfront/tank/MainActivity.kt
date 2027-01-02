@@ -265,12 +265,16 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun storeUpdate() = runOnUiThread {
             fun say(s: String) = js("window.onUpdateState&&window.onUpdateState({state:'$s'})")
-            val i = updInfo; updInfo = null // (an answer of Play can be used once)
-            if (i == null || !i.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)) { say("store"); return@runOnUiThread }
-            runCatching {
-                AppUpdateManagerFactory.create(this@MainActivity).startUpdateFlow(i, this@MainActivity, AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build())
-                    .addOnCompleteListener { t -> if (!t.isSuccessful) say("store") else if (t.result != RESULT_OK) say("later") }
-            }.onFailure { say("store") }
+            fun flow(i: AppUpdateInfo) {
+                if (!i.isUpdateTypeAllowed(AppUpdateType.IMMEDIATE)) { say("store"); return }
+                runCatching {
+                    AppUpdateManagerFactory.create(this@MainActivity).startUpdateFlow(i, this@MainActivity, AppUpdateOptions.newBuilder(AppUpdateType.IMMEDIATE).build())
+                        .addOnCompleteListener { t -> if (!t.isSuccessful) say("store") else if (t.result != RESULT_OK) say("later") }
+                }.onFailure { say("store") }
+            }
+            val i = updInfo; updInfo = null // (an answer of Play can be used once: the next time it is asked again)
+            if (i != null) { flow(i); return@runOnUiThread }
+            runCatching { AppUpdateManagerFactory.create(this@MainActivity).appUpdateInfo.addOnCompleteListener { t -> if (t.isSuccessful) flow(t.result) else say("store") } }.onFailure { say("store") }
         }
         /** 0..100 for the running update download, -1 if unknown. */
         @JavascriptInterface
