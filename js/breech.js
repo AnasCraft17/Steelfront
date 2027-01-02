@@ -263,7 +263,7 @@ function poseCrane(t, f) {
   const h = t.hbr, A = h.A, K = h.K, q = craneAt(t, f), d = deckY(A), e = Math.acos(Math.min(1, q.reach / A.jib)), tip = V(A.mast[0] + Math.sin(q.yaw) * q.reach, d + A.mastH + Math.sin(e) * A.jib, A.mast[1] + Math.cos(q.yaw) * q.reach);
   h.crM.rotation.y = q.yaw; h.crJ.rotation.x = -e; h.crK.children.forEach(m => { m.rotation.z = -q.turn; }); h.rope.position.copy(tip).multiplyScalar(K); h.rope.scale.set(K, Math.max(0.02, tip.y - q.y) * K, K); h.crH.position.set(tip.x, q.y, tip.z).multiplyScalar(K);
   h.crA.scale.set(2 * (KR[0] + (KR[1] - KR[0]) * q.k) + 0.04, KA[0] + (KA[1] - KA[0]) * q.k, 1); const top = V(A.mast[0], d + A.mastH + 0.42, A.mast[1]), l = tip.distanceTo(top); h.strut.position.copy(top).multiplyScalar(K); h.strut.scale.set(K, l * K, K); h.strut.quaternion.setFromUnitVectors(V(0, -1, 0), tip.clone().sub(top).normalize());
-  h.gate.rotation.y = 1.9 * sm(f, 0.01, 0.06) * (1 - sm(f, 0.79, 0.85));
+  h.gate.rotation.y = -1.9 * sm(f, 0.01, 0.06) * (1 - sm(f, 0.79, 0.85));
 }
 export const crankGrip = (t, i) => { const h = t.hbr, r = h.A.crankR, a = -craneAt(t, t.rlF === undefined ? 1 : t.rlF).turn + i * Math.PI; return V(Math.cos(a) * r, Math.sin(a) * r, i ? 0.065 : -0.065).applyQuaternion(h.crK.quaternion).add(V(...h.A.crank)); };
 function poseKarl(t, f) {

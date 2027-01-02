@@ -3,6 +3,9 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 246, title: "Pintu laras Karl terbuka ke luar", items: [
+    "Animasi isi ulang Karl-Gerät diperbaiki: pintu di belakang laras kini terbuka ke luar, tidak lagi masuk ke dalam meriam.",
+  ] },
   { id: 245, title: "Radar, drone kamikaze, dan kru di lobi", items: [
     "Pos komando Bereg kini punya radar: antenanya naik dan berputar, lalu musuh sampai 2,5 km terlihat di peta seluruh tim, juga di balik bukit.",
     "Pos komando Bereg juga membawa 4 drone kamikaze. Terbangkan sendiri dengan menggeser layar, atau biarkan drone mengejar targetnya.",
