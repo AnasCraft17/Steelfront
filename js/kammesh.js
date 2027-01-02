@@ -1,0 +1,42 @@
+// What an attack drone in the air looks like (kamikaze.js flies it): a delta wing with plates at its tips, a round body with a long nose, a small
+// flat-four engine with a pusher propeller behind. Nose to +z, half a span 1.15. One set of shapes and one painted picture for all of them.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+const TIP = 1.148, ROOT = 0.128, HINGE = -0.935, REAR = -1.069, lead = x => 0.45 - (x - ROOT) * 1.112, V2 = (x, y) => new THREE.Vector2(x, y);
+// seen from above, both halves alike: where a point is in the picture
+const flat = g => { g = g.index ? g.toNonIndexed() : g; const P = g.attributes.position, uv = new Float32Array(P.count * 2); for (let i = 0; i < P.count; i++) { uv[i * 2] = Math.abs(P.getX(i)) / 1.2; uv[i * 2 + 1] = (P.getZ(i) + 1.15) / 2.35; } g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); return g; };
+const plain = g => { g = flat(g); g.attributes.uv.array.fill(0.99); return g; };
+const tone = (g, hex) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const c = new THREE.Color(hex), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+const box = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z), rodZ = (r0, r1, l, x, y, z, n = 8) => new THREE.CylinderGeometry(r1, r0, l, n).rotateX(Math.PI / 2).translate(x, y, z); // (r1: in front)
+// a skin over sections [x, front z, rear z, half thickness] with the profile F [[along the chord, share of the thickness]]
+const loft = (S, F) => {
+  const R = [...F.map(([s, t]) => [s, t]), ...F.slice(1, -1).reverse().map(([s, t]) => [s, -t])], n = R.length, P = [], I = []; for (const [x, a, b, h] of S) for (const [s, t] of R) P.push(x, t * h, a + (b - a) * s);
+  for (let i = 0; i < S.length - 1; i++) for (let j = 0; j < n; j++) { const k = (j + 1) % n, a = i * n + j, b = i * n + k, c = a + n, d = b + n; I.push(a, b, c, b, d, c); } const e = (S.length - 1) * n; for (let j = 1; j < n - 1; j++) I.push(e, e + j, e + j + 1);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
+};
+function picture() { // light grey paint, panel lines, screws, a dark band behind the nose, soot by the engine
+  const c = document.createElement('canvas'), N = 512; c.width = c.height = N; const g = c.getContext('2d'), X = x => x / 1.2 * N, Y = z => (1 - (z + 1.15) / 2.35) * N; let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  g.fillStyle = '#c3c7c6'; g.fillRect(0, 0, N, N); for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${rnd() < 0.5 ? '90,94,92' : '236,238,236'},${0.02 + rnd() * 0.05})`; const w = 6 + rnd() * 60, h = 8 + rnd() * 90; g.fillRect(rnd() * N - 20, rnd() * N - 30, w, h); }
+  for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(70,72,68,${0.1 + rnd() * 0.25})`; g.fillRect(rnd() * N, rnd() * N, 1, 1 + rnd() * 2); }
+  const line = (...P) => { g.strokeStyle = 'rgba(52,56,56,.75)'; g.lineWidth = 1.6; g.beginPath(); P.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](X(x), Y(z))); g.stroke(); }, dot = (x, z) => { g.fillStyle = 'rgba(50,54,54,.8)'; g.fillRect(X(x) - 1, Y(z) - 1, 2, 2); };
+  const hatch = (x0, x1, z0, z1, cut = 0) => { line([x0, z0], [x1, z0], [x1, z1 - cut], [x0, z1], [x0, z0]); const i = 0.016; for (let k = 0; k < 4; k++) { const x = x0 + i + (x1 - x0 - 2 * i) * k / 3; dot(x, z0 + i); dot(x, z1 - i - cut * (x - x0) / (x1 - x0)); } for (const k of [0.33, 0.67]) { dot(x0 + i, z0 + (z1 - z0) * k); dot(x1 - i, z0 + (z1 - z0 - cut) * k); } };
+  hatch(0.3, 0.61, -0.65, -0.3); hatch(0.21, 0.42, -0.21, 0.2, 0.17); hatch(0.76, 0.96, -0.86, -0.52, 0.17); line([0.7, HINGE], [0.7, lead(0.7)]); line([0.13, HINGE + 0.02], [1.14, HINGE + 0.02]); for (let x = 0.16; x < 1.12; x += 0.06) { dot(x, HINGE + 0.035); dot(x, lead(x) - 0.06); } line([0.62, REAR], [0.62, HINGE]);
+  const on = X(0.14); for (const z of [-0.03, -0.8, -0.76, 0.85]) { g.fillStyle = 'rgba(52,56,56,.7)'; g.fillRect(0, Y(z), on, 1.6); } g.fillStyle = '#17191a'; g.fillRect(0, Y(0.545), on, Y(0.48) - Y(0.545)); { const q = g.createLinearGradient(0, Y(-0.6), 0, Y(-1.1)); q.addColorStop(0, 'rgba(30,28,25,0)'); q.addColorStop(1, 'rgba(30,28,25,.6)'); g.fillStyle = q; g.fillRect(0, Y(-0.6), X(0.2), N); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
+}
+let M = null;
+function shapes() {
+  M = { skin: new THREE.MeshStandardMaterial({ map: picture(), roughness: 0.62, metalness: 0.08, side: THREE.DoubleSide }), dark: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, metalness: 0.45 }), disc: new THREE.MeshBasicMaterial({ color: 0x20221f, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }) };
+  const body = new THREE.LatheGeometry([[0.001, -0.955], [0.06, -0.953], [0.085, -0.91], [0.108, -0.815], [0.118, -0.66], [0.112, -0.43], [0.108, -0.05], [0.113, 0.26], [0.122, 0.43], [0.129, 0.49], [0.129, 0.54], [0.125, 0.68], [0.115, 0.8], [0.097, 0.91], [0.075, 1.01], [0.052, 1.066], [0.03, 1.1], [0.001, 1.118]].map(([r, z]) => V2(r, z)), 20).rotateX(Math.PI / 2); M.body = flat(body);
+  // the wing: thick where it grows out of the body; the elevon behind its gap; the plate at the tip; a thin tube in the leading edge
+  const F = [[0, 0], [0.02, 0.38], [0.08, 0.7], [0.22, 0.97], [0.42, 1], [0.65, 0.78], [0.85, 0.42], [1, 0.14]], wing = loft([0.03, 0.09, 0.115, 0.14, 0.17, 0.21, 0.28, 0.5, 0.8, TIP].map(x => [x, lead(x), HINGE, 0.014 + 0.024 * (1 - x / TIP) + 0.045 * Math.exp(-((Math.max(0, x - 0.09) / 0.075) ** 2))]), F), flap = loft([[0.135, HINGE - 0.008, REAR, 0.011], [TIP - 0.03, HINGE - 0.008, REAR, 0.008]], [[0, 0], [0.04, 1], [1, 0.15]]);
+  const O = [[-0.69, 0.03], [-0.79, 0.075], [-0.86, 0.213], [-1.09, 0.213], [-1.075, 0], [-1.09, -0.213], [-0.86, -0.213], [-0.79, -0.075], [-0.69, -0.03]], P = [], h = 0.011; O.forEach(([z, y], i) => { const [z2, y2] = O[(i + 1) % O.length]; for (const s of [1, -1]) { const x = TIP + s * h, T = [[x, 0, -0.95], [x, y, z], [x, y2, z2]]; P.push(...(s > 0 ? [T[0], T[2], T[1]] : T).flat()); } const a = [TIP + h, y, z], b = [TIP + h, y2, z2], c = [TIP - h, y, z], d = [TIP - h, y2, z2]; P.push(...a, ...b, ...c, ...b, ...d, ...c); }); const fin = new THREE.BufferGeometry(); fin.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); fin.computeVertexNormals();
+  M.wing = mergeGeometries([flat(wing), flat(flap), plain(fin), plain(rodZ(0.016, 0.014, 0.17, 0.607, 0, -0.06)), plain(rodZ(0.009, 0.007, 0.16, 0.607, 0, 0.1))]);
+  // the engine: crankcase, four cylinders with cooling fins, plugs, two exhausts; its shaft; the aerial at the nose
+  const L = [tone(box(0.1, 0.1, 0.17, 0, 0, -1.03), 0x3a3e40), tone(rodZ(0.022, 0.03, 0.06, 0, 0, -1.135), 0x8a8e90), tone(new THREE.CylinderGeometry(0.0035, 0.0035, 0.2, 5).rotateZ(Math.PI / 2).translate(-0.2, 0, 0.87), 0x1b1d1e)]; for (const s of [1, -1]) for (const z of [-0.985, -1.07]) { L.push(tone(box(0.09, 0.05, 0.05, s * 0.09, 0, z), 0x3c4042), tone(box(0.02, 0.022, 0.022, s * 0.155, 0, z), 0x101112)); for (let i = 0; i < 4; i++) L.push(tone(box(0.009, 0.082, 0.072, s * (0.066 + i * 0.022), 0, z), 0x7d8386)); L.push(tone(new THREE.CylinderGeometry(0.012, 0.012, 0.07, 7).translate(s * 0.095, -0.065, z), 0x2a2420)); } M.eng = mergeGeometries(L);
+  const B = [tone(rodZ(0.012, 0.034, 0.05, 0, 0, -0.01, 12), 0x8a8e90)]; for (const s of [1, -1]) for (const [x, l, w, a] of [[0.075, 0.09, 0.036, 0.75], [0.155, 0.08, 0.044, 0.5], [0.235, 0.085, 0.034, 0.33]]) B.push(tone(box(l, w, 0.009, 0, 0, 0).rotateX(a).translate(x, 0, 0).rotateZ(s > 0 ? 0 : Math.PI), 0x1a1b1c)); M.prop = mergeGeometries(B); M.ring = new THREE.CircleGeometry(0.28, 24);
+}
+export function droneMesh(scene) {
+  if (!M) shapes(); const g = new THREE.Group(), r = new THREE.Group(), add = (geo, m, sh) => { const o = new THREE.Mesh(geo, m); o.castShadow = !!sh; r.add(o); return o; }; add(M.body, M.skin, 1); add(M.eng, M.dark);
+  const wings = [1, -1].map(s => { const w = add(M.wing, M.skin, 1); w.scale.x = s; return w; }), prop = add(M.prop, M.dark), disc = add(M.ring, M.disc); prop.position.z = disc.position.z = -1.17; r.scale.setScalar(1.25); g.add(r); g.userData = { r, wings, prop }; scene.add(g); return g;
+}

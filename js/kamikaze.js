@@ -5,6 +5,7 @@
 // In flight a drone is a projectile of the ballistics (p.drone, flown here instead of in missile.js), so hits, blast and the network work as for a missile.
 import * as THREE from 'three';
 import { S as CFG, save } from './config.js';
+export { droneMesh } from './kammesh.js';
 export const RADAR_R = 2500, RADAR_T = 25, RADAR_CD = 45, KAM_N = 4, KAM_CD = 8, KAM_LIFE = 60, KAM_V = 58;
 const CRUISE = 38, DIVE = 150, OFF = 0.6, HOLD = 2.2, UPT = 1.6, TURN = 1.15, E = 15 * Math.PI / 180;
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), F = V(), Q = V(), D = V(), AX = V(), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), lim = (v, m) => Math.max(-m, Math.min(m, v));
@@ -74,19 +75,7 @@ export function flyDrone(g, p, dt) { // one step of any drone: it turns towards 
   else if (!o || !o.alive) { F.y -= 0.05 * dt; F.normalize(); } // (nobody at the controls: it sinks)
   p.bank = (p.bank || 0) + (lim(wrap(flat(F) - yaw0) / Math.max(dt, 1e-3) * 1.1, 1) - (p.bank || 0)) * Math.min(1, dt * 5); p.vel.copy(F).multiplyScalar(v);
 }
-// ---------------- what one looks like: a small delta with fins at its tips and a pusher propeller, nose to +z
-let MESH = null;
-export function droneMesh(scene) {
-  if (!MESH) {
-    const M = MESH = {}, skin = new THREE.MeshStandardMaterial({ color: 0x6d726b, roughness: 0.75, metalness: 0.1, side: THREE.DoubleSide }), dark = new THREE.MeshStandardMaterial({ color: 0x1b1d1b, roughness: 0.5, metalness: 0.3 }); Object.assign(M, { skin, dark, disc: new THREE.MeshBasicMaterial({ color: 0x20221f, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }) });
-    const b = M.body = new THREE.LatheGeometry([[0.001, -0.95], [0.1, -0.94], [0.14, -0.7], [0.15, 0.3], [0.125, 0.75], [0.075, 1.02], [0.001, 1.12]].map(([r, z]) => new THREE.Vector2(r, z)), 14); b.rotateX(Math.PI / 2);
-    const tri = (A, t) => { const P = [], n = A.length; for (const s of [1, -1]) for (let i = 1; i < n - 1; i++) for (const q of s > 0 ? [A[0], A[i], A[i + 1]] : [A[0], A[i + 1], A[i]]) P.push(q[0], q[1] + s * t, q[2]); for (let i = 0; i < n; i++) { const a = A[i], c = A[(i + 1) % n]; for (const [q, s] of [[a, 1], [a, -1], [c, 1], [c, 1], [a, -1], [c, -1]]) P.push(q[0], q[1] + s * t, q[2]); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); return g; };
-    M.wing = tri([[0, 0, 0.72], [1.15, 0, -0.52], [1.15, 0, -0.82], [0, 0, -0.78]], 0.022); const f = M.fin = tri([[-0.2, 0, -0.45], [0.26, 0, -0.68], [0.26, 0, -0.86], [-0.2, 0, -0.86]], 0.014); f.rotateZ(Math.PI / 2); f.translate(1.15, 0, 0);
-    M.eng = new THREE.CylinderGeometry(0.1, 0.12, 0.22, 12); M.eng.rotateX(Math.PI / 2); M.eng.translate(0, 0, -1.02); M.eye = new THREE.SphereGeometry(0.07, 12, 8); M.eye.translate(0, -0.1, 0.86); M.prop = new THREE.BoxGeometry(0.86, 0.05, 0.02); M.ring = new THREE.CircleGeometry(0.43, 24);
-  }
-  const M = MESH, g = new THREE.Group(), r = new THREE.Group(), add = (geo, m, to = r) => { const o = new THREE.Mesh(geo, m); to.add(o); return o; }; add(M.body, M.skin).castShadow = true; add(M.eng, M.dark); add(M.eye, M.dark);
-  const wings = [1, -1].map(s => { const w = new THREE.Group(); w.scale.x = s; add(M.wing, M.skin, w).castShadow = true; add(M.fin, M.skin, w); r.add(w); return w; }), prop = add(M.prop, M.dark), disc = add(M.ring, M.disc); prop.position.z = disc.position.z = -1.15; r.scale.setScalar(1.25); g.add(r); g.userData = { r, wings, prop }; scene.add(g); return g;
-}
+// ---------------- in the air (its shape: kammesh.js)
 export function droneLook(p, dt) { // wings folding out, propeller, leaning into a turn
   const u = p.tracer.userData; if (!u.r) return; const k = Math.min(1, Math.max(0, (p.life - 0.12) / 0.45)), e = k * k * (3 - 2 * k); u.wings.forEach((w, i) => { w.scale.x = (i ? -1 : 1) * (0.12 + 0.88 * e); }); u.prop.rotation.z += dt * 47; u.r.rotation.z = -(p.bank || 0) * 0.9;
 }

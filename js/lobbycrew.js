@@ -1,9 +1,9 @@
 // The crew going about in the hall of the main menu: they walk round the vehicle, stop, look it over, bend down to its wheels, work at the bench.
-// They are the men of crew.js on the feet of feet.js; fewer of them on weak phones.
+// They are the men of crew.js, walking as walk.js says; fewer of them on weak phones.
 import * as THREE from 'three';
-import { Man, POSES, crewReady, crewSkin, gait, mix } from './crew.js';
+import { Man, POSES, crewReady, crewSkin, mix } from './crew.js';
 import { kitGeo, kitOf } from './crewkit.js';
-import { stepFeet } from './feet.js';
+import { walk } from './walk.js';
 import { S as CFG } from './config.js';
 import { AmmoTeam } from './lobbyammo.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), Y = V(0, 1, 0), clamp = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), ease = u => u * u * (3 - 2 * u), mv = (a, b, d) => a + clamp(b - a, -d, d);
@@ -60,15 +60,15 @@ export class LobbyCrew {
     this.ammo.cast(this.men); for (const m of this.men) this.step(m, Math.min(dt, 0.1));
   }
   step(m, h) {
-    m.now += h; let want = 0, yaw = m.face; const to = m.way[0];
-    if (to) { const dx = to.x - m.at.x, dz = to.z - m.at.z, d = Math.hypot(dx, dz), last = m.way.length === 1; if (d < (last ? 0.06 : 0.35)) { m.way.shift(); if (last) { const q = DOES[m.act].t; m.left = m.task ? m.task.t : q[0] + Math.random() * (q[1] - q[0]); } } else { yaw = Math.atan2(dx, dz); const turn = Math.abs(wrap(yaw - m.yaw)); want = (last ? Math.min(1.25, 0.25 + d * 1.3) : 1.25) * clamp(1.3 - turn, 0, 1); } }
+    m.now += h; let want = 0, yaw = m.face; const top = 1.2 + 0.1 * Math.sin(m.id * 3); /* (each his own pace) */ const to = m.way[0];
+    if (to) { const dx = to.x - m.at.x, dz = to.z - m.at.z, d = Math.hypot(dx, dz), last = m.way.length === 1; if (d < (last ? 0.06 : 0.55)) { m.way.shift(); if (last) { const q = DOES[m.act].t; m.left = m.task ? m.task.t : q[0] + Math.random() * (q[1] - q[0]); } } else { yaw = Math.atan2(dx, dz); const turn = Math.abs(wrap(yaw - m.yaw)); want = (last ? Math.min(top, 0.28 + d * 1.1) : top) * clamp(1.3 - turn, 0, 1); } }
     else { const T = m.task; if (!T || Math.abs(wrap(m.face - m.yaw)) < 0.12 || m.left < T.t) { m.left -= h; if (T && T.tick && m.left > -h) T.tick(clamp(1 - m.left / T.t, 0, 1)); } if (m.left <= 0 && T) { m.task = null; if (T.end) T.end(); } if (m.left <= 0 && m.w < (T ? 0.9 : 0.05) || m.left <= 0 && T && m.act === 'stand') this.next(m); } // (first he straightens up)
     // he gives way to the others, and to the pallet
     let px = 0, pz = 0; const A0 = this.ammo; if (to && A0.boss && m !== A0.boss) { const dx = m.at.x - A0.a.x, dz = m.at.z - A0.a.z, d = Math.hypot(dx, dz) || 1; if (d < 1.35) { const k = (1.35 - d) * 2.2; px += (dx / d + dz / d * 0.8) * k; pz += (dz / d - dx / d * 0.8) * k; } } for (const o of this.men) { if (o === m || m.pull) continue; const dx = m.at.x - o.at.x, dz = m.at.z - o.at.z, d = Math.hypot(dx, dz) || 1; if (d < 1.1 && to) { const k = (1.1 - d) * 1.6; px += (dx / d + dz / d * 0.8) * k; pz += (dz / d - dx / d * 0.8) * k; want *= 0.6; } }
-    const tv = clamp(wrap(yaw - m.yaw) * 5, -3.2, 3.2); m.tv = mv(m.tv || 0, tv, 16 * h); m.yaw = wrap(m.yaw + m.tv * h); m.v = mv(m.v, want, 2.4 * h); m.at.x += (Math.sin(m.yaw) * m.v + px) * h; m.at.z += (Math.cos(m.yaw) * m.v + pz) * h; if (this.inside(m.at, 0.5)) { const q = this.out(m.at, 0.5); m.at.x = q.x; m.at.z = q.z; }
+    const tv = clamp(wrap(yaw - m.yaw) * 5, -3.2, 3.2); m.tv = mv(m.tv || 0, tv, 16 * h); m.yaw = wrap(m.yaw + m.tv * h); m.v = mv(m.v, want, 1.8 * h); m.at.x += (Math.sin(m.yaw) * m.v + px) * h; m.at.z += (Math.cos(m.yaw) * m.v + pz) * h; if (this.inside(m.at, 0.5)) { const q = this.out(m.at, 0.5); m.at.x = q.x; m.at.z = q.z; }
     const A = DOES[m.act], still = !m.way.length && m.left > 0 && Math.abs(wrap(m.face - m.yaw)) < 0.25; m.w = mv(m.w, still ? 1 : 0, h * 1.5); let P = mix(S, A.P, ease(m.w)); if (P.mixRel) P = S;
     if (A.move && m.w > 0.5) { const a = Math.sin(m.now * 3.1 + m.id), b = Math.sin(m.now * 2.3 + m.id * 2), k = m.w * 0.05; P = { ...P, hL: [P.hL[0] + k * 0.6 * b, P.hL[1] + k * 0.3 * a, P.hL[2] + k * b], hR: [P.hR[0] + k * a, P.hR[1], P.hR[2] + k * a] }; }
-    const F = stepFeet(m, h, m.at, m.yaw, 1, { w: 0.02, f: 0, walk: m.v > 0.15 }); P = gait(P, F, m, h); P = this.ammo.arms(m, P); const loc = p => p.sub(m.at).applyAxisAngle(Y, -m.yaw), br = Math.sin(m.now * 1.5 + m.id) * 0.6, sway = still ? 0.02 * Math.sin(m.now * 0.45 + m.id) : 0; m.sw1 = mv(m.sw1 || 0, sway, 0.05 * h);
+    const F = walk(m, h, P); P = this.ammo.arms(m, F.P); const loc = p => p.sub(m.at).applyAxisAngle(Y, -m.yaw), br = Math.sin(m.now * 1.5 + m.id) * 0.6, sway = still ? 0.02 * Math.sin(m.now * 0.45 + m.id) : 0; m.sw1 = mv(m.sw1 || 0, sway, 0.05 * h);
     P = { ...P, lean: P.lean + br * 0.5, feet: F.feet.map(f => ({ p: loc(f.p), t: f.t.applyAxisAngle(Y, -m.yaw), k: f.k.applyAxisAngle(Y, -m.yaw) })), hx: F.hx + m.sw1, hz: P.lean > 20 ? -0.0025 * (P.lean - 20) : 0, dy: P.dy - F.dip };
     const ly = still ? 24 * Math.sin(m.now * 0.5 + m.id) : clamp(wrap(yaw - m.yaw) * 30, -40, 40), lp = still && !DOES[m.act].move && m.act !== 'bend' ? -6 + 6 * Math.sin(m.now * 0.37 + m.id) : 2; m.look[0] = mv(m.look[0], ly, 90 * h); m.look[1] = mv(m.look[1], lp, 40 * h);
     m.P = P; m.o.set(P, m.look); m.o.m.position.copy(m.at); m.o.m.rotation.y = m.yaw; this.ammo.after(m, h);

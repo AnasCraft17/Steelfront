@@ -3,6 +3,10 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 250, title: "Drone kamikaze baru dan kru yang lebih luwes", items: [
+    "Drone kamikaze punya bentuk baru: sayap delta dengan sirip di kedua ujungnya, hidung panjang, mesin empat silinder, dan baling-baling di belakang.",
+    "Kru di lobi berjalan lebih alami: tumit mendarat dulu, lutut menekuk, dan lengan berayun santai.",
+  ] },
   { id: 249, title: "Lobi lebih tenang", items: [
     "Kru di lobi tidak lagi memasukkan peluru ke kendaraan. Kru yang menarik palet dan memeriksa kendaraan tetap ada.",
   ] },

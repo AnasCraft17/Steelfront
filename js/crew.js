@@ -102,7 +102,7 @@ export class Man {
     const J = RIG.J, w = this.W[n].copy(this.W[PAR[n]]); v0.copy(J[tip]).sub(J[n]).normalize().applyQuaternion(w); return w.premultiply(q0.setFromUnitVectors(v0, v1.copy(dir).normalize()));
   }
   spine(P) {
-    const W = this.W, J0 = RIG.J.root; this.P.root.set(J0.x + (P.hx || 0), J0.y, J0.z + (P.hz || 0)); W.root.identity(); if (P.pel) spin(W.root, X, P.pel); /* (on all fours the pelvis lies with the back) */ const ln = (P.lean - (P.pel || 0)) / 2; let q = W.spA.copy(W.root); spin(q, X, ln); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spA'); q = W.spB.copy(W.spA); spin(q, X, ln); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spB');
+    const W = this.W, J0 = RIG.J.root; this.P.root.set(J0.x + (P.hx || 0), J0.y, J0.z + (P.hz || 0)); W.root.identity(); if (P.pel) spin(W.root, X, P.pel); if (P.hr) spin(W.root, Z, P.hr); if (P.hy) spin(W.root, Y, P.hy); /* (on all fours the pelvis lies with the back) */ const ln = (P.lean - (P.pel || 0)) / 2; let q = W.spA.copy(W.root); spin(q, X, ln); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spA'); q = W.spB.copy(W.spA); spin(q, X, ln); spin(q, Z, P.side / 2); spin(q, Y, P.tw / 2); this.joint('spB');
   }
   // how far he is shifted up (seat) or down (bent legs): what set() adds after the arms
   drop(P) {

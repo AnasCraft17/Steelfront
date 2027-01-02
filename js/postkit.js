@@ -35,5 +35,5 @@ export const postRadar = (k, T) => {
 // a drone in its cell: the nose and the folded wings along the body
 export const postNose = (k, T, i) => {
   const { add, ob, METAL, DARK } = k, [x, v] = CELLS[i], m = u => at(T, x, v, u), ring = (L2, M) => { for (let j = 0; j < L2.length - 1; j++) k.cylN(m((L2[j][0] + L2[j + 1][0]) / 2), N, L2[j][1], L2[j + 1][0] - L2[j][0], M, 16, L2[j + 1][1]); };
-  ring([[0.6, 0.12], [1.55, 0.12], [1.8, 0.085], [1.92, 0.04]], METAL); k.cylN(m(1.93), N, 0.036, 0.03, DARK, 14); for (const s of S2) add(ob(0.03, 0.2, 1.1, m(1.1).add(V(s * 0.15, 0.01, 0)), N, METAL)); void B;
+  ring([[0.6, 0.108], [1.34, 0.12]], METAL); ring([[1.34, 0.123], [1.41, 0.123]], DARK); ring([[1.41, 0.12], [1.6, 0.114], [1.74, 0.099], [1.85, 0.073], [1.91, 0.047], [1.945, 0.02], [1.955, 0.003]], METAL); for (const s of S2) add(ob(0.03, 0.2, 1.1, m(1.1).add(V(s * 0.15, 0.01, 0)), N, METAL)); void B;
 };

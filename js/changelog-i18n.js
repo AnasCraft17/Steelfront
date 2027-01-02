@@ -1,5 +1,8 @@
 // Translations of js/changelog.js: [Indonesian, English, Russian], whole texts, exactly as written there. Add the lines of every new entry at the top.
 export const NOTES = [
+  ["Drone kamikaze baru dan kru yang lebih luwes", "New attack drone, smoother crew", "Новый дрон-камикадзе и плавная походка экипажа"],
+  ["Drone kamikaze punya bentuk baru: sayap delta dengan sirip di kedua ujungnya, hidung panjang, mesin empat silinder, dan baling-baling di belakang.", "The attack drone has a new shape: a delta wing with fins at both tips, a long nose, a four-cylinder engine and a propeller at the back.", "У дрона-камикадзе новый облик: треугольное крыло с килями на концах, длинный нос, четырёхцилиндровый двигатель и винт сзади."],
+  ["Kru di lobi berjalan lebih alami: tumit mendarat dulu, lutut menekuk, dan lengan berayun santai.", "The crew in the lobby walks more naturally: heel first, bending knees, arms swinging loosely.", "Экипаж в ангаре ходит естественнее: шаг с пятки, колени сгибаются, руки свободно качаются."],
   ["Lobi lebih tenang", "A calmer hangar", "В ангаре спокойнее"],
   ["Kru di lobi tidak lagi memasukkan peluru ke kendaraan. Kru yang menarik palet dan memeriksa kendaraan tetap ada.", "The crew in the lobby no longer loads shells into the vehicle. The men with the pallet and those checking the vehicle stay.", "Экипаж в ангаре больше не загружает снаряды в машину. Бойцы с поддоном и осматривающие машину остались."],
   ["Update langsung dari dalam game", "Updates from inside the game", "Обновление прямо в игре"],
