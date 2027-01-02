@@ -1,5 +1,5 @@
 {
-  // Steel Front internet server (Cloudflare Workers, free plan). Setup: README, section "Server internet".
+  // Steel Front internet server (Cloudflare Workers, free plan). Setup: README, section "Server internet". Deployed by Cloudflare from main when server/ changes.
   "name": "steelfront",
   "main": "src/worker.js",
   "compatibility_date": "2026-01-01",
