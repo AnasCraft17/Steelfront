@@ -1,4 +1,5 @@
 // Persistent settings, graphics presets and player profile (guest account).
+import { probeGpu, startPreset } from './device.js';
 const KEY = 'steelfront.v1';
 
 export const PRESETS = {
@@ -30,7 +31,6 @@ export const GFX_FIELDS = [
   { k: 'terrainStep', label: 'Detail medan (muat ulang)', opts: [[2, 'Rendah'], [1, 'Tinggi']] },
   { k: 'fps', label: 'Batas FPS', opts: [[30, '30'], [60, '60'], [0, 'Tanpa batas']] },
   { k: 'cull', label: 'Sembunyikan objek di luar layar', opts: [[1, 'Aktif'], [0, 'Mati']], debug: true },
-  { k: 'cullviz', label: 'Debug culling', opts: [[0, 'Mati'], [1, 'Peta 2D'], [2, '3D frustum']], debug: true },
 ];
 
 const defaults = () => ({
@@ -47,7 +47,7 @@ const defaults = () => ({
   // radio: the crew sounds over a military radio set (band-limited, clipped, hiss, squelch)
   // cmdDir: the commander talks the gunner onto the target (left / right / up / down / on)
   layout: {}, layoutWT: {}, hud: {}, hudOpacity: 1, hudInfo: 'mini', // the panel beside the tank picture: 'mini' = speed, gear, warnings; 'full' = percentages, parts, engine as well
-  techZoom: 1,
+  techZoom: 1, showFps: 0, // showFps: pictures a second at the top left of the battle
   pad: { fire: 7, zoom: 6, mg: 5, ammo: 4, cam: 0, brake: 1, reload: 2, view: 3, pause: 9, ext: 8, repair: 11, gearUp: 12, gearDown: 13, look: 10 },
   profile: { name: 'Tamu', cr: 1500, xp: 0, kills: 0, deaths: 0, shots: 0, hits: 0, matches: 0, wins: 0, best: 0, gifts: [] },
   camo: 'desert',
@@ -69,11 +69,10 @@ const defaults = () => ({
   inv: { repair: 0, ext: 0, med: 0, halon: 0, belt: 0 }, // equipment bought in the shop
 });
 
+let guess = null;
 function guessPreset() {
-  const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
-  const mem = navigator.deviceMemory || 4;
-  if (mobile) return mem >= 6 ? 'Medium' : mem >= 4 ? 'Low' : 'Very Low';
-  return 'High';
+  if (guess) return guess; const mobile = /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  return guess = startPreset(mobile, navigator.deviceMemory || 4, mobile ? probeGpu() : 1);
 }
 
 export const S = defaults();
@@ -88,6 +87,7 @@ try {
       if (typeof S[k] === 'object' && S[k] && !Array.isArray(S[k])) Object.assign(S[k], o[k]);
       else S[k] = o[k];
     }
+    delete S.gfx.cullviz; // (the culling's debug view is gone)
     if (o.gfx && o.gfx.flames === undefined) { const P = PRESETS[S.preset]; S.gfx.flames = P ? P.flames : S.gfx.particles > 0.5 ? 1 : 0; }
     if (o.gfx && o.gfx.aerial === undefined) { const P = PRESETS[S.preset]; S.gfx.aerial = P ? P.aerial : S.gfx.shadows ? 1 : 0; }
     if (o.gfx && o.gfx.cabin === undefined) { const P = PRESETS[S.preset]; S.gfx.cabin = P ? P.cabin : S.gfx.shadows ? 1 : 0; }

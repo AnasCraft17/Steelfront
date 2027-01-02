@@ -90,6 +90,12 @@ class MainActivity : AppCompatActivity() {
     private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
 
     inner class Bridge {
+        /** The game draws 30 or 60 pictures a second: the screen need not run faster than 60 Hz (0: no limit, the phone decides). */
+        @JavascriptInterface fun refresh(fps: Int) = runOnUiThread {
+            val a = window.attributes; val want = if (fps in 1..60) 60f else 0f
+            if (a.preferredRefreshRate != want) { a.preferredRefreshRate = want; window.attributes = a }
+        }
+
         /** true when this build has Play Games sign-in (Google Play edition with a project id). */
         @JavascriptInterface fun playGames(): Boolean = gamesReady
 

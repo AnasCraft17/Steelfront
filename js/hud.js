@@ -14,6 +14,7 @@ import { SURF, N, HALF, CELL, WORLD, OPEN, AREAS, DECKS } from './terrain.js';
 import { S as CFG_S } from './config.js';
 import { kindOf, kindsFor } from './shells.js';
 import { insets, uiScale } from './input.js';
+import { device } from './device.js';
 import { freeSquare, takenNow } from './mapspot.js';
 import { COOL } from './support.js';
 import { KAM_CD, KAM_N, RADAR_CD, RADAR_T, dronesLeft, drawContacts, drawDrone } from './kamikaze.js';
@@ -116,8 +117,16 @@ export class HUD {
     D.btnMed.classList.toggle('none', !P.medkits && !(P.healing > 0)); bar(D.btnMed, P.healing > 0 ? P.healing / MED_TIME : 0); D.btnMed.classList.toggle('alert', P.medkits > 0 && P.alive && !(P.healing > 0) && P.needsMed());
     const fc = sup.cd.fuel || 0, fs = D.btnFuel._s || (D.btnFuel._s = D.btnFuel.querySelector('span')), ft = fc > 0 ? Math.ceil(fc) + ' dtk' : 'Bensin'; bar(D.btnFuel, fc / COOL.fuel); if (fs._t !== ft) fs.textContent = fs._t = ft; D.btnFuel.classList.toggle('on', P.fuelT > 0);
   }
+  // pictures really drawn a second, twice a second
+  drawFps() {
+    const e = this.fpsEl || (this.fpsEl = document.getElementById('fpsHud')), on = !!CFG_S.showFps; if (!e) return; if (this._fpsOn !== on) { this._fpsOn = on; e.classList.toggle('hidden', !on); this.fpsN = 0; this.fpsT = 0; } if (!on) return;
+    const now = performance.now(); if (!this.fpsT) { this.fpsT = now; this.fpsN = 0; return; } this.fpsN++; const d = now - this.fpsT; if (d < 500) return; const f = Math.round(this.fpsN * 1000 / d); this.fpsT = now; this.fpsN = 0;
+    const t = f + ' FPS'; if (this._fpsS !== t) { this._fpsS = e.textContent = t; e.className = f >= 45 ? '' : f >= 26 ? 'mid' : 'low'; }
+  }
+  // a weak GPU without post-processing: the sight's canvas covers the whole screen and is sent to the GPU anew for every picture
+  light() { return !CFG_S.gfx.post && device().cls === 0; }
   resize() {
-    const r = Math.min(2, devicePixelRatio || 1);
+    const r = Math.min(this.light() ? 1.5 : 2, devicePixelRatio || 1);
     this.cv.width = innerWidth * r; this.cv.height = innerHeight * r; this.r = r;
     this.crack.width = innerWidth; this.crack.height = innerHeight; this.drawCrack();
   }
@@ -158,13 +167,12 @@ export class HUD {
   update(dt) {
     const g = this.g, P = g.player; if (!P) return;
     if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) this.msgEl.textContent = ''; }
-    this.drawSight();
+    this.drawSight(); this.drawFps();
     this.statT -= dt;
     if (this.statT <= 0) { this.statT = 0.1; this.drawStatus(); }
-    this.drawDamage(); // every frame: the turret turns smoothly
     // the map and the compass: every frame for smooth movement; when the phone draws fewer than 28 pictures a second, by turns
-    const slow = (g.dtLast || 0) > 1 / 28; this.turnN = slow ? !this.turnN : undefined; this.mapDt = (this.mapDt || 0) + dt;
-    if (!slow || this.turnN) { this.drawMinimap(this.mapDt); this.mapDt = 0; } if (!slow || !this.turnN) this.drawCompass();
+    const light = this.light(), slow = light || (g.dtLast || 0) > 1 / 28; if (light !== this._light) { this._light = light; this.resize(); } this.turnN = slow ? !this.turnN : undefined; this.mapDt = (this.mapDt || 0) + dt;
+    if (!slow || this.turnN) { this.drawMinimap(this.mapDt); this.mapDt = 0; } if (!slow || !this.turnN) this.drawCompass(); if (!light || !this.turnN) this.drawDamage(); // (the tank's picture: its turret turns smoothly)
     this.crack.style.opacity = g.view === 'gunner' && P.modules.optics.hp <= 0 ? 1 : 0;
   }
   drawStatus() {

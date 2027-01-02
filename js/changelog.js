@@ -3,6 +3,15 @@
 // After an update, the game shows every entry the player has not seen yet; the CI build also puts the newest entry
 // into the release notes, so the in-app update prompt can list it before downloading.
 export const CHANGES = [
+  { id: 247, title: "Lebih lancar di HP low end", items: [
+    "Mesin 11 kendaraan disesuaikan dengan aslinya. Suara mesin M1 Abrams kini turbin gas, dan Strv 103 memakai diesel dengan turbin.",
+    "Musuh dengan M3 Grant kini memutar badan tanknya supaya meriam 75 mm bisa ikut menembak.",
+    "Pengaturan punya pilihan untuk menampilkan FPS saat bertempur. Menu Debug culling dihapus.",
+    "Kerja untuk kartu grafis dipangkas: pohon, bangunan, dan pagar digambar dengan jauh lebih sedikit perintah. Gambarnya tetap sama.",
+    "HP dengan chip setara Helio G100 ke bawah mendapat saran grafik Low di lobi. Anda yang memilih, dan bisa diubah kapan saja di Pengaturan.",
+    "Di HP dengan layar 90 atau 120 Hz, layar berjalan di 60 Hz selama FPS dibatasi, sehingga HP lebih dingin dan baterai lebih awet.",
+    "Di grafik Low dan Very Low pada chip lemah, peta mini, kompas, dan gambar tank diperbarui bergantian supaya pertempuran lebih lancar.",
+  ] },
   { id: 246, title: "Peta besar dan pintu laras Karl", items: [
     "Peta besar tidak lagi menutupi tombol, juga di mode bidik artileri. Peta mengambil tempat kosong di layar, dan keterangan jaraknya pindah ke kiri selama peta terbuka.",
     "Bantuan kini dibatasi: 3 serangan artileri dan 2 serangan udara per pertempuran. Sisanya terlihat di tombolnya. Di latihan dan sandbox tetap bebas.",

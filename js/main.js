@@ -66,7 +66,6 @@ import { ViewCull } from './cull.js';
 import { Warm } from './warm.js';
 import { TankLod, drawGeo } from './lod.js';
 import { dropTrack } from './trackstrip.js';
-import { CullViz } from './cullviz.js';
 import { N as TN, CELL } from './terrain.js';
 import { Battery } from './battery.js';
 import { cmdOut, cmdAlive, NEAR0, CMD_NEAR, FAR0, CMD_FAR } from './hatch.js';
@@ -94,6 +93,7 @@ import { stepFlak } from './flak.js';
 import { riding, steerMis, misCamera, toggleMisCam } from './misview.js';
 import { roster, rest, lost, upload, thin } from './diet.js';
 import { detect, rosterSize } from './device.js';
+import { adviseGfx } from './advise.js';
 import { forgetModel, builderModel, sanitizeBP, newBlueprint, addCount, rkTiers, pvpDesign, isLorry, LORRIES, FLEET, OWNED, bpSlot, plainM1, NO_AI, PRESETS as BP_PRESETS } from './builder.js';
 import { GUNS } from './design.js';
 import { askConfirm } from './confirm.js';
@@ -103,7 +103,7 @@ import { Opening } from './opening.js';
 import { ARTM, ArtyMission, artTypes, isGun, loaner, stars } from './artymis.js';
 import { installAtmosphere, setAtmosphere } from './atmos.js';
 import { ContactShadows } from './contact.js';
-const engOf = t => t.M.design && t.M.design.bp ? t.M.design.bp.eng : 'mb873'; // whose sound its engine makes
+const engOf = t => t.M.design && t.M.design.bp ? t.M.design.bp.eng : 'agt1500'; // whose sound its engine makes (no design: the M1 and its turbine)
 
 const $ = id => document.getElementById(id);
 const bootBar = $('bootBar'), bootMsg = $('bootMsg');
@@ -244,6 +244,7 @@ class Game {
     progress(1, 'Siap'); if (window.__intro) { window.__introReady(); await window.__intro; } // the opening video still plays over the loading screen
     $('boot').classList.add('hidden');
     this.showScreen('scrMain'); this.audio.bgm('menu'); pickLang(l => { $('selLang').value = $('mainLang').value = l; this.showNotes && this.showNotes(); });
+    adviseGfx();
     setTimeout(() => this.pics.load(this.allTanks().map(v => v.id)), 200);
     for (const ev of ['pointerdown', 'keydown']) document.addEventListener(ev, () => this.audio.resume(), { once: true }); // browsers start audio on the first touch
     this.last = performance.now();
@@ -251,6 +252,7 @@ class Game {
   }
   applyGfx() {
     const g = CFG.gfx, r = this.renderer; setLite(!g.post);
+    try { if (window.Android && Android.refresh) Android.refresh(g.fps | 0); } catch (e) { /* an older app */ } // (the screen need not run at 90 or 120 pictures a second for a game at 30 or 60)
     r.setPixelRatio(Math.min(g.pixel, Math.max(1, devicePixelRatio || 1)));
     r.setSize(innerWidth, innerHeight, false);
     r.shadowMap.enabled = g.shadows > 0;
@@ -361,7 +363,7 @@ class Game {
       $('gfxRows').innerHTML = GFX_FIELDS.map(f => `<div class="row"><label for="g_${f.k}">${f.label}</label><select id="g_${f.k}">${f.opts.map(([v, l]) => `<option value="${v}" ${+CFG.gfx[f.k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`).join('');
       for (const f of GFX_FIELDS) $('g_' + f.k).onchange = e => { CFG.gfx[f.k] = +e.target.value; if (!f.debug) CFG.preset = 'Custom'; save(); this.applyGfx(); drawPresets(); };
     };
-    drawPresets(); drawRows();
+    drawPresets(); drawRows(); $('chkFps').checked = !!CFG.showFps; $('chkFps').onchange = e => { CFG.showFps = e.target.checked ? 1 : 0; save(); };
     const bindRange = (id, key, cb) => { const el = $(id); el.value = CFG[key]; el.oninput = () => { CFG[key] = +el.value; save(); cb && cb(); }; };
     camRows(this); $('btnLobDemo').onclick = () => this.playReload(true); $('gDemo').onclick = $('wsDemo').onclick = () => this.playReload(false);
     bindRange('sSens', 'sens'); bindRange('sBtn', 'btnScale', () => this.input.layoutButtons());
@@ -1937,10 +1939,8 @@ class Game {
     if (this.running) { this.hud.update(this.opening ? 0 : dt); this.updateSupply(this.paused || this.opening ? 0 : dt); this.scoreboard(); }
     if (this.grass) { const off = !!this.terrain.zone || this.view === 'arty'; /* (nor in the infrared picture from above) */ if (this.grass.group || this.grass.mesh) (this.grass.group || this.grass.mesh).visible = !off; if (!off) this.grass.update(dt, this.camera, this.vcull); } // no tufts on the test maps
     (this.tankLod || (this.tankLod = new TankLod(this))).begin(focus);
-    const op = this.opening, viz = this.cviz || (this.cviz = new CullViz(this)); if (op) op.hide(this.scene); try {
+    const op = this.opening; if (op) op.hide(this.scene); try {
     this.updateLight(this.paused ? 0 : dt);
-    const vOn = CFG.gfx.cullviz >= 1 && this.running && !this.paused; if (vOn !== viz.on) viz.setOn(vOn); viz.mode = CFG.gfx.cullviz | 0;
-    viz.begin(this.renderer);
     if (this.contact) { this.contact.update(this.tanks); if ((this.contactT = (this.contactT || 0) - dt) < 0) { this.contactT = 2; this.contact.refreshVehicles && this.contact.cars && this.contact.refreshVehicles(); } }
     const drone = this.running && this.sightMode && this.sightMode.startsWith('dr'); if (this.post) this.post.drone = drone;
     if (!(this.post && this.post.render(dt, this.night))) this.renderer.render(this.scene, this.camera);
@@ -1948,7 +1948,6 @@ class Game {
     if (this.running && this.hitCam) this.hitCam.render(this.renderer, this.paused ? 0 : dt);
     } finally { if (op) { op.show(); if (op.done) this.opened(); else this.drawOpening(); } }
     this.tankLod.end();
-    viz.end(this.renderer); viz.render3D(this.renderer, this.scene, this.camera); viz.draw();
   }
   // the light effects' clock and weather, and the river's mirror image when the river is in view
   updateLight(dt) {

@@ -141,10 +141,11 @@ function merge(parts) {
 function roadSurface(T, parts) {
   const C = 4, n = Math.ceil(2 * HALF / C) + 2, cells = new Map();
   let nt = 0; for (const p of parts) nt += p.idx.length / 3;
-  const tv = new Float32Array(nt * 9); let t = 0;
+  const tv = new Float32Array(nt * 9), tb = new Float32Array(nt * 4); let t = 0;
   for (const p of parts) for (let i = 0; i < p.idx.length; i += 3, t++) {
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (let k = 0; k < 3; k++) { const v = p.idx[i + k] * 3; for (let c = 0; c < 3; c++) tv[t * 9 + k * 3 + c] = p.pos[v + c]; x0 = Math.min(x0, p.pos[v]); x1 = Math.max(x1, p.pos[v]); z0 = Math.min(z0, p.pos[v + 2]); z1 = Math.max(z1, p.pos[v + 2]); }
+    tb[t * 4] = x0 - 0.01; tb[t * 4 + 1] = x1 + 0.01; tb[t * 4 + 2] = z0 - 0.01; tb[t * 4 + 3] = z1 + 0.01;
     for (let ci = Math.floor((x0 + HALF) / C); ci <= Math.floor((x1 + HALF) / C); ci++) for (let cj = Math.floor((z0 + HALF) / C); cj <= Math.floor((z1 + HALF) / C); cj++) {
       const key = cj * n + ci; let a = cells.get(key); if (!a) cells.set(key, a = []); a.push(t);
     }
@@ -154,6 +155,7 @@ function roadSurface(T, parts) {
     const a = cells.get(Math.floor((z + HALF) / C) * n + Math.floor((x + HALF) / C)); if (!a) return -Infinity;
     let best = -Infinity;
     for (const i of a) {
+      const k = i * 4; if (x < tb[k] || x > tb[k + 1] || z < tb[k + 2] || z > tb[k + 3]) continue;
       const o = i * 9, ax = tv[o], ay = tv[o + 1], az = tv[o + 2], bx = tv[o + 3], by = tv[o + 4], bz = tv[o + 5], cx = tv[o + 6], cy = tv[o + 7], cz = tv[o + 8];
       const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-9) continue;
       const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, w = 1 - u - v;

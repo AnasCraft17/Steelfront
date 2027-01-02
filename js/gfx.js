@@ -558,7 +558,10 @@ export class CellIM extends THREE.Group {
     const i = this.count++; this.cellOf[i] = c; this.local[i] = c.n++; return i;
   }
   build() {
-    for (const c of this.list) { c.im = new THREE.InstancedMesh(this.geometry, this.material, c.n); c.im.castShadow = this._cast; c.im.receiveShadow = this._recv; c.im.matrixAutoUpdate = c.im.matrixWorldAutoUpdate = false; this.add(c.im); }
+    // every cell has a geometry object of its own over the same buffers: with one for all, each cell drawn makes WebGL point every attribute anew
+    const G = this.geometry; if (!G.boundingSphere) G.computeBoundingSphere(); if (!G.boundingBox) G.computeBoundingBox();
+    const own = () => { const g = new THREE.BufferGeometry(); for (const k in G.attributes) g.setAttribute(k, G.attributes[k]); g.setIndex(G.index); g.groups = G.groups; g.boundingSphere = G.boundingSphere; g.boundingBox = G.boundingBox; return g; };
+    for (const c of this.list) { c.im = new THREE.InstancedMesh(own(), this.material, c.n); c.im.castShadow = this._cast; c.im.receiveShadow = this._recv; c.im.matrixAutoUpdate = c.im.matrixWorldAutoUpdate = false; this.add(c.im); }
     return this;
   }
   get castShadow() { return this._cast; } set castShadow(v) { this._cast = v; for (const c of this.list || []) if (c.im) c.im.castShadow = v; }

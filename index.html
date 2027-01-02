@@ -353,6 +353,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
     <div class="card"><h3>Grafis</h3>
       <div class="chips" id="presetChips" style="margin-bottom:8px"></div>
       <div id="gfxRows"></div>
+      <div class="row"><label for="chkFps">Tampilkan FPS saat bertempur</label><input type="checkbox" id="chkFps" style="width:24px;height:24px"></div>
       <p class="note">Target 30–60 FPS. FPS saat ini: <b id="fpsNow">–</b></p>
     </div>
     <div class="card"><h3>Kontrol</h3>
@@ -562,6 +563,7 @@ input[type=range]{padding:0;accent-color:var(--acc);width:150px}
 #dmg{position:absolute;left:calc(var(--si-l) + calc(4*var(--u)));top:calc(var(--si-t) + calc(70*var(--u)));width:calc(116*var(--u));height:calc(168*var(--u))}
 #hitCam{position:absolute;right:calc(var(--si-r) + calc(202*var(--u)));top:calc(var(--si-t) + calc(58*var(--u)));width:calc(232*var(--u));aspect-ratio:16/9;border:1px solid rgba(233,236,226,.55);outline:calc(3*var(--u)) solid rgba(8,10,8,.55);transition:opacity .3s}
 body.mapwide #hitCam{right:calc(var(--si-r) + calc(14*var(--u)));top:calc(var(--si-t) + calc(14*var(--u)));width:calc(172*var(--u))} /* (the opened map stands in its usual place, its corner is free) */
+#fpsHud{position:absolute;left:calc(var(--si-l) + calc(17*var(--u)));top:calc(var(--si-t) + calc(61*var(--u)));font:700 max(10px,calc(14*var(--u)))/1 var(--hf);color:#b9d98a;text-shadow:var(--sh);font-variant-numeric:tabular-nums;z-index:2;pointer-events:none}#fpsHud.mid{color:#f5b045}#fpsHud.low{color:#ff6a4a}#fpsHud.hidden{display:none}
 #hitCam::before{content:"HIT CAMERA";position:absolute;left:5px;top:3px;font-size:9px;font-weight:700;letter-spacing:.1em;color:rgba(255,255,255,.7);text-shadow:var(--sh)}
 #hitCam.kill{border-color:#e0583a}#hitCam.kill::before{content:"KILL CAM";color:#ff7a68}
 #hitCamTxt{position:absolute;left:6px;bottom:4px;right:6px;font-size:max(9px,calc(12*var(--u)));line-height:1.15;text-shadow:var(--sh)}
@@ -624,6 +626,7 @@ body.mapwide #hitCam{right:calc(var(--si-r) + calc(14*var(--u)));top:calc(var(--
     </div></div>
   <div id="supply" class="hidden"><span></span><div><i></i></div></div>
   <div id="tele"></div>
+  <div id="fpsHud" class="hidden" translate="no"></div>
   <canvas id="dmg" width="232" height="336"></canvas>
   <div id="msg"></div>
   <div id="hitlog"></div>

@@ -1,0 +1,14 @@
+// Lighter on weak phones with the same picture: every cell of an instanced group has its own geometry object over shared buffers, the road's height
+// is the same as from all its triangles, and the near trees are the same as from a look at all of them. Run: node tests/t109_lowend.mjs
+import { setup } from './harness.js'; import { readFileSync } from 'node:fs';
+const ok = (c, m) => { if (!c) { console.log('FAIL', m); process.exitCode = 1; } else console.log('ok', m); };
+const { THREE, game } = await setup(), { CellIM } = await import('../js/gfx.js');
+{ const g = new THREE.BoxGeometry(1, 1, 1), c = new CellIM(g, new THREE.MeshBasicMaterial(), 64); for (let i = 0; i < 40; i++) c.alloc(i * 20, 0); c.build(); const L = c.list.map(x => x.im.geometry); ok(L.length > 8 && new Set(L).size === L.length && L.every(q => q.index === g.index && Object.keys(g.attributes).every(k => q.attributes[k] === g.attributes[k])), `${L.length} cells, one set of buffers`);
+  const m = new THREE.Matrix4(); for (let i = 0; i < 40; i++) c.setMatrixAt(i, m.makeTranslation(i * 20, 0, 0)); c.computeBoundingSphere(); ok(c.list.every(x => x.im.boundingSphere.radius < 64), 'each with its own bounds'); }
+{ const src = readFileSync(new URL('../js/roads.js', import.meta.url), 'utf8'), a = src.indexOf('function roadSurface('), b = src.indexOf('\n}\n', a) + 2, make = new Function('HALF', src.slice(a, b) + '; return roadSurface;')(400), T = {}; let s = 5; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const pos = [], idx = []; for (let i = 0; i < 300; i++) { const x = r() * 700 - 350, z = r() * 700 - 350; for (let k = 0; k < 3; k++) { pos.push(x + r() * 14, r() * 5, z + r() * 14); idx.push(i * 3 + k); } } make(T, [{ pos, idx }]);
+  const all = (x, z) => { let y = -Infinity; for (let i = 0; i < 300; i++) { const [ax, ay, az, bx, by, bz, cx, cy, cz] = pos.slice(i * 9, i * 9 + 9), d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz); if (Math.abs(d) < 1e-3) continue; const u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / d, v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / d, w = 1 - u - v; if (Math.min(u, v, w) < 0) continue; y = Math.max(y, u * ay + v * by + w * cy); } return y; };
+  let hit = 0, bad = 0; for (let i = 0; i < 16000; i++) { const x = r() * 700 - 350, z = r() * 700 - 350, h = all(x, z), q = T.roadAt(x, z); if (h > -Infinity) { hit++; if (Math.abs(h - q) > 0.01) bad++; } } ok(hit > 100 && !bad, `road height at ${hit} places the same`); }
+{ const src = readFileSync(new URL('../js/trees.js', import.meta.url), 'utf8'); const near = src.match(/Math\.abs\(c0\.x - cam\.x\) \+ Math\.abs\(c0\.z - cam\.z\) > (\d+)/), pad = src.match(/const q = R \+ (\d+)/);
+  ok(near && pad && +pad[1] >= +near[1], 'the neighbourhood reaches farther than the way until the next look'); }
+process.exit(process.exitCode || 0);

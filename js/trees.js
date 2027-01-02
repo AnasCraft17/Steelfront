@@ -153,7 +153,7 @@ export class Trees extends THREE.Group {
   constructor(trees, gfx, maxDist) {
     super(); this.trees = trees; this.gfx = gfx; this.time = U.uTime; const M = treeMaterials(), q = new THREE.PlaneGeometry(2, 1); q.translate(0, 0.5, 0);
     for (const t of trees) t.v = (t.idx * 7 + (t.rot * 10 | 0)) % 2;
-    this.far = new CellIM(q, M.far, 96, maxDist); for (const t of trees) t.fidx = this.far.alloc(t.x, t.z); this.far.build(); this.far.castShadow = true;
+    this.far = new CellIM(q, M.far, gfx.shadows ? 96 : 192, maxDist); for (const t of trees) t.fidx = this.far.alloc(t.x, t.z); this.far.build(); this.far.castShadow = true;
     for (const c of this.far.list) c.im.customDepthMaterial = M.farD;
     for (const t of trees) { this.far.setColorAt(t.fidx, t.tint); this.place(t, true); }
     this.far.instanceMatrix.needsUpdate = true; this.far.computeBoundingSphere(); for (const c of this.far.list) if (c.im.boundingSphere) c.im.boundingSphere.radius += 6; this.add(this.far);
@@ -168,7 +168,8 @@ export class Trees extends THREE.Group {
     this.far.cull(cam, vc);
     const [R0, CAP] = NEAR[Math.max(0, Math.min(2, this.gfx.texture | 0))], zoom = Math.max(1, 0.4663 / Math.tan(fov * Math.PI / 360)); // a sight brings trees closer
     let R = Math.min(420, R0 * zoom); const L = this.pick; L.length = 0;
-    for (const t of this.trees) { if (!t.alive) continue; const dx = t.x - cam.x, dz = t.z - cam.z, d = dx * dx + dz * dz; if (d < R * R && (!vc || vc.sphere(_p.set(t.x, t.y + t.h / 2, t.z), t.h * 0.55, t.h))) { t._d = d; L.push(t); } }
+    const c0 = this.cand; if (!c0 || Math.abs(c0.x - cam.x) + Math.abs(c0.z - cam.z) > 24 || c0.R < R || c0.n !== this.trees.length) { const q = R + 26, l = []; for (const t of this.trees) { const dx = t.x - cam.x, dz = t.z - cam.z; if (dx * dx + dz * dz < q * q) l.push(t); } this.cand = { x: cam.x, z: cam.z, R, n: this.trees.length, l }; } // (the trees of the neighbourhood, looked up anew every 24 m)
+    for (const t of this.cand.l) { if (!t.alive) continue; const dx = t.x - cam.x, dz = t.z - cam.z, d = dx * dx + dz * dz; if (d < R * R && (!vc || vc.sphere(_p.set(t.x, t.y + t.h / 2, t.z), t.h * 0.55, t.h))) { t._d = d; L.push(t); } }
     if (L.length > CAP) { L.sort((a, b) => a._d - b._d); R = Math.sqrt(L[CAP]._d); L.length = CAP; }
     U.uCam.value.copy(cam); U.uNear.value = R;
     for (const im of this.near) im.count = 0;

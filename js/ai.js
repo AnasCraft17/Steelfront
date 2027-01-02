@@ -98,6 +98,8 @@ export class AI {
         desiredYaw = toT + this.strafe * 0.45; speed = this.creep ? 0.35 : 0;
         // a casemate gun only traverses a few degrees: point the whole hull at the target
         if (casemate) { desiredYaw = toT; speed = 0.01; }
+        // a gun in the hull (M3 Grant): with a shell in it the hull comes round far enough for its narrow arc
+        if (t.g2 && (t.g2.loaded || t.g2.reloadT < 2.5) && t.modules.gun2.hp > 0) { desiredYaw = toT + this.strafe * Math.min(0.45, t.M.gun2.lim * Math.PI / 180 * 0.5); speed = 0; }
         // a slow (hand-cranked / WW2) turret cannot hold the lay on the move: halt when the gun is loaded and fire
         if ((t.M.trav || 40) < 30 && (t.loaded || t.M.mgun)) speed = 0;
         if (this.los && !casemate && (t.M.mgun || g.light)) { const c = this.clearSide(toT, tgt, dt); if (c != null) { desiredYaw = c; speed = Math.abs(wrap(c - t.yaw)) > 0.15 ? 0.35 : 0; } } // (its own cab is in the line of fire)
