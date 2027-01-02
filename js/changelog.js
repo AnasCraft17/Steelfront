@@ -9,6 +9,7 @@ export const CHANGES = [
     "Saat menerbangkan drone, layar hanya menampilkan tombol yang diperlukan. Kameranya bisa di belakang atau di hidung drone.",
     "Drone bisa ditembak jatuh dengan senapan mesin atau meriam, dan tank AI juga menembakinya.",
     "Kru kini bekerja di lobi: berjalan, memeriksa kendaraan, menarik palet amunisi, dan memasukkan peluru ke kendaraan.",
+    "Titik mulai pemain kini berjauhan, minimal sekitar 45 m, dan tersebar di sepanjang garis tim. Tidak lagi berkumpul di tengah.",
     "Tombol di pojok kiri atas lobi kini berupa ikon kecil.",
   ] },
   { id: 244, title: "Gambar di semua mode", items: [

@@ -21,7 +21,7 @@ import { playGamesFail } from './pgsfail.js';
 import { installLite, setLite } from './lite.js';
 import { LUX, installLux, setShadow, PlanarReflection, snapSun } from './lux.js';
 import { WALK } from './partbatch.js';
-import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverDist, riverPoints, RIVER_CLEAR, LAYOUT, OPEN, viewOf, AREAS, SURF } from './terrain.js';
+import { Terrain, terrainLod, makeWater, WATER_Y, HALF, riverDist, riverSide, riverPoints, RIVER_CLEAR, LAYOUT, OPEN, viewOf, AREAS, SURF } from './terrain.js';
 import { Range } from './wild.js';
 import { MAPS, MAP_ID, ownMap, wanted, choose, go as goMap, take as takeMap } from './maps.js';
 import { nearBld } from './modelbld.js';
@@ -147,6 +147,7 @@ const MODES = [
 const KIND = { coop: 'Co-op', pvp: 'PvP', pvp10: '10 vs 10', pvplt: 'PvP kendaraan ringan', cooplt: 'Co-op kendaraan ringan', sandbox: 'Sandbox' }, roomName = k => k === 'sandbox' ? 'mabar sandbox' : k === 'coop' ? 'co-op' : KIND[k] || k; // rooms
 
 // combat mode team bases: [player, enemy] at the road entries of the map, on dry open ground
+const SPAWN_GAP = 45; // metres between tanks of a team at the start
 const COMBAT_BASES = LAYOUT ? LAYOUT.START.combat.flatMap(([a, b]) => [[a, b], [b, a]]) : [[[430, 12], [-480, -24]], [[-480, -24], [430, 12]], [[12, -440], [-14, 440]], [[-14, 440], [12, -440]],
   [[480, 12], [1290, -14]], [[1290, -14], [480, 12]], [[-1300, 14], [-560, -12]], [[12, 640], [-14, 1330]], [[-14, -1330], [12, -640]]]; // round the outer towns and villages
 // the gunner's sight has three powers: near, middle and far (the garage's optics raise the last one); shot-up optics leave the first
@@ -904,9 +905,20 @@ class Game {
   }
   // PvP bases at opposite ends of the map; i-th player of a team is placed in rows facing the enemy base
   // (an artillery lorry far behind everyone else; the places that another tank stands on are passed over)
+  // co-op: a place for one who joins, 40 m and more from everybody, on the host's bank
+  mateSpot(at) { const side = riverSide(at.x, at.z); let best = null, bs = -1; for (let i = 0; i < 16; i++) { const a = i * 2.4 + 0.6, r = 45 + (i >> 2) * 14, p = this.spawnSpot(at.x + Math.cos(a) * r, at.z + Math.sin(a) * r); if (riverSide(p.x, p.z) !== side) continue; let d = 60; for (const t of this.tanks) if (!t.netHidden) d = Math.min(d, Math.hypot(t.pos.x - p.x, t.pos.z - p.z)); if (d > bs) { bs = d; best = p; } if (d >= 40) break; } return best || this.findLand(at.x + 14, at.z + 14); }
+  // where a tank of a team starts: a place well away from every other tank, somewhere along the team's whole front (not always its middle)
   teamBase(team, i, arty) {
-    let p = null; for (let k = 0; k < 40; k++) { p = this.basePlace(team, i + k, arty); if (!this.tanks.some(t => (t !== this.player || t.alive) && !t.netHidden && Math.hypot(t.pos.x - p.x, t.pos.z - p.z) < 9)) break; }
-    return p;
+    const L = this.teamSpots(team, arty), others = this.tanks.filter(t => (t !== this.player || t.alive) && !t.netHidden); let best = null, bs = -1e9;
+    for (const p of L) { let d = 1e9, e = 1e9; for (const t of others) { const r = Math.hypot(t.pos.x - p.x, t.pos.z - p.z); if (t.team !== team) e = Math.min(e, r); d = Math.min(d, r); } const s = Math.min(d, SPAWN_GAP * 1.45) + Math.random() * 12 - (d < 12 ? 500 : 0) - Math.max(0, 260 - e); if (s > bs) { bs = s; best = p; } }
+    return best ? { ...best } : this.basePlace(team, i, arty);
+  }
+  // the places themselves: seven side by side, three rows deep, on firm open ground and on the same bank as the base
+  teamSpots(team, arty) {
+    const k = [team, !!arty, !!this.b10].join(), C = this._spots && this._spots.w === this.world ? this._spots : (this._spots = { w: this.world }); if (C[k]) return C[k];
+    const O = this.basePlace(team, 2, arty), fx = Math.sin(O.yaw), fz = Math.cos(O.yaw), rx = fz, rz = -fx, side = riverSide(O.x, O.z), L = [], ok = (p, g) => riverSide(p.x, p.z) === side && Math.max(Math.abs(p.x), Math.abs(p.z)) < HALF - 60 && L.every(q => Math.hypot(q.x - p.x, q.z - p.z) >= g);
+    for (let row = 0; row < 4; row++) for (const col of [0, -1, 1, -2, 2, -3, 3]) { const p = this.spawnSpot(O.x + rx * col * SPAWN_GAP * 1.1 - fx * row * SPAWN_GAP * 1.1, O.z + rz * col * SPAWN_GAP * 1.1 - fz * row * SPAWN_GAP * 1.1); if (row < 3 ? ok(p, SPAWN_GAP * 0.8) : L.length < 14 && ok(p, SPAWN_GAP * 0.55)) L.push({ x: p.x, z: p.z, yaw: O.yaw }); }
+    return C[k] = L;
   }
   basePlace(team, i, arty) {
     const k = (this.b10 ? 1.7 : 1) + (arty ? 1.1 : 0); let A = [-380 * k, 300 * k], B = [380 * k, -300 * k];

@@ -156,7 +156,7 @@ export class Coop {
           P.team = n[1] < n[0] ? 1 : 0; const b = g.teamBase(P.team, n[P.team], arty); sp = b; yaw = b.yaw;
         } else {
           P.team = 0; const base = g.player ? g.player.pos : new THREE.Vector3(60, 0, 40);
-          sp = g.findLand(base.x + 14 * Math.cos(peer), base.z + 14 * Math.sin(peer)); yaw = g.player ? g.player.yaw : 0;
+          sp = g.mateSpot(base); yaw = g.player ? g.player.yaw : 0;
         }
         this.spawnPuppet(peer, sp.x, sp.z, yaw);
         this.send(peer, { t: 'welcome', ver: VER, you: P.tank.id, kind: this.kind, team: P.team, x: sp.x, z: sp.z, yaw, hour: g.hour, weather: g.weather, diff: g.diff, wave: g.wave, log: this.log, light: g.light ? 1 : undefined, b10: lives ? { lives } : undefined });
